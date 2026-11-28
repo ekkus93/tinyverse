@@ -8,7 +8,10 @@ license.workspace = true
 [dependencies]
 tv-world.workspace = true
 
-mlua.workspace = true
+glam.workspace = true
+# `send`: the engine lives in the server's world task, which tokio may move
+# between threads, so the Lua states must be `Send`.
+mlua = { workspace = true, features = ["send"] }
 thiserror.workspace = true
 
 [lints]
