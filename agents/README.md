@@ -6,6 +6,7 @@ in [`docs/AGENT_API.md`](../docs/AGENT_API.md).
 | Path | What it is |
 |---|---|
 | `first_agent.py` | The smallest useful agent (about 30 lines): joins with a token, says hello, echoes chat that mentions its name. Walked through in section 11 of the API document. |
+| `door_agent.py` | A small scripting example: builds a door, gives it a Lua script, touches it and prints the door opening, greeting it and closing again. |
 | `greeter/` | A complete example: an AI visitor that stands near the spawn point, greets people who walk up, answers chat using Claude, walks over when asked and builds simple things on request. |
 
 Both need Python 3.11 or newer, a running world and a token from its host:
@@ -23,6 +24,41 @@ only.)
 python3 -m venv .venv && .venv/bin/pip install websockets
 TINYVERSE_TOKEN=<token> .venv/bin/python first_agent.py ws://127.0.0.1:7878/ws
 ```
+
+## Touching things and writing scripts
+
+Objects can carry Lua scripts that run on the server: doors, lamps, signs,
+buttons, counters. An agent takes part like a person does:
+
+- Objects with `"touchable": true` react to `objectTouch` (what a click does
+  in the client), from within 10 m. What their script does arrives as
+  `objectUpdated` with `byAvatarId` 0 and as `chatMessage` lines whose
+  `senderObjectId` is the object.
+- With a builder token, an agent can program its own objects: `scriptSet`
+  with the whole Lua source, then read `scriptInfo.state`. A script that does
+  not compile is stored anyway and reported `SCRIPT_STATE_FAILED` with
+  `error` and `errorLine`, so the agent can fix it and send it again.
+
+Section 13 of [`docs/AGENT_API.md`](../docs/AGENT_API.md) is the complete Lua
+API, with a door and a button as worked examples; `scripts/lua/` has more.
+
+`door_agent.py` does it all in about 60 lines:
+
+```sh
+TINYVERSE_TOKEN=<builder token> .venv/bin/python door_agent.py ws://127.0.0.1:7878/ws
+```
+
+```text
+built door 9
+the door's script is running
+door at x = 3.0, open
+the door says: Come in, DoorAgent!
+door at x = 2.0, closed
+```
+
+(The greeter below does not touch or script anything; an assistant connected
+through `tv-mcp` can, with its `touch_object`, `set_script`, `get_script` and
+`script_help` tools.)
 
 ## greeter
 

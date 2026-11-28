@@ -245,7 +245,7 @@ parallel; integration is serial.
 ### Wave 11 (serial)
 
 - [x] **M5.G Server wiring** — Rust, owns `tv-server`. Run the engine inside the world task: route touch, chat, timers, proximity and messages to scripts; apply their actions as the owner; persist scripts and their data; `scripts = false` / `--no-scripts`; rate limits for the new messages. Done when integration tests drive a door, a timer, a message between two objects, a failing script and a restart that keeps stored values.
-- [ ] **M5.H Agents and tools** — Rust and docs, owns `tv-cli`, `tv-mcp`, `docs/AGENT_API.md`, `agents/`. `tv-cli touch`, `script get`, `script set`; `tv-mcp` tools `touch_object`, `get_script`, `set_script`; smoke checks for them; the Lua API reference. Done when `tv-cli smoke` covers scripting against the real server and Claude Code can write a working script through `tv-mcp`.
+- [x] **M5.H Agents and tools** — Rust and docs, owns `tv-cli`, `tv-mcp`, `docs/AGENT_API.md`, `agents/`. `tv-cli touch`, `script get`, `script set`; `tv-mcp` tools `touch_object`, `get_script`, `set_script`; smoke checks for them; the Lua API reference. Done when `tv-cli smoke` covers scripting against the real server and Claude Code can write a working script through `tv-mcp`.
 - [ ] **M5.I Integration** — glue in `Bootstrap/`; scripts added to the templates (door in the house, lamp in the room, campfire on the island, clock in the town); README section with a picture; play-test on the desktop. Done when a person can open the house's door by clicking it, edit its script in the build panel, break it, see the error, and fix it.
 
 ## Decisions
