@@ -113,6 +113,8 @@ pub(super) fn object_spec(
         )));
     }
 
+    let text = floating_text(&spec.text, limits.max_text_chars)?;
+
     let mut scale = spec.scale;
     if spec.shape == Shape::Plane {
         // A plane has no thickness; its y scale is meaningless, so keep it in
@@ -130,5 +132,31 @@ pub(super) fn object_spec(
 
     check_bounds(config, spec.position, "the position")?;
 
-    Ok(ObjectSpec { name, rotation: normalize_rotation(spec.rotation), scale, color, ..spec })
+    Ok(ObjectSpec { name, text, rotation: normalize_rotation(spec.rotation), scale, color, ..spec })
+}
+
+/// Trimmed floating text of 0..=`max` characters, on one line: control
+/// characters (line breaks included) are refused, since the text is drawn as
+/// a single tag above the object.
+pub(super) fn floating_text(text: &str, max: usize) -> Result<String, WorldError> {
+    let text = text.trim();
+    if text.chars().count() > max {
+        return Err(invalid(format!("the floating text is longer than {max} characters")));
+    }
+    if text.chars().any(char::is_control) {
+        return Err(invalid("the floating text must not contain control characters"));
+    }
+    Ok(text.to_owned())
+}
+
+/// Trimmed chat text of 1..=`max` characters.
+pub(super) fn chat_text(text: &str, max: usize) -> Result<&str, WorldError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(invalid("the message is empty"));
+    }
+    if text.chars().count() > max {
+        return Err(invalid(format!("the message is longer than {max} characters")));
+    }
+    Ok(text)
 }
