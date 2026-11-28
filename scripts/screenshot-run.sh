@@ -9,6 +9,10 @@
 #   TEMPLATE=<name> starts the world from that template (see `tinyverse-server template list`) instead,
 #   with no bots and none of the demo objects; pass --screenshot-views "x,y,z,yaw,pitch;..."
 #   among the extra player args for shots from chosen camera poses.
+#   OWNER=1 joins with the world's owner.token (owner rights: the build panel and script editor work
+#   on the template's locked objects). TOUR= drops --screenshot-tour; EVERY=<s> changes the
+#   periodic shot interval (default 5). For the scripting shots of the house template:
+#     TEMPLATE=house OWNER=1 TOUR= DEMO_WALK= scripts/screenshot-run.sh <out> 45 1280 720 --demo-script
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -64,7 +68,8 @@ fi
 
 "$player" -logFile "$out/player.log" -screen-width "$width" -screen-height "$height" -screen-fullscreen 0 \
   --fresh-profile "$work/profile" --connect "$url" --name "Camera" ${DEMO_WALK---demo-walk} \
-  --screenshot-dir "$out" --screenshot-every 5 --screenshot-tour --quit-after "$secs" "$@"
+  ${OWNER:+--token-file "$work/world/owner.token"} \
+  --screenshot-dir "$out" --screenshot-every "${EVERY:-5}" ${TOUR---screenshot-tour} --quit-after "$secs" "$@"
 status=$?
 echo "player exited with $status; screenshots in $out"
 cp "$work/server.log" "$out/server.log"

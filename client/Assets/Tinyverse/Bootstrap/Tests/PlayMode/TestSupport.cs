@@ -145,12 +145,13 @@ namespace Tinyverse.Bootstrap.Tests
         public string OwnerToken => File.ReadAllText(Path.Combine(WorldDir, "owner.token")).Trim();
         public Child Process => server;
 
-        public ServerFixture(string worldName = "Test World", string password = null, bool tls = false)
+        public ServerFixture(string worldName = "Test World", string password = null, bool tls = false, string template = null)
         {
             Binaries.Require();
             WorldDir = Path.Combine(Path.GetTempPath(), "tv-it-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             var args = new List<string> { "init", WorldDir, "--name", worldName };
             if (password != null) { args.Add("--password"); args.Add(password); }
+            if (template != null) { args.Add("--template"); args.Add(template); }
             Tool(args.ToArray());
             if (tls) NewCertificate();
         }
@@ -312,6 +313,7 @@ namespace Tinyverse.Bootstrap.Tests
         public WorldSession Session;
         public readonly ScriptedAvatarInput Input = new ScriptedAvatarInput();
         public readonly ScriptedBuildInput BuildInput = new ScriptedBuildInput { HasPointer = false };
+        public readonly Tinyverse.World.ScriptedTouchInput TouchInput = new Tinyverse.World.ScriptedTouchInput { HasPointer = false };
         GameObject camGo;
         Driver driver;
         public string EndReason;
@@ -332,7 +334,7 @@ namespace Tinyverse.Bootstrap.Tests
             var task = conn.ConnectAsync(new ConnectOptions { Url = url, DisplayName = name, Token = token ?? "" });
             yield return Wait.Task(task, 15f, "Welcome");
             Ended = false;
-            Session = new WorldSession(conn, UI, Camera, new SessionOptions { Input = Input, BuildInput = BuildInput });
+            Session = new WorldSession(conn, UI, Camera, new SessionOptions { Input = Input, BuildInput = BuildInput, TouchInput = TouchInput });
             Session.Ended += (r, k) => { Ended = true; EndReason = r; Kicked = k; };
             UI.ShowScreen(UIScreen.Hud);
             driver.OnUpdate = dt => Session?.Tick(dt);

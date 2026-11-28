@@ -139,6 +139,7 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 | Space | jump (not while swimming); up while flying |
 | Ctrl or C | down while flying |
 | right mouse drag | look around; mouse wheel zooms (all the way in is first person) |
+| left click | touch an object that reacts to clicks (outlined under the pointer) |
 | Enter | chat (Tab switches local / world) |
 | B | build mode: 1–5 pick place, select, move, rotate, scale; G snap; Delete; Ctrl+D duplicate; Ctrl+Z / Ctrl+Y undo and redo |
 | P | people present (owners can kick, ban and change roles there) |
@@ -146,6 +147,77 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 
 In a world whose ground is water (the `island` template), stepping off the sand or the jetty into the
 sea makes you swim, more slowly than you walk; `F` takes off from the water as from the ground.
+
+## Scripting
+
+An object can carry a small program, a script, written in Lua. The script reacts when someone
+clicks the object, speaks nearby, walks up to it, or when a timer runs out, and it can then move the
+object, change its colour, show text above it, speak in chat and remember values. That is enough for
+doors, lamps, signs, greeters, buttons and simple games. Scripts run on the server only; nobody who
+visits runs any code.
+
+**Click things.** Outside build mode, an object that reacts to clicks gets a light outline and the
+hand cursor when you point at it. Click it to touch it. You have to be within 10 m of it.
+
+**Edit a script.** Press **B** for build mode, pick the Select tool and click the object. The
+**Script** section at the bottom of the build panel shows its script: type, then **Save** (or
+Ctrl+S) to run it. If it fails, the panel shows the error and its line; click the error to jump
+there. **Remove** deletes the script. The panel also offers starter scripts and a list of the events
+and functions. You need the right to edit the object (the world's owner may edit everything;
+builders their own objects and unlocked ones).
+
+![The house's front door, outlined under the pointer: click it and it slides open](docs/images/script-door.jpg)
+![The build panel with the door's script in the editor](docs/images/script-editor.jpg)
+
+A door that slides aside when touched and closes by itself five seconds later:
+
+```lua
+local closed_at = self.position
+local open = false
+
+local function set_open(value)
+  open = value
+  local p = closed_at
+  if open then p = { p[1] + 1.0, p[2], p[3] } end
+  self:set{ position = p, solid = not open }
+end
+
+function on_touch(who)
+  set_open(not open)
+  if open then timer("close", 5) end
+end
+
+function on_timer(name)
+  if name == "close" then set_open(false) end
+end
+```
+
+`scripts/lua/` has commented examples: `door.lua`, `lamp.lua`, `campfire.lua` (greets whoever walks
+up), `clock.lua` (a sign showing how long the world has run) and `counter.lua` (counts touches). The
+templates use them: the house's front door, the room's lamp, the island's campfire and the town's
+clock sign. The full list of events and functions is in [`docs/SPEC.md`](docs/SPEC.md), section 14.
+
+The limits, so that one bad script cannot slow down or fill the world:
+
+| Limit | Value |
+|---|---|
+| Script size | 16 KB |
+| Work per event | 100,000 Lua instructions |
+| Memory per script | 1 MB |
+| Object changes | 10 per second |
+| Chat | 2 messages per second |
+| Timers | 16 per script, at least 0.1 s apart |
+| Stored values | 4 KB per object |
+| Floating text | 100 characters |
+| Scripted objects | 200 per world |
+| Touch distance | 10 m |
+
+A script that breaks a limit too often, or has an error, stops and is marked as failed; saving it
+again restarts it. Its owner gets a short notice.
+
+**Switch scripting off** for a world with `scripts = false` in its `world.toml`, or for one run with
+`tinyverse-server run <dir> --no-scripts`. Stored scripts are kept and can still be read, but none
+runs, nothing can be clicked, and nobody can save a script.
 
 ## Current limitations
 
@@ -155,6 +227,8 @@ sea makes you swim, more slowly than you walk; `F` takes off from the water as f
 - Joining works on a local network or through a port you forward yourself; there is no relay or
   NAT traversal.
 - Linux only, for both the client and the server.
-- No voice chat, no scripting or games, no imported models or textures.
+- No voice chat, no imported models or textures.
+- Scripts cannot yet create or delete objects, move avatars, or run on avatars. Undoing the deletion
+  of a scripted object brings the object back without its script, and a duplicate has no script.
 - The server does no physics: collisions with built objects are worked out in each client, and
   agents moving with `MoveTo` walk through walls.

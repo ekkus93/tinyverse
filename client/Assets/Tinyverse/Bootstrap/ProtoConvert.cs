@@ -308,9 +308,16 @@ namespace Tinyverse.Bootstrap
                 Color = s.Color == null ? Color.white : ToColor(s.Color),
                 Solid = s.Solid,
                 Locked = s.Locked,
+                Text = s.Text ?? "",
+                Scripted = o.Scripted,
+                Touchable = o.Touchable,
             };
         }
 
+        /// <summary>
+        /// The spec to create an object from: everything but the server-only flags (<see cref="PrimData.Scripted"/>,
+        /// <see cref="PrimData.Touchable"/>). A script is never copied: it lives on the server.
+        /// </summary>
         public static P.ObjectSpec ToSpec(PrimData d) => new P.ObjectSpec
         {
             Name = d.Name ?? "",
@@ -322,6 +329,7 @@ namespace Tinyverse.Bootstrap
             Material = ToProto(d.Material),
             Solid = d.Solid,
             Locked = d.Locked,
+            Text = d.Text ?? "",
         };
 
         /// <summary>An ObjectUpdate carrying only the fields of <paramref name="next"/> that differ from <paramref name="current"/>.</summary>
@@ -337,6 +345,7 @@ namespace Tinyverse.Bootstrap
             if (current.Material != next.Material) u.Material = ToProto(next.Material);
             if (current.Solid != next.Solid) u.Solid = next.Solid;
             if (current.Locked != next.Locked) u.Locked = next.Locked;
+            if ((current.Text ?? "") != (next.Text ?? "")) u.Text = next.Text ?? "";
             return u;
         }
 
@@ -353,7 +362,21 @@ namespace Tinyverse.Bootstrap
             Material = ToProto(d.Material),
             Solid = d.Solid,
             Locked = d.Locked,
+            Text = d.Text ?? "",
         };
+
+        // ---------------------------------------------------------------- scripts
+
+        public static UI.ScriptState ToUI(P.ScriptState s)
+        {
+            switch (s)
+            {
+                case P.ScriptState.Running: return UI.ScriptState.Running;
+                case P.ScriptState.Failed: return UI.ScriptState.Failed;
+                case P.ScriptState.Disabled: return UI.ScriptState.Disabled;
+                default: return UI.ScriptState.None; // None and Unspecified
+            }
+        }
 
         // ---------------------------------------------------------------- chat
 
@@ -364,8 +387,14 @@ namespace Tinyverse.Bootstrap
             catch (ArgumentOutOfRangeException) { return DateTime.Now; }
         }
 
+        /// <summary>The line was spoken by an object's script, not by an avatar.</summary>
+        public static bool IsObject(P.ChatEntry e) => e.SenderObjectId != 0 || e.SenderKind == P.ClientKind.Script;
+
         public static UI.ChatLine ToChatLine(P.ChatEntry e) => new UI.ChatLine(
-            ToLocalTime(e.TimestampMs), e.SenderName ?? "", IsAgent(e.SenderKind), ToUI(e.Channel), e.Text ?? "");
+            ToLocalTime(e.TimestampMs), e.SenderName ?? "", IsAgent(e.SenderKind), ToUI(e.Channel), e.Text ?? "")
+        {
+            SenderIsObject = IsObject(e),
+        };
     }
 
     /// <summary>A stable, pleasant body colour for each user id.</summary>
