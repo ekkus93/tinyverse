@@ -88,6 +88,7 @@ namespace Tinyverse.Bootstrap
                 if (build.SelectionEditable) build.ApplyMaterialToSelection();
             });
             UIOn<Action<string>>(h => panel.NameChanged += h, h => panel.NameChanged -= h, n => EditSelected(d => d.Name = n));
+            UIOn<Action<string>>(h => panel.FloatingTextChanged += h, h => panel.FloatingTextChanged -= h, t => build.SetSelectedText(t));
             UIOn<Action<Vector3>>(h => panel.PositionChanged += h, h => panel.PositionChanged -= h, v => EditSelected(d => d.Position = v));
             UIOn<Action<Vector3>>(h => panel.RotationChanged += h, h => panel.RotationChanged -= h, v => EditSelected(d => d.Rotation = Quaternion.Euler(v)));
             UIOn<Action<Vector3>>(h => panel.ScaleChanged += h, h => panel.ScaleChanged -= h, v => EditSelected(d => d.Scale = v));
@@ -178,6 +179,7 @@ namespace Tinyverse.Bootstrap
                 Solid = d.Solid,
                 Locked = d.Locked,
                 OwnerName = OwnerName(d.OwnerId),
+                Text = d.Text ?? "",
             }, Permissions.CanEdit(Role, UserId, d.OwnerId, d.Locked));
         }
 

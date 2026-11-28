@@ -29,6 +29,8 @@
     --tv-system: rgb(130, 214, 182);
     --tv-ai: rgb(186, 154, 255);
     --tv-ai-soft: rgba(186, 154, 255, 0.18);
+    --tv-object: rgb(255, 168, 120);
+    --tv-object-soft: rgba(255, 168, 120, 0.18);
     --tv-ok: rgb(96, 214, 152);
     --tv-warn: rgb(244, 190, 92);
     --tv-error: rgb(244, 110, 110);
@@ -562,6 +564,18 @@
     -unity-font-style: bold;
     color: var(--tv-ai);
     background-color: var(--tv-ai-soft);
+    border-radius: var(--tv-radius-s);
+    padding: 1px var(--tv-space-2);
+    margin: 0 var(--tv-space-2) 0 0;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.tv-badge--object {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: var(--tv-object);
+    background-color: var(--tv-object-soft);
     border-radius: var(--tv-radius-s);
     padding: 1px var(--tv-space-2);
     margin: 0 var(--tv-space-2) 0 0;

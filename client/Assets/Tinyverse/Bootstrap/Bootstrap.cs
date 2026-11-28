@@ -28,6 +28,7 @@ namespace Tinyverse.Bootstrap
             Debug.Log("[Bootstrap] Tinyverse " + Application.version);
             app = new App(args, transform);
             Application.quitting += OnQuitting;
+            DemoScript.ShotWanted += OnDemoShot;
             if (!string.IsNullOrEmpty(args.ScreenshotDirectory))
             {
                 args.ScreenshotDirectory = Path.GetFullPath(args.ScreenshotDirectory);
@@ -54,7 +55,7 @@ namespace Tinyverse.Bootstrap
             if (!string.IsNullOrEmpty(args.HostWorldDirectory))
                 app.HostFromCommandLine(args.HostWorldDirectory, args.Port);
             else if (!string.IsNullOrEmpty(args.ConnectAddress))
-                app.Connect(args.ConnectAddress, string.IsNullOrEmpty(args.Name) ? "Visitor" : args.Name, args.Password ?? "");
+                app.Connect(args.ConnectAddress, string.IsNullOrEmpty(args.Name) ? "Visitor" : args.Name, args.Password ?? "", ReadToken());
 
             if (args.ScreenshotTour && args.ScreenshotDirectory != null)
             {
@@ -133,6 +134,23 @@ namespace Tinyverse.Bootstrap
             touring = false;
         }
 
+        /// <summary>The token in <c>--token-file</c>, or null to use the stored one.</summary>
+        string ReadToken()
+        {
+            if (string.IsNullOrEmpty(args.TokenFile)) return null;
+            try { return File.ReadAllText(args.TokenFile).Trim(); }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Bootstrap] --token-file: " + e.Message);
+                return null;
+            }
+        }
+
+        void OnDemoShot(string label)
+        {
+            if (args.ScreenshotDirectory != null && app != null) StartCoroutine(Shot(label));
+        }
+
         IEnumerator Shot(string label)
         {
             yield return new WaitForEndOfFrame();
@@ -179,12 +197,14 @@ namespace Tinyverse.Bootstrap
         void OnQuitting()
         {
             Application.quitting -= OnQuitting;
+            DemoScript.ShotWanted -= OnDemoShot;
             app?.Shutdown();
         }
 
         void OnDestroy()
         {
             Application.quitting -= OnQuitting;
+            DemoScript.ShotWanted -= OnDemoShot;
             app?.Dispose();
             app = null;
         }
