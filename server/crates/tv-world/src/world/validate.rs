@@ -135,16 +135,18 @@ pub(super) fn object_spec(
     Ok(ObjectSpec { name, text, rotation: normalize_rotation(spec.rotation), scale, color, ..spec })
 }
 
-/// Trimmed floating text of 0..=`max` characters, on one line: control
-/// characters (line breaks included) are refused, since the text is drawn as
-/// a single tag above the object.
+/// Trimmed floating text of 0..=`max` characters. Line feeds are allowed, so
+/// a sign or scoreboard can have several lines; other control characters are
+/// refused.
 pub(super) fn floating_text(text: &str, max: usize) -> Result<String, WorldError> {
     let text = text.trim();
     if text.chars().count() > max {
         return Err(invalid(format!("the floating text is longer than {max} characters")));
     }
-    if text.chars().any(char::is_control) {
-        return Err(invalid("the floating text must not contain control characters"));
+    if text.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(invalid(
+            "the floating text must not contain control characters other than line breaks",
+        ));
     }
     Ok(text.to_owned())
 }

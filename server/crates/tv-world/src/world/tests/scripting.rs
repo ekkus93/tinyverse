@@ -477,7 +477,7 @@ fn script_update_is_validated_like_object_update() {
         ObjectPatch { scale: Some(Vec3::splat(limits.max_scale * 2.0)), ..Default::default() },
         ObjectPatch { name: Some("n".repeat(limits.max_name_chars + 1)), ..Default::default() },
         ObjectPatch { text: Some("t".repeat(limits.max_text_chars + 1)), ..Default::default() },
-        ObjectPatch { text: Some("two\nlines".into()), ..Default::default() },
+        ObjectPatch { text: Some("tab\there".into()), ..Default::default() },
         ObjectPatch {
             rotation: Some(Quat::from_xyzw(f32::NAN, 0.0, 0.0, 1.0)),
             ..Default::default()
@@ -563,7 +563,7 @@ fn floating_text_is_validated_on_create() {
     let id = create(&mut w, b, text_spec(&"ü".repeat(max)));
     assert_eq!(w.object(id).unwrap().spec.text.chars().count(), max);
 
-    for bad in ["x".repeat(max + 1), "ü".repeat(max + 1), "a\nb".into(), "bell\u{7}".into()] {
+    for bad in ["x".repeat(max + 1), "ü".repeat(max + 1), "a\tb".into(), "bell\u{7}".into()] {
         let err = refused(&mut w, b, Command::ObjectCreate(text_spec(&bad)));
         assert!(is_invalid(&err), "{bad:?} gave {err:?}");
     }
