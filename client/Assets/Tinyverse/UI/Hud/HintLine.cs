@@ -6,7 +6,7 @@ namespace Tinyverse.UI
     /// <summary>A small line of controls help for first-time users; the glue remembers dismissal.</summary>
     public sealed class HintLine : UIPanel
     {
-        public const string DefaultText = "WASD move  ·  Right-drag look  ·  F fly  ·  Enter chat  ·  B build  ·  P people  ·  Esc menu";
+        public const string DefaultText = "WASD move  ·  Right-drag look  ·  Click objects  ·  F fly  ·  Enter chat  ·  B build  ·  P people  ·  Esc menu";
 
         readonly Label _text;
 

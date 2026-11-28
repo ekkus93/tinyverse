@@ -327,8 +327,11 @@ namespace Tinyverse.UI
             if (line.Channel != ChatChannel.System)
             {
                 if (line.Channel == ChatChannel.World) row.Add(UIUtil.Label("world", "tv-chat-line__channel"));
-                if (line.SenderIsAgent) row.Add(UIUtil.Label("AI", "tv-badge--ai"));
-                row.Add(UIUtil.PlainLabel(string.IsNullOrEmpty(line.SenderName) ? "?" : line.SenderName, "tv-chat-line__name"));
+                if (line.SenderIsObject) row.Add(UIUtil.Label("Object", "tv-badge--object"));
+                else if (line.SenderIsAgent) row.Add(UIUtil.Label("AI", "tv-badge--ai"));
+                var name = UIUtil.PlainLabel(string.IsNullOrEmpty(line.SenderName) ? "?" : line.SenderName, "tv-chat-line__name");
+                if (line.SenderIsObject) name.AddToClassList("tv-chat-line__name--object");
+                row.Add(name);
             }
             row.Add(UIUtil.PlainLabel(line.Text ?? "", "tv-chat-line__text"));
             foreach (var child in row.Children()) child.pickingMode = PickingMode.Ignore;

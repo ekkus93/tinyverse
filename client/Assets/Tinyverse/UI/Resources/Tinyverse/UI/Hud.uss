@@ -332,7 +332,8 @@
     margin: 2px var(--tv-space-2) 0 0;
 }
 
-.tv-chat-line .tv-badge--ai {
+.tv-chat-line .tv-badge--ai,
+.tv-chat-line .tv-badge--object {
     margin-top: 2px;
 }
 
@@ -360,6 +361,10 @@
 
 .tv-chat-line--world .tv-chat-line__name {
     color: var(--tv-world);
+}
+
+.tv-chat-line .tv-chat-line__name--object {
+    color: var(--tv-object);
 }
 
 .tv-chat-line--system .tv-chat-line__text {
