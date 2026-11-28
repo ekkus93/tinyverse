@@ -10,8 +10,9 @@ fn denied(message: &str) -> WorldError {
     WorldError::PermissionDenied(message.to_owned())
 }
 
-/// May `actor` edit or delete `object` at all?
-fn may_touch(actor: &Avatar, object: &Object) -> Result<(), WorldError> {
+/// May `actor` edit or delete `object` at all? Also the rule for reading and
+/// setting its script.
+pub(super) fn may_edit(actor: &Avatar, object: &Object) -> Result<(), WorldError> {
     match actor.role {
         Role::Visitor => Err(denied("visitors cannot change objects")),
         Role::Owner => Ok(()),
@@ -29,7 +30,7 @@ fn may_lock(actor: &Avatar, object: &Object) -> Result<(), WorldError> {
     }
 }
 
-fn not_found(id: EntityId) -> WorldError {
+pub(super) fn not_found(id: EntityId) -> WorldError {
     WorldError::NotFound(format!("object {id}"))
 }
 
@@ -65,11 +66,24 @@ impl World {
     ) -> Result<Vec<Event>, WorldError> {
         let editor = self.actor(actor)?;
         let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
-        may_touch(editor, object)?;
+        may_edit(editor, object)?;
         if patch.locked.is_some_and(|locked| locked != object.spec.locked) {
             may_lock(editor, object)?;
         }
 
+        self.apply_patch(id, patch, actor)
+    }
+
+    /// Merges `patch` into the object, validates the result and stores it,
+    /// leaving its script flags as they are. Shared by `ObjectUpdate` and
+    /// script changes; the caller has checked permissions.
+    pub(super) fn apply_patch(
+        &mut self,
+        id: EntityId,
+        patch: ObjectPatch,
+        by: EntityId,
+    ) -> Result<Vec<Event>, WorldError> {
+        let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
         let old = &object.spec;
         let merged = ObjectSpec {
             name: patch.name.unwrap_or_else(|| old.name.clone()),
@@ -87,10 +101,7 @@ impl World {
 
         let object = self.objects.get_mut(&id).ok_or_else(|| not_found(id))?;
         object.spec = spec;
-        Ok(vec![Event::new(
-            Audience::All,
-            EventKind::ObjectUpdated { object: object.clone(), by: actor },
-        )])
+        Ok(vec![Event::new(Audience::All, EventKind::ObjectUpdated { object: object.clone(), by })])
     }
 
     pub(super) fn object_delete(
@@ -100,7 +111,7 @@ impl World {
     ) -> Result<Vec<Event>, WorldError> {
         let editor = self.actor(actor)?;
         let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
-        may_touch(editor, object)?;
+        may_edit(editor, object)?;
         self.objects.remove(&id);
         Ok(vec![Event::new(Audience::All, EventKind::ObjectDeleted { id, by: actor })])
     }

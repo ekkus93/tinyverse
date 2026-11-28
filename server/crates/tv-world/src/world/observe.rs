@@ -170,6 +170,12 @@ fn summarize(
                 direction(observer, s.position, seen.bearing),
                 o.id
             );
+            if !s.text.is_empty() {
+                let _ = write!(out, ", showing \"{}\"", clean(&s.text));
+            }
+            if o.touchable {
+                out.push_str(", reacts to touch");
+            }
         }
         out.push('.');
     }

@@ -1,7 +1,9 @@
 //! Local and world chat, and the in-memory history of world chat.
 
+use glam::Vec3;
+
 use super::World;
-use super::validate::invalid;
+use super::validate;
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
 use crate::types::{ChatChannel, ChatEntry, EntityId};
@@ -14,14 +16,7 @@ impl World {
         text: &str,
         now_ms: i64,
     ) -> Result<Vec<Event>, WorldError> {
-        let text = text.trim();
-        let max = self.config.limits.max_chat_chars;
-        if text.is_empty() {
-            return Err(invalid("the message is empty"));
-        }
-        if text.chars().count() > max {
-            return Err(invalid(format!("the message is longer than {max} characters")));
-        }
+        let text = validate::chat_text(text, self.config.limits.max_chat_chars)?;
 
         let speaker = self.actor(actor)?;
         let entry = ChatEntry {
@@ -36,23 +31,25 @@ impl World {
         };
 
         let audience = match channel {
-            ChatChannel::Local => {
-                let origin = speaker.transform.position;
-                let radius = self.config.limits.local_chat_radius;
-                Audience::Set(
-                    self.avatars
-                        .values()
-                        .filter(|p| p.avatar.transform.position.distance(origin) <= radius)
-                        .map(|p| p.avatar.id)
-                        .collect(),
-                )
-            }
+            ChatChannel::Local => self.within_hearing(speaker.transform.position),
             ChatChannel::World => {
                 self.retain_chat(entry.clone(), now_ms);
                 Audience::All
             }
         };
         Ok(vec![Event::new(audience, EventKind::Chat(entry))])
+    }
+
+    /// The avatars within local chat radius of `origin`.
+    pub(super) fn within_hearing(&self, origin: Vec3) -> Audience {
+        let radius = self.config.limits.local_chat_radius;
+        Audience::Set(
+            self.avatars
+                .values()
+                .filter(|p| p.avatar.transform.position.distance(origin) <= radius)
+                .map(|p| p.avatar.id)
+                .collect(),
+        )
     }
 
     fn retain_chat(&mut self, entry: ChatEntry, now_ms: i64) {

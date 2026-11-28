@@ -64,8 +64,16 @@ impl World {
     /// `next_entity_id` is the first id the world will hand out. It must be
     /// greater than every id in `objects`; a fresh world passes 1.
     pub fn new(config: WorldConfig, objects: Vec<Object>, next_entity_id: EntityId) -> Self {
-        let objects: BTreeMap<EntityId, Object> =
-            objects.into_iter().map(|object| (object.id, object)).collect();
+        let scripts_enabled = config.scripts_enabled;
+        let objects: BTreeMap<EntityId, Object> = objects
+            .into_iter()
+            .map(|mut object| {
+                // The same rule as `set_script_flags`: only a scripted object
+                // in a world that runs scripts can be touchable.
+                object.touchable &= object.scripted && scripts_enabled;
+                (object.id, object)
+            })
+            .collect();
         // Defensive: never hand out 0 or an id that is already taken, even if
         // the caller broke the precondition.
         let above_objects = objects.keys().next_back().map_or(1, |id| id + 1);
@@ -148,7 +156,11 @@ impl World {
     /// On success, returns the events to deliver. Every command that the
     /// protocol answers produces at least one event addressed to the actor
     /// (alone or as part of a wider audience), so the server can set
-    /// `reply_to` on it. On failure nothing has changed.
+    /// `reply_to` on it, with two exceptions: `ScriptGet` and `ScriptSet`
+    /// produce only a host event ([`crate::EventKind::ScriptRequested`],
+    /// [`crate::EventKind::ScriptSubmitted`]), because the host holds the
+    /// script source and answers the actor itself. On failure nothing has
+    /// changed.
     ///
     /// Errors: [`WorldError::NotJoined`] if `actor` is not present; otherwise
     /// as documented on each [`Command`] variant.

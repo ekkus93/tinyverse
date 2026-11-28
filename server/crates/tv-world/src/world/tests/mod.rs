@@ -7,6 +7,7 @@ mod objects;
 mod observe;
 mod perf;
 mod presence;
+mod scripting;
 
 use glam::{Quat, Vec3};
 
