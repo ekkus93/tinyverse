@@ -67,6 +67,28 @@ namespace Tinyverse.Building.Tests
         };
 
         [Test]
+        public void FloatingTextChangeUndoesAndRedoes()
+        {
+            var w = new FakeWorld();
+            var h = new UndoHistory();
+            ulong id = w.Add(Box(Vector3.zero));
+            var before = w.Prims[id];
+            var after = before; after.Text = "Welcome";
+            w.Prims[id] = after; h.RecordModify(id, before, after);
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Prims[id].Text, Is.Null.Or.Empty);
+            Assert.That(h.Redo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Prims[id].Text, Is.EqualTo("Welcome"));
+
+            // Someone else rewrote the sign: undo drops the step rather than overwrite theirs.
+            var theirs = w.Prims[id]; theirs.Text = "Closed";
+            w.Prims[id] = theirs;
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Dropped));
+            Assert.That(w.Prims[id].Text, Is.EqualTo("Closed"));
+        }
+
+        [Test]
         public void CreateUndoDeletesRedoRecreatesWithNewId()
         {
             var w = new FakeWorld();
