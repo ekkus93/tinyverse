@@ -35,7 +35,8 @@ namespace Tinyverse.World
             public ColliderKind Kind;
             public bool Local;
             public bool Highlighted;
-            public MeshFilter Outline; // child renderer of the selection outline, only while highlighted
+            public bool Hovered;
+            public MeshFilter Outline; // child renderer of the selection or hover outline, only while shown
 
             // Smoothing state; SmoothIndex is the position in the smoothing list, or -1.
             public int SmoothIndex = -1;
@@ -49,10 +50,37 @@ namespace Tinyverse.World
         readonly Dictionary<Collider, ulong> byCollider = new Dictionary<Collider, ulong>();
         readonly List<Entry> smoothing = new List<Entry>();
         readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+        readonly FloatingTextSettings textSettings = new FloatingTextSettings();
+        FloatingTextLayer texts;
 
         public ObjectRegistry(Transform parent)
         {
             this.parent = parent;
+        }
+
+        /// <summary>Sizing, fading and the camera of floating text (<see cref="PrimData.Text"/>).</summary>
+        public FloatingTextSettings TextSettings => textSettings;
+
+        /// <summary>
+        /// The component that draws floating text, created under <see cref="Parent"/> when the first text
+        /// appears; null before that.
+        /// </summary>
+        public FloatingTextLayer FloatingText => texts != null ? texts : null;
+
+        /// <summary>The floating text of a prim, if it has any.</summary>
+        public bool TryGetFloatingText(ulong id, out FloatingTextLabel label)
+        {
+            label = null;
+            return texts != null && texts.TryGet(id, out label);
+        }
+
+        /// <summary>
+        /// Places, turns, sizes and fades all floating text for a camera now. The layer does this by itself
+        /// every frame in play mode; call it in edit mode or right after a change.
+        /// </summary>
+        public void RefreshFloatingText(Camera camera)
+        {
+            if (texts != null) texts.Refresh(camera);
         }
 
         public event Action<PrimData> Added;
@@ -103,6 +131,7 @@ namespace Tinyverse.World
             {
                 e.Filter.sharedMesh = PrimMeshes.Get(data.Shape);
                 if (e.Outline != null) e.Outline.sharedMesh = e.Filter.sharedMesh;
+                if (texts != null) texts.SetShape(data.Id, data.Shape);
             }
             UpdateCollider(e, old.Shape != data.Shape);
             if (old.Solid != data.Solid)
@@ -119,6 +148,7 @@ namespace Tinyverse.World
                 else
                     Snap(e);
             }
+            if (old.Text != data.Text) ApplyText(e);
             Changed?.Invoke(e.Data);
         }
 
@@ -129,18 +159,21 @@ namespace Tinyverse.World
             entries.Remove(id);
             StopSmoothing(e);
             if (e.Collider != null) byCollider.Remove(e.Collider);
+            if (texts != null) texts.Remove(id);
             DestroyObject(e.Go);
             Removed?.Invoke(id);
             return true;
         }
 
-        /// <summary>Destroys every prim, raising <see cref="Removed"/> for each.</summary>
+        /// <summary>Destroys every prim, raising <see cref="Removed"/> for each, and the floating text layer.</summary>
         public void Clear()
         {
             var ids = new List<ulong>(entries.Keys);
             foreach (var id in ids) Remove(id);
             smoothing.Clear();
             byCollider.Clear();
+            if (texts != null) DestroyObject(texts.gameObject);
+            texts = null;
         }
 
         public bool TryGet(ulong id, out PrimData data)
@@ -188,29 +221,52 @@ namespace Tinyverse.World
             if (!entries.TryGetValue(id, out var e) || e.Highlighted == highlighted) return;
             e.Highlighted = highlighted;
             ApplyProperties(e);
-            if (highlighted)
+            ApplyOutline(e);
+        }
+
+        /// <summary>
+        /// Turns the soft hover outline on or off (a touchable prim under the pointer). The prim's material
+        /// is not touched, so it works on every preset; the selection highlight wins while both are on.
+        /// </summary>
+        public void SetHovered(ulong id, bool hovered)
+        {
+            if (!entries.TryGetValue(id, out var e) || e.Hovered == hovered) return;
+            e.Hovered = hovered;
+            ApplyOutline(e);
+        }
+
+        public bool IsHovered(ulong id) => entries.TryGetValue(id, out var e) && e.Hovered;
+
+        // Shows the selection outline, else the hover outline, else nothing (no child renderer at all).
+        void ApplyOutline(Entry e)
+        {
+            var mats = e.Highlighted ? PrimMaterials.GetOutlineMaterials()
+                : e.Hovered ? PrimMaterials.GetHoverOutlineMaterials()
+                : null;
+            if (mats == null)
+            {
+                if (e.Outline != null) DestroyObject(e.Outline.gameObject);
+                e.Outline = null;
+                return;
+            }
+            if (e.Outline == null)
             {
                 var go = new GameObject("Outline");
                 go.transform.SetParent(e.Tf, false);
                 e.Outline = go.AddComponent<MeshFilter>();
                 e.Outline.sharedMesh = e.Filter.sharedMesh;
-                var r = go.AddComponent<MeshRenderer>();
-                // One submesh, three materials: Unity draws the mesh once per material
-                // (mask, bright band, dark inner line), ordered by their render queues.
-                r.sharedMaterials = PrimMaterials.GetOutlineMaterials();
-                r.shadowCastingMode = ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                r.lightProbeUsage = LightProbeUsage.Off;
-                r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                var nr = go.AddComponent<MeshRenderer>();
+                nr.shadowCastingMode = ShadowCastingMode.Off;
+                nr.receiveShadows = false;
+                nr.lightProbeUsage = LightProbeUsage.Off;
+                nr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
-            else
-            {
-                if (e.Outline != null) DestroyObject(e.Outline.gameObject);
-                e.Outline = null;
-            }
+            // One submesh, three materials: Unity draws the mesh once per material
+            // (mask, bright band, dark inner line), ordered by their render queues.
+            e.Outline.GetComponent<MeshRenderer>().sharedMaterials = mats;
         }
 
-        /// <summary>The selection outline's renderer of a highlighted prim, or null.</summary>
+        /// <summary>The outline renderer of a highlighted or hovered prim, or null.</summary>
         public MeshRenderer GetOutlineRenderer(ulong id) =>
             entries.TryGetValue(id, out var e) && e.Outline != null ? e.Outline.GetComponent<MeshRenderer>() : null;
 
@@ -280,7 +336,19 @@ namespace Tinyverse.World
             ApplyProperties(e);
             UpdateCollider(e, true);
             e.Collider.isTrigger = !data.Solid;
+            if (!string.IsNullOrEmpty(data.Text)) ApplyText(e);
             return e;
+        }
+
+        void ApplyText(Entry e)
+        {
+            if (string.IsNullOrEmpty(e.Data.Text))
+            {
+                if (texts != null) texts.Remove(e.Data.Id);
+                return;
+            }
+            if (texts == null) texts = FloatingTextLayer.Create(parent, textSettings);
+            texts.Set(e.Data.Id, e.Tf, e.Data.Shape, e.Data.Text);
         }
 
         void ApplyMaterial(Entry e)
