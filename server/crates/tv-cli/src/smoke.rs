@@ -797,6 +797,7 @@ impl Ctx<'_> {
             material: Material::Matte as i32,
             solid: true,
             locked: false,
+            text: String::new(),
         };
         let m = req(
             self.a()?,

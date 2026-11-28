@@ -160,7 +160,7 @@ fn new_starts_at_given_id_and_never_below_loaded_objects() {
     let w = World::new(WorldConfig::default(), Vec::new(), 100);
     assert_eq!(w.next_entity_id(), 100);
 
-    let object = |id| Object { id, owner: "o".into(), spec: ObjectSpec::default() };
+    let object = |id| Object::new(id, "o".into(), ObjectSpec::default());
     let mut w = World::new(WorldConfig::default(), vec![object(7), object(3)], 50);
     assert_eq!(w.next_entity_id(), 50);
     assert_eq!(w.object_count(), 2);

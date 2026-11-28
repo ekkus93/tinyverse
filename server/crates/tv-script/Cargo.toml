@@ -1,0 +1,15 @@
+[package]
+name = "tv-script"
+description = "Tinyverse object scripts: sandboxed Lua, one state per object, no IO"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tv-world.workspace = true
+
+mlua.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

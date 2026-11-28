@@ -740,6 +740,7 @@ fn kind_str(kind: ClientKind) -> &'static str {
     match kind {
         ClientKind::Human => "human",
         ClientKind::Agent => "agent",
+        ClientKind::Script => "script",
     }
 }
 

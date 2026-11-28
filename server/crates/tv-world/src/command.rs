@@ -3,8 +3,8 @@
 use glam::Vec3;
 
 use crate::types::{
-    Appearance, AvatarTransform, ChatChannel, ClientKind, MoveMode, ObjectPatch, ObjectSpec, Role,
-    UserId,
+    Appearance, AvatarTransform, ChatChannel, ClientKind, EntityId, MoveMode, ObjectPatch,
+    ObjectSpec, Role, UserId,
 };
 
 /// Everything needed to put a new avatar into the world. The server has
@@ -58,6 +58,44 @@ pub enum Command {
     },
     ObjectDelete {
         id: u64,
+    },
+    /// Touch an object, as a click does. Any role. The actor receives `Ack`
+    /// and the host receives [`crate::EventKind::ObjectTouched`], which it
+    /// passes to the object's script.
+    ///
+    /// Errors: `NotFound`; `InvalidArgument` if the object is not touchable
+    /// ([`crate::Object::touchable`]) or the avatar is too far away. The
+    /// distance is measured from the avatar's position to the object's
+    /// centre, less half the object's largest scale component (never below
+    /// zero), and must not exceed [`crate::Limits::touch_radius`].
+    ObjectTouch {
+        id: EntityId,
+    },
+    /// Ask to read the script of an object. Allowed for whoever may edit the
+    /// object (the rule of `ObjectUpdate`). The world holds no script source:
+    /// on success the only event is [`crate::EventKind::ScriptRequested`] for
+    /// the host, which answers the actor itself. Works when scripting is
+    /// switched off too.
+    ///
+    /// Errors: `NotFound`, `PermissionDenied`.
+    ScriptGet {
+        id: EntityId,
+    },
+    /// Give an object a script, replace it, or (empty `source`) remove it.
+    /// Allowed for whoever may edit the object. On success the only event is
+    /// [`crate::EventKind::ScriptSubmitted`] for the host, which compiles and
+    /// stores the script, answers the actor, and reports the outcome with
+    /// [`crate::World::set_script_flags`].
+    ///
+    /// Errors: `NotFound`; `PermissionDenied`; `ScriptsDisabled` if
+    /// [`crate::WorldConfig::scripts_enabled`] is false;
+    /// `InvalidArgument` if `source` is longer than
+    /// [`crate::Limits::max_script_bytes`]; `LimitExceeded` if `source` is
+    /// not empty, the object has no script yet, and
+    /// [`crate::Limits::max_scripted_objects`] objects already have one.
+    ScriptSet {
+        id: EntityId,
+        source: String,
     },
     /// Describe what is within `radius` metres (0 = the default radius).
     Observe {

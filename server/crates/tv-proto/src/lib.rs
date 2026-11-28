@@ -176,11 +176,18 @@ mod tests {
             material: Material::Glossy as i32,
             solid: true,
             locked: true,
+            text: "Push".into(),
         }
     }
 
     fn object() -> ObjectInfo {
-        ObjectInfo { id: 7, owner_id: "owner".into(), spec: Some(spec()) }
+        ObjectInfo {
+            id: 7,
+            owner_id: "owner".into(),
+            spec: Some(spec()),
+            scripted: true,
+            touchable: true,
+        }
     }
 
     fn chat_entry() -> ChatEntry {
@@ -190,6 +197,7 @@ mod tests {
             sender_name: "Ada".into(),
             sender_kind: ClientKind::Agent as i32,
             channel: ChatChannel::World as i32,
+            sender_object_id: 0,
             text: "hello \"world\" ☃".into(),
             timestamp_ms: 1_795_000_000_123,
         }
@@ -224,6 +232,7 @@ mod tests {
                 material: Some(Material::Glass as i32),
                 solid: Some(false),
                 locked: None,
+                text: Some("Open".into()),
             }),
             C::ObjectDelete(ObjectDelete { id: 7 }),
             C::Observe(Observe { radius: 30.0 }),
@@ -250,6 +259,12 @@ mod tests {
                 })),
             }),
             C::Ping(Ping { client_time_ms: 12345 }),
+            C::ObjectTouch(ObjectTouch { object_id: 7 }),
+            C::ScriptSet(ScriptSet {
+                object_id: 7,
+                source: "function on_touch(who)\n  say(\"hi \" .. who.name)\nend\n".into(),
+            }),
+            C::ScriptGet(ScriptGet { object_id: 7 }),
         ]
     }
 
@@ -272,6 +287,7 @@ mod tests {
                     sky: "day".into(),
                     time_of_day: 13.5,
                     ground: String::new(),
+                    scripts_enabled: true,
                 }),
                 limits: Some(Limits {
                     max_message_bytes: 65536,
@@ -285,6 +301,10 @@ mod tests {
                     run_speed: 8.0,
                     fly_speed: 16.0,
                     max_observe_radius: 100.0,
+                    max_text_chars: 100,
+                    max_script_bytes: 16384,
+                    touch_radius: 10.0,
+                    max_scripted_objects: 200,
                 }),
                 tick_rate_hz: 20,
                 server_time_ms: 1_795_000_000_000,
@@ -328,14 +348,21 @@ mod tests {
             S::Kicked(Kicked { reason: "bye".into() }),
             S::Pong(Pong { client_time_ms: 12345, server_time_ms: 1_795_000_000_000 }),
             S::Ack(Ack {}),
+            S::ScriptInfo(ScriptInfo {
+                object_id: 7,
+                source: "say(1 +)".into(),
+                state: ScriptState::Failed as i32,
+                error: "unexpected symbol near ')'".into(),
+                error_line: 1,
+            }),
         ]
     }
 
     #[test]
     fn every_client_message_round_trips_in_both_encodings() {
-        // 13 message kinds; Admin appears once per action.
+        // 16 message kinds; Admin appears once per action.
         let bodies = client_bodies();
-        assert_eq!(bodies.len(), 16);
+        assert_eq!(bodies.len(), 19);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ClientMessage { seq: i as u32 + 1, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {
@@ -352,7 +379,7 @@ mod tests {
     #[test]
     fn every_server_message_round_trips_in_both_encodings() {
         let bodies = server_bodies();
-        assert_eq!(bodies.len(), 17);
+        assert_eq!(bodies.len(), 18);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ServerMessage { reply_to: i as u32, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {

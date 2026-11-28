@@ -676,6 +676,8 @@ async fn create_edit_and_delete_objects() {
             object: Some(tv_proto::v1::ObjectInfo {
                 id: 9,
                 owner_id: ME_USER.into(),
+                scripted: false,
+                touchable: false,
                 spec: Some(spec),
             }),
             by_avatar_id: ME,

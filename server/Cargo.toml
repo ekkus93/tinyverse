@@ -15,6 +15,7 @@ tv-proto = { path = "crates/tv-proto" }
 tv-world = { path = "crates/tv-world" }
 tv-store = { path = "crates/tv-store" }
 tv-tls = { path = "crates/tv-tls" }
+tv-script = { path = "crates/tv-script" }
 
 anyhow = "1"
 argon2 = "0.6"
@@ -25,6 +26,9 @@ glam = "0.34"
 hex = "0.4"
 # The machine's network addresses, for the names of a self-signed certificate.
 if-addrs = "0.15"
+# Lua 5.4 for object scripts, built from the vendored source so the host needs
+# nothing installed.
+mlua = { version = "0.12", features = ["lua54", "vendored"] }
 pbjson = "0.9"
 pbjson-build = "0.9"
 prost = "0.14"

@@ -92,7 +92,7 @@ mod tests {
     use super::*;
 
     fn object(id: EntityId) -> Object {
-        Object { id, owner: UserId("u".into()), spec: ObjectSpec::default() }
+        Object::new(id, UserId("u".into()), ObjectSpec::default())
     }
 
     fn ev(kind: EventKind) -> Event {

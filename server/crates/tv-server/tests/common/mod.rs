@@ -129,6 +129,7 @@ pub fn box_at(x: f32, y: f32, z: f32) -> v1::ObjectSpec {
         material: v1::Material::Matte as i32,
         solid: true,
         locked: false,
+        text: String::new(),
     }
 }
 

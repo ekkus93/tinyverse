@@ -170,6 +170,7 @@ impl World {
                     channel: c.channel,
                     text: c.text,
                     timestamp_ms: now_ms(),
+                    sender_object_id: 0,
                 };
                 let at = pos(&a.transform);
                 let body = S::ChatMessage(ChatMessage { entry: Some(entry.clone()) });
@@ -200,7 +201,13 @@ impl World {
                 self.next_id += 1;
                 let id = self.next_id;
                 let owner_id = self.avatars[&me].info.user_id.clone();
-                let obj = ObjectInfo { id, owner_id, spec: Some(spec) };
+                let obj = ObjectInfo {
+                    id,
+                    owner_id,
+                    spec: Some(spec),
+                    scripted: false,
+                    touchable: false,
+                };
                 self.objects.insert(id, obj.clone());
                 let body = S::ObjectCreated(ObjectCreated { object: Some(obj), by_avatar_id: me });
                 self.broadcast(me, seq, body, |_| true);
@@ -344,6 +351,10 @@ impl World {
                 seq,
                 S::Pong(Pong { client_time_ms: p.client_time_ms, server_time_ms: now_ms() }),
             ),
+            // Scripting is not part of the fake world yet (M5.H).
+            C::ObjectTouch(_) | C::ScriptSet(_) | C::ScriptGet(_) => {
+                self.send(me, seq, err(ErrorCode::Script, "no scripting in the fake world"))
+            }
         }
     }
 
@@ -533,6 +544,7 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 sky: String::new(),
                 time_of_day: 12.0,
                 ground: String::new(),
+                scripts_enabled: true,
             }),
             limits: Some(Limits {
                 max_message_bytes: 65536,
@@ -546,6 +558,10 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 run_speed: 8.0,
                 fly_speed: 16.0,
                 max_observe_radius: MAX_OBSERVE,
+                max_text_chars: 100,
+                max_script_bytes: 16384,
+                touch_radius: 10.0,
+                max_scripted_objects: 200,
             }),
             tick_rate_hz: 20,
             server_time_ms: now_ms(),

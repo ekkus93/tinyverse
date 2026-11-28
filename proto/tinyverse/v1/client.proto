@@ -28,6 +28,9 @@ message ClientMessage {
     SetAppearance set_appearance = 20;
     Admin admin = 21;
     Ping ping = 22;
+    ObjectTouch object_touch = 23;
+    ScriptSet script_set = 24;
+    ScriptGet script_get = 25;
   }
 }
 
@@ -103,11 +106,37 @@ message ObjectUpdate {
   optional Material material = 8;
   optional bool solid = 9;
   optional bool locked = 10;
+  // An empty string removes the floating text.
+  optional string text = 11;
 }
 
 // Remove an object. Answered by ObjectDeleted (to everyone) or Error.
 message ObjectDelete {
   uint64 id = 1;
+}
+
+// Touch an object, as a click does in the Unity client. Any role may touch.
+// The avatar must be within Limits.touch_radius of the object and the object
+// must be touchable (ObjectInfo.touchable). Answered by Ack or Error; what
+// happens next is up to the object's script.
+message ObjectTouch {
+  uint64 object_id = 1;
+}
+
+// Give an object a script, replace it, or (with an empty source) remove it.
+// Allowed for whoever may edit the object. Answered by ScriptInfo or Error.
+// A script that does not compile is still stored, and reported in ScriptInfo
+// with SCRIPT_STATE_FAILED, so its author can fix it.
+message ScriptSet {
+  uint64 object_id = 1;
+  // Lua 5.4 source, at most Limits.max_script_bytes bytes.
+  string source = 2;
+}
+
+// Read the script of an object. Allowed for whoever may edit the object.
+// Answered by ScriptInfo or Error.
+message ScriptGet {
+  uint64 object_id = 1;
 }
 
 // Ask what is nearby. Answered by Observation.

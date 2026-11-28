@@ -45,8 +45,11 @@ impl Event {
 }
 
 /// What happened. Variants up to `Kicked` map one-to-one to server messages
-/// of the protocol; the `User*` variants are always addressed to
-/// [`Audience::Host`].
+/// of the protocol; the `User*`, `ObjectTouched` and `Script*` variants are
+/// always addressed to [`Audience::Host`].
+///
+/// In `ObjectUpdated`, `by` is 0 when the object's own script or the host
+/// made the change rather than an avatar.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EventKind {
     AvatarJoined(Avatar),
@@ -100,5 +103,23 @@ pub enum EventKind {
     UserRoleChanged {
         user_id: UserId,
         role: Role,
+    },
+    /// Host: an avatar touched a touchable object; tell its script. `by` is
+    /// the avatar as it was at that moment.
+    ObjectTouched {
+        object: EntityId,
+        by: Box<Avatar>,
+    },
+    /// Host: `by` may read the script of `object`; send it to them.
+    ScriptRequested {
+        object: EntityId,
+        by: EntityId,
+    },
+    /// Host: `by` may set the script of `object` to `source` (empty removes
+    /// it); compile it, store it and answer them.
+    ScriptSubmitted {
+        object: EntityId,
+        by: EntityId,
+        source: String,
     },
 }

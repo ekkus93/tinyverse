@@ -1,5 +1,6 @@
 //! The world itself. Signatures are frozen; the rules live in the private
-//! submodules: `movement`, `chat`, `objects`, `observe` and `admin`.
+//! submodules: `movement`, `chat`, `objects`, `observe`, `admin` and
+//! `scripting`.
 
 mod admin;
 mod allowance;
@@ -7,6 +8,7 @@ mod chat;
 mod movement;
 mod objects;
 mod observe;
+mod scripting;
 mod validate;
 
 #[cfg(test)]
@@ -19,7 +21,8 @@ use crate::command::{Command, JoinRequest};
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
 use crate::types::{
-    Avatar, AvatarTransform, ChatEntry, EntityId, MoveMode, Object, UserId, WorldConfig,
+    Avatar, AvatarTransform, ChatEntry, EntityId, MoveMode, Object, ObjectPatch, UserId,
+    WorldConfig,
 };
 
 /// The complete state of one world: who is present, what has been built, and
@@ -170,6 +173,9 @@ impl World {
             Command::ObjectCreate(spec) => self.object_create(actor, spec),
             Command::ObjectUpdate { id, patch } => self.object_update(actor, id, patch),
             Command::ObjectDelete { id } => self.object_delete(actor, id),
+            Command::ObjectTouch { id } => self.object_touch(actor, id),
+            Command::ScriptGet { id } => self.script_get(actor, id),
+            Command::ScriptSet { id, source } => self.script_set(actor, id, source),
             Command::Observe { radius } => self.observe(actor, radius),
             Command::SetAppearance(appearance) => self.set_appearance(actor, appearance),
             Command::Kick { user_id, reason } => self.kick(actor, &user_id, reason),
@@ -193,6 +199,62 @@ impl World {
         } else {
             vec![Event::new(Audience::All, EventKind::AvatarStates(updates))]
         }
+    }
+
+    /// Host: records what the script of an object is doing. `scripted` means
+    /// the object has a script (running or failed); `touchable` that the
+    /// script is running and handles touch. Returns `ObjectUpdated` (audience
+    /// `All`, `by` 0) if either flag changed, and nothing otherwise. There is
+    /// no permission or limit check: the host calls this after a
+    /// `ScriptSubmitted` it accepted, when it loads the scripts at start, and
+    /// when a script fails.
+    ///
+    /// Errors: `NotFound`.
+    pub fn set_script_flags(
+        &mut self,
+        object: EntityId,
+        scripted: bool,
+        touchable: bool,
+    ) -> Result<Vec<Event>, WorldError> {
+        self.script_flags(object, scripted, touchable)
+    }
+
+    /// Host: a change the script of `object` makes to its own object. A
+    /// script acts as the object's owner on that one object, so there is no
+    /// permission check, and the owner need not be present. Validated exactly
+    /// like `ObjectUpdate` (bounds, scale, name and text length). `shape` and
+    /// `locked` in the patch are refused with `InvalidArgument`: a script may
+    /// not change them. Returns `ObjectUpdated` (audience `All`, `by` 0).
+    ///
+    /// Errors: `NotFound`, `InvalidArgument`, `OutOfBounds`.
+    pub fn script_update(
+        &mut self,
+        object: EntityId,
+        patch: ObjectPatch,
+    ) -> Result<Vec<Event>, WorldError> {
+        self.object_update_by_script(object, patch)
+    }
+
+    /// Host: the script of `object` speaks in local chat. Heard by avatars
+    /// within [`crate::Limits::local_chat_radius`] of the object's centre;
+    /// never retained. The entry has `sender_avatar` 0, `sender_object`
+    /// set, `sender_user` the object's owner, `sender_name` the object's name
+    /// ("Object" if empty) and `sender_kind` `Script`. The text is trimmed
+    /// and limited like avatar chat.
+    ///
+    /// Errors: `NotFound`, `InvalidArgument`.
+    pub fn script_say(
+        &mut self,
+        object: EntityId,
+        text: &str,
+        now_ms: i64,
+    ) -> Result<Vec<Event>, WorldError> {
+        self.object_say(object, text, now_ms)
+    }
+
+    /// The number of objects that have a script.
+    pub fn scripted_count(&self) -> usize {
+        self.objects.values().filter(|object| object.scripted).count()
     }
 
     /// The avatar with this id, if present.

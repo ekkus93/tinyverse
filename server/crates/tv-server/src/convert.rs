@@ -76,6 +76,7 @@ pub fn error_code(error: &WorldError) -> v1::ErrorCode {
         WorldError::InvalidArgument(_) => v1::ErrorCode::InvalidArgument,
         WorldError::OutOfBounds(_) => v1::ErrorCode::OutOfBounds,
         WorldError::LimitExceeded(_) => v1::ErrorCode::LimitExceeded,
+        WorldError::ScriptsDisabled => v1::ErrorCode::Script,
     }
 }
 
@@ -109,6 +110,9 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::SetAppearance(_) => MessageType::SetAppearance,
         C::Admin(_) => MessageType::Admin,
         C::Ping(_) => MessageType::Ping,
+        // Until M5.G gives these their own classes they share the budget of
+        // object edits.
+        C::ObjectTouch(_) | C::ScriptSet(_) | C::ScriptGet(_) => MessageType::ObjectUpdate,
     })
 }
 
@@ -165,6 +169,9 @@ pub fn client_kind_from(value: i32, field: &str) -> Result<w::ClientKind, Refusa
     match v1::ClientKind::try_from(value) {
         Ok(v1::ClientKind::Unspecified | v1::ClientKind::Human) => Ok(w::ClientKind::Human),
         Ok(v1::ClientKind::Agent) => Ok(w::ClientKind::Agent),
+        Ok(v1::ClientKind::Script) => Err(Refusal::invalid(format!(
+            "`{field}`: CLIENT_KIND_SCRIPT is not a kind a client may have"
+        ))),
         Err(_) => Err(unknown_enum(field, "ClientKind", value)),
     }
 }
@@ -253,6 +260,7 @@ pub fn spec_from(s: Option<&v1::ObjectSpec>, field: &str) -> Result<w::ObjectSpe
         material: material_from(s.material, &format!("{field}.material"))?,
         solid: s.solid,
         locked: s.locked,
+        text: s.text.clone(),
     })
 }
 
@@ -268,6 +276,7 @@ pub fn patch_from(u: &v1::ObjectUpdate) -> Result<w::ObjectPatch, Refusal> {
         material: u.material.map(|m| material_from(m, "object_update.material")).transpose()?,
         solid: u.solid,
         locked: u.locked,
+        text: u.text.clone(),
     })
 }
 
@@ -302,6 +311,9 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
         C::ObjectUpdate(u) => Command::ObjectUpdate { id: u.id, patch: patch_from(u)? },
         C::ObjectDelete(d) => Command::ObjectDelete { id: d.id },
         C::Observe(o) => Command::Observe { radius: o.radius },
+        C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
+        C::ScriptGet(g) => Command::ScriptGet { id: g.object_id },
+        C::ScriptSet(s) => Command::ScriptSet { id: s.object_id, source: s.source.clone() },
         C::SetAppearance(s) => {
             let appearance = s.appearance.as_ref();
             if appearance.is_none() {
@@ -355,6 +367,7 @@ pub fn client_kind_to(k: w::ClientKind) -> v1::ClientKind {
     match k {
         w::ClientKind::Human => v1::ClientKind::Human,
         w::ClientKind::Agent => v1::ClientKind::Agent,
+        w::ClientKind::Script => v1::ClientKind::Script,
     }
 }
 
@@ -447,11 +460,18 @@ pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
         material: material_to(s.material) as i32,
         solid: s.solid,
         locked: s.locked,
+        text: s.text.clone(),
     }
 }
 
 pub fn object_to(o: &w::Object) -> v1::ObjectInfo {
-    v1::ObjectInfo { id: o.id, owner_id: o.owner.0.clone(), spec: Some(spec_to(&o.spec)) }
+    v1::ObjectInfo {
+        id: o.id,
+        owner_id: o.owner.0.clone(),
+        spec: Some(spec_to(&o.spec)),
+        scripted: o.scripted,
+        touchable: o.touchable,
+    }
 }
 
 pub fn chat_entry_to(e: &w::ChatEntry) -> v1::ChatEntry {
@@ -463,6 +483,7 @@ pub fn chat_entry_to(e: &w::ChatEntry) -> v1::ChatEntry {
         channel: chat_channel_to(e.channel) as i32,
         text: e.text.clone(),
         timestamp_ms: e.timestamp_ms,
+        sender_object_id: e.sender_object.unwrap_or(0),
     }
 }
 
@@ -504,6 +525,7 @@ pub fn world_info(c: &WorldConfig) -> v1::WorldInfo {
         sky: c.sky.clone(),
         time_of_day: c.time_of_day,
         ground: c.ground.clone(),
+        scripts_enabled: c.scripts_enabled,
     }
 }
 
@@ -525,6 +547,10 @@ pub fn limits_to(c: &WorldConfig) -> v1::Limits {
         run_speed: l.run_speed,
         fly_speed: l.fly_speed,
         max_observe_radius: l.max_observe_radius,
+        max_text_chars: clamp_u32(l.max_text_chars),
+        max_script_bytes: clamp_u32(l.max_script_bytes),
+        touch_radius: l.touch_radius,
+        max_scripted_objects: clamp_u32(l.max_scripted_objects),
     }
 }
 
@@ -634,7 +660,10 @@ pub fn event_body(kind: &EventKind, now_ms: i64) -> Option<S> {
         EventKind::Ack => S::Ack(v1::Ack {}),
         EventKind::UserBanned { .. }
         | EventKind::UserUnbanned { .. }
-        | EventKind::UserRoleChanged { .. } => return None,
+        | EventKind::UserRoleChanged { .. }
+        | EventKind::ObjectTouched { .. }
+        | EventKind::ScriptRequested { .. }
+        | EventKind::ScriptSubmitted { .. } => return None,
     })
 }
 
@@ -669,6 +698,8 @@ mod tests {
         w::Object {
             id,
             owner: w::UserId("owner".into()),
+            scripted: false,
+            touchable: false,
             spec: w::ObjectSpec {
                 name: "door".into(),
                 shape: w::Shape::Wedge,
@@ -679,6 +710,7 @@ mod tests {
                 material: w::Material::Glass,
                 solid: false,
                 locked: true,
+                text: String::new(),
             },
         }
     }
@@ -849,6 +881,7 @@ mod tests {
             material: Some(v1::Material::Metal as i32),
             solid: Some(true),
             locked: None,
+            text: None,
         };
         let Command::ObjectUpdate { id, patch } =
             command_from(&C::ObjectUpdate(u.clone())).unwrap()
@@ -868,6 +901,7 @@ mod tests {
                 material: Some(w::Material::Metal),
                 solid: Some(true),
                 locked: None,
+                text: None,
             }
         );
         let err =
@@ -1134,6 +1168,7 @@ mod tests {
             channel: w::ChatChannel::World,
             text: "hi".into(),
             timestamp_ms: 5,
+            sender_object: None,
         };
         let observation = w::Observation {
             observer: a.clone(),

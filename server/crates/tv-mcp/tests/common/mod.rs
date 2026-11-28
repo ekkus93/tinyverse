@@ -51,6 +51,7 @@ pub fn chat(sender: u64, user: &str, name: &str, channel: i32, text: &str) -> Ch
         channel,
         text: text.into(),
         timestamp_ms: 1_795_000_000_000,
+        sender_object_id: 0,
     }
 }
 
@@ -58,6 +59,8 @@ pub fn object(id: u64, owner: &str, name: &str, p: Vec3) -> ObjectInfo {
     ObjectInfo {
         id,
         owner_id: owner.into(),
+        scripted: false,
+        touchable: false,
         spec: Some(ObjectSpec {
             name: name.into(),
             shape: 1,
@@ -68,6 +71,7 @@ pub fn object(id: u64, owner: &str, name: &str, p: Vec3) -> ObjectInfo {
             material: 1,
             solid: true,
             locked: false,
+            text: String::new(),
         }),
     }
 }
@@ -122,6 +126,7 @@ impl Default for Script {
                     sky: "day".into(),
                     time_of_day: 13.5,
                     ground: String::new(),
+                    scripts_enabled: true,
                 }),
                 limits: Some(Limits {
                     max_message_bytes: 65536,
@@ -135,6 +140,10 @@ impl Default for Script {
                     run_speed: 8.0,
                     fly_speed: 16.0,
                     max_observe_radius: 100.0,
+                    max_text_chars: 100,
+                    max_script_bytes: 16384,
+                    touch_radius: 10.0,
+                    max_scripted_objects: 200,
                 }),
                 tick_rate_hz: 20,
                 server_time_ms: 1_795_000_000_000,

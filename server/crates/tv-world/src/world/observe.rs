@@ -129,6 +129,7 @@ fn summarize(
             let kind = match a.kind {
                 ClientKind::Human => "human",
                 ClientKind::Agent => "agent",
+                ClientKind::Script => "script",
             };
             let _ = write!(
                 out,

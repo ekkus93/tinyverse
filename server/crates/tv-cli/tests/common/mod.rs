@@ -172,6 +172,10 @@ pub fn limits() -> Limits {
         run_speed: 8.0,
         fly_speed: 16.0,
         max_observe_radius: 100.0,
+        max_text_chars: 100,
+        max_script_bytes: 16384,
+        touch_radius: 10.0,
+        max_scripted_objects: 200,
     }
 }
 
@@ -193,6 +197,7 @@ pub fn welcome(id: u64, spawn: Vec3) -> Welcome {
             sky: String::new(),
             time_of_day: 12.0,
             ground: String::new(),
+            scripts_enabled: true,
         }),
         limits: Some(limits()),
         tick_rate_hz: 20,

@@ -623,6 +623,7 @@ pub fn update_message(a: &UpdateArgs) -> ObjectUpdate {
         material: a.material,
         solid: a.solid,
         locked: a.locked,
+        text: None,
     }
 }
 

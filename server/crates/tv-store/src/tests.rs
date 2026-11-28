@@ -20,6 +20,8 @@ fn object(id: EntityId) -> Object {
     Object {
         id,
         owner: UserId::from("owner-1"),
+        scripted: false,
+        touchable: false,
         spec: ObjectSpec {
             name: format!("object {id}"),
             position: Vec3::new(id as f32, 0.5, -(id as f32)),
@@ -38,6 +40,8 @@ fn awkward_objects() -> Vec<Object> {
             objects.push(Object {
                 id,
                 owner: UserId::from(format!("user-{}", si % 3).as_str()),
+                scripted: false,
+                touchable: false,
                 spec: ObjectSpec {
                     name: match mi {
                         0 => String::new(),
@@ -54,6 +58,7 @@ fn awkward_objects() -> Vec<Object> {
                     material,
                     solid: si % 2 == 0,
                     locked: mi % 2 == 1,
+                    text: String::new(),
                 },
             });
             id += 1;
@@ -118,6 +123,7 @@ fn upsert_replaces_and_delete_removes() {
         material: Material::Glass,
         solid: false,
         locked: true,
+        text: String::new(),
     };
     // Unknown ids (including one SQLite cannot even hold) are ignored.
     store.save_objects(&[changed.clone()], &[3, 77, u64::MAX], 4).unwrap();
@@ -497,6 +503,8 @@ fn version_1_file_written_by_hand_opens() {
         vec![Object {
             id: 7,
             owner: UserId::from("u-1"),
+            scripted: false,
+            touchable: false,
             spec: ObjectSpec {
                 name: "hut".to_owned(),
                 shape: Shape::Wedge,
@@ -507,6 +515,7 @@ fn version_1_file_written_by_hand_opens() {
                 material: Material::Metal,
                 solid: true,
                 locked: false,
+                text: String::new(),
             },
         }]
     );

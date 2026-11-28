@@ -45,6 +45,10 @@ impl From<String> for UserId {
 pub enum ClientKind {
     Human,
     Agent,
+    /// A script speaking through its object. Only ever the
+    /// [`ChatEntry::sender_kind`] of chat spoken by an object; never the kind
+    /// of an avatar.
+    Script,
 }
 
 /// What a user may do. Ordered: each role includes the ones before it, so
@@ -176,6 +180,9 @@ pub struct ObjectSpec {
     pub solid: bool,
     /// Only its owner and world owners may edit or delete it.
     pub locked: bool,
+    /// Floating text drawn above the object, at most
+    /// [`Limits::max_text_chars`] characters. Empty means none.
+    pub text: String,
 }
 
 impl Default for ObjectSpec {
@@ -190,6 +197,7 @@ impl Default for ObjectSpec {
             material: Material::Matte,
             solid: true,
             locked: false,
+            text: String::new(),
         }
     }
 }
@@ -201,6 +209,21 @@ pub struct Object {
     /// The user who created it.
     pub owner: UserId,
     pub spec: ObjectSpec,
+    /// The object has a script, running or failed. Never set by a command:
+    /// the host reports it with [`crate::World::set_script_flags`]. Not
+    /// persisted with the object; the host sets it again when it loads the
+    /// scripts.
+    pub scripted: bool,
+    /// Its script is running and reacts to [`crate::Command::ObjectTouch`].
+    /// Set and kept like `scripted`.
+    pub touchable: bool,
+}
+
+impl Object {
+    /// An object without a script.
+    pub fn new(id: EntityId, owner: UserId, spec: ObjectSpec) -> Self {
+        Object { id, owner, spec, scripted: false, touchable: false }
+    }
 }
 
 /// A partial change to an object. `None` leaves the property as it is.
@@ -215,11 +238,14 @@ pub struct ObjectPatch {
     pub material: Option<Material>,
     pub solid: Option<bool>,
     pub locked: Option<bool>,
+    /// `Some("")` removes the floating text.
+    pub text: Option<String>,
 }
 
 /// One line of chat.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChatEntry {
+    /// The avatar that spoke, or 0 when an object spoke.
     pub sender_avatar: EntityId,
     pub sender_user: UserId,
     pub sender_name: String,
@@ -227,6 +253,10 @@ pub struct ChatEntry {
     pub channel: ChatChannel,
     pub text: String,
     pub timestamp_ms: i64,
+    /// The object whose script spoke, or `None` for an avatar. For an object,
+    /// `sender_user` is the object's owner, `sender_name` the object's name
+    /// ("Object" if it has none) and `sender_kind` [`ClientKind::Script`].
+    pub sender_object: Option<EntityId>,
 }
 
 /// Something seen by an observer.
@@ -280,6 +310,14 @@ pub struct Limits {
     pub max_observe_radius: f32,
     /// Most avatars and most objects listed in one observation.
     pub max_observed: usize,
+    /// Longest floating text of an object, in characters.
+    pub max_text_chars: usize,
+    /// Largest script source, in bytes of UTF-8.
+    pub max_script_bytes: usize,
+    /// Most objects that may carry a script.
+    pub max_scripted_objects: usize,
+    /// How close an avatar must be to an object to touch it, in metres.
+    pub touch_radius: f32,
 }
 
 impl Default for Limits {
@@ -299,6 +337,10 @@ impl Default for Limits {
             default_observe_radius: 30.0,
             max_observe_radius: 100.0,
             max_observed: 50,
+            max_text_chars: 100,
+            max_script_bytes: 16 * 1024,
+            max_scripted_objects: 200,
+            touch_radius: 10.0,
         }
     }
 }
@@ -326,6 +368,9 @@ pub struct WorldConfig {
     pub chat_retention_ms: i64,
     /// Most world chat messages kept, whatever their age.
     pub chat_history_max: usize,
+    /// Scripts run in this world. When false, `ScriptSet` is refused and no
+    /// object is touchable.
+    pub scripts_enabled: bool,
 }
 
 impl Default for WorldConfig {
@@ -343,6 +388,7 @@ impl Default for WorldConfig {
             limits: Limits::default(),
             chat_retention_ms: 3 * 60 * 60 * 1000,
             chat_history_max: 1000,
+            scripts_enabled: true,
         }
     }
 }
