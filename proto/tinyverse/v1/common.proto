@@ -41,6 +41,9 @@ enum ClientKind {
   CLIENT_KIND_UNSPECIFIED = 0;
   CLIENT_KIND_HUMAN = 1;
   CLIENT_KIND_AGENT = 2;
+  // A script speaking through its object. Only ever seen as
+  // ChatEntry.sender_kind; never valid in Hello.
+  CLIENT_KIND_SCRIPT = 3;
 }
 
 // What a user may do in this world. Ordered: each role includes the ones before it.
@@ -121,6 +124,21 @@ enum ErrorCode {
   // Too many messages of this type; slow down.
   ERROR_CODE_RATE_LIMITED = 12;
   ERROR_CODE_INTERNAL = 13;
+  // Scripting is switched off in this world.
+  ERROR_CODE_SCRIPT = 14;
+}
+
+// What the script of an object is doing.
+enum ScriptState {
+  SCRIPT_STATE_UNSPECIFIED = 0;
+  // The object has no script.
+  SCRIPT_STATE_NONE = 1;
+  SCRIPT_STATE_RUNNING = 2;
+  // It did not compile, raised an error, or kept exceeding its limits.
+  // Saving it again restarts it.
+  SCRIPT_STATE_FAILED = 3;
+  // The object has a script but scripting is switched off in this world.
+  SCRIPT_STATE_DISABLED = 4;
 }
 
 // How an avatar looks. Until real models arrive only body_color is drawn.
@@ -182,6 +200,9 @@ message ObjectSpec {
   bool solid = 8;
   // Only the owner of the object and world owners may edit or delete it.
   bool locked = 9;
+  // Floating text drawn above the object, at most Limits.max_text_chars
+  // characters. Empty means none.
+  string text = 10;
 }
 
 // An object that exists in the world.
@@ -191,11 +212,16 @@ message ObjectInfo {
   // User id of the creator.
   string owner_id = 2;
   ObjectSpec spec = 3;
+  // The object has a script (running or failed). Set by the server only.
+  bool scripted = 4;
+  // Its script is running and reacts to ObjectTouch. Set by the server only.
+  bool touchable = 5;
 }
 
 // One line of chat.
 message ChatEntry {
   // Avatar that spoke. May no longer be present when read from history.
+  // 0 when an object spoke (see sender_object_id).
   uint64 sender_avatar_id = 1;
   string sender_user_id = 2;
   string sender_name = 3;
@@ -203,6 +229,10 @@ message ChatEntry {
   ChatChannel channel = 5;
   string text = 6;
   int64 timestamp_ms = 7;
+  // The object whose script spoke, or 0 for an avatar. For an object,
+  // sender_user_id is the object's owner, sender_name the object's name and
+  // sender_kind CLIENT_KIND_SCRIPT.
+  uint64 sender_object_id = 8;
 }
 
 // Static description of the world, sent once in Welcome.
@@ -224,6 +254,9 @@ message WorldInfo {
   // "paving"); empty means the default grid. Only the look changes: the ground
   // is still a flat plane at y = 0 that avatars walk on.
   string ground = 9;
+  // Scripts run in this world. When false, ScriptSet is refused and no
+  // object is touchable.
+  bool scripts_enabled = 10;
 }
 
 // The limits the server enforces, so clients can validate before sending.
@@ -241,4 +274,12 @@ message Limits {
   float fly_speed = 10;
   // Largest radius accepted by Observe.
   float max_observe_radius = 11;
+  // Longest ObjectSpec.text, in characters.
+  uint32 max_text_chars = 12;
+  // Largest script source, in bytes of UTF-8.
+  uint32 max_script_bytes = 13;
+  // How close an avatar must be to an object to touch it, in metres.
+  float touch_radius = 14;
+  // Most objects that may carry a script.
+  uint32 max_scripted_objects = 15;
 }

@@ -43,6 +43,7 @@ fn local_chat_reaches_avatars_within_the_radius_including_the_speaker() {
             channel: ChatChannel::Local,
             text: "hello".into(),
             timestamp_ms: T0,
+            sender_object: None,
         }
     );
     assert!(w.chat_history(0, 0, T0).is_empty(), "local chat is never retained");

@@ -251,6 +251,7 @@ fn expand(entry: ObjectEntry, out: &mut Vec<ObjectSpec>) -> anyhow::Result<()> {
         material: material(&entry.material)?,
         solid: entry.solid,
         locked: entry.locked,
+        text: String::new(),
     };
     let step = Vec3::from(entry.step);
     for p in positions {

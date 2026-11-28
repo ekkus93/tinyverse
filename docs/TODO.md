@@ -223,7 +223,7 @@ Everything else depends on this. Do not parallelise.
 - [ ] Windows and Mac clients
 - [ ] Mobile clients
 
-## Milestone M5: scripting (proposed, waiting for approval of SPEC 14)
+## Milestone M5: scripting (approved 2026-11-28)
 
 Scripts are Lua, run on the server, one per object (SPEC 14). The contract
 step comes first and is done by the coordinator; the wave after it runs in
@@ -231,16 +231,16 @@ parallel; integration is serial.
 
 ### Wave 9 (serial, coordinator)
 
-- [ ] **M5.0 Contracts** — proto: `ObjectSpec.text`, `ObjectInfo.scripted` and `touchable`, `ObjectTouch`, `ScriptSet`, `ScriptGet`, `ScriptInfo`, `CLIENT_KIND_SCRIPT`, `ChatEntry.sender_object_id`, `ERROR_CODE_SCRIPT`; regenerate C#. `tv-world` public types: a touch command and event, the text property, chat spoken by an object. `tv-store` API: script and script-data functions with `todo!()` bodies. A `tv-script` crate with its public API (engine, events in, actions out) and `todo!()` bodies. Done when the workspace compiles and `scripts/check.sh` passes.
+- [x] **M5.0 Contracts** — proto: `ObjectSpec.text`, `ObjectInfo.scripted` and `touchable`, `ObjectTouch`, `ScriptSet`, `ScriptGet`, `ScriptInfo`, `CLIENT_KIND_SCRIPT`, `ChatEntry.sender_object_id`, `ERROR_CODE_SCRIPT`; regenerate C#. `tv-world` public types: a touch command and event, the text property, chat spoken by an object. `tv-store` API: script and script-data functions with `todo!()` bodies. A `tv-script` crate with its public API (engine, events in, actions out) and `todo!()` bodies. Done when the workspace compiles and `scripts/check.sh` passes.
 
 ### Wave 10 (parallel)
 
 - [ ] **M5.A Script engine** — Rust, owns `server/crates/tv-script/`. Lua 5.4 through `mlua` (vendored), one state per object, the sandboxed library set, the API of SPEC 14.4 as actions returned to the caller, the limits of SPEC 14.5 (instruction budget, memory cap, queue, rates), error capture with line numbers. Done when unit tests cover every event, every API function, every limit, and hostile scripts (endless loop, memory bomb, deep recursion, huge strings, attempts to reach `io`/`os`/`load`).
 - [ ] **M5.B World rules** — Rust, owns `tv-world`. Touch (distance check, any role), floating text validation, object chat, permissions for reading and writing scripts, the scripted-object limit. Done when unit tests cover each rule and its error codes.
 - [ ] **M5.C Storage** — Rust, owns `tv-store`. Migration adding `scripts` and `script_data`; load, save, delete with the object; old worlds open unchanged. Done when tests cover the migration from the current schema and a round trip.
-- [ ] **M5.D Unity: touch and floating text** — C#, owns `World/` and `Avatar/` additions. Highlight and hand cursor on touchable objects outside build mode, click to touch, floating text above objects. Done when EditMode and PlayMode tests pass with a fake session.
-- [ ] **M5.E Unity: script editor** — C#, owns `UI/Script/` and the `Build/` panel section. Multi-line editor, Save, Remove, state and error line. Done when UI tests pass with a fake session.
-- [ ] **M5.F Example scripts** — Lua, owns `scripts/lua/`. Door, lamp, greeter campfire, clock sign, counting button, each with a comment header. Done when each loads in the engine's test harness (after M5.A) without error.
+- [ ] **M5.D Unity: touch and floating text** — C#, owns `World/`. Highlight and hand cursor on touchable objects outside build mode, click to touch, floating text above objects. Done when EditMode and PlayMode tests pass with a fake session.
+- [ ] **M5.E Unity: script editor** — C#, owns `UI/Script/`, `UI/Build/` and `Build/`. Multi-line editor, Save, Remove, state and error line; a field for the object's floating text. Done when UI tests pass with a fake session.
+- [ ] **M5.F Example scripts** (done by the M5.A task, which knows the engine) — Lua, owns `scripts/lua/`. Door, lamp, greeter campfire, clock sign, counting button, each with a comment header. Done when each loads in the engine's test harness (after M5.A) without error.
 
 ### Wave 11 (serial)
 

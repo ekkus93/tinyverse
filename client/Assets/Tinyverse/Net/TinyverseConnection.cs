@@ -49,6 +49,9 @@ namespace Tinyverse.Net
         public event Action<P.Observation, uint> Observation;
         public event Action<P.Error, uint> Error;
         public event Action<P.Kicked, uint> Kicked;
+        /// <summary>The script of an object: the reply to GetScript and SetScript, or (replyTo 0)
+        /// the news that a running script of an object you own has failed.</summary>
+        public event Action<P.ScriptInfo, uint> ScriptInfo;
 
         /// <summary>Raised after the Snapshot event of the chunk flagged <c>last</c>.</summary>
         public event Action<SnapshotState> SnapshotComplete;
@@ -659,6 +662,7 @@ namespace Tinyverse.Net
                 case P.ServerMessage.BodyOneofCase.Observation: Observation?.Invoke(msg.Observation, r); break;
                 case P.ServerMessage.BodyOneofCase.Error: Error?.Invoke(msg.Error, r); break;
                 case P.ServerMessage.BodyOneofCase.Kicked: Kicked?.Invoke(msg.Kicked, r); break;
+                case P.ServerMessage.BodyOneofCase.ScriptInfo: ScriptInfo?.Invoke(msg.ScriptInfo, r); break;
             }
         }
 
@@ -760,6 +764,18 @@ namespace Tinyverse.Net
 
         public uint DeleteObject(ulong id) =>
             Send(new P.ClientMessage { ObjectDelete = new P.ObjectDelete { Id = id } });
+
+        /// <summary>Touch an object, as a click does. Answered by Ack or Error.</summary>
+        public uint TouchObject(ulong objectId) =>
+            Send(new P.ClientMessage { ObjectTouch = new P.ObjectTouch { ObjectId = objectId } });
+
+        /// <summary>Ask for the script of an object. Answered by ScriptInfo or Error.</summary>
+        public uint GetScript(ulong objectId) =>
+            Send(new P.ClientMessage { ScriptGet = new P.ScriptGet { ObjectId = objectId } });
+
+        /// <summary>Give an object a script; an empty source removes it. Answered by ScriptInfo or Error.</summary>
+        public uint SetScript(ulong objectId, string source) =>
+            Send(new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = objectId, Source = source ?? "" } });
 
         public uint Observe(float radius = 0) =>
             Send(new P.ClientMessage { Observe = new P.Observe { Radius = radius } });

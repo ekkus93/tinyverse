@@ -204,6 +204,7 @@ fn update_applies_only_present_fields() {
             material: Some(Material::Emissive),
             solid: Some(false),
             locked: Some(true),
+            text: None,
         },
     )
     .unwrap();
@@ -221,6 +222,7 @@ fn update_applies_only_present_fields() {
             material: Material::Emissive,
             solid: false,
             locked: true,
+            text: String::new(),
         }
     );
     assert_eq!(w.object(id), Some(&after));
@@ -338,11 +340,11 @@ fn permission_matrix() {
             for locked in [false, true] {
                 for op in [Op::Update, Op::Delete, Op::ToggleLock, Op::SameLock] {
                     let owner_user = if own { "actor" } else { "someone-else" };
-                    let object = Object {
-                        id: 1,
-                        owner: owner_user.into(),
-                        spec: ObjectSpec { locked, ..Default::default() },
-                    };
+                    let object = Object::new(
+                        1,
+                        owner_user.into(),
+                        ObjectSpec { locked, ..Default::default() },
+                    );
                     let mut w = World::new(WorldConfig::default(), vec![object.clone()], 10);
                     let actor = join(&mut w, "actor", role);
                     let command = match op {
@@ -389,7 +391,7 @@ fn permission_matrix() {
 
 #[test]
 fn a_builder_cannot_sneak_a_lock_change_into_an_edit() {
-    let object = Object { id: 1, owner: "other".into(), spec: ObjectSpec::default() };
+    let object = Object::new(1, "other".into(), ObjectSpec::default());
     let mut w = World::new(WorldConfig::default(), vec![object.clone()], 10);
     let b = join(&mut w, "b", Role::Builder);
     let patch =

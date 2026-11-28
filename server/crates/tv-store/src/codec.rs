@@ -74,6 +74,8 @@ pub(crate) fn kind_name(kind: ClientKind) -> &'static str {
     match kind {
         ClientKind::Human => "human",
         ClientKind::Agent => "agent",
+        // Never the kind of a user; only chat spoken by an object carries it.
+        ClientKind::Script => "script",
     }
 }
 
@@ -110,10 +112,10 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
     let material = parse_material(&material)
         .ok_or_else(|| corrupt(format!("unknown material {material:?}")))?;
 
-    Ok(Object {
+    Ok(Object::new(
         id,
-        owner: text(1)?.into(),
-        spec: ObjectSpec {
+        text(1)?.into(),
+        ObjectSpec {
             name: text(2)?,
             shape,
             position: Vec3::new(real(4)?, real(5)?, real(6)?),
@@ -123,8 +125,10 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
             material,
             solid: flag(19)?,
             locked: flag(20)?,
+            // Not stored yet: the column arrives with the scripting migration (M5.C).
+            text: String::new(),
         },
-    })
+    ))
 }
 
 /// Columns read by [`user_from_row`], in order.

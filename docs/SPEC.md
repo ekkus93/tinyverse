@@ -431,10 +431,11 @@ Decided on 2026-11-26:
 - Avatars are realistic people, not stylised (section 5.2).
 - The host keeps `world` chat for a few hours, in memory only (section 5.4).
 
-## 14. Scripting (proposed design, not built yet)
+## 14. Scripting
 
-Status: proposed on 2026-11-28, waiting for the owner's approval. The task
-breakdown is milestone M5 in `docs/TODO.md`.
+Status: approved on 2026-11-28; the contracts (protocol, `tv-world` types,
+`tv-store` and `tv-script` APIs) are in place and the rest is being built as
+milestone M5 in `docs/TODO.md`.
 
 ### 14.1 What it is for
 
@@ -453,8 +454,13 @@ quizzes and simple games such as tag or hide-and-seek scoreboards.
   truth and means a visitor cannot be attacked by a script.
 - A new crate `tv-script` holds the engine. `tv-world` stays a pure rules
   engine: the server's world task feeds events to the script engine and
-  applies what scripts ask for through `World::apply`, acting as the object's
-  owner. A script can therefore do nothing its owner could not do by hand.
+  applies what scripts ask for through `World::script_update` and
+  `World::script_say`. A script acts as the object's owner on its own object
+  only (the owner need not be present), so it can do nothing its owner could
+  not do by hand. It may not change the object's shape or lock.
+- The engine is pure and synchronous like `tv-world`. Touches and chat are
+  queued; `Engine::tick`, called once per world tick, fires timers, runs the
+  waiting events and returns the actions scripts asked for.
 - Each scripted object has its own Lua state, so scripts cannot read or
   disturb each other.
 
@@ -520,7 +526,10 @@ A bad script must not be able to freeze or fill the world.
 | Timers per script | 16 |
 | Scripted objects per world | 200 |
 
-A script that fails (syntax error, runtime error, limit hit three times in a
+Calls beyond a rate limit do nothing and return `false` to the script. An
+event that runs out of instructions or memory is aborted.
+
+A script that fails (syntax error, runtime error, three aborted events in a
 row) stops and is marked as failed. The error text and line number are kept
 with the object and shown to its owner in the script editor; saving the
 script again restarts it.
@@ -532,34 +541,50 @@ script again restarts it.
 - Read and write a script: whoever may edit the object under the existing
   rules (builders on their own and unlocked objects, owners on any). The
   source is sent only to people who may edit the object, not to everyone.
+- A script that does not compile is still stored, and reported as failed with
+  its error, so its author does not lose the text.
 - The host can switch scripting off for a world (`scripts = false` in
-  `world.toml`, or `--no-scripts`). It is on by default.
+  `world.toml`, or `--no-scripts`). It is on by default. With scripting off,
+  no script runs, nothing is touchable, scripts can still be read, and
+  setting one is refused with `ERROR_CODE_SCRIPT`.
 
 ### 14.7 Protocol additions
 
 Fields and messages are only added, as always.
 
-- `ObjectSpec.text` (floating text). `ObjectInfo.scripted` and
-  `ObjectInfo.touchable` (the script defines `on_touch`), so clients can show
-  that an object reacts to a click.
+- `ObjectSpec.text` and `ObjectUpdate.text` (floating text).
+  `ObjectInfo.scripted` and `ObjectInfo.touchable` (the script is running and
+  defines `on_touch`), so clients can show that an object reacts to a click.
+- `WorldInfo.scripts_enabled`, and `Limits.max_text_chars`,
+  `max_script_bytes`, `touch_radius` and `max_scripted_objects`.
 - Client messages: `ObjectTouch { object_id }`, `ScriptSet { object_id,
   source }` (empty source removes the script), `ScriptGet { object_id }`.
 - Server messages: `ScriptInfo { object_id, source, state, error, error_line }`
   in reply to `ScriptGet` and `ScriptSet`, and pushed to the owner when a
-  running script fails.
+  running script fails. `state` is a `ScriptState`: none, running, failed or
+  disabled. `ObjectTouch` is answered by `Ack`.
+- `ObjectUpdated.by_avatar_id` is 0 when the object's own script made the
+  change.
 - `ClientKind` gains `CLIENT_KIND_SCRIPT`, and `ChatEntry` gains
   `sender_object_id`, for chat spoken by objects.
-- New error code `ERROR_CODE_SCRIPT` for a script that does not compile.
+- New error code `ERROR_CODE_SCRIPT`: scripting is switched off in this world.
 
 These are changes to the frozen proto schema and to `tv-world`'s public types
-(a touch command and event, the new object properties). The coordinator makes
-them first, as in M0, before the parallel tasks start.
+(commands `ObjectTouch`, `ScriptGet`, `ScriptSet`; host events
+`ObjectTouched`, `ScriptRequested`, `ScriptSubmitted`; host entry points
+`set_script_flags`, `script_update`, `script_say`; the new object
+properties). The coordinator made them first, as in M0, before the parallel
+tasks started. The world never holds a script's source: it checks the rules
+and hands the request to the host as an event.
 
 ### 14.8 Storage
 
 `tv-store` gains two tables through a `PRAGMA user_version` migration:
-`scripts` (object id, source, enabled) and `script_data` (object id, key,
-value). Deleting an object deletes both. Old worlds open unchanged.
+`scripts` (object id, source) and `script_data` (object id, key, value), and
+the `objects` table gains a `text` column. Deleting an object deletes its
+script and data; replacing a script keeps its data. Whether a script is
+running is not stored: scripts are compiled again when the world starts. Old
+worlds open unchanged.
 
 ### 14.9 Client and agents
 

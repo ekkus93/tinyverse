@@ -32,6 +32,7 @@ impl World {
             channel,
             text: text.to_owned(),
             timestamp_ms: now_ms,
+            sender_object: None,
         };
 
         let audience = match channel {

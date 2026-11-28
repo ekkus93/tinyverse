@@ -52,7 +52,7 @@ impl World {
             )));
         }
         let id = self.allocate_id();
-        let object = Object { id, owner, spec };
+        let object = Object::new(id, owner, spec);
         self.objects.insert(id, object.clone());
         Ok(vec![Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor })])
     }
@@ -81,6 +81,7 @@ impl World {
             material: patch.material.unwrap_or(old.material),
             solid: patch.solid.unwrap_or(old.solid),
             locked: patch.locked.unwrap_or(old.locked),
+            text: patch.text.unwrap_or_else(|| old.text.clone()),
         };
         let spec = validate::object_spec(&self.config, merged)?;
 

@@ -26,4 +26,7 @@ pub enum WorldError {
     /// A world limit was reached.
     #[error("limit exceeded: {0}")]
     LimitExceeded(String),
+    /// Scripting is switched off in this world.
+    #[error("scripting is switched off in this world")]
+    ScriptsDisabled,
 }

@@ -25,7 +25,7 @@ namespace Tinyverse.Proto {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
             "Chl0aW55dmVyc2UvdjEvY2xpZW50LnByb3RvEgx0aW55dmVyc2UudjEaGXRp",
-            "bnl2ZXJzZS92MS9jb21tb24ucHJvdG8i+gQKDUNsaWVudE1lc3NhZ2USCwoD",
+            "bnl2ZXJzZS92MS9jb21tb24ucHJvdG8iiwYKDUNsaWVudE1lc3NhZ2USCwoD",
             "c2VxGAEgASgNEiQKBWhlbGxvGAogASgLMhMudGlueXZlcnNlLnYxLkhlbGxv",
             "SAASMQoMYXZhdGFyX3N0YXRlGAsgASgLMhkudGlueXZlcnNlLnYxLkF2YXRh",
             "clN0YXRlSAASJwoHbW92ZV90bxgMIAEoCzIULnRpbnl2ZXJzZS52MS5Nb3Zl",
@@ -39,43 +39,50 @@ namespace Tinyverse.Proto {
             "ASgLMhUudGlueXZlcnNlLnYxLk9ic2VydmVIABI1Cg5zZXRfYXBwZWFyYW5j",
             "ZRgUIAEoCzIbLnRpbnl2ZXJzZS52MS5TZXRBcHBlYXJhbmNlSAASJAoFYWRt",
             "aW4YFSABKAsyEy50aW55dmVyc2UudjEuQWRtaW5IABIiCgRwaW5nGBYgASgL",
-            "MhIudGlueXZlcnNlLnYxLlBpbmdIAEIGCgRib2R5IrsBCgVIZWxsbxIYChBw",
-            "cm90b2NvbF92ZXJzaW9uGAEgASgNEiYKBGtpbmQYAiABKA4yGC50aW55dmVy",
-            "c2UudjEuQ2xpZW50S2luZBIMCgRuYW1lGAMgASgJEhAKCHBhc3N3b3JkGAQg",
-            "ASgJEg0KBXRva2VuGAUgASgJEiwKCmFwcGVhcmFuY2UYBiABKAsyGC50aW55",
-            "dmVyc2UudjEuQXBwZWFyYW5jZRITCgtjbGllbnRfbmFtZRgHIAEoCSI/CgtB",
-            "dmF0YXJTdGF0ZRIwCgl0cmFuc2Zvcm0YASABKAsyHS50aW55dmVyc2UudjEu",
-            "QXZhdGFyVHJhbnNmb3JtIlIKBk1vdmVUbxIiCgZ0YXJnZXQYASABKAsyEi50",
-            "aW55dmVyc2UudjEuVmVjMxIkCgRtb2RlGAIgASgOMhYudGlueXZlcnNlLnYx",
-            "Lk1vdmVNb2RlIgYKBFN0b3AiQAoEQ2hhdBIqCgdjaGFubmVsGAEgASgOMhku",
-            "dGlueXZlcnNlLnYxLkNoYXRDaGFubmVsEgwKBHRleHQYAiABKAkiNQoSQ2hh",
-            "dEhpc3RvcnlSZXF1ZXN0EhAKCHNpbmNlX21zGAEgASgDEg0KBWxpbWl0GAIg",
-            "ASgNIjYKDE9iamVjdENyZWF0ZRImCgRzcGVjGAEgASgLMhgudGlueXZlcnNl",
-            "LnYxLk9iamVjdFNwZWMi9gIKDE9iamVjdFVwZGF0ZRIKCgJpZBgBIAEoBBIR",
-            "CgRuYW1lGAIgASgJSACIAQESJwoFc2hhcGUYAyABKA4yEy50aW55dmVyc2Uu",
-            "djEuU2hhcGVIAYgBARIkCghwb3NpdGlvbhgEIAEoCzISLnRpbnl2ZXJzZS52",
-            "MS5WZWMzEiQKCHJvdGF0aW9uGAUgASgLMhIudGlueXZlcnNlLnYxLlF1YXQS",
-            "IQoFc2NhbGUYBiABKAsyEi50aW55dmVyc2UudjEuVmVjMxIiCgVjb2xvchgH",
-            "IAEoCzITLnRpbnl2ZXJzZS52MS5Db2xvchItCghtYXRlcmlhbBgIIAEoDjIW",
-            "LnRpbnl2ZXJzZS52MS5NYXRlcmlhbEgCiAEBEhIKBXNvbGlkGAkgASgISAOI",
-            "AQESEwoGbG9ja2VkGAogASgISASIAQFCBwoFX25hbWVCCAoGX3NoYXBlQgsK",
-            "CV9tYXRlcmlhbEIICgZfc29saWRCCQoHX2xvY2tlZCIaCgxPYmplY3REZWxl",
-            "dGUSCgoCaWQYASABKAQiGQoHT2JzZXJ2ZRIOCgZyYWRpdXMYASABKAIiPQoN",
-            "U2V0QXBwZWFyYW5jZRIsCgphcHBlYXJhbmNlGAEgASgLMhgudGlueXZlcnNl",
-            "LnYxLkFwcGVhcmFuY2Ui6QIKBUFkbWluEigKBGtpY2sYASABKAsyGC50aW55",
-            "dmVyc2UudjEuQWRtaW4uS2lja0gAEiYKA2JhbhgCIAEoCzIXLnRpbnl2ZXJz",
-            "ZS52MS5BZG1pbi5CYW5IABIqCgV1bmJhbhgDIAEoCzIZLnRpbnl2ZXJzZS52",
-            "MS5BZG1pbi5VbmJhbkgAEi8KCHNldF9yb2xlGAQgASgLMhsudGlueXZlcnNl",
-            "LnYxLkFkbWluLlNldFJvbGVIABonCgRLaWNrEg8KB3VzZXJfaWQYASABKAkS",
-            "DgoGcmVhc29uGAIgASgJGiYKA0JhbhIPCgd1c2VyX2lkGAEgASgJEg4KBnJl",
-            "YXNvbhgCIAEoCRoYCgVVbmJhbhIPCgd1c2VyX2lkGAEgASgJGjwKB1NldFJv",
-            "bGUSDwoHdXNlcl9pZBgBIAEoCRIgCgRyb2xlGAIgASgOMhIudGlueXZlcnNl",
-            "LnYxLlJvbGVCCAoGYWN0aW9uIh4KBFBpbmcSFgoOY2xpZW50X3RpbWVfbXMY",
-            "ASABKANCEqoCD1Rpbnl2ZXJzZS5Qcm90b2IGcHJvdG8z"));
+            "MhIudGlueXZlcnNlLnYxLlBpbmdIABIxCgxvYmplY3RfdG91Y2gYFyABKAsy",
+            "GS50aW55dmVyc2UudjEuT2JqZWN0VG91Y2hIABItCgpzY3JpcHRfc2V0GBgg",
+            "ASgLMhcudGlueXZlcnNlLnYxLlNjcmlwdFNldEgAEi0KCnNjcmlwdF9nZXQY",
+            "GSABKAsyFy50aW55dmVyc2UudjEuU2NyaXB0R2V0SABCBgoEYm9keSK7AQoF",
+            "SGVsbG8SGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRImCgRraW5kGAIgASgO",
+            "MhgudGlueXZlcnNlLnYxLkNsaWVudEtpbmQSDAoEbmFtZRgDIAEoCRIQCghw",
+            "YXNzd29yZBgEIAEoCRINCgV0b2tlbhgFIAEoCRIsCgphcHBlYXJhbmNlGAYg",
+            "ASgLMhgudGlueXZlcnNlLnYxLkFwcGVhcmFuY2USEwoLY2xpZW50X25hbWUY",
+            "ByABKAkiPwoLQXZhdGFyU3RhdGUSMAoJdHJhbnNmb3JtGAEgASgLMh0udGlu",
+            "eXZlcnNlLnYxLkF2YXRhclRyYW5zZm9ybSJSCgZNb3ZlVG8SIgoGdGFyZ2V0",
+            "GAEgASgLMhIudGlueXZlcnNlLnYxLlZlYzMSJAoEbW9kZRgCIAEoDjIWLnRp",
+            "bnl2ZXJzZS52MS5Nb3ZlTW9kZSIGCgRTdG9wIkAKBENoYXQSKgoHY2hhbm5l",
+            "bBgBIAEoDjIZLnRpbnl2ZXJzZS52MS5DaGF0Q2hhbm5lbBIMCgR0ZXh0GAIg",
+            "ASgJIjUKEkNoYXRIaXN0b3J5UmVxdWVzdBIQCghzaW5jZV9tcxgBIAEoAxIN",
+            "CgVsaW1pdBgCIAEoDSI2CgxPYmplY3RDcmVhdGUSJgoEc3BlYxgBIAEoCzIY",
+            "LnRpbnl2ZXJzZS52MS5PYmplY3RTcGVjIpIDCgxPYmplY3RVcGRhdGUSCgoC",
+            "aWQYASABKAQSEQoEbmFtZRgCIAEoCUgAiAEBEicKBXNoYXBlGAMgASgOMhMu",
+            "dGlueXZlcnNlLnYxLlNoYXBlSAGIAQESJAoIcG9zaXRpb24YBCABKAsyEi50",
+            "aW55dmVyc2UudjEuVmVjMxIkCghyb3RhdGlvbhgFIAEoCzISLnRpbnl2ZXJz",
+            "ZS52MS5RdWF0EiEKBXNjYWxlGAYgASgLMhIudGlueXZlcnNlLnYxLlZlYzMS",
+            "IgoFY29sb3IYByABKAsyEy50aW55dmVyc2UudjEuQ29sb3ISLQoIbWF0ZXJp",
+            "YWwYCCABKA4yFi50aW55dmVyc2UudjEuTWF0ZXJpYWxIAogBARISCgVzb2xp",
+            "ZBgJIAEoCEgDiAEBEhMKBmxvY2tlZBgKIAEoCEgEiAEBEhEKBHRleHQYCyAB",
+            "KAlIBYgBAUIHCgVfbmFtZUIICgZfc2hhcGVCCwoJX21hdGVyaWFsQggKBl9z",
+            "b2xpZEIJCgdfbG9ja2VkQgcKBV90ZXh0IhoKDE9iamVjdERlbGV0ZRIKCgJp",
+            "ZBgBIAEoBCIgCgtPYmplY3RUb3VjaBIRCglvYmplY3RfaWQYASABKAQiLgoJ",
+            "U2NyaXB0U2V0EhEKCW9iamVjdF9pZBgBIAEoBBIOCgZzb3VyY2UYAiABKAki",
+            "HgoJU2NyaXB0R2V0EhEKCW9iamVjdF9pZBgBIAEoBCIZCgdPYnNlcnZlEg4K",
+            "BnJhZGl1cxgBIAEoAiI9Cg1TZXRBcHBlYXJhbmNlEiwKCmFwcGVhcmFuY2UY",
+            "ASABKAsyGC50aW55dmVyc2UudjEuQXBwZWFyYW5jZSLpAgoFQWRtaW4SKAoE",
+            "a2ljaxgBIAEoCzIYLnRpbnl2ZXJzZS52MS5BZG1pbi5LaWNrSAASJgoDYmFu",
+            "GAIgASgLMhcudGlueXZlcnNlLnYxLkFkbWluLkJhbkgAEioKBXVuYmFuGAMg",
+            "ASgLMhkudGlueXZlcnNlLnYxLkFkbWluLlVuYmFuSAASLwoIc2V0X3JvbGUY",
+            "BCABKAsyGy50aW55dmVyc2UudjEuQWRtaW4uU2V0Um9sZUgAGicKBEtpY2sS",
+            "DwoHdXNlcl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkaJgoDQmFuEg8KB3Vz",
+            "ZXJfaWQYASABKAkSDgoGcmVhc29uGAIgASgJGhgKBVVuYmFuEg8KB3VzZXJf",
+            "aWQYASABKAkaPAoHU2V0Um9sZRIPCgd1c2VyX2lkGAEgASgJEiAKBHJvbGUY",
+            "AiABKA4yEi50aW55dmVyc2UudjEuUm9sZUIICgZhY3Rpb24iHgoEUGluZxIW",
+            "Cg5jbGllbnRfdGltZV9tcxgBIAEoA0ISqgIPVGlueXZlcnNlLlByb3RvYgZw",
+            "cm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Tinyverse.Proto.CommonReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ClientMessage), global::Tinyverse.Proto.ClientMessage.Parser, new[]{ "Seq", "Hello", "AvatarState", "MoveTo", "Stop", "Chat", "ChatHistoryRequest", "ObjectCreate", "ObjectUpdate", "ObjectDelete", "Observe", "SetAppearance", "Admin", "Ping" }, new[]{ "Body" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ClientMessage), global::Tinyverse.Proto.ClientMessage.Parser, new[]{ "Seq", "Hello", "AvatarState", "MoveTo", "Stop", "Chat", "ChatHistoryRequest", "ObjectCreate", "ObjectUpdate", "ObjectDelete", "Observe", "SetAppearance", "Admin", "Ping", "ObjectTouch", "ScriptSet", "ScriptGet" }, new[]{ "Body" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Hello), global::Tinyverse.Proto.Hello.Parser, new[]{ "ProtocolVersion", "Kind", "Name", "Password", "Token", "Appearance", "ClientName" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AvatarState), global::Tinyverse.Proto.AvatarState.Parser, new[]{ "Transform" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.MoveTo), global::Tinyverse.Proto.MoveTo.Parser, new[]{ "Target", "Mode" }, null, null, null, null),
@@ -83,8 +90,11 @@ namespace Tinyverse.Proto {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Chat), global::Tinyverse.Proto.Chat.Parser, new[]{ "Channel", "Text" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ChatHistoryRequest), global::Tinyverse.Proto.ChatHistoryRequest.Parser, new[]{ "SinceMs", "Limit" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectCreate), global::Tinyverse.Proto.ObjectCreate.Parser, new[]{ "Spec" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectUpdate), global::Tinyverse.Proto.ObjectUpdate.Parser, new[]{ "Id", "Name", "Shape", "Position", "Rotation", "Scale", "Color", "Material", "Solid", "Locked" }, new[]{ "Name", "Shape", "Material", "Solid", "Locked" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectUpdate), global::Tinyverse.Proto.ObjectUpdate.Parser, new[]{ "Id", "Name", "Shape", "Position", "Rotation", "Scale", "Color", "Material", "Solid", "Locked", "Text" }, new[]{ "Name", "Shape", "Material", "Solid", "Locked", "Text" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectDelete), global::Tinyverse.Proto.ObjectDelete.Parser, new[]{ "Id" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectTouch), global::Tinyverse.Proto.ObjectTouch.Parser, new[]{ "ObjectId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ScriptSet), global::Tinyverse.Proto.ScriptSet.Parser, new[]{ "ObjectId", "Source" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ScriptGet), global::Tinyverse.Proto.ScriptGet.Parser, new[]{ "ObjectId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Observe), global::Tinyverse.Proto.Observe.Parser, new[]{ "Radius" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.SetAppearance), global::Tinyverse.Proto.SetAppearance.Parser, new[]{ "Appearance" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Admin), global::Tinyverse.Proto.Admin.Parser, new[]{ "Kick", "Ban", "Unban", "SetRole" }, new[]{ "Action" }, null, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Admin.Types.Kick), global::Tinyverse.Proto.Admin.Types.Kick.Parser, new[]{ "UserId", "Reason" }, null, null, null, null),
@@ -175,6 +185,15 @@ namespace Tinyverse.Proto {
           break;
         case BodyOneofCase.Ping:
           Ping = other.Ping.Clone();
+          break;
+        case BodyOneofCase.ObjectTouch:
+          ObjectTouch = other.ObjectTouch.Clone();
+          break;
+        case BodyOneofCase.ScriptSet:
+          ScriptSet = other.ScriptSet.Clone();
+          break;
+        case BodyOneofCase.ScriptGet:
+          ScriptGet = other.ScriptGet.Clone();
           break;
       }
 
@@ -360,6 +379,42 @@ namespace Tinyverse.Proto {
       }
     }
 
+    /// <summary>Field number for the "object_touch" field.</summary>
+    public const int ObjectTouchFieldNumber = 23;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.ObjectTouch ObjectTouch {
+      get { return bodyCase_ == BodyOneofCase.ObjectTouch ? (global::Tinyverse.Proto.ObjectTouch) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.ObjectTouch;
+      }
+    }
+
+    /// <summary>Field number for the "script_set" field.</summary>
+    public const int ScriptSetFieldNumber = 24;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.ScriptSet ScriptSet {
+      get { return bodyCase_ == BodyOneofCase.ScriptSet ? (global::Tinyverse.Proto.ScriptSet) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.ScriptSet;
+      }
+    }
+
+    /// <summary>Field number for the "script_get" field.</summary>
+    public const int ScriptGetFieldNumber = 25;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.ScriptGet ScriptGet {
+      get { return bodyCase_ == BodyOneofCase.ScriptGet ? (global::Tinyverse.Proto.ScriptGet) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.ScriptGet;
+      }
+    }
+
     private object body_;
     /// <summary>Enum of possible cases for the "body" oneof.</summary>
     public enum BodyOneofCase {
@@ -377,6 +432,9 @@ namespace Tinyverse.Proto {
       SetAppearance = 20,
       Admin = 21,
       Ping = 22,
+      ObjectTouch = 23,
+      ScriptSet = 24,
+      ScriptGet = 25,
     }
     private BodyOneofCase bodyCase_ = BodyOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -421,6 +479,9 @@ namespace Tinyverse.Proto {
       if (!object.Equals(SetAppearance, other.SetAppearance)) return false;
       if (!object.Equals(Admin, other.Admin)) return false;
       if (!object.Equals(Ping, other.Ping)) return false;
+      if (!object.Equals(ObjectTouch, other.ObjectTouch)) return false;
+      if (!object.Equals(ScriptSet, other.ScriptSet)) return false;
+      if (!object.Equals(ScriptGet, other.ScriptGet)) return false;
       if (BodyCase != other.BodyCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -443,6 +504,9 @@ namespace Tinyverse.Proto {
       if (bodyCase_ == BodyOneofCase.SetAppearance) hash ^= SetAppearance.GetHashCode();
       if (bodyCase_ == BodyOneofCase.Admin) hash ^= Admin.GetHashCode();
       if (bodyCase_ == BodyOneofCase.Ping) hash ^= Ping.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.ObjectTouch) hash ^= ObjectTouch.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.ScriptSet) hash ^= ScriptSet.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.ScriptGet) hash ^= ScriptGet.GetHashCode();
       hash ^= (int) bodyCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -518,6 +582,18 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(178, 1);
         output.WriteMessage(Ping);
       }
+      if (bodyCase_ == BodyOneofCase.ObjectTouch) {
+        output.WriteRawTag(186, 1);
+        output.WriteMessage(ObjectTouch);
+      }
+      if (bodyCase_ == BodyOneofCase.ScriptSet) {
+        output.WriteRawTag(194, 1);
+        output.WriteMessage(ScriptSet);
+      }
+      if (bodyCase_ == BodyOneofCase.ScriptGet) {
+        output.WriteRawTag(202, 1);
+        output.WriteMessage(ScriptGet);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -584,6 +660,18 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(178, 1);
         output.WriteMessage(Ping);
       }
+      if (bodyCase_ == BodyOneofCase.ObjectTouch) {
+        output.WriteRawTag(186, 1);
+        output.WriteMessage(ObjectTouch);
+      }
+      if (bodyCase_ == BodyOneofCase.ScriptSet) {
+        output.WriteRawTag(194, 1);
+        output.WriteMessage(ScriptSet);
+      }
+      if (bodyCase_ == BodyOneofCase.ScriptGet) {
+        output.WriteRawTag(202, 1);
+        output.WriteMessage(ScriptGet);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -635,6 +723,15 @@ namespace Tinyverse.Proto {
       }
       if (bodyCase_ == BodyOneofCase.Ping) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(Ping);
+      }
+      if (bodyCase_ == BodyOneofCase.ObjectTouch) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(ObjectTouch);
+      }
+      if (bodyCase_ == BodyOneofCase.ScriptSet) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(ScriptSet);
+      }
+      if (bodyCase_ == BodyOneofCase.ScriptGet) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(ScriptGet);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -729,6 +826,24 @@ namespace Tinyverse.Proto {
             Ping = new global::Tinyverse.Proto.Ping();
           }
           Ping.MergeFrom(other.Ping);
+          break;
+        case BodyOneofCase.ObjectTouch:
+          if (ObjectTouch == null) {
+            ObjectTouch = new global::Tinyverse.Proto.ObjectTouch();
+          }
+          ObjectTouch.MergeFrom(other.ObjectTouch);
+          break;
+        case BodyOneofCase.ScriptSet:
+          if (ScriptSet == null) {
+            ScriptSet = new global::Tinyverse.Proto.ScriptSet();
+          }
+          ScriptSet.MergeFrom(other.ScriptSet);
+          break;
+        case BodyOneofCase.ScriptGet:
+          if (ScriptGet == null) {
+            ScriptGet = new global::Tinyverse.Proto.ScriptGet();
+          }
+          ScriptGet.MergeFrom(other.ScriptGet);
           break;
       }
 
@@ -868,6 +983,33 @@ namespace Tinyverse.Proto {
             Ping = subBuilder;
             break;
           }
+          case 186: {
+            global::Tinyverse.Proto.ObjectTouch subBuilder = new global::Tinyverse.Proto.ObjectTouch();
+            if (bodyCase_ == BodyOneofCase.ObjectTouch) {
+              subBuilder.MergeFrom(ObjectTouch);
+            }
+            input.ReadMessage(subBuilder);
+            ObjectTouch = subBuilder;
+            break;
+          }
+          case 194: {
+            global::Tinyverse.Proto.ScriptSet subBuilder = new global::Tinyverse.Proto.ScriptSet();
+            if (bodyCase_ == BodyOneofCase.ScriptSet) {
+              subBuilder.MergeFrom(ScriptSet);
+            }
+            input.ReadMessage(subBuilder);
+            ScriptSet = subBuilder;
+            break;
+          }
+          case 202: {
+            global::Tinyverse.Proto.ScriptGet subBuilder = new global::Tinyverse.Proto.ScriptGet();
+            if (bodyCase_ == BodyOneofCase.ScriptGet) {
+              subBuilder.MergeFrom(ScriptGet);
+            }
+            input.ReadMessage(subBuilder);
+            ScriptGet = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -1002,6 +1144,33 @@ namespace Tinyverse.Proto {
             }
             input.ReadMessage(subBuilder);
             Ping = subBuilder;
+            break;
+          }
+          case 186: {
+            global::Tinyverse.Proto.ObjectTouch subBuilder = new global::Tinyverse.Proto.ObjectTouch();
+            if (bodyCase_ == BodyOneofCase.ObjectTouch) {
+              subBuilder.MergeFrom(ObjectTouch);
+            }
+            input.ReadMessage(subBuilder);
+            ObjectTouch = subBuilder;
+            break;
+          }
+          case 194: {
+            global::Tinyverse.Proto.ScriptSet subBuilder = new global::Tinyverse.Proto.ScriptSet();
+            if (bodyCase_ == BodyOneofCase.ScriptSet) {
+              subBuilder.MergeFrom(ScriptSet);
+            }
+            input.ReadMessage(subBuilder);
+            ScriptSet = subBuilder;
+            break;
+          }
+          case 202: {
+            global::Tinyverse.Proto.ScriptGet subBuilder = new global::Tinyverse.Proto.ScriptGet();
+            if (bodyCase_ == BodyOneofCase.ScriptGet) {
+              subBuilder.MergeFrom(ScriptGet);
+            }
+            input.ReadMessage(subBuilder);
+            ScriptGet = subBuilder;
             break;
           }
         }
@@ -2772,6 +2941,7 @@ namespace Tinyverse.Proto {
       material_ = other.material_;
       solid_ = other.solid_;
       locked_ = other.locked_;
+      text_ = other.text_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -2965,6 +3135,33 @@ namespace Tinyverse.Proto {
       _hasBits0 &= ~8;
     }
 
+    /// <summary>Field number for the "text" field.</summary>
+    public const int TextFieldNumber = 11;
+    private string text_;
+    /// <summary>
+    /// An empty string removes the floating text.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Text {
+      get { return text_ ?? ""; }
+      set {
+        text_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+    /// <summary>Gets whether the "text" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasText {
+      get { return text_ != null; }
+    }
+    /// <summary>Clears the value of the "text" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearText() {
+      text_ = null;
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -2990,6 +3187,7 @@ namespace Tinyverse.Proto {
       if (Material != other.Material) return false;
       if (Solid != other.Solid) return false;
       if (Locked != other.Locked) return false;
+      if (Text != other.Text) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -3007,6 +3205,7 @@ namespace Tinyverse.Proto {
       if (HasMaterial) hash ^= Material.GetHashCode();
       if (HasSolid) hash ^= Solid.GetHashCode();
       if (HasLocked) hash ^= Locked.GetHashCode();
+      if (HasText) hash ^= Text.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -3065,6 +3264,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(80);
         output.WriteBool(Locked);
       }
+      if (HasText) {
+        output.WriteRawTag(90);
+        output.WriteString(Text);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -3115,6 +3318,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(80);
         output.WriteBool(Locked);
       }
+      if (HasText) {
+        output.WriteRawTag(90);
+        output.WriteString(Text);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -3154,6 +3361,9 @@ namespace Tinyverse.Proto {
       }
       if (HasLocked) {
         size += 1 + 1;
+      }
+      if (HasText) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Text);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -3208,6 +3418,9 @@ namespace Tinyverse.Proto {
       }
       if (other.HasLocked) {
         Locked = other.Locked;
+      }
+      if (other.HasText) {
+        Text = other.Text;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -3276,6 +3489,10 @@ namespace Tinyverse.Proto {
             Locked = input.ReadBool();
             break;
           }
+          case 90: {
+            Text = input.ReadString();
+            break;
+          }
         }
       }
     #endif
@@ -3341,6 +3558,10 @@ namespace Tinyverse.Proto {
           }
           case 80: {
             Locked = input.ReadBool();
+            break;
+          }
+          case 90: {
+            Text = input.ReadString();
             break;
           }
         }
@@ -3543,6 +3764,629 @@ namespace Tinyverse.Proto {
   }
 
   /// <summary>
+  /// Touch an object, as a click does in the Unity client. Any role may touch.
+  /// The avatar must be within Limits.touch_radius of the object and the object
+  /// must be touchable (ObjectInfo.touchable). Answered by Ack or Error; what
+  /// happens next is up to the object's script.
+  /// </summary>
+  public sealed partial class ObjectTouch : pb::IMessage<ObjectTouch>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<ObjectTouch> _parser = new pb::MessageParser<ObjectTouch>(() => new ObjectTouch());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<ObjectTouch> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[10]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ObjectTouch() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ObjectTouch(ObjectTouch other) : this() {
+      objectId_ = other.objectId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ObjectTouch Clone() {
+      return new ObjectTouch(this);
+    }
+
+    /// <summary>Field number for the "object_id" field.</summary>
+    public const int ObjectIdFieldNumber = 1;
+    private ulong objectId_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong ObjectId {
+      get { return objectId_; }
+      set {
+        objectId_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as ObjectTouch);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(ObjectTouch other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (ObjectId != other.ObjectId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (ObjectId != 0UL) hash ^= ObjectId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (ObjectId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ObjectId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (ObjectId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ObjectId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (ObjectId != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(ObjectId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(ObjectTouch other) {
+      if (other == null) {
+        return;
+      }
+      if (other.ObjectId != 0UL) {
+        ObjectId = other.ObjectId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            ObjectId = input.ReadUInt64();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            ObjectId = input.ReadUInt64();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// Give an object a script, replace it, or (with an empty source) remove it.
+  /// Allowed for whoever may edit the object. Answered by ScriptInfo or Error.
+  /// A script that does not compile is still stored, and reported in ScriptInfo
+  /// with SCRIPT_STATE_FAILED, so its author can fix it.
+  /// </summary>
+  public sealed partial class ScriptSet : pb::IMessage<ScriptSet>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<ScriptSet> _parser = new pb::MessageParser<ScriptSet>(() => new ScriptSet());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<ScriptSet> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[11]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ScriptSet() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ScriptSet(ScriptSet other) : this() {
+      objectId_ = other.objectId_;
+      source_ = other.source_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ScriptSet Clone() {
+      return new ScriptSet(this);
+    }
+
+    /// <summary>Field number for the "object_id" field.</summary>
+    public const int ObjectIdFieldNumber = 1;
+    private ulong objectId_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong ObjectId {
+      get { return objectId_; }
+      set {
+        objectId_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "source" field.</summary>
+    public const int SourceFieldNumber = 2;
+    private string source_ = "";
+    /// <summary>
+    /// Lua 5.4 source, at most Limits.max_script_bytes bytes.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Source {
+      get { return source_; }
+      set {
+        source_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as ScriptSet);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(ScriptSet other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (ObjectId != other.ObjectId) return false;
+      if (Source != other.Source) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (ObjectId != 0UL) hash ^= ObjectId.GetHashCode();
+      if (Source.Length != 0) hash ^= Source.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (ObjectId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ObjectId);
+      }
+      if (Source.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Source);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (ObjectId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ObjectId);
+      }
+      if (Source.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(Source);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (ObjectId != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(ObjectId);
+      }
+      if (Source.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Source);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(ScriptSet other) {
+      if (other == null) {
+        return;
+      }
+      if (other.ObjectId != 0UL) {
+        ObjectId = other.ObjectId;
+      }
+      if (other.Source.Length != 0) {
+        Source = other.Source;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            ObjectId = input.ReadUInt64();
+            break;
+          }
+          case 18: {
+            Source = input.ReadString();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            ObjectId = input.ReadUInt64();
+            break;
+          }
+          case 18: {
+            Source = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// Read the script of an object. Allowed for whoever may edit the object.
+  /// Answered by ScriptInfo or Error.
+  /// </summary>
+  public sealed partial class ScriptGet : pb::IMessage<ScriptGet>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<ScriptGet> _parser = new pb::MessageParser<ScriptGet>(() => new ScriptGet());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<ScriptGet> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[12]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ScriptGet() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ScriptGet(ScriptGet other) : this() {
+      objectId_ = other.objectId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ScriptGet Clone() {
+      return new ScriptGet(this);
+    }
+
+    /// <summary>Field number for the "object_id" field.</summary>
+    public const int ObjectIdFieldNumber = 1;
+    private ulong objectId_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong ObjectId {
+      get { return objectId_; }
+      set {
+        objectId_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as ScriptGet);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(ScriptGet other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (ObjectId != other.ObjectId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (ObjectId != 0UL) hash ^= ObjectId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (ObjectId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ObjectId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (ObjectId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ObjectId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (ObjectId != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(ObjectId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(ScriptGet other) {
+      if (other == null) {
+        return;
+      }
+      if (other.ObjectId != 0UL) {
+        ObjectId = other.ObjectId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            ObjectId = input.ReadUInt64();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            ObjectId = input.ReadUInt64();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
   /// Ask what is nearby. Answered by Observation.
   /// </summary>
   public sealed partial class Observe : pb::IMessage<Observe>
@@ -3559,7 +4403,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[10]; }
+      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[13]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3754,7 +4598,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[11]; }
+      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[14]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3955,7 +4799,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[12]; }
+      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[15]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5234,7 +6078,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[13]; }
+      get { return global::Tinyverse.Proto.ClientReflection.Descriptor.MessageTypes[16]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

@@ -71,6 +71,7 @@ pub fn body_name(body: &Option<SBody>) -> &'static str {
             SBody::Kicked(_) => "Kicked",
             SBody::Pong(_) => "Pong",
             SBody::Ack(_) => "Ack",
+            SBody::ScriptInfo(_) => "ScriptInfo",
         },
     }
 }

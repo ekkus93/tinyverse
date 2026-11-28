@@ -202,7 +202,13 @@ async fn look_sends_observe_and_prints_the_lists() {
 
 fn created(spec: ObjectSpec, id: u64) -> S {
     S::ObjectCreated(ObjectCreated {
-        object: Some(ObjectInfo { id, owner_id: "user-3".into(), spec: Some(spec) }),
+        object: Some(ObjectInfo {
+            id,
+            owner_id: "user-3".into(),
+            spec: Some(spec),
+            scripted: false,
+            touchable: false,
+        }),
         by_avatar_id: 3,
     })
 }
@@ -301,7 +307,13 @@ async fn update_sends_only_given_fields() {
             (None, None, None, None, None)
         );
         let spec = ObjectSpec { position: u.position, ..Default::default() };
-        let obj = ObjectInfo { id: 42, owner_id: "user-3".into(), spec: Some(spec) };
+        let obj = ObjectInfo {
+            id: 42,
+            owner_id: "user-3".into(),
+            spec: Some(spec),
+            scripted: false,
+            touchable: false,
+        };
         c.send(m.seq, S::ObjectUpdated(ObjectUpdated { object: Some(obj), by_avatar_id: 3 })).await;
         c.expect_close().await;
     });

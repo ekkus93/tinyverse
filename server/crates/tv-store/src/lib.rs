@@ -61,6 +61,24 @@ pub struct UserRecord {
     pub has_token: bool,
 }
 
+/// A value a script keeps across restarts.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StoredValue {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+/// The script of one object, as stored.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptRecord {
+    pub object: EntityId,
+    /// The Lua source exactly as it was saved, whether or not it compiles.
+    pub source: String,
+    /// What the script stored, sorted by key.
+    pub data: Vec<(String, StoredValue)>,
+}
+
 /// An open world database.
 pub struct Store {
     conn: rusqlite::Connection,
@@ -308,6 +326,43 @@ impl Store {
             params![id.as_str(), token_digest(&token)],
         )?;
         Ok(changed.then_some(token))
+    }
+}
+
+/// Scripts and what they store. Not written yet (milestone M5, task M5.C);
+/// nothing calls these until the server is wired up in M5.G.
+///
+/// Deleting an object with [`Store::save_objects`] also deletes its script
+/// and the script's data.
+#[allow(unused_variables)]
+impl Store {
+    /// Reads every script with its data, in ascending object order. A script
+    /// whose object no longer exists is not returned.
+    pub fn load_scripts(&self) -> Result<Vec<ScriptRecord>, StoreError> {
+        todo!("M5.C")
+    }
+
+    /// Stores `source` as the script of `object`, replacing any script it
+    /// had. The data of an earlier script is kept. The object need not have
+    /// been saved yet: the server writes objects behind, so a script may
+    /// reach the store before its object does.
+    pub fn save_script(&mut self, object: EntityId, source: &str) -> Result<(), StoreError> {
+        todo!("M5.C")
+    }
+
+    /// Removes the script of `object` and its data. True if there was one.
+    pub fn delete_script(&mut self, object: EntityId) -> Result<bool, StoreError> {
+        todo!("M5.C")
+    }
+
+    /// Replaces everything the script of `object` has stored with `data`, in
+    /// one transaction. Does nothing if the object has no script.
+    pub fn save_script_data(
+        &mut self,
+        object: EntityId,
+        data: &[(String, StoredValue)],
+    ) -> Result<(), StoreError> {
+        todo!("M5.C")
     }
 }
 

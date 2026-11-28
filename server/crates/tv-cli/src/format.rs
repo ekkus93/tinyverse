@@ -291,5 +291,11 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
             one(format!("pong: round trip {rtt} ms"))
         }
         SBody::Ack(_) => one("ok".into()),
+        SBody::ScriptInfo(s) => one(format!(
+            "script of object {}: {}{}",
+            s.object_id,
+            s.state().as_str_name().trim_start_matches("SCRIPT_STATE_").to_lowercase(),
+            if s.error.is_empty() { String::new() } else { format!(" ({})", s.error) }
+        )),
     }
 }

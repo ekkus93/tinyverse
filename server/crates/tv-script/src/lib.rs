@@ -1,0 +1,238 @@
+//! Tinyverse object scripts.
+//!
+//! An object can carry one script, written in Lua 5.4. This crate runs those
+//! scripts: one sandboxed Lua state per object, with the events and functions
+//! of `docs/SPEC.md` section 14 and the limits of section 14.5.
+//!
+//! Like `tv-world`, the engine is pure and synchronous: no sockets, no disk,
+//! no clock, no threads. The server's world task owns one [`Engine`] next to
+//! its `World`. It tells the engine what happened ([`Engine::touch`],
+//! [`Engine::heard`]), calls [`Engine::tick`] once per world tick, and
+//! carries out the [`Action`]s the tick returns: object changes and chat go
+//! through `World::script_update` and `World::script_say`, stored values to
+//! the database. Time is always passed in (`now_ms`, milliseconds since the
+//! Unix epoch), so tests are deterministic.
+//!
+//! Scripts only ever *read* the world directly; everything they change comes
+//! back as an [`Action`]. Within one event a script sees its own pending
+//! changes: after `self:set{ position = p }`, `self.position` is `p`.
+//!
+//! The public API of this crate is a frozen contract with `tv-server`.
+
+// The bodies arrive with task M5.A; until then nothing here is called.
+#![allow(unused_variables, dead_code)]
+
+use tv_world::{Avatar, ChatEntry, EntityId, ObjectPatch, World};
+
+/// The limits every script runs under. See `docs/SPEC.md` section 14.5.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptLimits {
+    /// Largest source, in bytes of UTF-8. Longer sources fail to load.
+    pub max_source_bytes: usize,
+    /// Lua instructions one event may run before it is aborted.
+    pub instructions_per_event: u32,
+    /// Memory one script's Lua state may hold, in bytes.
+    pub memory_bytes: usize,
+    /// Events that may wait for one script; further ones are dropped.
+    pub max_queued_events: usize,
+    /// Events one script handles in one [`Engine::tick`]; the rest wait.
+    pub events_per_tick: usize,
+    /// Object changes (`self:set`, `self:set_text`) one script may make per
+    /// second. Further calls do nothing and return `false` to the script.
+    pub changes_per_second: u32,
+    /// Chat lines (`say`) one script may speak per second. Further calls do
+    /// nothing and return `false`.
+    pub chats_per_second: u32,
+    /// Timers one script may have pending.
+    pub max_timers: usize,
+    /// The shortest timer delay and interval, in seconds.
+    pub min_timer_seconds: f64,
+    /// Bytes one script may keep with `store.set`: the sum of the lengths of
+    /// its keys and values (8 for a number, 1 for a boolean).
+    pub max_stored_bytes: usize,
+    /// Aborted events in a row (instruction budget, memory) after which the
+    /// script fails. A runtime error fails it at once.
+    pub strikes: u32,
+}
+
+impl Default for ScriptLimits {
+    fn default() -> Self {
+        ScriptLimits {
+            max_source_bytes: 16 * 1024,
+            instructions_per_event: 100_000,
+            memory_bytes: 1024 * 1024,
+            max_queued_events: 32,
+            events_per_tick: 4,
+            changes_per_second: 10,
+            chats_per_second: 2,
+            max_timers: 16,
+            min_timer_seconds: 0.1,
+            max_stored_bytes: 4096,
+            strikes: 3,
+        }
+    }
+}
+
+/// A value a script keeps with `store.set`. Lua integers and floats are both
+/// stored as `Number`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+/// Whether a script is running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ScriptState {
+    Running,
+    /// It did not compile, raised an error, or kept exceeding its limits. It
+    /// receives no more events until it is loaded again.
+    Failed,
+}
+
+/// Why a script failed, or what went wrong last.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptError {
+    /// A message fit to show to the script's author, without the chunk name
+    /// or a Rust or Lua stack trace.
+    pub message: String,
+    /// The line of the source it points at, counted from 1, if known.
+    pub line: Option<u32>,
+}
+
+/// The events a script handles: the `on_*` functions it defines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Handlers {
+    pub start: bool,
+    pub touch: bool,
+    pub chat: bool,
+    pub timer: bool,
+    pub message: bool,
+    pub enter: bool,
+    pub leave: bool,
+}
+
+/// What the script of one object is doing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptStatus {
+    pub state: ScriptState,
+    /// Set when `state` is `Failed`. On a running script it may hold the
+    /// last request the world refused (see [`Engine::refused`]).
+    pub error: Option<ScriptError>,
+    /// All false when `state` is `Failed`.
+    pub handlers: Handlers,
+}
+
+/// Something a script asked for, to be carried out by the caller.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    /// Change the script's own object: apply with `World::script_update`. If
+    /// the world refuses, report it with [`Engine::refused`].
+    Update { object: EntityId, patch: ObjectPatch },
+    /// Speak in local chat as the object: apply with `World::script_say`.
+    Say { object: EntityId, text: String },
+    /// The values the script keeps changed. `data` is all of them, sorted by
+    /// key; store it in place of what was stored before.
+    DataChanged { object: EntityId, data: Vec<(String, Value)> },
+    /// The script failed, or the set of events it handles changed. Pass
+    /// `scripted = true` and `touchable = status.handlers.touch` to
+    /// `World::set_script_flags`, and tell the object's owner on failure.
+    StatusChanged { object: EntityId, status: ScriptStatus },
+}
+
+/// All scripts of one world.
+pub struct Engine {
+    limits: ScriptLimits,
+    started_ms: i64,
+}
+
+impl Engine {
+    /// An engine with no scripts. `now_ms` is the moment the world started:
+    /// `world.time()` in a script counts seconds from it.
+    pub fn new(limits: ScriptLimits, now_ms: i64) -> Self {
+        Engine { limits, started_ms: now_ms }
+    }
+
+    /// The limits scripts run under.
+    pub fn limits(&self) -> &ScriptLimits {
+        &self.limits
+    }
+
+    /// Gives `object` the script `source`, replacing any script it had
+    /// (whose timers and waiting events are dropped), and returns what became
+    /// of it. `data` is what the script stored earlier; it is kept when a
+    /// script is replaced only if the caller passes it in again.
+    ///
+    /// The source is compiled and its top level runs at once, under the same
+    /// limits as an event. Requests it makes there are returned by the next
+    /// [`Engine::tick`], and so is everything `on_start` does: `on_start` is
+    /// queued as the script's first event.
+    ///
+    /// A source that is too long, does not compile, or fails at its top level
+    /// is kept as a failed script (`state` `Failed`, `error` set), so
+    /// [`Engine::status`] can still report why. `object` must exist in
+    /// `world`; if it does not, the script fails with that as its error.
+    pub fn load(
+        &mut self,
+        object: EntityId,
+        source: &str,
+        data: Vec<(String, Value)>,
+        world: &World,
+        now_ms: i64,
+    ) -> ScriptStatus {
+        todo!("M5.A")
+    }
+
+    /// Removes the script of `object`, if it has one: when the script is
+    /// removed and when the object is deleted. True if there was one.
+    pub fn remove(&mut self, object: EntityId) -> bool {
+        todo!("M5.A")
+    }
+
+    /// What the script of `object` is doing, or `None` if it has none.
+    pub fn status(&self, object: EntityId) -> Option<ScriptStatus> {
+        todo!("M5.A")
+    }
+
+    /// The objects that have a script (running or failed), in ascending order.
+    pub fn scripted(&self) -> Vec<EntityId> {
+        todo!("M5.A")
+    }
+
+    /// An avatar touched `object`: queues `on_touch(who)`. Does nothing if
+    /// the object has no running script that handles touch.
+    pub fn touch(&mut self, object: EntityId, who: &Avatar) {
+        todo!("M5.A")
+    }
+
+    /// An avatar spoke. Queues `on_chat(who, text)` for every running script
+    /// that handles chat and whose object's centre lies within
+    /// `Limits::local_chat_radius` of the speaker. Only local chat spoken by
+    /// an avatar present in `world` counts: world chat, and chat spoken by
+    /// objects (`sender_object` set), is ignored, so scripts cannot set each
+    /// other off.
+    pub fn heard(&mut self, entry: &ChatEntry, world: &World) {
+        todo!("M5.A")
+    }
+
+    /// Records that the world refused a request of the script of `object`
+    /// (an [`Action`] it returned): `message` becomes the `error` of its
+    /// status. The script keeps running.
+    pub fn refused(&mut self, object: EntityId, message: &str) {
+        todo!("M5.A")
+    }
+
+    /// Advances all scripts to `now_ms` and returns what they ask for, in
+    /// the order they asked.
+    ///
+    /// For each running script, in ascending object order: fires the timers
+    /// that are due, works out `on_enter` / `on_leave` from the avatars in
+    /// `world` if the script called `watch`, delivers messages other scripts
+    /// sent it during the previous tick, and then runs up to
+    /// `events_per_tick` waiting events. A script whose object is no longer
+    /// in `world` is removed.
+    pub fn tick(&mut self, world: &World, now_ms: i64) -> Vec<Action> {
+        todo!("M5.A")
+    }
+}

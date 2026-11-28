@@ -66,6 +66,7 @@ pub fn default_spec(shape: Shape, position: Vec3) -> ObjectSpec {
         material: Material::Matte as i32,
         solid: true,
         locked: false,
+        text: String::new(),
     }
 }
 

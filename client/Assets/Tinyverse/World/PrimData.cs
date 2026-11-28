@@ -52,5 +52,11 @@ namespace Tinyverse.World
         /// <summary>Avatars collide with it. A non-solid prim still has a trigger collider for picking.</summary>
         public bool Solid;
         public bool Locked;
+        /// <summary>Floating text drawn above the object; null or empty means none.</summary>
+        public string Text;
+        /// <summary>The object has a script, running or failed. Set by the server only.</summary>
+        public bool Scripted;
+        /// <summary>Its script is running and reacts to a touch (a click outside build mode).</summary>
+        public bool Touchable;
     }
 }

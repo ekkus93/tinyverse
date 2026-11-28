@@ -217,13 +217,15 @@ async fn large_worlds_arrive_in_chunks() {
     // Seed 250 objects straight into the store.
     {
         let objects: Vec<_> = (1..=250)
-            .map(|id| tv_world::Object {
-                id,
-                owner: tv_world::UserId("seed".into()),
-                spec: tv_world::ObjectSpec {
-                    position: tv_world::Vec3::new(id as f32 * 0.1, 0.5, 0.0),
-                    ..Default::default()
-                },
+            .map(|id| {
+                tv_world::Object::new(
+                    id,
+                    tv_world::UserId("seed".into()),
+                    tv_world::ObjectSpec {
+                        position: tv_world::Vec3::new(id as f32 * 0.1, 0.5, 0.0),
+                        ..Default::default()
+                    },
+                )
             })
             .collect();
         world.store().save_objects(&objects, &[], 251).unwrap();

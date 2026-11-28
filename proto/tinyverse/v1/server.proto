@@ -31,6 +31,7 @@ message ServerMessage {
     Kicked kicked = 24;
     Pong pong = 25;
     Ack ack = 26;
+    ScriptInfo script_info = 27;
   }
 }
 
@@ -120,7 +121,7 @@ message ObjectCreated {
 // Carries the full new state of the object, not just the changed fields.
 message ObjectUpdated {
   ObjectInfo object = 1;
-  // Avatar that changed it.
+  // Avatar that changed it, or 0 if the object's own script did.
   uint64 by_avatar_id = 2;
 }
 
@@ -179,3 +180,18 @@ message Pong {
 
 // A request succeeded and has no more specific reply.
 message Ack {}
+
+// The script of an object and what it is doing. Sent in reply to ScriptGet
+// and ScriptSet, and pushed (reply_to 0) to the object's owner, if present,
+// when a running script fails.
+message ScriptInfo {
+  uint64 object_id = 1;
+  // Empty when the object has no script.
+  string source = 2;
+  ScriptState state = 3;
+  // The last error, or empty. Set when state is FAILED; may also describe a
+  // request of a running script that the world refused.
+  string error = 4;
+  // The line of the source the error points at, or 0 if unknown.
+  uint32 error_line = 5;
+}

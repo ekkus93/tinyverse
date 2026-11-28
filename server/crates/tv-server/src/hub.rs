@@ -628,7 +628,7 @@ mod tests {
     }
 
     fn object(id: EntityId) -> Object {
-        Object { id, owner: UserId("u".into()), spec: ObjectSpec::default() }
+        Object::new(id, UserId("u".into()), ObjectSpec::default())
     }
 
     #[test]
