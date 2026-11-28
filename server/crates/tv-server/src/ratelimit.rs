@@ -2,6 +2,9 @@
 
 use std::time::Instant;
 
+/// How many [`MessageType`]s there are.
+const COUNT: usize = 15;
+
 /// The client message types that are rate limited. `Hello` is not: it is
 /// only valid once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -14,6 +17,9 @@ pub enum MessageType {
     ObjectCreate,
     ObjectUpdate,
     ObjectDelete,
+    ObjectTouch,
+    ScriptSet,
+    ScriptGet,
     Observe,
     SetAppearance,
     Admin,
@@ -21,7 +27,7 @@ pub enum MessageType {
 }
 
 impl MessageType {
-    pub const ALL: [MessageType; 12] = [
+    pub const ALL: [MessageType; COUNT] = [
         MessageType::AvatarState,
         MessageType::MoveTo,
         MessageType::Stop,
@@ -30,6 +36,9 @@ impl MessageType {
         MessageType::ObjectCreate,
         MessageType::ObjectUpdate,
         MessageType::ObjectDelete,
+        MessageType::ObjectTouch,
+        MessageType::ScriptSet,
+        MessageType::ScriptGet,
         MessageType::Observe,
         MessageType::SetAppearance,
         MessageType::Admin,
@@ -47,6 +56,9 @@ impl MessageType {
             MessageType::ObjectCreate => "ObjectCreate",
             MessageType::ObjectUpdate => "ObjectUpdate",
             MessageType::ObjectDelete => "ObjectDelete",
+            MessageType::ObjectTouch => "ObjectTouch",
+            MessageType::ScriptSet => "ScriptSet",
+            MessageType::ScriptGet => "ScriptGet",
             MessageType::Observe => "Observe",
             MessageType::SetAppearance => "SetAppearance",
             MessageType::Admin => "Admin",
@@ -75,18 +87,24 @@ impl Rate {
 /// The limit for each message type.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RateLimits {
-    rates: [Rate; 12],
+    rates: [Rate; COUNT],
 }
 
 impl Default for RateLimits {
     fn default() -> Self {
-        let mut rates = [Rate::new(10.0, 10.0); 12];
+        let mut rates = [Rate::new(10.0, 10.0); COUNT];
         rates[MessageType::AvatarState.index()] = Rate::new(30.0, 30.0);
         rates[MessageType::Chat.index()] = Rate::new(3.0, 10.0);
         for t in [MessageType::ObjectCreate, MessageType::ObjectUpdate, MessageType::ObjectDelete] {
             rates[t.index()] = Rate::new(20.0, 60.0);
         }
         rates[MessageType::Observe.index()] = Rate::new(5.0, 5.0);
+        // Clicking things: a few per second, with room for an eager burst.
+        rates[MessageType::ObjectTouch.index()] = Rate::new(4.0, 10.0);
+        // Saving a script compiles and stores it: a few per ten seconds.
+        rates[MessageType::ScriptSet.index()] = Rate::new(0.3, 5.0);
+        // Opening the script editor, or an agent checking on its script.
+        rates[MessageType::ScriptGet.index()] = Rate::new(2.0, 10.0);
         RateLimits { rates }
     }
 }
@@ -208,5 +226,35 @@ mod tests {
         assert_eq!(l.get(MessageType::Observe), Rate::new(5.0, 5.0));
         assert_eq!(l.get(MessageType::Admin), Rate::new(10.0, 10.0));
         assert_eq!(l.get(MessageType::Ping), Rate::new(10.0, 10.0));
+        assert_eq!(l.get(MessageType::ObjectTouch), Rate::new(4.0, 10.0));
+        assert_eq!(l.get(MessageType::ScriptSet), Rate::new(0.3, 5.0));
+        assert_eq!(l.get(MessageType::ScriptGet), Rate::new(2.0, 10.0));
+    }
+
+    #[test]
+    fn every_type_is_listed_once() {
+        for (i, t) in MessageType::ALL.iter().enumerate() {
+            assert_eq!(t.index(), i, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn scripting_messages_have_their_own_buckets() {
+        let start = Instant::now();
+        let mut rl = RateLimiter::new(&RateLimits::default(), start);
+        for _ in 0..5 {
+            assert!(rl.allow(MessageType::ScriptSet, start));
+        }
+        assert!(!rl.allow(MessageType::ScriptSet, start));
+        // One more after about three seconds, not sooner.
+        assert!(!rl.allow(MessageType::ScriptSet, start + Duration::from_secs(2)));
+        assert!(rl.allow(MessageType::ScriptSet, start + Duration::from_millis(3400)));
+        for _ in 0..10 {
+            assert!(rl.allow(MessageType::ObjectTouch, start));
+            assert!(rl.allow(MessageType::ScriptGet, start));
+        }
+        assert!(!rl.allow(MessageType::ObjectTouch, start));
+        assert!(!rl.allow(MessageType::ScriptGet, start));
+        assert!(rl.allow(MessageType::ObjectUpdate, start), "edits keep their own budget");
     }
 }

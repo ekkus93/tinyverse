@@ -22,6 +22,10 @@ pub const OWNER_TOKEN: &str = "owner.token";
 pub const MAX_USERS_CAP: usize = 64;
 /// Longest `ground` preset name.
 pub const MAX_PRESET_CHARS: usize = 32;
+/// Largest `limits.max_script_bytes`: a `ScriptSet` carrying the source must
+/// still fit one message of [`crate::convert::MAX_MESSAGE_BYTES`], even as
+/// escaped JSON.
+pub const MAX_SCRIPT_BYTES_CAP: usize = crate::convert::MAX_MESSAGE_BYTES / 2;
 
 /// The paths of one world directory.
 #[derive(Clone, Debug)]
@@ -112,6 +116,15 @@ pub struct LimitOverrides {
     pub max_observe_radius: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_observed: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_text_chars: Option<usize>,
+    /// Also the script engine's largest source (`ScriptLimits::max_source_bytes`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_script_bytes: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_scripted_objects: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub touch_radius: Option<f32>,
 }
 
 impl LimitOverrides {
@@ -138,6 +151,10 @@ impl LimitOverrides {
         set(&mut limits.default_observe_radius, self.default_observe_radius);
         set(&mut limits.max_observe_radius, self.max_observe_radius);
         set(&mut limits.max_observed, self.max_observed);
+        set(&mut limits.max_text_chars, self.max_text_chars);
+        set(&mut limits.max_script_bytes, self.max_script_bytes);
+        set(&mut limits.max_scripted_objects, self.max_scripted_objects);
+        set(&mut limits.touch_radius, self.touch_radius);
     }
 }
 
@@ -171,6 +188,11 @@ pub struct WorldFile {
     pub chat_retention_minutes: u64,
     /// Most world chat messages kept, whatever their age.
     pub chat_history_max: usize,
+    /// Object scripts run (default). `false` stops them all: nothing is
+    /// touchable and `ScriptSet` is refused, but stored scripts are kept and
+    /// can still be read. `run --no-scripts` does the same for one run.
+    #[serde(skip_serializing_if = "is_true")]
+    pub scripts: bool,
     pub bounds: Bounds,
     #[serde(skip_serializing_if = "LimitOverrides::is_empty")]
     pub limits: LimitOverrides,
@@ -192,6 +214,7 @@ impl Default for WorldFile {
             time_of_day: config.time_of_day,
             chat_retention_minutes: 180,
             chat_history_max: config.chat_history_max,
+            scripts: config.scripts_enabled,
             bounds: Bounds { min: config.bounds_min.to_array(), max: config.bounds_max.to_array() },
             limits: LimitOverrides::default(),
         }
@@ -201,9 +224,11 @@ impl Default for WorldFile {
 const HEADER: &str = "\
 # Tinyverse world description. Read once when the server starts.
 # Every key is optional; see docs/SPEC.md section 5.1. Unknown keys are an error.
+# `scripts = false` switches object scripts off (SPEC 14.6).
 # Optional [limits] keys: max_chat_chars, max_name_chars, max_objects,
 # local_chat_radius, min_scale, max_scale, walk_speed, run_speed, fly_speed,
-# speed_tolerance, default_observe_radius, max_observe_radius, max_observed.
+# speed_tolerance, default_observe_radius, max_observe_radius, max_observed,
+# max_text_chars, max_script_bytes, max_scripted_objects, touch_radius.
 
 ";
 
@@ -293,6 +318,7 @@ impl WorldFile {
             ("limits.speed_tolerance", limits.speed_tolerance),
             ("limits.default_observe_radius", limits.default_observe_radius),
             ("limits.max_observe_radius", limits.max_observe_radius),
+            ("limits.touch_radius", limits.touch_radius),
         ] {
             if !(v.is_finite() && v > 0.0) {
                 bail!("`{key}` must be a positive number");
@@ -302,10 +328,15 @@ impl WorldFile {
             ("limits.max_chat_chars", limits.max_chat_chars),
             ("limits.max_name_chars", limits.max_name_chars),
             ("limits.max_observed", limits.max_observed),
+            ("limits.max_text_chars", limits.max_text_chars),
+            ("limits.max_script_bytes", limits.max_script_bytes),
         ] {
             if v == 0 {
                 bail!("`{key}` must be at least 1");
             }
+        }
+        if limits.max_script_bytes > MAX_SCRIPT_BYTES_CAP {
+            bail!("`limits.max_script_bytes` must be at most {MAX_SCRIPT_BYTES_CAP}");
         }
         if limits.min_scale > limits.max_scale {
             bail!("`limits.min_scale` must not exceed `limits.max_scale`");
@@ -337,8 +368,13 @@ impl WorldFile {
         config.time_of_day = self.time_of_day;
         config.chat_retention_ms = (self.chat_retention_minutes as i64) * 60_000;
         config.chat_history_max = self.chat_history_max;
+        config.scripts_enabled = self.scripts;
         config
     }
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// Rewrites the top-level `password_hash` key of a `world.toml` text,
@@ -407,6 +443,7 @@ sky = "dusk"
 time_of_day = 18.5
 chat_retention_minutes = 10
 chat_history_max = 50
+scripts = false
 
 [bounds]
 min = [-50, -5, -50]
@@ -415,6 +452,10 @@ max = [50, 100, 50]
 [limits]
 max_objects = 500
 walk_speed = 3.5
+max_text_chars = 40
+max_script_bytes = 8192
+max_scripted_objects = 3
+touch_radius = 4.5
 "#;
         let file = WorldFile::parse(text).unwrap();
         assert_eq!(file.default_role, RoleName::Visitor);
@@ -434,6 +475,17 @@ walk_speed = 3.5
         assert_eq!(c.limits.max_objects, 500);
         assert_eq!(c.limits.walk_speed, 3.5);
         assert_eq!(c.limits.run_speed, Limits::default().run_speed);
+        assert!(!c.scripts_enabled);
+        assert_eq!(c.limits.max_text_chars, 40);
+        assert_eq!(c.limits.max_script_bytes, 8192);
+        assert_eq!(c.limits.max_scripted_objects, 3);
+        assert_eq!(c.limits.touch_radius, 4.5);
+        // Scripts are on unless switched off, and `scripts = true` is not written.
+        assert!(WorldFile::default().world_config().scripts_enabled);
+        assert!(!WorldFile::default().to_toml().lines().any(|l| l.starts_with("scripts")));
+        let off = WorldFile { scripts: false, ..WorldFile::default() };
+        assert!(off.to_toml().lines().any(|l| l == "scripts = false"));
+        assert_eq!(WorldFile::parse(&off.to_toml()).unwrap(), off);
     }
 
     #[test]
@@ -462,6 +514,11 @@ walk_speed = 3.5
             ("default_role = \"admin\"", "default_role"),
             ("[limits]\nmin_scale = 10\nmax_scale = 1", "min_scale"),
             ("[limits]\nwalk_speed = -1", "walk_speed"),
+            ("[limits]\ntouch_radius = 0", "touch_radius"),
+            ("[limits]\nmax_script_bytes = 0", "max_script_bytes"),
+            ("[limits]\nmax_script_bytes = 1000000", "max_script_bytes"),
+            ("[limits]\nmax_text_chars = 0", "max_text_chars"),
+            ("scripts = \"no\"", "scripts"),
         ] {
             let err = format!("{:#}", WorldFile::parse(text).unwrap_err());
             assert!(err.contains(needle), "{text:?} gave {err}");

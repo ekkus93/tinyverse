@@ -432,6 +432,36 @@ fn run_self_signed_creates_a_certificate_and_prints_its_pin() {
 }
 
 #[tokio::test]
+async fn run_no_scripts_switches_scripts_off_for_one_run() {
+    use common::{Client, hello, join_client};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("house");
+    let out = ok(&["init", s(&dir), "--template", "house"]);
+    assert!(out.contains("one of them scripted"), "{out}");
+    let help = ok(&["run", "--help"]);
+    assert!(help.contains("--no-scripts") && help.contains("scripts = false"), "{help}");
+
+    for (flags, enabled) in [(&["--no-scripts"][..], false), (&[][..], true)] {
+        let (mut child, url, _stdout) = spawn_run(&dir, flags);
+        let client = Client::connect_url(&url, tv_proto::Encoding::Json, None).await.unwrap();
+        let session = join_client(client, hello("guest")).await;
+        assert_eq!(session.welcome.world.as_ref().unwrap().scripts_enabled, enabled, "{flags:?}");
+        let door = session
+            .snapshot_objects()
+            .into_iter()
+            .find(|o| o.spec.as_ref().unwrap().name == "front door")
+            .unwrap();
+        assert!(door.scripted, "{flags:?}: the script is kept");
+        assert_eq!(door.touchable, enabled, "{flags:?}");
+        session.client.close().await;
+        let status =
+            tokio::task::spawn_blocking(move || sigterm_and_wait(&mut child)).await.unwrap();
+        assert!(status.success());
+    }
+}
+
+#[tokio::test]
 async fn run_serves_tls_from_the_world_directory() {
     use common::{Client, hello, join_client, trusting};
 

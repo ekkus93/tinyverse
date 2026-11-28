@@ -2068,6 +2068,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tv-proto",
+ "tv-script",
  "tv-store",
  "tv-tls",
  "tv-world",
