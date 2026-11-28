@@ -419,10 +419,11 @@ make this safe:
 
 ## 13. Open questions
 
-1. Internet play: how do visitors reach a host behind a home router? Tailscale
-   is ruled out for now. Candidates are a relay service, hole punching, or
-   automatic port mapping (UPnP). Until this is settled, v1 works on a local
-   network or with a manually forwarded port.
+1. Internet play: how do visitors reach a host behind a home router? On hold
+   (2026-11-28): Tinyverse stays on the local network until the project is
+   further along. Candidates to weigh then are Tailscale, a relay service,
+   hole punching, or automatic port mapping (UPnP). Until this is settled, it
+   works on a local network or with a manually forwarded port.
 2. Scripting language for games: Lua or WebAssembly? Only affects work after v1.
 
 Decided on 2026-11-26:
