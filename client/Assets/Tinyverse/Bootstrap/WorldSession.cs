@@ -24,6 +24,10 @@ namespace Tinyverse.Bootstrap
         public bool DemoBuild;
         /// <summary>The world is hosted by this client (only changes the wording of a few lines).</summary>
         public bool Hosted;
+        /// <summary>Replaces the mouse for touching objects (tests, demos); null keeps the mouse.</summary>
+        public ITouchInput TouchInput;
+        /// <summary>Open the house's door and show its script (<c>--demo-script</c>).</summary>
+        public bool DemoScript;
     }
 
     /// <summary>
@@ -44,6 +48,7 @@ namespace Tinyverse.Bootstrap
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
         readonly DemoBuild demoBuild;
+        readonly DemoScript demoScript;
         Func<Vector3, bool> waterTest;
 
         GameObject root;
@@ -94,6 +99,11 @@ namespace Tinyverse.Bootstrap
                 demoBuild = new DemoBuild(this);
                 this.options.BuildInput = demoBuild.Input;
             }
+            if (this.options.DemoScript && !this.options.DemoBuild)
+            {
+                demoScript = new DemoScript(this);
+                this.options.TouchInput = demoScript.Input;
+            }
 
             root = new GameObject("World");
             avatarsRoot = new GameObject("Avatars").transform;
@@ -106,7 +116,11 @@ namespace Tinyverse.Bootstrap
             Subscribe();
             if (ui != null) WireUI();
             else WireBuild();
+            WireScripts();
         }
+
+        /// <summary>The <c>--demo-script</c> sequence, or null.</summary>
+        public DemoScript DemoScript => demoScript;
 
         // ---------------------------------------------------------------- events
 
@@ -161,6 +175,7 @@ namespace Tinyverse.Bootstrap
             SetUpLocalAvatar(w);
             if (w.Avatar != null) people[w.Avatar.Id] = w.Avatar;
 
+            ScriptsWelcomed(w);
             HudWelcomed(w, reconnect);
             Debug.Log($"[Session] welcomed to '{w.World?.Name}' as avatar {w.AvatarId} ({w.Role}){(reconnect ? " after reconnecting" : "")}");
         }
@@ -179,7 +194,7 @@ namespace Tinyverse.Bootstrap
             {
                 LocalAvatar = LocalAvatar.Create(name, look, limits, pose);
                 LocalAvatar.transform.SetParent(avatarsRoot, true);
-                ILocalAvatarInput inner = demo != null ? demo.Input : options.Input;
+                ILocalAvatarInput inner = demo != null ? demo.Input : demoScript != null && options.Input == null ? demoScript.AvatarInput : options.Input;
                 if (inner == null) inner = ownedKeyboard = new KeyboardAvatarInput();
                 // Build chords (Ctrl+D, Ctrl+Z) must not also strafe or descend.
                 LocalAvatar.InputSource = new ChordMaskedInput(inner, () => build != null && build.IsChordModifierHeld);
@@ -366,6 +381,8 @@ namespace Tinyverse.Bootstrap
             }
             Objects.Tick(dt);
             BuildTick(dt);
+            ScriptsTick();
+            demoScript?.Tick(dt);
             HudTick(dt);
         }
 
@@ -409,6 +426,7 @@ namespace Tinyverse.Bootstrap
             }
             unsubscribe.Clear();
             conn.Dispose();
+            ScriptsDispose();
             BuildDispose();
             HudDispose();
             Objects.Clear();

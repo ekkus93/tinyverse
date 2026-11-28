@@ -106,6 +106,8 @@ namespace Tinyverse.UI
         public DateTime Time;
         public string SenderName;
         public bool SenderIsAgent;
+        /// <summary>An object spoke (its script called <c>say</c>); <see cref="SenderName"/> is the object's name.</summary>
+        public bool SenderIsObject;
         public ChatChannel Channel;
         public string Text;
 
@@ -114,6 +116,7 @@ namespace Tinyverse.UI
             Time = time;
             SenderName = senderName;
             SenderIsAgent = senderIsAgent;
+            SenderIsObject = false;
             Channel = channel;
             Text = text;
         }

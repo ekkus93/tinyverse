@@ -110,6 +110,7 @@ namespace Tinyverse.Bootstrap
         void OnError(P.Error e, uint replyTo)
         {
             if (replyTo != 0 && handledSeqs.Remove(replyTo)) return;
+            if (replyTo != 0 && ScriptsError(e, replyTo)) return;
             Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
         }
 
