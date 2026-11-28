@@ -682,3 +682,577 @@ fn ten_thousand_objects_save_and_load_quickly() {
         assert!(elapsed.as_secs_f64() < 5.0, "{elapsed:?}");
     }
 }
+
+// ---- scripts, script data and floating text ----
+
+fn data(pairs: &[(&str, StoredValue)]) -> Vec<(String, StoredValue)> {
+    pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
+}
+
+/// Values that are easy to get wrong, sorted by key.
+fn awkward_data() -> Vec<(String, StoredValue)> {
+    let mut values = vec![
+        (String::new(), StoredValue::Text("empty key".to_owned())),
+        ("bool false".to_owned(), StoredValue::Bool(false)),
+        ("bool true".to_owned(), StoredValue::Bool(true)),
+        ("int-like".to_owned(), StoredValue::Number(3.0)),
+        ("zero".to_owned(), StoredValue::Number(0.0)),
+        ("minus zero".to_owned(), StoredValue::Number(-0.0)),
+        ("max".to_owned(), StoredValue::Number(f64::MAX)),
+        ("min".to_owned(), StoredValue::Number(f64::MIN)),
+        ("tiny".to_owned(), StoredValue::Number(f64::MIN_POSITIVE)),
+        ("subnormal".to_owned(), StoredValue::Number(5e-324)),
+        ("pi".to_owned(), StoredValue::Number(std::f64::consts::PI)),
+        ("big int".to_owned(), StoredValue::Number(9_007_199_254_740_993.0)),
+        ("inf".to_owned(), StoredValue::Number(f64::INFINITY)),
+        ("-inf".to_owned(), StoredValue::Number(f64::NEG_INFINITY)),
+        ("empty text".to_owned(), StoredValue::Text(String::new())),
+        ("text 0".to_owned(), StoredValue::Text("0".to_owned())),
+        ("text true".to_owned(), StoredValue::Text("true".to_owned())),
+        ("unicode".to_owned(), StoredValue::Text("Ünïcødé ⛩ 漢字 🏠 \u{202e}rtl".to_owned())),
+        ("nul".to_owned(), StoredValue::Text("a\0b\0".to_owned())),
+        ("sql".to_owned(), StoredValue::Text("'); DROP TABLE scripts; --".to_owned())),
+        ("long".to_owned(), StoredValue::Text("é".repeat(100_000))),
+        ("ключ 🔑".to_owned(), StoredValue::Number(-1.5)),
+        ("key\0with nul".to_owned(), StoredValue::Bool(true)),
+    ];
+    values.sort_by(|a, b| a.0.cmp(&b.0));
+    values
+}
+
+/// Exact equality, including the sign of zero.
+fn assert_same_data(got: &[(String, StoredValue)], want: &[(String, StoredValue)]) {
+    assert_eq!(got, want);
+    for ((key, a), (_, b)) in got.iter().zip(want) {
+        if let (StoredValue::Number(a), StoredValue::Number(b)) = (a, b) {
+            assert_eq!(a.to_bits(), b.to_bits(), "{key:?}");
+        }
+    }
+}
+
+fn script(object: EntityId, source: &str, data: Vec<(String, StoredValue)>) -> ScriptRecord {
+    ScriptRecord { object, source: source.to_owned(), data }
+}
+
+fn count(store: &Store, sql: &str) -> i64 {
+    store.conn.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn scripts_and_data_round_trip_through_disk() {
+    let (_dir, path) = temp_db();
+    let source = "-- a door ⛩\nfunction on_touch(who)\n  say('hi\\0' .. who.name)\nend\n\0";
+    let long_source = "x = 1\n".repeat(3_000);
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_objects(&[object(1), object(2), object(3)], &[], 4).unwrap();
+        store.save_script(3, source).unwrap();
+        store.save_script(1, &long_source).unwrap();
+        store.save_script(2, "").unwrap();
+        store.save_script_data(3, &awkward_data()).unwrap();
+        store.save_script_data(1, &data(&[("n", StoredValue::Number(1.0))])).unwrap();
+    }
+    let store = Store::open(&path).unwrap();
+    let scripts = store.load_scripts().unwrap();
+    assert_eq!(
+        scripts,
+        vec![
+            script(1, &long_source, data(&[("n", StoredValue::Number(1.0))])),
+            script(2, "", vec![]),
+            script(3, source, awkward_data()),
+        ]
+    );
+    assert_same_data(&scripts[2].data, &awkward_data());
+}
+
+#[test]
+fn data_is_returned_sorted_by_key() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    store.save_script(1, "s").unwrap();
+    let mut shuffled = awkward_data();
+    shuffled.reverse();
+    shuffled.swap(2, 9);
+    store.save_script_data(1, &shuffled).unwrap();
+    assert_same_data(&store.load_scripts().unwrap()[0].data, &awkward_data());
+}
+
+#[test]
+fn nan_is_stored_as_null_and_read_back_as_nan() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    store.save_script(1, "s").unwrap();
+    let values = data(&[
+        ("a", StoredValue::Number(f64::NAN)),
+        ("b", StoredValue::Number(-f64::NAN)),
+        ("c", StoredValue::Number(2.0)),
+    ]);
+    store.save_script_data(1, &values).unwrap();
+    assert_eq!(count(&store, "SELECT count(*) FROM script_data WHERE value IS NULL"), 2);
+    let loaded = &store.load_scripts().unwrap()[0].data;
+    assert_eq!(loaded.len(), 3);
+    for (key, value) in &loaded[..2] {
+        assert!(matches!(value, StoredValue::Number(n) if n.is_nan()), "{key}: {value:?}");
+    }
+    assert_eq!(loaded[2], ("c".to_owned(), StoredValue::Number(2.0)));
+    // The world still loads.
+    assert_eq!(store.load_world().unwrap().objects, vec![object(1)]);
+}
+
+#[test]
+fn replacing_a_script_keeps_its_data() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    store.save_script(1, "v1").unwrap();
+    let values = data(&[("count", StoredValue::Number(7.0)), ("open", StoredValue::Bool(true))]);
+    store.save_script_data(1, &values).unwrap();
+    store.save_script(1, "v2 does not even compile (").unwrap();
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(1, "v2 does not even compile (", values)]
+    );
+}
+
+#[test]
+fn saving_data_replaces_all_of_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1), object(2)], &[], 3).unwrap();
+    store.save_script(1, "a").unwrap();
+    store.save_script(2, "b").unwrap();
+    let other = data(&[("other", StoredValue::Text("untouched".to_owned()))]);
+    store.save_script_data(2, &other).unwrap();
+
+    let first = data(&[("a", StoredValue::Bool(true)), ("b", StoredValue::Number(1.0))]);
+    store.save_script_data(1, &first).unwrap();
+    // A key changes type, one disappears, one is new; a repeated key keeps
+    // its last value.
+    store
+        .save_script_data(
+            1,
+            &data(&[
+                ("a", StoredValue::Text("now text".to_owned())),
+                ("c", StoredValue::Number(1.0)),
+                ("c", StoredValue::Number(2.0)),
+            ]),
+        )
+        .unwrap();
+    let scripts = store.load_scripts().unwrap();
+    assert_eq!(
+        scripts[0].data,
+        data(&[("a", StoredValue::Text("now text".to_owned())), ("c", StoredValue::Number(2.0))])
+    );
+    assert_eq!(scripts[1].data, other);
+
+    store.save_script_data(1, &[]).unwrap();
+    let scripts = store.load_scripts().unwrap();
+    assert!(scripts[0].data.is_empty());
+    assert_eq!(scripts[1].data, other);
+}
+
+#[test]
+fn failed_data_save_changes_nothing() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    store.save_script(1, "s").unwrap();
+    let before = data(&[("keep", StoredValue::Bool(true))]);
+    store.save_script_data(1, &before).unwrap();
+    store
+        .conn
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse BEFORE INSERT ON script_data WHEN new.key = 'bad' \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    let attempt = data(&[("a", StoredValue::Bool(false)), ("bad", StoredValue::Bool(false))]);
+    store.save_script_data(1, &attempt).unwrap_err();
+    assert_eq!(store.load_scripts().unwrap()[0].data, before);
+}
+
+#[test]
+fn data_without_a_script_is_ignored() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    let values = data(&[("x", StoredValue::Bool(true))]);
+    store.save_script_data(1, &values).unwrap();
+    store.save_script_data(99, &values).unwrap();
+    store.save_script_data(u64::MAX, &values).unwrap();
+    assert_eq!(count(&store, "SELECT count(*) FROM script_data"), 0);
+    // A script saved afterwards starts with nothing.
+    store.save_script(1, "s").unwrap();
+    assert_eq!(store.load_scripts().unwrap(), vec![script(1, "s", vec![])]);
+}
+
+#[test]
+fn delete_script_removes_its_data() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1), object(2)], &[], 3).unwrap();
+    for id in [1, 2] {
+        store.save_script(id, "s").unwrap();
+        store.save_script_data(id, &data(&[("k", StoredValue::Number(id as f64))])).unwrap();
+    }
+    assert!(store.delete_script(1).unwrap());
+    assert!(!store.delete_script(1).unwrap(), "already gone");
+    assert!(!store.delete_script(77).unwrap());
+    assert!(!store.delete_script(u64::MAX).unwrap());
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(2, "s", data(&[("k", StoredValue::Number(2.0))]))]
+    );
+    assert_eq!(count(&store, "SELECT count(*) FROM script_data WHERE object = 1"), 0);
+    // A new script on the same object does not bring old data back.
+    store.save_script(1, "again").unwrap();
+    assert_eq!(store.load_scripts().unwrap()[0], script(1, "again", vec![]));
+    // The object itself stays.
+    assert_eq!(store.load_world().unwrap().objects.len(), 2);
+}
+
+#[test]
+fn deleting_an_object_deletes_its_script_and_data() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1), object(2)], &[], 3).unwrap();
+    for id in [1, 2] {
+        store.save_script(id, "s").unwrap();
+        store.save_script_data(id, &data(&[("k", StoredValue::Bool(true))])).unwrap();
+    }
+    store.save_objects(&[], &[1], 3).unwrap();
+    assert_eq!(count(&store, "SELECT count(*) FROM scripts WHERE object = 1"), 0);
+    assert_eq!(count(&store, "SELECT count(*) FROM script_data WHERE object = 1"), 0);
+    assert_eq!(store.load_scripts().unwrap().len(), 1);
+    // Even a script whose object row was never written goes with the delete.
+    store.save_script(5, "never had a row").unwrap();
+    store.save_objects(&[], &[5], 6).unwrap();
+    assert_eq!(count(&store, "SELECT count(*) FROM scripts"), 1);
+}
+
+#[test]
+fn object_deletion_and_script_cleanup_are_one_transaction() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    store.save_script(1, "s").unwrap();
+    store.save_script_data(1, &data(&[("k", StoredValue::Bool(true))])).unwrap();
+    store
+        .conn
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse BEFORE DELETE ON scripts \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    store.save_objects(&[], &[1], 2).unwrap_err();
+    assert_eq!(store.load_world().unwrap().objects, vec![object(1)]);
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(1, "s", data(&[("k", StoredValue::Bool(true))]))]
+    );
+    // And delete_script, too.
+    store.delete_script(1).unwrap_err();
+    assert_eq!(store.load_scripts().unwrap()[0].data.len(), 1);
+}
+
+#[test]
+fn script_saved_before_its_object() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_script(4, "early").unwrap();
+    store.save_script_data(4, &data(&[("k", StoredValue::Number(1.0))])).unwrap();
+    // Not loaded while the object is missing.
+    assert!(store.load_scripts().unwrap().is_empty());
+    // The id is never handed out again for another object.
+    assert_eq!(store.load_world().unwrap().next_entity_id, 5);
+    // Once the object arrives, the script and its data are there.
+    store.save_objects(&[object(4)], &[], 5).unwrap();
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(4, "early", data(&[("k", StoredValue::Number(1.0))]))]
+    );
+}
+
+#[test]
+fn scripts_of_missing_objects_are_not_loaded() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(2), object(5)], &[], 6).unwrap();
+    for id in [1, 2, 3, 5, 9] {
+        store.save_script(id, &format!("script {id}")).unwrap();
+        store.save_script_data(id, &data(&[("id", StoredValue::Number(id as f64))])).unwrap();
+    }
+    let scripts = store.load_scripts().unwrap();
+    assert_eq!(
+        scripts,
+        vec![
+            script(2, "script 2", data(&[("id", StoredValue::Number(2.0))])),
+            script(5, "script 5", data(&[("id", StoredValue::Number(5.0))])),
+        ]
+    );
+    assert_eq!(store.load_world().unwrap().next_entity_id, 10);
+}
+
+#[test]
+fn invalid_script_ids_are_refused() {
+    let mut store = Store::open_in_memory().unwrap();
+    assert!(matches!(store.save_script(0, "s"), Err(StoreError::Sqlite(_))));
+    assert!(matches!(store.save_script(u64::MAX, "s"), Err(StoreError::Sqlite(_))));
+    assert!(store.load_scripts().unwrap().is_empty());
+}
+
+#[test]
+fn undecodable_script_rows_are_corrupt() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(42)], &[], 43).unwrap();
+    store.save_script(42, "s").unwrap();
+    store.save_script_data(42, &data(&[("k", StoredValue::Bool(true))])).unwrap();
+    // The CHECK constraint keeps bad rows out; a damaged file may not have it.
+    store.conn.execute_batch("PRAGMA ignore_check_constraints = ON").unwrap();
+    for bad in [
+        "UPDATE script_data SET kind = 'table'",
+        "UPDATE script_data SET kind = 'bool', value = 2",
+        "UPDATE script_data SET kind = 'number', value = 'seven'",
+        "UPDATE script_data SET kind = 'text', value = 5",
+        "UPDATE script_data SET kind = 'text', value = CAST(x'ff' AS TEXT)",
+    ] {
+        store.conn.execute(bad, []).unwrap();
+        match store.load_scripts() {
+            Err(StoreError::Corrupt(msg)) => {
+                assert!(msg.contains("object 42") && msg.contains("\"k\""), "{bad}: {msg}")
+            }
+            other => panic!("{bad}: expected Corrupt, got {other:?}"),
+        }
+    }
+    store.conn.execute("UPDATE script_data SET kind = 'bool', value = 0", []).unwrap();
+    assert_eq!(store.load_scripts().unwrap()[0].data, data(&[("k", StoredValue::Bool(false))]));
+}
+
+#[test]
+fn check_constraint_rejects_mismatched_values() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    store.save_script(1, "s").unwrap();
+    for bad in [
+        "INSERT INTO script_data VALUES (1, 'a', 'bool', 2)",
+        "INSERT INTO script_data VALUES (1, 'a', 'bool', 1.0)",
+        "INSERT INTO script_data VALUES (1, 'a', 'number', 1)",
+        "INSERT INTO script_data VALUES (1, 'a', 'text', NULL)",
+        "INSERT INTO script_data VALUES (1, 'a', 'blob', x'00')",
+        // Data needs a script.
+        "INSERT INTO script_data VALUES (2, 'a', 'bool', 1)",
+    ] {
+        assert!(store.conn.execute(bad, []).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn floating_text_round_trips() {
+    let (_dir, path) = temp_db();
+    let texts = [
+        String::new(),
+        "Score: 12 – Ünïcødé ⛩ 漢字 🏠".to_owned(),
+        "line\nbreak\ttab\0nul".to_owned(),
+        "\u{202e}reversed \u{200d}\u{fe0f} 👩‍👩‍👧".to_owned(),
+        "'; DROP TABLE objects; --".to_owned(),
+        "ü".repeat(10_000),
+    ];
+    let objects: Vec<_> = texts
+        .iter()
+        .enumerate()
+        .map(|(i, text)| {
+            let mut o = object(i as EntityId + 1);
+            o.spec.text = text.clone();
+            o
+        })
+        .collect();
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_objects(&objects, &[], 100).unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    let loaded = store.load_world().unwrap().objects;
+    assert_eq!(loaded, objects);
+    assert!(loaded.iter().all(|o| !o.scripted && !o.touchable));
+
+    // An update replaces the text, including back to empty.
+    let mut changed = objects[1].clone();
+    changed.spec.text = String::new();
+    store.save_objects(std::slice::from_ref(&changed), &[], 100).unwrap();
+    assert_eq!(store.load_world().unwrap().objects[1], changed);
+}
+
+#[test]
+fn scripted_and_touchable_are_not_stored() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut o = object(1);
+    o.scripted = true;
+    o.touchable = true;
+    store.save_objects(&[o], &[], 2).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, vec![object(1)]);
+}
+
+/// Builds a file at schema version 1 by running only the first migration,
+/// fills it with two objects and two users, and returns the first user's
+/// login token.
+fn version_1_file(path: &Path) -> String {
+    let mut conn = raw(path);
+    schema::migrate(&mut conn, &schema::MIGRATIONS[..1]).unwrap();
+    let digest = token_digest("v1-token");
+    conn.execute_batch(&format!(
+        "INSERT INTO meta VALUES ('next_entity_id', 12);
+         INSERT INTO objects VALUES (3, 'u-1', 'hut ⛩', 'wedge', 1.5, 0.0, -2.0,
+             0.0, 0.0, 0.0, 1.0, 2.0, 1.0, 3.0, 0.5, 0.25, 0.125, 1.0, 'metal', 1, 0);
+         INSERT INTO objects VALUES (11, 'u-2', '', 'sphere', 0.0, 4.0, 0.0,
+             0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5, 'glass', 0, 1);
+         INSERT INTO users VALUES ('u-1', 'Ada', 'human', 'owner', 5, 6, NULL, '{digest}');
+         INSERT INTO users VALUES ('u-2', 'Bot', 'agent', 'builder', 7, 8, 'rude', NULL);"
+    ))
+    .unwrap();
+    drop(conn);
+    assert_eq!(user_version(path), 1);
+    "v1-token".to_owned()
+}
+
+#[test]
+fn version_1_file_is_migrated_with_its_data() {
+    let (_dir, path) = temp_db();
+    let token = version_1_file(&path);
+
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(user_version(&path), 2);
+    let world = store.load_world().unwrap();
+    assert_eq!(world.next_entity_id, 12);
+    let hut = Object {
+        id: 3,
+        owner: UserId::from("u-1"),
+        scripted: false,
+        touchable: false,
+        spec: ObjectSpec {
+            name: "hut ⛩".to_owned(),
+            shape: Shape::Wedge,
+            position: Vec3::new(1.5, 0.0, -2.0),
+            rotation: Quat::IDENTITY,
+            scale: Vec3::new(2.0, 1.0, 3.0),
+            color: Color::new(0.5, 0.25, 0.125, 1.0),
+            material: Material::Metal,
+            solid: true,
+            locked: false,
+            text: String::new(),
+        },
+    };
+    let ball = Object {
+        id: 11,
+        owner: UserId::from("u-2"),
+        scripted: false,
+        touchable: false,
+        spec: ObjectSpec {
+            name: String::new(),
+            shape: Shape::Sphere,
+            position: Vec3::new(0.0, 4.0, 0.0),
+            rotation: Quat::IDENTITY,
+            scale: Vec3::ONE,
+            color: Color::new(1.0, 1.0, 1.0, 0.5),
+            material: Material::Glass,
+            solid: false,
+            locked: true,
+            text: String::new(),
+        },
+    };
+    assert_eq!(world.objects, vec![hut.clone(), ball.clone()]);
+    let users = store.users().unwrap();
+    assert_eq!(users.len(), 2);
+    assert_eq!(store.user_by_token(&token).unwrap().unwrap().id, UserId::from("u-1"));
+    assert_eq!((users[1].name.as_str(), users[1].role), ("Bot", Role::Builder));
+    assert_eq!(users[1].banned.as_deref(), Some("rude"));
+    assert!(!users[1].has_token);
+    assert!(store.load_scripts().unwrap().is_empty());
+
+    // The new column and tables work on the migrated file.
+    let mut signed = hut.clone();
+    signed.spec.text = "Welcome 🏠".to_owned();
+    store.save_objects(std::slice::from_ref(&signed), &[], 12).unwrap();
+    store.save_script(11, "function on_touch() end").unwrap();
+    store.save_script_data(11, &data(&[("n", StoredValue::Number(1.0))])).unwrap();
+    drop(store);
+
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, vec![signed, ball]);
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(11, "function on_touch() end", data(&[("n", StoredValue::Number(1.0))]))]
+    );
+}
+
+/// The schema and every row of the file, for comparing two states of it.
+fn dump(path: &Path) -> Vec<String> {
+    let conn = raw(path);
+    let mut out: Vec<String> = conn
+        .prepare(
+            "SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_master \
+             ORDER BY name",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    for table in ["meta", "objects", "users", "scripts", "script_data"] {
+        let mut stmt = conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
+        let columns = stmt.column_count();
+        let rows = stmt
+            .query_map([], |r| {
+                let values: Vec<String> = (0..columns)
+                    .map(|i| format!("{:?}", r.get::<_, rusqlite::types::Value>(i).unwrap()))
+                    .collect();
+                Ok(format!("{table}: {}", values.join(", ")))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        out.extend(rows);
+    }
+    out.push(format!("user_version {}", user_version(path)));
+    out
+}
+
+#[test]
+fn version_2_file_opens_unchanged() {
+    let (_dir, path) = temp_db();
+    {
+        let mut store = Store::open(&path).unwrap();
+        let mut o = object(1);
+        o.spec.text = "sign".to_owned();
+        store.save_objects(&[o], &[], 2).unwrap();
+        store.create_user("Ada", ClientKind::Human, Role::Owner, 1).unwrap();
+        store.save_script(1, "s").unwrap();
+        store.save_script_data(1, &awkward_data()).unwrap();
+    }
+    let before = dump(&path);
+    assert!(before.contains(&"user_version 2".to_owned()));
+    for _ in 0..2 {
+        let store = Store::open(&path).unwrap();
+        store.load_world().unwrap();
+        store.load_scripts().unwrap();
+        drop(store);
+        assert_eq!(dump(&path), before);
+    }
+}
+
+#[test]
+fn two_handles_share_scripts() {
+    let (_dir, path) = temp_db();
+    let mut server = Store::open(&path).unwrap();
+    server.save_objects(&[object(1), object(2)], &[], 3).unwrap();
+    server.save_script(1, "door").unwrap();
+    server.save_script_data(1, &data(&[("open", StoredValue::Bool(true))])).unwrap();
+
+    // The host CLI opens the same file while the server runs.
+    let mut cli = Store::open(&path).unwrap();
+    assert_eq!(
+        cli.load_scripts().unwrap(),
+        vec![script(1, "door", data(&[("open", StoredValue::Bool(true))]))]
+    );
+    let (user, _) = cli.create_user("scout", ClientKind::Agent, Role::Builder, 10).unwrap();
+    cli.save_objects(&[], &[1], 3).unwrap();
+
+    // The server keeps working on the same file and sees the CLI's changes.
+    assert_eq!(server.user(&user.id).unwrap().unwrap().name, "scout");
+    assert!(server.load_scripts().unwrap().is_empty());
+    server.save_script(2, "lamp").unwrap();
+    server.save_script_data(2, &data(&[("on", StoredValue::Bool(false))])).unwrap();
+    assert!(server.delete_script(2).unwrap());
+    server.save_script(2, "lamp v2").unwrap();
+    assert_eq!(cli.load_scripts().unwrap(), vec![script(2, "lamp v2", vec![])]);
+}
