@@ -1,0 +1,5 @@
+{
+  "runtime.version": "Lua 5.4",
+  "diagnostics.globals": ["self", "say", "timer", "every", "cancel", "store", "send", "watch", "world"],
+  "diagnostics.disable": ["lowercase-global", "unused-local"]
+}
