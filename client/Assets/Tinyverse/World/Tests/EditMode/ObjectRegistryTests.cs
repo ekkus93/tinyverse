@@ -380,6 +380,43 @@ namespace Tinyverse.World.Tests
         }
 
         [Test]
+        public void ScriptFieldsAreCarriedThroughCreateAndUpdate()
+        {
+            var p = Prim(1);
+            p.Text = "Hello";
+            p.Scripted = true;
+            p.Touchable = true;
+            reg.Upsert(p);
+            Assert.That(reg.TryGet(1, out var d), Is.True);
+            Assert.That((d.Text, d.Scripted, d.Touchable), Is.EqualTo(("Hello", true, true)));
+
+            // Each changed alone.
+            p.Touchable = false;
+            reg.Upsert(p);
+            reg.TryGet(1, out d);
+            Assert.That((d.Text, d.Scripted, d.Touchable), Is.EqualTo(("Hello", true, false)));
+            p.Scripted = false;
+            reg.Upsert(p);
+            reg.TryGet(1, out d);
+            Assert.That((d.Text, d.Scripted, d.Touchable), Is.EqualTo(("Hello", false, false)));
+            p.Text = "Bye";
+            reg.Upsert(p);
+            reg.TryGet(1, out d);
+            Assert.That((d.Text, d.Scripted, d.Touchable), Is.EqualTo(("Bye", false, false)));
+            p.Touchable = true;
+            reg.Upsert(p);
+            reg.TryGet(1, out d);
+            Assert.That((d.Text, d.Scripted, d.Touchable), Is.EqualTo(("Bye", false, true)));
+            p.Text = null;
+            reg.Upsert(p);
+            reg.TryGet(1, out d);
+            Assert.That(d.Text, Is.Null);
+            Assert.That(d.Touchable, Is.True);
+            Assert.That(events, Is.EqualTo(new[] { "added 1", "changed 1", "changed 1", "changed 1", "changed 1", "changed 1" }));
+            Assert.That(reg.GetGameObject(1).GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(PrimMaterials.Get(PrimMaterial.Matte)));
+        }
+
+        [Test]
         public void InputIsNormalised()
         {
             var p = Prim(1);
