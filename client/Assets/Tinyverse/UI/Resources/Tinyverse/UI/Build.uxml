@@ -68,6 +68,10 @@
                         <ui:TextField name="inspectorName" class="tv-inspector__name" />
                     </ui:VisualElement>
                     <ui:VisualElement class="tv-row tv-inspector__line">
+                        <ui:Label text="Text" class="tv-inspector__key" />
+                        <ui:TextField name="inspectorText" class="tv-inspector__name tv-inspector__text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="tv-row tv-inspector__line">
                         <ui:Label text="Position" class="tv-inspector__key" />
                         <ui:VisualElement name="inspectorPosition" class="tv-vec" />
                     </ui:VisualElement>
@@ -91,6 +95,41 @@
                         <ui:Button name="inspectorDelete" class="tv-button--danger tv-inspector__action">
                             <ui:Label text="Delete" class="tv-inspector__action-label" />
                         </ui:Button>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="scriptSection" class="tv-script">
+                <ui:VisualElement class="tv-row tv-section tv-script__header">
+                    <ui:Label text="SCRIPT" class="tv-section__title tv-script__title" />
+                    <ui:VisualElement class="tv-spacer" />
+                    <ui:Button name="scriptHelpButton" text="Help" class="tv-script__tool" />
+                    <ui:Button name="scriptWide" text="Wide" class="tv-script__tool" />
+                    <ui:Button name="scriptReload" text="Reload" class="tv-script__tool" />
+                </ui:VisualElement>
+                <ui:VisualElement class="tv-row tv-script__status">
+                    <ui:VisualElement name="scriptStatusDot" class="tv-dot tv-script__dot" />
+                    <ui:Label name="scriptStatusText" class="tv-script__status-text" />
+                    <ui:VisualElement class="tv-spacer" />
+                    <ui:Label name="scriptDirty" text="Unsaved changes" class="tv-script__dirty" />
+                </ui:VisualElement>
+                <ui:Button name="scriptError" class="tv-script__error">
+                    <ui:Label name="scriptErrorText" class="tv-script__error-text" picking-mode="Ignore" />
+                </ui:Button>
+                <ui:Label name="scriptNote" class="tv-script__note" />
+                <ui:VisualElement name="scriptHelp" class="tv-script__help">
+                    <ui:Label name="scriptHelpText" class="tv-script__help-text" />
+                </ui:VisualElement>
+                <ui:VisualElement name="scriptBody">
+                    <ui:VisualElement name="scriptStarters" class="tv-script__starters">
+                        <ui:Label text="Start from an example:" class="tv-hint-text tv-script__starters-title" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="scriptCode" />
+                    <ui:VisualElement class="tv-row tv-script__footer">
+                        <ui:Label name="scriptSize" class="tv-script__size" />
+                        <ui:VisualElement class="tv-spacer" />
+                        <ui:Button name="scriptRemove" text="Remove" class="tv-button--danger tv-script__button" />
+                        <ui:Button name="scriptSave" text="Save" class="tv-button--primary tv-script__button" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
