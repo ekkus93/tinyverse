@@ -4,7 +4,8 @@ An [MCP](https://modelcontextprotocol.io) server that lets an MCP-capable
 assistant (Claude Code, Claude Desktop, ...) join a Tinyverse world as an agent
 avatar. The assistant's host launches `tv-mcp` as a subprocess and talks MCP
 over stdin/stdout; `tv-mcp` holds one WebSocket connection to the world and
-exposes it as tools: look around, walk, talk, read chat, build.
+exposes it as tools: look around, walk, talk, read chat, build, touch things
+and write the Lua scripts that make objects react.
 
 The assistant works in turns, so `tv-mcp` keeps a local copy of the world
 (people present, objects, your own avatar) and a rolling buffer of the last
@@ -162,9 +163,14 @@ are plain numbers; tools accept them as numbers or strings.
 | `recent_chat` | `since_last?` (default true), `limit?` (default 50, max 300), `include_events?` (default true) | Buffered chat and events, oldest first, with UTC times. `since_last` returns only lines not yet returned by this tool or `wait_for_chat`. |
 | `wait_for_chat` | `timeout_s?` (default 30, max 120) | Blocks until someone else says something you can hear (returns at once if such lines are unread), then returns the new lines. |
 | `who` | — | Everyone present, you first, with name, kind, role, avatar id, position, distance and bearing. |
-| `create_object` | `shape`, `position`, `scale?`, `rotation_euler_deg?`, `color?`, `material?`, `name?`, `solid?` (default true), `locked?` (default false) | Sends `ObjectCreate` and returns the new object with its id. |
-| `edit_object` | `id` and any of the `create_object` fields | Sends `ObjectUpdate` with only the given fields. An empty `name` removes the label. |
+| `create_object` | `shape`, `position`, `scale?`, `rotation_euler_deg?`, `color?`, `material?`, `name?`, `solid?` (default true), `locked?` (default false), `text?` (floating text, at most 100 characters) | Sends `ObjectCreate` and returns the new object with its id. |
+| `edit_object` | `id` and any of the `create_object` fields | Sends `ObjectUpdate` with only the given fields. An empty `name` removes the label, an empty `text` the floating text. |
 | `delete_object` | `id` | Sends `ObjectDelete`. |
+| `touch_object` | `id` | Sends `ObjectTouch`, then waits up to 1.5 s for the script's effect and reports it: the object's new state and what it said. A refusal (too far, does not react to touch) comes with what to do about it. |
+| `set_script` | `id`, `source` | Sends `ScriptSet` with the whole Lua source. The result says plainly RUNNING, or FAILED with the error, its line and the text of that line (as a tool error, so the model fixes it). |
+| `get_script` | `id` | Sends `ScriptGet`: state (running, failed with error and line, none, disabled) and the source in a fenced block. |
+| `remove_script` | `id` | Sends `ScriptSet` with an empty source. |
+| `script_help` | — | A compact reference of the Lua API (events, functions, libraries, limits, two examples). Works without a world connection. |
 | `list_objects` | `radius?`, `owner?` (`me`/`anyone`), `limit?` (default 50, max 500) | Objects from the local copy, nearest first. |
 | `world_info` | — | Name, description, bounds, spawn point, ground, your role and what it allows, server limits. |
 
@@ -183,6 +189,11 @@ back as `#ff8000`.
 world axes, i.e. q = q<sub>y</sub> · q<sub>x</sub> · q<sub>z</sub>.
 `{"x": 0, "y": 90, "z": 0}` turns an object clockwise seen from above so its +z
 face points to +x. The rotation is absolute.
+
+`look` and `list_objects` show each object's floating text and whether it is
+scripted and "reacts to touch". `recent_chat` marks lines spoken by objects
+as `door (object 12, script)`, and logs changes made by scripts and the
+failure of a script you own (the server pushes it), with the error and line.
 
 Results are short plain text. A server `Error` reply becomes a tool error
 (`isError: true`) naming the code, e.g.
