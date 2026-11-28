@@ -226,6 +226,7 @@ namespace Tinyverse.Net.Tests
             conn.ObjectDeleted += (b, r) => got["ObjectDeleted"] = r;
             conn.Observation += (b, r) => got["Observation"] = r;
             conn.Error += (b, r) => got["Error"] = r;
+            conn.ScriptInfo += (b, r) => got["ScriptInfo"] = r;
             conn.Kicked += (b, r) => got["Kicked"] = r;
             Connect();
             conn.Pump();
@@ -248,6 +249,7 @@ namespace Tinyverse.Net.Tests
                 new ServerMessage { ObjectDeleted = new ObjectDeleted() },
                 new ServerMessage { Observation = new Observation() },
                 new ServerMessage { Error = new Error { Code = ErrorCode.NotFound } },
+                new ServerMessage { ScriptInfo = new ScriptInfo { ObjectId = 7, State = ScriptState.Running } },
                 new ServerMessage { Kicked = new Kicked { Reason = "x" } },
             };
             uint reply = 1000;

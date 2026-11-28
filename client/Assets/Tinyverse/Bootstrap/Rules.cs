@@ -52,6 +52,7 @@ namespace Tinyverse.Bootstrap
                 case P.ErrorCode.LimitExceeded: return "The world has reached a limit.";
                 case P.ErrorCode.RateLimited: return "Slow down a little: too many requests.";
                 case P.ErrorCode.Internal: return "The server had a problem with that request.";
+                case P.ErrorCode.Script: return "Scripting is switched off in this world.";
                 default: return "The server refused the request.";
             }
         }
