@@ -1,8 +1,11 @@
 //! Tinyverse persistence: one SQLite file (`world.db`) per world.
 //!
 //! The store keeps what must survive a restart: the objects built in the
-//! world, the id counter, and the users (role, login token hash, ban). Chat
-//! is deliberately never stored.
+//! world, the id counter, the users (role, login token hash, ban), and the
+//! scripts of objects with the values they stored. Chat is deliberately
+//! never stored, nor whether a script is running (scripts are compiled again
+//! when the world starts), so a loaded object is never `scripted` or
+//! `touchable`.
 //!
 //! The store is synchronous. The server calls it from a blocking thread and
 //! decides when to flush; every method here is one atomic transaction, so a
@@ -89,7 +92,7 @@ pub struct Store {
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Room for every statement this crate prepares, so none is ever evicted.
-const STATEMENT_CACHE_CAPACITY: usize = 32;
+const STATEMENT_CACHE_CAPACITY: usize = 48;
 
 /// Key of the id counter in the `meta` table.
 const META_NEXT_ENTITY_ID: &str = "next_entity_id";
@@ -99,16 +102,30 @@ const TOKEN_BYTES: usize = 32;
 
 const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
-     color_r, color_g, color_b, color_a, material, solid, locked) \
+     color_r, color_g, color_b, color_a, material, solid, locked, text) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
-     ?17, ?18, ?19, ?20, ?21) \
+     ?17, ?18, ?19, ?20, ?21, ?22) \
      ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, name = excluded.name, \
      shape = excluded.shape, pos_x = excluded.pos_x, pos_y = excluded.pos_y, \
      pos_z = excluded.pos_z, rot_x = excluded.rot_x, rot_y = excluded.rot_y, \
      rot_z = excluded.rot_z, rot_w = excluded.rot_w, scale_x = excluded.scale_x, \
      scale_y = excluded.scale_y, scale_z = excluded.scale_z, color_r = excluded.color_r, \
      color_g = excluded.color_g, color_b = excluded.color_b, color_a = excluded.color_a, \
-     material = excluded.material, solid = excluded.solid, locked = excluded.locked";
+     material = excluded.material, solid = excluded.solid, locked = excluded.locked, \
+     text = excluded.text";
+
+/// Replaces the source of a script but never the row, so its data stays.
+const UPSERT_SCRIPT: &str = "INSERT INTO scripts (object, source) VALUES (?1, ?2) \
+     ON CONFLICT (object) DO UPDATE SET source = excluded.source";
+
+const DELETE_SCRIPT: &str = "DELETE FROM scripts WHERE object = ?1";
+
+const DELETE_SCRIPT_DATA: &str = "DELETE FROM script_data WHERE object = ?1";
+
+/// A repeated key in one batch: the last value wins.
+const UPSERT_SCRIPT_DATA: &str = "INSERT INTO script_data (object, key, kind, value) \
+     VALUES (?1, ?2, ?3, ?4) \
+     ON CONFLICT (object, key) DO UPDATE SET kind = excluded.kind, value = excluded.value";
 
 impl Store {
     /// Opens the database at `path`, creating it and bringing its schema up
@@ -141,6 +158,12 @@ impl Store {
             .prepare_cached("SELECT value FROM meta WHERE key = ?1")?
             .query_row([META_NEXT_ENTITY_ID], |row| row.get(0))
             .optional()?;
+        // A script may be stored for an object whose row never was (a crash
+        // between the two flushes). Its id must not be handed out again, or
+        // a new object would inherit the stray script.
+        let max_script: Option<i64> = tx
+            .prepare_cached("SELECT max(object) FROM scripts")?
+            .query_row([], |row| row.get(0))?;
         tx.finish()?;
 
         let stored = match stored {
@@ -150,7 +173,12 @@ impl Store {
         };
         // Objects are in ascending order, so the last one has the largest id.
         let past_objects = objects.last().map_or(1, |o| o.id.saturating_add(1));
-        Ok(LoadedWorld { objects, next_entity_id: stored.max(past_objects).max(1) })
+        let past_scripts =
+            max_script.and_then(codec::positive_id).map_or(1, |id| id.saturating_add(1));
+        Ok(LoadedWorld {
+            objects,
+            next_entity_id: stored.max(past_objects).max(past_scripts).max(1),
+        })
     }
 
     /// Writes a batch of object changes in one transaction: inserts or
@@ -190,14 +218,20 @@ impl Store {
                     codec::material_name(s.material),
                     s.solid,
                     s.locked,
+                    s.text,
                 ])?;
             }
             // Deletes run after upserts, so an id in both lists ends up absent.
+            // A deleted object takes its script and the script's data along.
             let mut delete = tx.prepare_cached("DELETE FROM objects WHERE id = ?1")?;
+            let mut delete_data = tx.prepare_cached(DELETE_SCRIPT_DATA)?;
+            let mut delete_script = tx.prepare_cached(DELETE_SCRIPT)?;
             for &id in deletes {
                 // An id beyond i64 cannot have been stored: it is unknown.
                 if let Ok(id) = i64::try_from(id) {
                     delete.execute([id])?;
+                    delete_data.execute([id])?;
+                    delete_script.execute([id])?;
                 }
             }
             // The counter never goes backwards.
@@ -329,17 +363,68 @@ impl Store {
     }
 }
 
-/// Scripts and what they store. Not written yet (milestone M5, task M5.C);
-/// nothing calls these until the server is wired up in M5.G.
+/// Scripts and what they store.
 ///
 /// Deleting an object with [`Store::save_objects`] also deletes its script
 /// and the script's data.
-#[allow(unused_variables)]
+///
+/// Values round-trip exactly, with one exception: a NaN number is stored as
+/// NULL and comes back as [`f64::NAN`] (sign and payload are not kept).
+/// Infinities and negative zero round-trip as they are. Keys are sorted by
+/// their UTF-8 bytes, which is the order of Rust's `String`.
 impl Store {
     /// Reads every script with its data, in ascending object order. A script
     /// whose object no longer exists is not returned.
     pub fn load_scripts(&self) -> Result<Vec<ScriptRecord>, StoreError> {
-        todo!("M5.C")
+        // One read transaction, so scripts and data come from one snapshot.
+        let tx = self.conn.unchecked_transaction()?;
+        let mut scripts = Vec::new();
+        {
+            let mut stmt = tx.prepare_cached(
+                "SELECT s.object, s.source FROM scripts s \
+                 JOIN objects o ON o.id = s.object ORDER BY s.object",
+            )?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let raw_id: i64 = row.get(0).map_err(|e| {
+                    StoreError::Corrupt(format!("script with unreadable object id: {e}"))
+                })?;
+                let object = codec::positive_id(raw_id).ok_or_else(|| {
+                    StoreError::Corrupt(format!("script of object {raw_id}: id is not positive"))
+                })?;
+                let source: String = row
+                    .get(1)
+                    .map_err(|e| StoreError::Corrupt(format!("script of object {raw_id}: {e}")))?;
+                scripts.push(ScriptRecord { object, source, data: Vec::new() });
+            }
+        }
+        {
+            let mut stmt = tx.prepare_cached(&format!(
+                "SELECT {} FROM script_data d JOIN scripts s ON s.object = d.object \
+                 JOIN objects o ON o.id = d.object ORDER BY d.object, d.key",
+                codec::SCRIPT_DATA_COLUMNS
+            ))?;
+            let mut rows = stmt.query([])?;
+            // Both lists are in ascending object order: walk them together.
+            let mut next = scripts.iter_mut().peekable();
+            while let Some(row) = rows.next()? {
+                let (object, key, value) = codec::script_data_from_row(row)?;
+                while next.peek().is_some_and(|s| s.object < object) {
+                    next.next();
+                }
+                match next.peek_mut() {
+                    Some(script) if script.object == object => script.data.push((key, value)),
+                    // The join makes this impossible, short of a broken file.
+                    _ => {
+                        return Err(StoreError::Corrupt(format!(
+                            "script data of object {object} out of order"
+                        )));
+                    }
+                }
+            }
+        }
+        tx.finish()?;
+        Ok(scripts)
     }
 
     /// Stores `source` as the script of `object`, replacing any script it
@@ -347,22 +432,58 @@ impl Store {
     /// been saved yet: the server writes objects behind, so a script may
     /// reach the store before its object does.
     pub fn save_script(&mut self, object: EntityId, source: &str) -> Result<(), StoreError> {
-        todo!("M5.C")
+        let id = to_i64(object)?;
+        // A single statement is its own transaction.
+        self.conn.prepare_cached(UPSERT_SCRIPT)?.execute(params![id, source])?;
+        Ok(())
     }
 
     /// Removes the script of `object` and its data. True if there was one.
     pub fn delete_script(&mut self, object: EntityId) -> Result<bool, StoreError> {
-        todo!("M5.C")
+        // An id beyond i64 cannot have been stored.
+        let Ok(id) = i64::try_from(object) else { return Ok(false) };
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let deleted = {
+            tx.prepare_cached(DELETE_SCRIPT_DATA)?.execute([id])?;
+            tx.prepare_cached(DELETE_SCRIPT)?.execute([id])? > 0
+        };
+        tx.commit()?;
+        Ok(deleted)
     }
 
     /// Replaces everything the script of `object` has stored with `data`, in
     /// one transaction. Does nothing if the object has no script.
+    ///
+    /// If a key appears more than once in `data`, its last value is stored.
     pub fn save_script_data(
         &mut self,
         object: EntityId,
         data: &[(String, StoredValue)],
     ) -> Result<(), StoreError> {
-        todo!("M5.C")
+        let Ok(id) = i64::try_from(object) else { return Ok(()) };
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        {
+            let has_script = tx
+                .prepare_cached("SELECT 1 FROM scripts WHERE object = ?1")?
+                .query_row([id], |_| Ok(()))
+                .optional()?
+                .is_some();
+            if !has_script {
+                return Ok(());
+            }
+            tx.prepare_cached(DELETE_SCRIPT_DATA)?.execute([id])?;
+            let mut insert = tx.prepare_cached(UPSERT_SCRIPT_DATA)?;
+            for (key, value) in data {
+                insert.execute(params![
+                    id,
+                    key,
+                    codec::value_kind(value),
+                    codec::value_sql(value)
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 }
 

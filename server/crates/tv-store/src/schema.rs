@@ -60,8 +60,46 @@ CREATE TABLE users (
 ) STRICT;
 ";
 
+/// Version 2: scripts, what they store, and the floating text of objects.
+///
+/// `scripts` has no foreign key to `objects`: the server writes objects
+/// behind, so a script may be saved before its object row exists. A script
+/// whose object is missing is simply not loaded; `save_objects` deletes the
+/// script of every object it deletes.
+///
+/// `script_data` does reference `scripts`, so data never outlives its script
+/// (the store also deletes it explicitly, so this holds even on a connection
+/// without `PRAGMA foreign_keys`). Replacing a script is an upsert, never a
+/// delete, so the cascade does not fire then.
+///
+/// A value is a `kind` plus a `value` of type `ANY`, which a `STRICT` table
+/// stores exactly as bound: a boolean as the integer 0 or 1, a number as a
+/// real, a text as text. A NaN, which SQLite binds as NULL, is stored as a
+/// NULL number and read back as NaN; infinities are ordinary reals.
+const V2: &str = "
+ALTER TABLE objects ADD COLUMN text TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE scripts (
+    object INTEGER PRIMARY KEY NOT NULL CHECK (object > 0),
+    source TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE script_data (
+    object INTEGER NOT NULL REFERENCES scripts (object) ON DELETE CASCADE,
+    key    TEXT NOT NULL,
+    kind   TEXT NOT NULL,
+    value  ANY,
+    PRIMARY KEY (object, key),
+    CHECK (
+        (kind = 'bool' AND typeof(value) = 'integer' AND value IN (0, 1))
+        OR (kind = 'number' AND typeof(value) IN ('real', 'null'))
+        OR (kind = 'text' AND typeof(value) = 'text')
+    )
+) STRICT, WITHOUT ROWID;
+";
+
 /// All migrations, oldest first.
-pub(crate) const MIGRATIONS: &[&str] = &[V1];
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

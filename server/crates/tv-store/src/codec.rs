@@ -5,9 +5,11 @@
 //! cannot change what a stored row means.
 
 use rusqlite::Row;
-use tv_world::{ClientKind, Color, Material, Object, ObjectSpec, Quat, Role, Shape, Vec3};
+use tv_world::{
+    ClientKind, Color, EntityId, Material, Object, ObjectSpec, Quat, Role, Shape, Vec3,
+};
 
-use crate::{StoreError, UserRecord};
+use crate::{StoreError, StoredValue, UserRecord};
 
 pub(crate) fn shape_name(shape: Shape) -> &'static str {
     match shape {
@@ -90,17 +92,14 @@ fn parse_kind(name: &str) -> Option<ClientKind> {
 /// Columns read by [`object_from_row`], in order.
 pub(crate) const OBJECT_COLUMNS: &str = "id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
-     color_r, color_g, color_b, color_a, material, solid, locked";
+     color_r, color_g, color_b, color_a, material, solid, locked, text";
 
 /// Decodes one `objects` row selected with [`OBJECT_COLUMNS`].
 pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
     let raw_id: i64 =
         row.get(0).map_err(|e| StoreError::Corrupt(format!("object with unreadable id: {e}")))?;
     let corrupt = |what: String| StoreError::Corrupt(format!("object {raw_id}: {what}"));
-    let id = u64::try_from(raw_id)
-        .ok()
-        .filter(|&id| id > 0)
-        .ok_or_else(|| corrupt("id is not positive".to_owned()))?;
+    let id = positive_id(raw_id).ok_or_else(|| corrupt("id is not positive".to_owned()))?;
     let text = |i: usize| row.get::<_, String>(i).map_err(|e| corrupt(e.to_string()));
     let real =
         |i: usize| row.get::<_, f64>(i).map(|v| v as f32).map_err(|e| corrupt(e.to_string()));
@@ -125,10 +124,71 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
             material,
             solid: flag(19)?,
             locked: flag(20)?,
-            // Not stored yet: the column arrives with the scripting migration (M5.C).
-            text: String::new(),
+            text: text(21)?,
         },
     ))
+}
+
+/// The `kind` column of a `script_data` row.
+pub(crate) fn value_kind(value: &StoredValue) -> &'static str {
+    match value {
+        StoredValue::Bool(_) => "bool",
+        StoredValue::Number(_) => "number",
+        StoredValue::Text(_) => "text",
+    }
+}
+
+/// The `value` column of a `script_data` row. A NaN binds as NULL.
+pub(crate) fn value_sql(value: &StoredValue) -> rusqlite::types::Value {
+    use rusqlite::types::Value;
+    match value {
+        StoredValue::Bool(b) => Value::Integer(i64::from(*b)),
+        StoredValue::Number(n) if n.is_nan() => Value::Null,
+        StoredValue::Number(n) => Value::Real(*n),
+        StoredValue::Text(t) => Value::Text(t.clone()),
+    }
+}
+
+/// Columns read by [`script_data_from_row`], in order.
+pub(crate) const SCRIPT_DATA_COLUMNS: &str = "d.object, d.key, d.kind, d.value";
+
+/// Decodes one `script_data` row selected with [`SCRIPT_DATA_COLUMNS`] into
+/// its object id, key and value.
+pub(crate) fn script_data_from_row(
+    row: &Row<'_>,
+) -> Result<(EntityId, String, StoredValue), StoreError> {
+    use rusqlite::types::ValueRef;
+    let raw_id: i64 = row
+        .get(0)
+        .map_err(|e| StoreError::Corrupt(format!("script data with unreadable object id: {e}")))?;
+    let corrupt =
+        |what: String| StoreError::Corrupt(format!("script data of object {raw_id}: {what}"));
+    let id = positive_id(raw_id).ok_or_else(|| corrupt("object id is not positive".to_owned()))?;
+    let key: String = row.get(1).map_err(|e| corrupt(e.to_string()))?;
+    let kind: String = row.get(2).map_err(|e| corrupt(format!("key {key:?}: {e}")))?;
+    let raw = row.get_ref(3).map_err(|e| corrupt(format!("key {key:?}: {e}")))?;
+    let value = match (kind.as_str(), raw) {
+        ("bool", ValueRef::Integer(0)) => StoredValue::Bool(false),
+        ("bool", ValueRef::Integer(1)) => StoredValue::Bool(true),
+        ("number", ValueRef::Real(n)) => StoredValue::Number(n),
+        ("number", ValueRef::Null) => StoredValue::Number(f64::NAN),
+        ("text", ValueRef::Text(bytes)) => StoredValue::Text(
+            String::from_utf8(bytes.to_vec())
+                .map_err(|_| corrupt(format!("key {key:?}: text is not UTF-8")))?,
+        ),
+        (kind, raw) => {
+            return Err(corrupt(format!(
+                "key {key:?}: a {:?} value is not a valid {kind:?}",
+                raw.data_type()
+            )));
+        }
+    };
+    Ok((id, key, value))
+}
+
+/// A stored id as an [`EntityId`], if it is positive.
+pub(crate) fn positive_id(raw: i64) -> Option<EntityId> {
+    u64::try_from(raw).ok().filter(|&id| id > 0)
 }
 
 /// Columns read by [`user_from_row`], in order.
