@@ -825,6 +825,74 @@ namespace Tinyverse.Building.Tests
         }
 
         [UnityTest]
+        public IEnumerator FloatingTextHasALimitAndUndoes()
+        {
+            reg.Upsert(Box(1, new Vector3(0, 0.5f, 0)));
+            c.Select(1);
+
+            c.SetSelectedText(new string('x', BuildController.DefaultMaxTextLength + 1));
+            Assert.That(server.Updates, Is.Empty, "over the default limit of 100");
+            Assert.That(server.Refusals.Count, Is.EqualTo(1));
+
+            c.SetSelectedText(new string('x', BuildController.DefaultMaxTextLength));
+            Assert.That(server.Updates.Count, Is.EqualTo(1), "exactly at the limit");
+
+            c.MaxTextLength = 10;
+            c.SetSelectedText("Open daily!");
+            Assert.That(server.Updates.Count, Is.EqualTo(1), "the limit is settable");
+            Assert.That(server.Refusals.Count, Is.EqualTo(2));
+
+            c.SetSelectedText("Shop");
+            Assert.That(server.Updates.Count, Is.EqualTo(2));
+            Assert.That(server.Updates[1].data.Text, Is.EqualTo("Shop"));
+            reg.TryGet(1, out var now);
+            Assert.That(now.Text, Is.EqualTo("Shop"));
+
+            c.SetSelectedText("Shop");
+            Assert.That(server.Updates.Count, Is.EqualTo(2), "unchanged text sends nothing");
+
+            c.Undo();
+            yield return null;
+            reg.TryGet(1, out now);
+            Assert.That(now.Text, Is.EqualTo(new string('x', BuildController.DefaultMaxTextLength)));
+            c.Undo();
+            reg.TryGet(1, out now);
+            Assert.That(now.Text, Is.Null.Or.Empty);
+            Assert.That(c.CanUndo, Is.False);
+            c.Redo();
+            c.Redo();
+            reg.TryGet(1, out now);
+            Assert.That(now.Text, Is.EqualTo("Shop"));
+            Assert.That(c.CanRedo, Is.False);
+
+            // Someone else changed the text since: the step is dropped, not replayed over theirs.
+            var theirs = now;
+            theirs.Text = "Closed";
+            reg.Upsert(theirs);
+            c.Undo();
+            reg.TryGet(1, out now);
+            Assert.That(now.Text, Is.EqualTo("Closed"));
+        }
+
+        [UnityTest]
+        public IEnumerator EditsKeepServerOnlyScriptFlags()
+        {
+            var d = Box(1, new Vector3(0, 0.5f, 0));
+            d.Scripted = true;
+            d.Touchable = true;
+            reg.Upsert(d);
+            c.Select(1);
+            var e = d;
+            e.Scripted = false;
+            e.Touchable = false;
+            e.Text = "Hello";
+            c.SetSelectedData(e);
+            Assert.That(server.Updates.Count, Is.EqualTo(1));
+            Assert.That(server.Updates[0].data.Scripted && server.Updates[0].data.Touchable, Is.True);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator RefusedEditEasesBackAndForgetsUndo()
         {
             reg.Upsert(Box(1, new Vector3(0, 0.5f, 0)));

@@ -20,7 +20,7 @@ namespace Tinyverse.UI
             People = new PeopleList(Q<VisualElement>("peoplePanel"), confirm);
             Hint = new HintLine(Q<VisualElement>("hintLine"));
             Q<VisualElement>("buildSlot").Add(buildRoot);
-            Build = new BuildPanel(buildRoot);
+            Build = new BuildPanel(buildRoot, confirm);
             People.VisibilityChanged += StatusBar.SetPeopleOpen;
         }
     }
