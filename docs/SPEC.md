@@ -406,8 +406,8 @@ make this safe:
 
 ## 12. After v1
 
-- Scripting and games: scripts attached to objects, run on the server in a
-  sandbox (Lua or WebAssembly), reacting to touch, chat and timers.
+- Scripting and games: Lua scripts attached to objects, run on the server in a
+  sandbox, reacting to touch, chat and timers. Designed in section 14.
 - Voice chat with distance attenuation.
 - Sitting, gestures, and importing custom avatar models.
 - Imported meshes (glTF) and textures, with an asset store on the host.
@@ -424,9 +424,180 @@ make this safe:
    further along. Candidates to weigh then are Tailscale, a relay service,
    hole punching, or automatic port mapping (UPnP). Until this is settled, it
    works on a local network or with a manually forwarded port.
-2. Scripting language for games: Lua or WebAssembly? Only affects work after v1.
+2. Scripting language for games: decided on 2026-11-28, Lua (section 14).
 
 Decided on 2026-11-26:
 
 - Avatars are realistic people, not stylised (section 5.2).
 - The host keeps `world` chat for a few hours, in memory only (section 5.4).
+
+## 14. Scripting (proposed design, not built yet)
+
+Status: proposed on 2026-11-28, waiting for the owner's approval. The task
+breakdown is milestone M5 in `docs/TODO.md`.
+
+### 14.1 What it is for
+
+An object can carry one script. The script reacts to things that happen to
+the object (someone touches it, someone speaks nearby, a timer fires, another
+object sends it a message) and can change the object, speak, and remember
+values. That is enough for doors, lamps, signs, greeters, buttons, counters,
+quizzes and simple games such as tag or hide-and-seek scoreboards.
+
+### 14.2 Language and where it runs
+
+- Lua 5.4, embedded in the server with the `mlua` crate (Lua built from the
+  vendored source, so the host needs nothing installed).
+- Scripts run on the server only. Clients and agents never run them; they see
+  the effects as ordinary object updates and chat. This keeps one source of
+  truth and means a visitor cannot be attacked by a script.
+- A new crate `tv-script` holds the engine. `tv-world` stays a pure rules
+  engine: the server's world task feeds events to the script engine and
+  applies what scripts ask for through `World::apply`, acting as the object's
+  owner. A script can therefore do nothing its owner could not do by hand.
+- Each scripted object has its own Lua state, so scripts cannot read or
+  disturb each other.
+
+### 14.3 Events
+
+A script defines any of these global functions; the ones it defines are the
+events it receives.
+
+| Function | Called when |
+|---|---|
+| `on_start()` | the script is saved, or the world starts |
+| `on_touch(who)` | an avatar touches the object |
+| `on_chat(who, text)` | an avatar speaks in local chat within hearing distance of the object |
+| `on_timer(name)` | a timer set by the script fires |
+| `on_message(from, text)` | another script of the same owner sends this object a message |
+| `on_enter(who)`, `on_leave(who)` | an avatar comes within, or leaves, the radius set with `watch(radius)` |
+
+`who` is a table: `id` (avatar id), `name`, `kind` (`"human"` or `"agent"`),
+`position`.
+
+### 14.4 What a script can do
+
+- The object itself: `self.position`, `self.rotation`, `self.scale`,
+  `self.color`, `self.material`, `self.solid`, `self.name` (read), and
+  `self:set{ position = ..., color = ..., ... }` to change any of them.
+  Colours are `"#rrggbb"` strings; positions and scales are `{x, y, z}`;
+  rotation is yaw/pitch/roll in degrees.
+- `self:set_text(text)`: floating text above the object (a new object
+  property, at most 100 characters), for signs and scoreboards.
+- `say(text)`: speak in local chat as the object. Others see the object's
+  name as the speaker, marked as a script.
+- `timer(name, seconds)` and `every(name, seconds)`, `cancel(name)`. The
+  shortest interval is 0.1 s.
+- `store.get(key)`, `store.set(key, value)`: small values that survive a
+  restart of the world (strings, numbers, booleans; 4 KB per object in total).
+- `send(target, text)`: send a message to another object of the same owner,
+  by object name or id. This is how a button opens a door.
+- `watch(radius)`: ask for `on_enter` / `on_leave` within that many metres
+  (at most the local chat radius).
+- `world.avatars(radius)`: avatars near the object. `world.time()`: seconds
+  since the world started. `world.name`.
+- Standard Lua libraries: `string`, `table`, `math`, `utf8` and the safe part
+  of the base library. Not available: `io`, `os`, `debug`, `package`,
+  `require`, `load`, `dofile`, and anything that reaches the host's files,
+  network or clock.
+
+Not in the first version: creating or deleting objects from a script, moving
+avatars, and scripts on avatars. They can be added later behind the same
+limits.
+
+### 14.5 Limits
+
+A bad script must not be able to freeze or fill the world.
+
+| Limit | Value |
+|---|---|
+| Script source size | 16 KB |
+| Work per event | 100,000 Lua instructions, then the event is aborted |
+| Memory per script | 1 MB |
+| Waiting events per script | 32; more are dropped |
+| Object changes | 10 per second per script |
+| Chat | 2 messages per second per script |
+| Timers per script | 16 |
+| Scripted objects per world | 200 |
+
+A script that fails (syntax error, runtime error, limit hit three times in a
+row) stops and is marked as failed. The error text and line number are kept
+with the object and shown to its owner in the script editor; saving the
+script again restarts it.
+
+### 14.6 Who may do what
+
+- Touch: anyone, including visitors, within 10 m of the object. Rate limited
+  like other messages.
+- Read and write a script: whoever may edit the object under the existing
+  rules (builders on their own and unlocked objects, owners on any). The
+  source is sent only to people who may edit the object, not to everyone.
+- The host can switch scripting off for a world (`scripts = false` in
+  `world.toml`, or `--no-scripts`). It is on by default.
+
+### 14.7 Protocol additions
+
+Fields and messages are only added, as always.
+
+- `ObjectSpec.text` (floating text). `ObjectInfo.scripted` and
+  `ObjectInfo.touchable` (the script defines `on_touch`), so clients can show
+  that an object reacts to a click.
+- Client messages: `ObjectTouch { object_id }`, `ScriptSet { object_id,
+  source }` (empty source removes the script), `ScriptGet { object_id }`.
+- Server messages: `ScriptInfo { object_id, source, state, error, error_line }`
+  in reply to `ScriptGet` and `ScriptSet`, and pushed to the owner when a
+  running script fails.
+- `ClientKind` gains `CLIENT_KIND_SCRIPT`, and `ChatEntry` gains
+  `sender_object_id`, for chat spoken by objects.
+- New error code `ERROR_CODE_SCRIPT` for a script that does not compile.
+
+These are changes to the frozen proto schema and to `tv-world`'s public types
+(a touch command and event, the new object properties). The coordinator makes
+them first, as in M0, before the parallel tasks start.
+
+### 14.8 Storage
+
+`tv-store` gains two tables through a `PRAGMA user_version` migration:
+`scripts` (object id, source, enabled) and `script_data` (object id, key,
+value). Deleting an object deletes both. Old worlds open unchanged.
+
+### 14.9 Client and agents
+
+- Unity client: outside build mode, objects that can be touched show a
+  highlight and a hand cursor under the mouse; a left click touches. Floating
+  text is drawn above objects like a name tag. The build panel gets a Script
+  section for the selected object: a text editor, Save, Remove, and the
+  script's state with any error and its line.
+- Agents: the same messages in JSON. `tv-cli` gains `touch`, `script get`,
+  `script set <file>`; `tv-mcp` gains `touch_object`, `get_script` and
+  `set_script`, so an AI agent can write and fix scripts in the world.
+  `docs/AGENT_API.md` documents the messages and the Lua API.
+- Examples shipped in `scripts/lua/` and used by the templates: a door that
+  opens when touched (house), a lamp that switches on and off (room), a
+  campfire that greets people who come near (island), a town clock sign, and
+  a button that counts touches.
+
+### 14.10 Example
+
+```lua
+-- A door: touch it to open, it closes itself after five seconds.
+local open = false
+local closed_at = self.position
+
+local function set_open(value)
+  open = value
+  local p = closed_at
+  if open then p = { p[1] + 1.0, p[2], p[3] } end
+  self:set{ position = p, solid = not open }
+end
+
+function on_touch(who)
+  set_open(not open)
+  if open then timer("close", 5) end
+end
+
+function on_timer(name)
+  if name == "close" then set_open(false) end
+end
+```
+
