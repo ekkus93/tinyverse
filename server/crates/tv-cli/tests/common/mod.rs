@@ -216,6 +216,14 @@ pub async fn run_cli(args: &[&str]) -> (i32, String) {
     (code, String::from_utf8(out).unwrap())
 }
 
+/// Like [`run_cli`], also returning what it printed to stderr.
+pub async fn run_cli_err(args: &[&str]) -> (i32, String, String) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let argv = std::iter::once("tv-cli").chain(args.iter().copied());
+    let code = tv_cli::cli::run_args_with(argv, &mut out, &mut err).await;
+    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+}
+
 /// A URL where nothing listens.
 pub async fn dead_url() -> String {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -8,6 +8,7 @@
 
 mod args;
 pub mod format;
+pub mod lua_help;
 pub mod model;
 pub mod rpc;
 pub mod tls;

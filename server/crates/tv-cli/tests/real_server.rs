@@ -15,8 +15,8 @@ use std::{
 
 use tv_cli::{
     Client, ClientError, ClientOptions,
-    cli::{EXIT_CONNECT, EXIT_OK},
-    smoke::{self, CHECKS, SmokeOptions},
+    cli::{EXIT_CONNECT, EXIT_FAILED, EXIT_OK},
+    smoke::{self, CHECKS, Outcome, SmokeOptions},
     tls::load_ca_file,
 };
 
@@ -51,6 +51,11 @@ impl Server {
     /// Initialises a world in a temp directory (with a self-signed
     /// certificate when `tls`) and runs it on a free local port.
     fn start(bin: &Path, tls: bool) -> Server {
+        Server::start_with(bin, tls, &[])
+    }
+
+    /// [`Server::start`] with extra arguments for `run`.
+    fn start_with(bin: &Path, tls: bool, run_args: &[&str]) -> Server {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
         let dir = std::env::temp_dir().join(format!(
             "tv-cli-real-{}-{}",
@@ -71,6 +76,7 @@ impl Server {
             .arg("run")
             .arg(&world)
             .args(["--bind", "127.0.0.1", "--port", "0"])
+            .args(run_args)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -175,6 +181,97 @@ async fn smoke_passes_against_the_real_server() {
     let Some(bin) = server_binary() else { return };
     let server = Server::start(&bin, false);
     smoke_all_pass(&server, None).await;
+}
+
+#[tokio::test]
+async fn smoke_skips_the_scripting_checks_when_scripting_is_off() {
+    let Some(bin) = server_binary() else { return };
+    let server = Server::start_with(&bin, false, &["--no-scripts"]);
+    let mut opts = SmokeOptions::new(&server.url);
+    opts.owner_token = Some(server.owner_token());
+    let mut out = Vec::new();
+    let report = smoke::run(opts, &mut out).await;
+    let out = String::from_utf8(out).unwrap();
+    println!("{out}");
+    for name in CHECKS {
+        if name.starts_with("script-") || *name == "touch" {
+            let Some(Outcome::Skip(why)) = report.outcome(name) else {
+                panic!("{name} should be skipped:\n{out}")
+            };
+            assert!(why.contains("scripting is switched off"), "{name}: {why}");
+        } else {
+            assert!(report.passed(name), "{name} did not pass:\n{out}");
+        }
+    }
+    // ScriptSet was tried once and refused as it should be.
+    assert!(out.contains("refused with SCRIPT as it should be"), "{out}");
+    assert_eq!(report.exit_code(), EXIT_OK);
+    // The object made for the refused ScriptSet was cleaned up.
+    let (code, look) = common::run_cli(&["--url", &server.url, "look", "--radius", "100"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(!look.contains("smoke-script-"), "{look}");
+}
+
+#[tokio::test]
+async fn the_script_commands_work_against_the_real_server() {
+    let Some(bin) = server_binary() else { return };
+    let server = Server::start(&bin, false);
+    let url = server.url.as_str();
+    let dir = server.dir.clone();
+    let token = dir.join("owner.token");
+    std::fs::write(&token, server.owner_token()).unwrap();
+    let tok = token.to_str().unwrap();
+    let base = ["--url", url, "--token-file", tok];
+    let cli = |args: &[&str]| {
+        let argv: Vec<String> = base.iter().chain(args).map(|s| s.to_string()).collect();
+        async move {
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            common::run_cli_err(&argv).await
+        }
+    };
+
+    let (code, out, _) =
+        cli(&["create", "--pos", "1,0.5,1", "--object-name", "bell", "--text", "Ring me"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(out.contains("\"bell\"") && out.contains("text \"Ring me\""), "{out}");
+    let id: String = out.split_whitespace().nth(1).unwrap().to_string();
+
+    let good = dir.join("bell.lua");
+    std::fs::write(&good, "function on_touch(who)\n  self:set_text('rung by ' .. who.name)\nend\n")
+        .unwrap();
+    let (code, out, _) = cli(&["script", "set", &id, good.to_str().unwrap()]).await;
+    assert_eq!(code, EXIT_OK, "{out}");
+    assert_eq!(out.trim(), format!("script of object {id}: running"));
+
+    let (code, out, _) = cli(&["touch", &id]).await;
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(out.trim(), format!("touched object {id}"));
+
+    let (code, out, err) = cli(&["script", "get", &id]).await;
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(out, std::fs::read_to_string(&good).unwrap(), "the source exactly");
+    assert!(err.contains("running"), "{err}");
+
+    let bad = dir.join("bad.lua");
+    std::fs::write(&bad, "function on_touch(who)\n  if then\nend\n").unwrap();
+    let (code, out, _) = cli(&["script", "set", &id, bad.to_str().unwrap()]).await;
+    assert_eq!(code, EXIT_FAILED, "{out}");
+    assert!(out.contains("failed at line 2: unexpected symbol near 'then'"), "{out}");
+    assert!(out.contains("  2 |   if then"), "{out}");
+    let (code, _, _) = cli(&["touch", &id]).await;
+    assert_eq!(code, EXIT_FAILED, "a failed script does not react to touch");
+
+    let (code, out, _) = cli(&["script", "remove", &id]).await;
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(out.trim(), format!("removed the script of object {id}"));
+    let (code, out, err) = cli(&["script", "get", &id]).await;
+    assert_eq!((code, out.as_str()), (EXIT_OK, ""));
+    assert!(err.contains("none"), "{err}");
+    let (code, out, _) = cli(&["look", "--radius", "50"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(out.contains("text \"rung by") && !out.contains("scripted"), "{out}");
+    assert_eq!(cli(&["delete", &id]).await.0, EXIT_OK);
+    assert_eq!(cli(&["script", "get", &id]).await.0, EXIT_FAILED, "no such object");
 }
 
 #[tokio::test]

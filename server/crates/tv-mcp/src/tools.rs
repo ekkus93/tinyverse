@@ -55,7 +55,13 @@ const OBJECT_FIELDS: &[&str] = &[
     "name",
     "solid",
     "locked",
+    "text",
 ];
+
+/// After a touch, how long to wait for the script's first visible effect.
+const TOUCH_WAIT: Duration = Duration::from_millis(1500);
+/// After the first effect, how long to collect more.
+const TOUCH_SETTLE: Duration = Duration::from_millis(400);
 
 fn vec3_schema(desc: &str) -> Value {
     json!({
@@ -147,6 +153,14 @@ fn object_properties() -> serde_json::Map<String, Value> {
             "description": "Only you (and world owners) may edit or delete it. Default false."
         }),
     );
+    p.insert(
+        "text".into(),
+        json!({
+            "type": "string",
+            "description": "Floating text drawn above the object, like a sign; at most 100 \
+                characters, line breaks allowed. Default none."
+        }),
+    );
     p
 }
 
@@ -165,6 +179,15 @@ pub fn definitions() -> Vec<Value> {
         name.insert(
             "description".into(),
             json!("New label, at most 64 characters; an empty string removes the label."),
+        );
+    }
+    if let Some(Value::Object(text)) = edit_props.get_mut("text") {
+        text.insert(
+            "description".into(),
+            json!(
+                "New floating text above the object, at most 100 characters; an empty string \
+                 removes it."
+            ),
         );
     }
 
@@ -329,6 +352,84 @@ pub fn definitions() -> Vec<Value> {
             "annotations": {"destructiveHint": true}
         }),
         json!({
+            "name": "touch_object",
+            "title": "Touch an object",
+            "description": "Touch an object, as a person does by clicking it. Only objects whose \
+                script reacts to touch can be touched (look and list_objects say \"reacts to \
+                touch\"), and only from within the touch radius (10 m unless world_info says \
+                otherwise): move_to it first. Anyone may touch, visitors too. Returns what the \
+                object's script visibly did within about a second: its new state and anything \
+                it said.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"id": id_schema("Id of the object to touch.")},
+                "required": ["id"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "set_script",
+            "title": "Give an object a Lua script",
+            "description": "Give an object a Lua 5.4 script, replacing the one it had, so it \
+                reacts to touch, chat, timers and messages and can move, change colour, show \
+                floating text and speak. Call script_help first for the API. Send the whole \
+                source every time. The result says plainly whether the script is RUNNING or \
+                FAILED; on failure it gives the error and its line: fix the source and call \
+                set_script again. You may script objects you may edit.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": id_schema("Id of the object."),
+                    "source": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The complete Lua source, at most 16384 bytes. To remove \
+                            a script use remove_script."
+                    }
+                },
+                "required": ["id", "source"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "get_script",
+            "title": "Read an object's script",
+            "description": "Read the Lua script of an object and whether it is running, failed \
+                (with the error and line) or absent. Use it to check on a script after it was \
+                touched or ran for a while, or to edit an existing script. Allowed on objects \
+                you may edit.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"id": id_schema("Id of the object.")},
+                "required": ["id"],
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
+        }),
+        json!({
+            "name": "remove_script",
+            "title": "Remove an object's script",
+            "description": "Remove the script of an object, and the values it kept with \
+                store.set; the object stays as it is now.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"id": id_schema("Id of the object.")},
+                "required": ["id"],
+                "additionalProperties": false
+            },
+            "annotations": {"destructiveHint": true}
+        }),
+        json!({
+            "name": "script_help",
+            "title": "Lua scripting reference",
+            "description": "The reference for object scripts: the events a script receives \
+                (on_touch, on_chat, on_timer, ...), what it can do (self:set, say, timers, \
+                store, send, watch), the libraries, the limits and two worked examples. Read \
+                it before writing a script with set_script.",
+            "inputSchema": empty.clone(),
+            "annotations": {"readOnlyHint": true}
+        }),
+        json!({
             "name": "list_objects",
             "title": "List objects",
             "description": "List objects in the world from your local copy, nearest first, \
@@ -382,11 +483,23 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
             "name",
             "solid",
             "locked",
+            "text",
         ],
-        "delete_object" => &["id"],
+        "delete_object" | "touch_object" | "get_script" | "remove_script" => &["id"],
+        "set_script" => &["id", "source"],
+        "script_help" => &[],
         "list_objects" => &["radius", "owner", "limit"],
         _ => return None,
     };
+    // The reference needs no world.
+    if name == "script_help" {
+        return Some(match Args::new(name, arguments, allowed) {
+            Ok(_) => {
+                ToolResult { text: crate::lua_help::LUA_API.trim().to_string(), is_error: false }
+            }
+            Err(e) => ToolResult::error(e),
+        });
+    }
     let args = match Args::new(name, arguments, allowed) {
         Ok(a) => a,
         Err(e) => return Some(ToolResult::error(e)),
@@ -404,6 +517,10 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
         "delete_object" => {
             args.id("id").and_then(|id| id.ok_or_else(|| args.missing("id"))).map(Call::Delete)
         }
+        "touch_object" => required_id(&args).map(Call::Touch),
+        "get_script" => required_id(&args).map(Call::GetScript),
+        "remove_script" => required_id(&args).map(Call::RemoveScript),
+        "set_script" => script_args(&args).map(|(id, source)| Call::SetScript(id, source)),
         "list_objects" => list_args(&args).map(Call::List),
         "world_info" => Ok(Call::Info),
         _ => unreachable!("filtered above"),
@@ -428,6 +545,10 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
         Call::Create(s) => create(bridge, s).await,
         Call::Edit(e) => edit(bridge, e).await,
         Call::Delete(id) => delete(bridge, id).await,
+        Call::Touch(id) => touch(bridge, id).await,
+        Call::GetScript(id) => get_script(bridge, id).await,
+        Call::SetScript(id, source) => set_script(bridge, id, source).await,
+        Call::RemoveScript(id) => remove_script(bridge, id).await,
         Call::List(l) => with_session(bridge, |s| list_objects(s, &l)),
         Call::Info => with_session(bridge, world_info),
     };
@@ -452,8 +573,28 @@ enum Call {
     Create(SpecArgs),
     Edit(EditArgs),
     Delete(u64),
+    Touch(u64),
+    GetScript(u64),
+    SetScript(u64, String),
+    RemoveScript(u64),
     List(ListArgs),
     Info,
+}
+
+fn required_id(a: &Args) -> Result<u64, String> {
+    a.id("id")?.ok_or_else(|| a.missing("id"))
+}
+
+fn script_args(a: &Args) -> Result<(u64, String), String> {
+    let id = required_id(a)?;
+    let source = a.string("source")?.ok_or_else(|| a.missing("source"))?;
+    if source.trim().is_empty() {
+        return Err(a.err(
+            "`source` is empty; give the complete Lua source, or use remove_script to remove \
+             the script",
+        ));
+    }
+    Ok((id, source))
 }
 
 fn with_session(bridge: &Bridge, f: impl FnOnce(&Session) -> Outcome) -> Outcome {
@@ -585,6 +726,14 @@ fn describe_object(o: &ObjectInfo, owner: &dyn Fn(&str) -> String) -> String {
     parts.push(if s.solid { "solid".into() } else { "not solid".into() });
     if s.locked {
         parts.push("locked".into());
+    }
+    if !s.text.is_empty() {
+        parts.push(format!("floating text {:?}", s.text));
+    }
+    if o.touchable {
+        parts.push("scripted, reacts to touch (touch_object)".into());
+    } else if o.scripted {
+        parts.push("scripted, does not react to touch".into());
     }
     parts.push(format!("owner {}", owner(&o.owner_id)));
     parts.join(", ")
@@ -1007,6 +1156,22 @@ fn world_info(s: &Session) -> Outcome {
         num(or(l.fly_speed, 16.0)),
         num(l.max_observe_radius),
     ));
+    if w.scripts_enabled {
+        out.push_str(&format!(
+            "Scripting: on. Objects can carry Lua scripts (set_script; script_help explains \
+             the API); touch objects within {} m; floating text up to {} characters; scripts \
+             up to {} bytes; at most {} scripted objects\n",
+            num(or(l.touch_radius, 10.0)),
+            ou(l.max_text_chars, 100),
+            ou(l.max_script_bytes, 16_384),
+            ou(l.max_scripted_objects, 200),
+        ));
+    } else {
+        out.push_str(
+            "Scripting: off in this world. Scripts do not run, nothing can be touched, and \
+             set_script is refused\n",
+        );
+    }
     out.push_str(&format!(
         "People present: {}; objects known: {}{}\n",
         s.avatars.len() + 1,
@@ -1091,6 +1256,7 @@ struct SpecArgs {
     name: Option<String>,
     solid: Option<bool>,
     locked: Option<bool>,
+    text: Option<String>,
 }
 
 impl SpecArgs {
@@ -1104,6 +1270,7 @@ impl SpecArgs {
             && self.name.is_none()
             && self.solid.is_none()
             && self.locked.is_none()
+            && self.text.is_none()
     }
 }
 
@@ -1142,6 +1309,7 @@ fn spec_args(a: &Args, create: bool) -> Result<SpecArgs, String> {
         name: a.string("name")?.map(|n| n.trim().to_string()),
         solid: a.bool("solid")?,
         locked: a.bool("locked")?,
+        text: a.string("text")?.map(|t| t.trim().to_string()),
     };
     if create {
         if spec.shape.is_none() {
@@ -1190,6 +1358,15 @@ fn check_spec(s: &Session, spec: &SpecArgs, tool: &str) -> Result<(), String> {
             return Err(format!("{tool}: `name` is longer than {max} characters"));
         }
     }
+    if let Some(t) = &spec.text {
+        let max = if l.max_text_chars > 0 { l.max_text_chars } else { 100 } as usize;
+        let len = t.chars().count();
+        if len > max {
+            return Err(format!(
+                "{tool}: `text` is {len} characters; floating text may have at most {max}"
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -1205,7 +1382,7 @@ async fn create(bridge: &Bridge, spec: SpecArgs) -> Outcome {
         material: spec.material.unwrap_or(Material::Matte) as i32,
         solid: spec.solid.unwrap_or(true),
         locked: spec.locked.unwrap_or(false),
-        text: String::new(),
+        text: spec.text.unwrap_or_default(),
     };
     let msg =
         bridge.request(C::ObjectCreate(tv_proto::v1::ObjectCreate { spec: Some(full) })).await?;
@@ -1241,7 +1418,7 @@ fn edit_args(a: &Args) -> Result<EditArgs, String> {
     if spec.is_empty() {
         return Err(a.err(
             "nothing to change; give at least one of shape, position, scale, \
-             rotation_euler_deg, color, material, name, solid, locked",
+             rotation_euler_deg, color, material, name, solid, locked, text",
         ));
     }
     Ok(EditArgs { id, spec })
@@ -1261,7 +1438,7 @@ async fn edit(bridge: &Bridge, e: EditArgs) -> Outcome {
         material: spec.material.map(|v| v as i32),
         solid: spec.solid,
         locked: spec.locked,
-        text: None,
+        text: spec.text,
     };
     let msg = bridge.request(C::ObjectUpdate(update)).await?;
     if let Some(err) = refused(&msg, &format!("change object {}", e.id)) {
@@ -1282,4 +1459,228 @@ async fn delete(bridge: &Bridge, id: u64) -> Outcome {
         return Err(e);
     }
     Ok(format!("Deleted object {id}."))
+}
+
+// ---------------------------------------------------------------- scripts
+
+/// ` "door"` for a named object in the local copy, else nothing.
+fn label_of(bridge: &Bridge, id: u64) -> String {
+    let st = bridge.lock();
+    st.session
+        .as_ref()
+        .and_then(|s| s.objects.get(&id))
+        .and_then(|o| o.spec.as_ref())
+        .filter(|s| !s.name.is_empty())
+        .map_or(String::new(), |s| format!(" {:?}", s.name))
+}
+
+/// The chat lines object `id` spoke after log position `after`.
+fn object_lines(bridge: &Bridge, id: u64, after: u64) -> Vec<String> {
+    let st = bridge.lock();
+    st.log
+        .chat
+        .iter()
+        .filter(|c| c.n > after && c.entry.sender_object_id == id)
+        .map(|c| c.entry.text.clone())
+        .collect()
+}
+
+async fn touch(bridge: &Bridge, id: u64) -> Outcome {
+    let (before, mark, radius) = {
+        let st = bridge.lock();
+        let s = st.session.as_ref().ok_or_else(not_connected)?;
+        let r = if s.limits.touch_radius > 0.0 { s.limits.touch_radius } else { 10.0 };
+        (s.objects.get(&id).cloned(), st.log.latest(), r)
+    };
+    let mut changed = bridge.subscribe();
+    let msg = bridge.request(C::ObjectTouch(tv_proto::v1::ObjectTouch { object_id: id })).await?;
+    if let Some(mut e) = refused(&msg, &format!("let you touch object {id}")) {
+        if e.contains("too far") {
+            e.push_str(&format!(" Use move_to to get within {} m of it first.", num(radius)));
+        } else if e.contains("does not react to touch") {
+            e.push_str(
+                " Only objects with a running script that defines on_touch react; look and \
+                 list_objects mark them \"reacts to touch\".",
+            );
+        }
+        return Err(e);
+    }
+    // What the script does arrives as ordinary updates and chat: collect
+    // what shows within a moment.
+    let start = Instant::now();
+    let mut first_effect: Option<Instant> = None;
+    loop {
+        let now_obj = bridge.lock().session.as_ref().and_then(|s| s.objects.get(&id).cloned());
+        let effect = now_obj != before || !object_lines(bridge, id, mark).is_empty();
+        if effect && first_effect.is_none() {
+            first_effect = Some(Instant::now());
+        }
+        let deadline = match first_effect {
+            Some(t) => t + TOUCH_SETTLE,
+            None => start + TOUCH_WAIT,
+        };
+        if Instant::now() >= deadline {
+            break;
+        }
+        tokio::select! {
+            r = changed.changed() => if r.is_err() { break },
+            _ = tokio::time::sleep_until(deadline) => {}
+        }
+    }
+    let after = bridge.lock().session.as_ref().and_then(|s| s.objects.get(&id).cloned());
+    let said = object_lines(bridge, id, mark);
+    let mut out = format!("You touched object {id}{}.", label_of(bridge, id));
+    if first_effect.is_none() {
+        out.push_str(&format!(
+            " Nothing visible happened within {} s: the script may only remember the touch, \
+             or act later (recent_chat and look show later effects; get_script shows whether \
+             it failed).",
+            num(TOUCH_WAIT.as_secs_f32())
+        ));
+        return Ok(out);
+    }
+    if let Some(o) = after.filter(|o| Some(o) != before.as_ref()) {
+        out.push_str(&format!("\nIts script changed it; now: {}", render_own(bridge, &o)));
+    }
+    for line in said {
+        out.push_str(&format!("\nIt said: {line}"));
+    }
+    Ok(out)
+}
+
+/// The line of `source` an error points at, quoted, if there is one.
+fn error_line_text(source: &str, line: u32) -> Option<String> {
+    let text = source.lines().nth((line as usize).checked_sub(1)?)?;
+    Some(format!("Line {line} reads: {}", text.trim()))
+}
+
+/// The error of a ScriptInfo as `line 3: message`.
+fn error_text_of(info: &tv_proto::v1::ScriptInfo) -> String {
+    if info.error_line > 0 {
+        format!("line {}: {}", info.error_line, info.error)
+    } else {
+        info.error.clone()
+    }
+}
+
+/// The reply to a ScriptGet or ScriptSet, or why there is none.
+async fn script_request(
+    bridge: &Bridge,
+    body: C,
+    what: &str,
+) -> Result<tv_proto::v1::ScriptInfo, String> {
+    let msg = bridge.request(body).await?;
+    if let Some(mut e) = refused(&msg, what) {
+        if e.contains("ERROR_CODE_SCRIPT") {
+            e.push_str(" (Scripting is switched off in this world; ask its host.)");
+        }
+        return Err(e);
+    }
+    match msg.body {
+        Some(S::ScriptInfo(info)) => Ok(info),
+        _ => Err(format!("The world answered with something other than a script ({what}).")),
+    }
+}
+
+async fn get_script(bridge: &Bridge, id: u64) -> Outcome {
+    use tv_proto::v1::ScriptState;
+    let body = C::ScriptGet(tv_proto::v1::ScriptGet { object_id: id });
+    let info = script_request(bridge, body, &format!("show the script of object {id}")).await?;
+    let label = format!("object {id}{}", label_of(bridge, id));
+    let head = match ScriptState::try_from(info.state) {
+        Ok(ScriptState::None) => return Ok(format!("{label} has no script.")),
+        Ok(ScriptState::Running) if info.error.is_empty() => {
+            format!("The script of {label} is RUNNING.")
+        }
+        Ok(ScriptState::Running) => format!(
+            "The script of {label} is RUNNING, but the world refused its last request: {}.",
+            error_text_of(&info)
+        ),
+        Ok(ScriptState::Failed) => {
+            let mut h = format!(
+                "The script of {label} FAILED and is not running. Error at {}.",
+                error_text_of(&info)
+            );
+            if let Some(l) = error_line_text(&info.source, info.error_line) {
+                h.push_str(&format!("\n{l}"));
+            }
+            h.push_str("\nFix it and save it again with set_script.");
+            h
+        }
+        Ok(ScriptState::Disabled) => format!(
+            "{label} has a script, but scripting is switched off in this world, so it does not \
+             run."
+        ),
+        _ => format!("The script of {label} is in an unknown state ({}).", info.state),
+    };
+    Ok(format!("{head}\nSource ({} bytes):\n```lua\n{}\n```", info.source.len(), info.source))
+}
+
+async fn set_script(bridge: &Bridge, id: u64, source: String) -> Outcome {
+    use tv_proto::v1::ScriptState;
+    {
+        let st = bridge.lock();
+        let s = st.session.as_ref().ok_or_else(not_connected)?;
+        if !s.can_build() {
+            return Err(format!(
+                "set_script: your role is {}, which may not edit objects or their scripts.",
+                format::role_name(s.role)
+            ));
+        }
+        if !s.world.scripts_enabled {
+            return Err("set_script: scripting is switched off in this world; scripts cannot \
+                        be set."
+                .into());
+        }
+        let max = if s.limits.max_script_bytes > 0 { s.limits.max_script_bytes } else { 16_384 };
+        if source.len() > max as usize {
+            return Err(format!(
+                "set_script: the source is {} bytes; the world allows at most {max}. Make it \
+                 shorter.",
+                source.len()
+            ));
+        }
+    }
+    let touch = source.contains("on_touch");
+    let body = C::ScriptSet(tv_proto::v1::ScriptSet { object_id: id, source });
+    let info = script_request(bridge, body, &format!("set the script of object {id}")).await?;
+    let label = format!("object {id}{}", label_of(bridge, id));
+    match ScriptState::try_from(info.state) {
+        Ok(ScriptState::Running) => {
+            let mut out = format!("The script of {label} is RUNNING.");
+            if touch {
+                out.push_str(" Test its on_touch with touch_object.");
+            }
+            out.push_str(
+                " If it raises an error later it stops: recent_chat then reports the failure \
+                 and get_script shows the error and line.",
+            );
+            Ok(out)
+        }
+        Ok(ScriptState::Failed) => {
+            let mut out = format!(
+                "The script of {label} FAILED and is not running. Error at {}.",
+                error_text_of(&info)
+            );
+            if let Some(l) = error_line_text(&info.source, info.error_line) {
+                out.push_str(&format!("\n{l}"));
+            }
+            out.push_str(
+                "\nIt was stored as sent. Fix the source and call set_script again with the \
+                 whole corrected script (script_help lists the API).",
+            );
+            Err(out)
+        }
+        _ => Ok(format!("The world stored the script of {label}; its state is {}.", info.state)),
+    }
+}
+
+async fn remove_script(bridge: &Bridge, id: u64) -> Outcome {
+    let body = C::ScriptSet(tv_proto::v1::ScriptSet { object_id: id, source: String::new() });
+    script_request(bridge, body, &format!("remove the script of object {id}")).await?;
+    Ok(format!(
+        "Removed the script of object {id}{} (and the values it stored). The object stays as \
+         it is.",
+        label_of(bridge, id)
+    ))
 }

@@ -17,11 +17,11 @@ use tv_proto::{
     Encoding, Frame, PROTOCOL_VERSION, decode, encode,
     v1::{
         Ack, AvatarCorrection, AvatarInfo, AvatarJoined, AvatarLeft, AvatarStates, AvatarTransform,
-        AvatarUpdated, ChatChannel, ChatEntry, ChatHistory, ChatMessage, ClientMessage, Error,
-        ErrorCode, Kicked, Limits, MoveMode, ObjectCreated, ObjectDeleted, ObjectInfo,
-        ObjectUpdated, Observation, Pong, Role, ServerMessage, Snapshot, Vec3, Welcome, WorldInfo,
-        admin::Action, avatar_states::Entry, client_message::Body as C, observation,
-        server_message::Body as S,
+        AvatarUpdated, ChatChannel, ChatEntry, ChatHistory, ChatMessage, ClientKind, ClientMessage,
+        Error, ErrorCode, Kicked, Limits, MoveMode, ObjectCreated, ObjectDeleted, ObjectInfo,
+        ObjectUpdated, Observation, Pong, Role, ScriptInfo, ScriptState, ServerMessage, Snapshot,
+        Vec3, Welcome, WorldInfo, admin::Action, avatar_states::Entry, client_message::Body as C,
+        observation, server_message::Body as S,
     },
 };
 
@@ -32,6 +32,23 @@ pub struct Quirks {
     pub leak_own_states: bool,
     /// Put the actor's reply_to on everyone's copy of an event.
     pub reply_to_everyone: bool,
+    /// Scripting is switched off (`WorldInfo.scripts_enabled` false).
+    pub scripts_off: bool,
+    /// Touching a scripted object is acknowledged but does nothing.
+    pub dead_scripts: bool,
+}
+
+/// A stand-in for the script engine: no Lua runs. A source with a line
+/// containing `if then` "does not compile" (error on that line); one that
+/// mentions `on_touch` is touchable. Touching a running script sets the
+/// object's text to `touched by <name>` if the source mentions `set_text`
+/// and speaks `hello <name>` if it mentions `say(`, which is what the smoke
+/// script does.
+fn compile(source: &str) -> (ScriptState, String, u32) {
+    match source.lines().position(|l| l.contains("if then")) {
+        Some(i) => (ScriptState::Failed, "unexpected symbol near 'then'".into(), i as u32 + 1),
+        None => (ScriptState::Running, String::new(), 0),
+    }
 }
 
 pub const OWNER_TOKEN: &str = "owner-token";
@@ -58,6 +75,8 @@ struct World {
     objects: BTreeMap<u64, ObjectInfo>,
     history: Vec<ChatEntry>,
     quirks: Quirks,
+    /// The script of each scripted object.
+    scripts: BTreeMap<u64, String>,
 }
 
 fn now_ms() -> i64 {
@@ -244,11 +263,15 @@ impl World {
                 if let Some(v) = u.locked {
                     s.locked = v;
                 }
+                if let Some(v) = u.text {
+                    s.text = v;
+                }
                 let body =
                     S::ObjectUpdated(ObjectUpdated { object: Some(obj.clone()), by_avatar_id: me });
                 self.broadcast(me, seq, body, |_| true);
             }
             C::ObjectDelete(d) => {
+                self.scripts.remove(&d.id);
                 if self.objects.remove(&d.id).is_none() {
                     return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
                 }
@@ -351,10 +374,101 @@ impl World {
                 seq,
                 S::Pong(Pong { client_time_ms: p.client_time_ms, server_time_ms: now_ms() }),
             ),
-            // Scripting is not part of the fake world yet (M5.H).
-            C::ObjectTouch(_) | C::ScriptSet(_) | C::ScriptGet(_) => {
-                self.send(me, seq, err(ErrorCode::Script, "no scripting in the fake world"))
+            C::ScriptSet(s) => {
+                if !self.objects.contains_key(&s.object_id) {
+                    return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
+                }
+                if self.quirks.scripts_off {
+                    return self.send(me, seq, err(ErrorCode::Script, "scripting is off"));
+                }
+                let id = s.object_id;
+                let touchable = if s.source.is_empty() {
+                    self.scripts.remove(&id);
+                    false
+                } else {
+                    let running = compile(&s.source).0 == ScriptState::Running;
+                    let touchable = running && s.source.contains("on_touch");
+                    self.scripts.insert(id, s.source);
+                    touchable
+                };
+                let scripted = self.scripts.contains_key(&id);
+                let obj = self.objects.get_mut(&id).unwrap();
+                if (obj.scripted, obj.touchable) != (scripted, touchable) {
+                    obj.scripted = scripted;
+                    obj.touchable = touchable;
+                    let body = S::ObjectUpdated(ObjectUpdated {
+                        object: Some(obj.clone()),
+                        by_avatar_id: 0,
+                    });
+                    self.broadcast(0, 0, body, |_| true);
+                }
+                self.send(me, seq, S::ScriptInfo(self.script_info(id)));
             }
+            C::ScriptGet(g) => {
+                if !self.objects.contains_key(&g.object_id) {
+                    return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
+                }
+                self.send(me, seq, S::ScriptInfo(self.script_info(g.object_id)));
+            }
+            C::ObjectTouch(t) => {
+                let Some(obj) = self.objects.get(&t.object_id) else {
+                    return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
+                };
+                if !obj.touchable || self.quirks.scripts_off {
+                    let message = format!("object {} does not react to touch", t.object_id);
+                    return self.send(me, seq, err(ErrorCode::InvalidArgument, &message));
+                }
+                self.send(me, seq, S::Ack(Ack {}));
+                if !self.quirks.dead_scripts {
+                    self.run_touch(t.object_id, me);
+                }
+            }
+        }
+    }
+
+    fn script_info(&self, id: u64) -> ScriptInfo {
+        let Some(source) = self.scripts.get(&id) else {
+            return ScriptInfo {
+                object_id: id,
+                state: ScriptState::None as i32,
+                ..Default::default()
+            };
+        };
+        let (state, error, error_line) = if self.quirks.scripts_off {
+            (ScriptState::Disabled, String::new(), 0)
+        } else {
+            compile(source)
+        };
+        ScriptInfo { object_id: id, source: source.clone(), state: state as i32, error, error_line }
+    }
+
+    /// What the stand-in engine does when `who` touches object `id`.
+    fn run_touch(&mut self, id: u64, who: u64) {
+        let source = self.scripts[&id].clone();
+        let name = self.avatars[&who].info.name.clone();
+        if source.contains("set_text") {
+            let obj = self.objects.get_mut(&id).unwrap();
+            obj.spec.get_or_insert_default().text = format!("touched by {name}");
+            let body =
+                S::ObjectUpdated(ObjectUpdated { object: Some(obj.clone()), by_avatar_id: 0 });
+            self.broadcast(0, 0, body, |_| true);
+        }
+        let obj = &self.objects[&id];
+        if source.contains("say(") {
+            let spec = obj.spec.clone().unwrap_or_default();
+            let entry = ChatEntry {
+                sender_avatar_id: 0,
+                sender_user_id: obj.owner_id.clone(),
+                sender_name: spec.name,
+                sender_kind: ClientKind::Script as i32,
+                channel: ChatChannel::Local as i32,
+                text: format!("hello {name}"),
+                timestamp_ms: now_ms(),
+                sender_object_id: id,
+            };
+            let at = spec.position.unwrap_or_default();
+            let body = S::ChatMessage(ChatMessage { entry: Some(entry) });
+            self.broadcast(0, 0, body, |o| d3(pos(&o.info.transform), at) <= LOCAL_RADIUS);
         }
     }
 
@@ -429,6 +543,7 @@ pub async fn start(quirks: Quirks) -> String {
         objects: BTreeMap::new(),
         history: Vec::new(),
         quirks,
+        scripts: BTreeMap::new(),
     }));
     let w = world.clone();
     tokio::spawn(async move {
@@ -544,7 +659,7 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 sky: String::new(),
                 time_of_day: 12.0,
                 ground: String::new(),
-                scripts_enabled: true,
+                scripts_enabled: !w.quirks.scripts_off,
             }),
             limits: Some(Limits {
                 max_message_bytes: 65536,

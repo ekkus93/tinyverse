@@ -4,6 +4,12 @@
 //! C (binary, agent, joins during `presence` and is moved far away for the
 //! local chat check). With `--owner-token-file` an owner connection O and a
 //! throwaway K are added for the admin checks.
+//!
+//! The scripting checks (`script-*` and `touch`) put a small script on an
+//! object of A's, between A and B: B touches it, and both see its floating
+//! text change and hear it speak. They are skipped, with a note, when the
+//! world has scripting switched off (`WorldInfo.scripts_enabled`). The object
+//! is deleted at the end even when a check failed half way.
 
 use std::{io::Write, time::Duration};
 
@@ -12,15 +18,16 @@ use tv_proto::{
     v1::{
         Admin, AvatarState, AvatarTransform, Chat, ChatChannel, ChatHistoryRequest, ClientKind,
         Color, ErrorCode, Limits, Material, MoveMode, MoveTo, ObjectCreate, ObjectDelete,
-        ObjectInfo, ObjectSpec, ObjectUpdate, Observe, Ping, Quat, Role, ServerMessage, Shape,
-        admin, client_message::Body as CBody, server_message::Body as SBody,
+        ObjectInfo, ObjectSpec, ObjectTouch, ObjectUpdate, Observe, Ping, Quat, Role, ScriptGet,
+        ScriptInfo, ScriptSet, ScriptState, ServerMessage, Shape, admin,
+        client_message::Body as CBody, server_message::Body as SBody,
     },
 };
 
 use crate::{
     cli::{EXIT_CONNECT, EXIT_FAILED, EXIT_OK, Failure, Global, SmokeArgs, emit, read_token_file},
     client::{Client, ClientError, ClientOptions, body_name, error_code_name, now_ms},
-    format::vec,
+    format::{script_status, vec},
     motion::{V3, bearing, norm180, speed_limit, yaw_of},
     parse::role_name,
 };
@@ -40,6 +47,11 @@ pub const CHECKS: &[&str] = &[
     "not-found",
     "observe",
     "object-delete",
+    "script-set",
+    "touch",
+    "script-get",
+    "script-error",
+    "script-remove",
     "ping",
     "bad-request",
     "admin",
@@ -249,7 +261,32 @@ struct Ctx<'o> {
     c_far: bool,
     world_text: Option<String>,
     object: Option<ObjectInfo>,
+    /// `WorldInfo.scripts_enabled` from A's Welcome.
+    scripts_enabled: bool,
+    /// B's position: B never moves.
+    b_pos: V3,
+    /// The object the scripting checks use, while it exists.
+    scripted: Option<ObjectInfo>,
+    /// `script-set` passed: the object runs `SMOKE_SCRIPT`.
+    script_ok: bool,
 }
+
+/// Why the scripting checks are skipped.
+const SCRIPTS_OFF: &str =
+    "scripting is switched off in this world (WorldInfo.scripts_enabled is false)";
+
+/// The floating text the scripting object is created with.
+const SMOKE_TEXT: &str = "smoke sign";
+
+/// The script the smoke run gives its object.
+pub const SMOKE_SCRIPT: &str = "-- tv-cli smoke\n\
+function on_touch(who)\n  \
+self:set_text(\"touched by \" .. who.name)\n  \
+say(\"hello \" .. who.name)\n\
+end\n";
+
+/// A script that does not compile: the error is on line 2.
+pub const BROKEN_SCRIPT: &str = "function on_touch(who)\n  if then\nend\n";
 
 fn options(
     o: &SmokeOptions,
@@ -318,6 +355,14 @@ pub async fn run(o: SmokeOptions, out: &mut dyn Write) -> SmokeReport {
         .and_then(|x| x.transform.as_ref())
         .map(pos_of)
         .unwrap_or_else(|| w.world.as_ref().and_then(|wi| wi.spawn_point).into());
+    let scripts_enabled = w.world.as_ref().is_some_and(|wi| wi.scripts_enabled);
+    let bw = b.welcome();
+    let b_pos = bw
+        .avatar
+        .as_ref()
+        .and_then(|x| x.transform.as_ref())
+        .map(pos_of)
+        .unwrap_or_else(|| bw.world.as_ref().and_then(|wi| wi.spawn_point).into());
     let mut ctx = Ctx {
         o: &o,
         tag,
@@ -331,6 +376,10 @@ pub async fn run(o: SmokeOptions, out: &mut dyn Write) -> SmokeReport {
         c_far: false,
         world_text: None,
         object: None,
+        scripts_enabled,
+        b_pos,
+        scripted: None,
+        script_ok: false,
     };
 
     for &name in &CHECKS[1..] {
@@ -346,6 +395,7 @@ pub async fn run(o: SmokeOptions, out: &mut dyn Write) -> SmokeReport {
         };
         record(&mut report, out, name, r);
     }
+    ctx.clean_up(out).await;
 
     for c in [ctx.c.take(), ctx.b.take(), ctx.a.take()].into_iter().flatten() {
         c.close().await;
@@ -415,6 +465,11 @@ impl Ctx<'_> {
             "not-found" => self.not_found().await,
             "observe" => self.observe().await,
             "object-delete" => self.object_delete().await,
+            "script-set" => self.script_set().await,
+            "touch" => self.touch().await,
+            "script-get" => self.script_get().await,
+            "script-error" => self.script_error().await,
+            "script-remove" => self.script_remove().await,
             "ping" => self.ping().await,
             "bad-request" => self.bad_request().await,
             "admin" => self.admin().await,
@@ -1055,6 +1110,314 @@ impl Ctx<'_> {
         }
         self.object = None;
         Ok(format!("object {id} deleted; reply_to on A's copy only"))
+    }
+
+    /// The scripting checks need a world with scripting on, and the script
+    /// running from `script-set`.
+    fn scripted_object(&self) -> Result<ObjectInfo, Outcome> {
+        if !self.scripts_enabled {
+            return Err(skip(SCRIPTS_OFF));
+        }
+        match &self.scripted {
+            Some(o) if self.script_ok => Ok(o.clone()),
+            _ => Err(skip("needs script-set")),
+        }
+    }
+
+    /// Creates the object for the scripting checks, between A and B, with
+    /// floating text.
+    async fn create_scripted_object(&mut self) -> Result<ObjectInfo, Outcome> {
+        let t = self.t();
+        let role = self.a()?.welcome().role;
+        if role < Role::Builder as i32 {
+            return Err(fail(format!(
+                "A has role {}; the scripting checks need builder",
+                role_name(role)
+            )));
+        }
+        let pos = (self.a_pos + self.b_pos) * 0.5 + V3::new(0.0, 0.5, 0.0);
+        let spec = ObjectSpec {
+            name: format!("smoke-script-{}", self.tag),
+            shape: Shape::Box as i32,
+            position: Some(pos.into()),
+            rotation: Some(Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }),
+            scale: Some(V3::new(0.5, 0.5, 0.5).into()),
+            color: Some(Color { r: 0.0, g: 0.8, b: 0.2, a: 1.0 }),
+            material: Material::Matte as i32,
+            solid: true,
+            locked: false,
+            text: SMOKE_TEXT.into(),
+        };
+        let body = CBody::ObjectCreate(ObjectCreate { spec: Some(spec) });
+        let m = req(self.a()?, "A", "ObjectCreate", body, t).await?;
+        let Some(SBody::ObjectCreated(c)) = m.body else {
+            return Err(fail(format!(
+                "A's reply is {}, expected ObjectCreated",
+                body_name(&m.body)
+            )));
+        };
+        let obj = c.object.unwrap_or_default();
+        self.scripted = Some(obj.clone());
+        let text = obj.spec.as_ref().map(|s| s.text.clone()).unwrap_or_default();
+        if text != SMOKE_TEXT {
+            return Err(fail(format!(
+                "the floating text came back as {text:?}, expected {SMOKE_TEXT:?}"
+            )));
+        }
+        if obj.scripted || obj.touchable {
+            return Err(fail("a new object is already scripted or touchable"));
+        }
+        Ok(obj)
+    }
+
+    /// Sends a `ScriptSet` from A and returns the `ScriptInfo` reply.
+    async fn a_sets(&mut self, id: u64, source: &str, what: &str) -> Result<ScriptInfo, Outcome> {
+        let t = self.t();
+        let body = CBody::ScriptSet(ScriptSet { object_id: id, source: source.into() });
+        let m = req(self.a()?, "A", what, body, t).await?;
+        match m.body {
+            Some(SBody::ScriptInfo(info)) => Ok(info),
+            other => Err(fail(format!("A's reply is {}, expected ScriptInfo", body_name(&other)))),
+        }
+    }
+
+    /// Waits for B to see object `id` updated so that `pred` holds.
+    async fn b_sees(
+        &mut self,
+        id: u64,
+        what: &str,
+        pred: impl Fn(&ObjectInfo) -> bool,
+    ) -> Result<(ObjectInfo, u64), Outcome> {
+        let t = self.t();
+        let m = expect(self.b()?, "B", what, t, |m| {
+            matches!(&m.body, Some(SBody::ObjectUpdated(u))
+                if u.object.as_ref().is_some_and(|o| o.id == id && pred(o)))
+        })
+        .await?;
+        let Some(SBody::ObjectUpdated(u)) = m.body else { unreachable!() };
+        Ok((u.object.unwrap_or_default(), u.by_avatar_id))
+    }
+
+    async fn script_set(&mut self) -> Check {
+        let t = self.t();
+        if !self.scripts_enabled {
+            // Setting a script must be refused, with the scripting code.
+            let obj = self.create_scripted_object().await?;
+            let body = CBody::ScriptSet(ScriptSet { object_id: obj.id, source: "x = 1".into() });
+            return match self.a()?.request(body, t).await {
+                Err(ClientError::Server { code, .. }) if code == ErrorCode::Script as i32 => {
+                    Err(skip(format!(
+                        "{SCRIPTS_OFF}; ScriptSet is refused with SCRIPT as it should be"
+                    )))
+                }
+                Err(ClientError::Server { code, message }) => Err(fail(format!(
+                    "with scripting off, ScriptSet should be refused with SCRIPT, got {} {message}",
+                    error_code_name(code)
+                ))),
+                Err(e) => Err(fail(format!("A: {e} (during ScriptSet)"))),
+                Ok(m) => Err(fail(format!(
+                    "ScriptSet was answered with {} although scripts_enabled is false",
+                    body_name(&m.body)
+                ))),
+            };
+        }
+        let obj = self.create_scripted_object().await?;
+        let id = obj.id;
+        let info = self.a_sets(id, SMOKE_SCRIPT, "ScriptSet").await?;
+        if info.state != ScriptState::Running as i32 {
+            return Err(fail(format!("A's ScriptInfo says {}", script_status(&info))));
+        }
+        if info.object_id != id || info.source != SMOKE_SCRIPT {
+            return Err(fail(format!(
+                "A's ScriptInfo is for object {} with {} bytes of source, expected object {id} \
+                 and the source sent",
+                info.object_id,
+                info.source.len()
+            )));
+        }
+        let (_, by) = self
+            .b_sees(id, "ObjectUpdated with scripted and touchable", |o| o.scripted && o.touchable)
+            .await?;
+        if by != 0 {
+            return Err(fail(format!("the flags changed with by_avatar_id {by}, expected 0")));
+        }
+        self.script_ok = true;
+        Ok(format!(
+            "object {id} (floating text {SMOKE_TEXT:?}) runs its script; B saw it become \
+             scripted and touchable"
+        ))
+    }
+
+    async fn touch(&mut self) -> Check {
+        let t = self.t();
+        let obj = self.scripted_object()?;
+        let id = obj.id;
+        let name = obj.spec.as_ref().map(|s| s.name.clone()).unwrap_or_default();
+        let b_name = format!("smoke-b-{}", self.tag);
+        let body = CBody::ObjectTouch(ObjectTouch { object_id: id });
+        let m = req(self.b()?, "B", "ObjectTouch", body, t).await?;
+        if !matches!(m.body, Some(SBody::Ack(_))) {
+            return Err(fail(format!("B's reply is {}, expected Ack", body_name(&m.body))));
+        }
+        let text = format!("touched by {b_name}");
+        let (_, by) = self
+            .b_sees(id, &format!("ObjectUpdated with the text {text:?}"), |o| {
+                o.spec.as_ref().is_some_and(|s| s.text == text)
+            })
+            .await?;
+        if by != 0 {
+            return Err(fail(format!(
+                "the script's change came with by_avatar_id {by}, expected 0"
+            )));
+        }
+        let what = format!("ObjectUpdated of object {id} with the text {text:?}");
+        expect(self.a()?, "A", &what, t, |m| {
+            matches!(&m.body, Some(SBody::ObjectUpdated(u))
+                if u.object.as_ref().is_some_and(|o| o.id == id
+                    && o.spec.as_ref().is_some_and(|s| s.text == text)))
+        })
+        .await?;
+        let said = format!("hello {b_name}");
+        let what = format!("the object's chat line {said:?}");
+        let from_object =
+            |m: &ServerMessage| chat_text(m).is_some_and(|e| e.sender_object_id == id);
+        for who in ["B", "A"] {
+            let c = if who == "A" { self.a()? } else { self.b()? };
+            let m = expect(c, who, &what, t, from_object).await?;
+            let e = chat_text(&m).expect("matched");
+            let mut issues = Vec::new();
+            if e.text != said {
+                issues.push(format!("text {:?}", e.text));
+            }
+            if e.sender_kind != ClientKind::Script as i32 {
+                issues.push(format!("sender_kind {}", crate::parse::kind_name(e.sender_kind)));
+            }
+            if e.sender_avatar_id != 0 {
+                issues.push(format!("sender_avatar_id {}", e.sender_avatar_id));
+            }
+            if e.sender_name != name {
+                issues.push(format!("sender_name {:?}", e.sender_name));
+            }
+            if e.channel != ChatChannel::Local as i32 {
+                issues.push(format!("channel {}", e.channel));
+            }
+            if !issues.is_empty() {
+                return Err(fail(format!(
+                    "{who}'s chat line from the object has {}",
+                    issues.join(", ")
+                )));
+            }
+        }
+        Ok(format!(
+            "B touched object {id}: A and B saw its text become {text:?} (by_avatar_id 0) and \
+             heard it say {said:?} as a script"
+        ))
+    }
+
+    async fn script_get(&mut self) -> Check {
+        let t = self.t();
+        let obj = self.scripted_object()?;
+        let body = CBody::ScriptGet(ScriptGet { object_id: obj.id });
+        let m = req(self.a()?, "A", "ScriptGet", body, t).await?;
+        let Some(SBody::ScriptInfo(info)) = m.body else {
+            return Err(fail(format!("A's reply is {}, expected ScriptInfo", body_name(&m.body))));
+        };
+        if info.state != ScriptState::Running as i32 || !info.error.is_empty() {
+            return Err(fail(format!("A's ScriptInfo says {}", script_status(&info))));
+        }
+        if info.source != SMOKE_SCRIPT {
+            return Err(fail(format!(
+                "the source read back is {:?}, not the one saved",
+                info.source
+            )));
+        }
+        Ok(format!("read back {} bytes, unchanged; running", info.source.len()))
+    }
+
+    async fn script_error(&mut self) -> Check {
+        let t = self.t();
+        let obj = self.scripted_object()?;
+        let id = obj.id;
+        let info = self.a_sets(id, BROKEN_SCRIPT, "ScriptSet (a broken script)").await?;
+        if info.state != ScriptState::Failed as i32 {
+            return Err(fail(format!("a broken script is reported as {}", script_status(&info))));
+        }
+        if info.error_line != 2 || info.error.is_empty() {
+            return Err(fail(format!("expected an error on line 2, got {}", script_status(&info))));
+        }
+        if info.source != BROKEN_SCRIPT {
+            return Err(fail("the broken script was not stored as sent"));
+        }
+        self.b_sees(id, "ObjectUpdated with scripted and not touchable", |o| {
+            o.scripted && !o.touchable
+        })
+        .await?;
+        let body = CBody::ObjectTouch(ObjectTouch { object_id: id });
+        let refusal = match self.b()?.request(body, t).await {
+            Err(ClientError::Server { code, message })
+                if code == ErrorCode::InvalidArgument as i32 =>
+            {
+                message
+            }
+            Err(e) => {
+                return Err(fail(format!("touching it again: expected INVALID_ARGUMENT, got {e}")));
+            }
+            Ok(m) => {
+                return Err(fail(format!(
+                    "touching a failed script was answered with {}",
+                    body_name(&m.body)
+                )));
+            }
+        };
+        Ok(format!(
+            "failed at line {}: {}; stored as sent; B saw it no longer touchable, and a touch \
+             is refused ({refusal})",
+            info.error_line, info.error
+        ))
+    }
+
+    async fn script_remove(&mut self) -> Check {
+        let t = self.t();
+        let obj = self.scripted_object()?;
+        let id = obj.id;
+        let info = self.a_sets(id, "", "ScriptSet (an empty source)").await?;
+        if info.state != ScriptState::None as i32 || !info.source.is_empty() {
+            return Err(fail(format!("after removing, {}", script_status(&info))));
+        }
+        self.b_sees(id, "ObjectUpdated with scripted false", |o| !o.scripted && !o.touchable)
+            .await?;
+        let body = CBody::ScriptGet(ScriptGet { object_id: id });
+        let m = req(self.a()?, "A", "ScriptGet", body, t).await?;
+        match &m.body {
+            Some(SBody::ScriptInfo(i)) if i.state == ScriptState::None as i32 => {}
+            Some(SBody::ScriptInfo(i)) => {
+                return Err(fail(format!("read after removing: {}", script_status(i))));
+            }
+            other => return Err(fail(format!("A's reply is {}", body_name(other)))),
+        }
+        let body = CBody::ObjectDelete(ObjectDelete { id });
+        req(self.a()?, "A", "ObjectDelete", body, t).await?;
+        self.scripted = None;
+        self.script_ok = false;
+        Ok(format!("removed (state none), B saw object {id} unscripted; object {id} deleted"))
+    }
+
+    /// Deletes what the checks created and did not delete themselves.
+    async fn clean_up(&mut self, out: &mut dyn Write) {
+        let t = self.t();
+        let left: Vec<u64> = [self.scripted.take(), self.object.take()]
+            .into_iter()
+            .flatten()
+            .map(|o| o.id)
+            .collect();
+        let Some(a) = self.a.as_mut() else { return };
+        for id in left {
+            match a.request(CBody::ObjectDelete(ObjectDelete { id }), t).await {
+                Ok(_) => {}
+                Err(ClientError::Server { code, .. }) if code == ErrorCode::NotFound as i32 => {}
+                Err(e) => emit(out, format!("note: could not delete smoke object {id}: {e}")),
+            }
+        }
     }
 
     async fn ping(&mut self) -> Check {

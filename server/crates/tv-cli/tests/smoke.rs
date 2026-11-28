@@ -34,7 +34,49 @@ async fn smoke_passes_against_a_well_behaved_world() {
     }
     assert_eq!(report.exit_code(), EXIT_OK, "{out}");
     assert!(out.contains("PASS  observe"), "{out}");
-    assert!(out.contains("17 passed, 0 failed, 0 skipped"), "{out}");
+    assert!(out.contains("22 passed, 0 failed, 0 skipped"), "{out}");
+    assert!(out.contains("PASS  touch"), "{out}");
+}
+
+#[tokio::test]
+async fn scripting_checks_are_skipped_with_a_note_when_scripting_is_off() {
+    let url = fake_world::start(Quirks { scripts_off: true, ..Default::default() }).await;
+    let (report, out) = run(options(&url)).await;
+    for name in ["script-set", "touch", "script-get", "script-error", "script-remove"] {
+        let Some(Outcome::Skip(why)) = report.outcome(name) else {
+            panic!("{name} should be skipped:\n{out}")
+        };
+        assert!(why.contains("scripting is switched off"), "{name}: {why}");
+    }
+    assert!(out.contains("refused with SCRIPT as it should be"), "{out}");
+    assert!(report.passed("ping") && report.passed("leave"), "{out}");
+    assert_eq!(report.exit_code(), EXIT_OK, "{out}");
+}
+
+#[tokio::test]
+async fn smoke_fails_when_a_touch_has_no_effect_and_still_cleans_up() {
+    let url = fake_world::start(Quirks { dead_scripts: true, ..Default::default() }).await;
+    let (report, out) = run(options(&url)).await;
+    let Some(Outcome::Fail(why)) = report.outcome("touch") else {
+        panic!("touch should fail:\n{out}")
+    };
+    assert!(why.contains("touched by smoke-b-"), "{why}");
+    // The later checks still run on the same object.
+    assert!(report.passed("script-get") && report.passed("script-remove"), "{out}");
+    assert_eq!(report.exit_code(), EXIT_FAILED);
+}
+
+#[tokio::test]
+async fn the_scripting_object_is_deleted_when_the_checks_are_cut_short() {
+    let url = fake_world::start(Quirks::default()).await;
+    let mut o = options(&url);
+    o.skip = vec!["script-remove".into()];
+    let (report, out) = run(o).await;
+    assert!(report.passed("script-error"), "{out}");
+    assert_eq!(report.exit_code(), EXIT_OK, "{out}");
+    let (code, look) = common::run_cli(&["--url", &url, "look"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(!look.contains("smoke-script-"), "left behind:\n{look}");
 }
 
 #[tokio::test]

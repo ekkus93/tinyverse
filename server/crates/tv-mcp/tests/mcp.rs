@@ -10,11 +10,11 @@ use common::*;
 use serde_json::{Value, json};
 use tv_proto::v1::{
     AvatarStates, ChatChannel, ChatMessage, ErrorCode, MoveMode, ObjectCreated, ObjectDeleted,
-    ObjectUpdated, Observation, avatar_states, client_message::Body as C, observation,
-    server_message::Body as S,
+    ObjectUpdated, Observation, ScriptInfo, ScriptState, avatar_states, client_message::Body as C,
+    observation, server_message::Body as S,
 };
 
-const TOOLS: [&str; 12] = [
+const TOOLS: [&str; 17] = [
     "look",
     "move_to",
     "stop",
@@ -25,6 +25,11 @@ const TOOLS: [&str; 12] = [
     "create_object",
     "edit_object",
     "delete_object",
+    "touch_object",
+    "set_script",
+    "get_script",
+    "remove_script",
+    "script_help",
     "list_objects",
     "world_info",
 ];
@@ -975,6 +980,343 @@ async fn a_drop_during_a_wait_is_reported() {
     let (text, err) = c.finish_call(call).await;
     assert!(err && text.contains("lost while moving"), "{text}");
     world.next_conn().await;
+    c.shutdown().await;
+}
+
+// ------------------------------------------------------------ scripting
+
+fn script_info(id: u64, source: &str, state: ScriptState, error: &str, line: u32) -> S {
+    S::ScriptInfo(ScriptInfo {
+        object_id: id,
+        source: source.into(),
+        state: state as i32,
+        error: error.into(),
+        error_line: line,
+    })
+}
+
+/// Object 8 ("my crate", ours) as it is after its script changed it.
+fn crate_with(text: &str, scripted: bool, touchable: bool) -> tv_proto::v1::ObjectInfo {
+    let mut o = object(8, ME_USER, "my crate", v(2.0, 0.5, 0.0));
+    o.spec.as_mut().unwrap().text = text.into();
+    o.scripted = scripted;
+    o.touchable = touchable;
+    o
+}
+
+#[tokio::test]
+async fn script_help_explains_the_api_without_a_world() {
+    let mut c = Client::start(config("ws://127.0.0.1:1/ws"));
+    c.initialize().await;
+    let text = c.ok("script_help", json!({})).await;
+    for want in [
+        "on_touch(who)",
+        "on_chat(who, text)",
+        "on_timer(name)",
+        "on_message(from, text)",
+        "on_enter(who)",
+        "self:set{",
+        "self:set_text(text)",
+        "{yaw, pitch, roll} in degrees",
+        "say(text)",
+        "every(name, seconds)",
+        "store.set(key, value)",
+        "send(target, text)",
+        "watch(radius)",
+        "world.avatars(radius)",
+        "coroutine",
+        "<close>",
+        "100,000 Lua instructions",
+        "cut to 100 characters",
+        "EXAMPLE: a door",
+        "EXAMPLE: a button",
+    ] {
+        assert!(text.contains(want), "script_help lacks {want:?}");
+    }
+    let text = c.fails("script_help", json!({"topic": "x"})).await;
+    assert!(text.contains("unknown argument `topic`"), "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn set_script_says_plainly_whether_it_runs_or_failed() {
+    let (_world, mut conn, mut c) = connected().await;
+    let good = "function on_touch(who)\n  self:set_text('hi ' .. who.name)\nend\n";
+    let call = c.start_call("set_script", json!({"id": 8, "source": good})).await;
+    let msg = conn.recv().await;
+    let Some(C::ScriptSet(s)) = &msg.body else { panic!("expected ScriptSet: {msg:?}") };
+    assert_eq!((s.object_id, s.source.as_str()), (8, good));
+    conn.send(msg.seq, script_info(8, good, ScriptState::Running, "", 0));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert!(text.starts_with("The script of object 8 \"my crate\" is RUNNING."), "{text}");
+    assert!(text.contains("touch_object"), "{text}");
+
+    let bad = "function on_touch(who)\n  if then\nend\n";
+    let call = c.start_call("set_script", json!({"id": "8", "source": bad})).await;
+    let msg = conn.recv().await;
+    let err_text = "unexpected symbol near 'then'";
+    conn.send(msg.seq, script_info(8, bad, ScriptState::Failed, err_text, 2));
+    let (text, err) = c.finish_call(call).await;
+    assert!(err, "a failed script is a tool error: {text}");
+    assert!(
+        text.starts_with(
+            "The script of object 8 \"my crate\" FAILED and is not running. Error at line 2: \
+             unexpected symbol near 'then'."
+        ),
+        "{text}"
+    );
+    assert!(text.contains("Line 2 reads: if then"), "{text}");
+    assert!(text.contains("call set_script again"), "{text}");
+
+    // Refusals by the world, with a hint for scripting being off.
+    let call = c.start_call("set_script", json!({"id": 7, "source": "x = 1"})).await;
+    let msg = conn.recv().await;
+    conn.send(
+        msg.seq,
+        S::Error(tv_proto::v1::Error {
+            code: ErrorCode::Script as i32,
+            message: "scripting is switched off in this world".into(),
+        }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(err && text.contains("ERROR_CODE_SCRIPT") && text.contains("ask its host"), "{text}");
+
+    // Checked before sending.
+    for (args, want) in [
+        (json!({"id": 8, "source": "  "}), "remove_script"),
+        (json!({"id": 8}), "`source` is required"),
+        (json!({"source": "x = 1"}), "`id` is required"),
+        (json!({"id": 8, "source": "x".repeat(16_385)}), "at most 16384"),
+        (json!({"id": 8, "source": 5}), "must be a string"),
+    ] {
+        let text = c.fails("set_script", args.clone()).await;
+        assert!(text.contains(want), "{args}: wanted {want:?} in {text}");
+    }
+    conn.expect_silence(Duration::from_millis(200)).await;
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn get_and_remove_script() {
+    let (_world, mut conn, mut c) = connected().await;
+    let source = "local n = 0\nfunction on_touch()\n  n = n + nil\nend\n";
+    let replies = [
+        (
+            script_info(
+                8,
+                source,
+                ScriptState::Failed,
+                "attempt to perform arithmetic on a nil value",
+                3,
+            ),
+            vec![
+                "FAILED and is not running",
+                "Error at line 3",
+                "Line 3 reads: n = n + nil",
+                "```lua\nlocal n = 0",
+            ],
+        ),
+        (
+            script_info(8, source, ScriptState::Running, "", 0),
+            vec!["The script of object 8 \"my crate\" is RUNNING.", "Source (50 bytes)"],
+        ),
+        (
+            script_info(
+                8,
+                source,
+                ScriptState::Running,
+                "out of bounds: the position is outside the world",
+                0,
+            ),
+            vec!["RUNNING, but the world refused its last request: out of bounds"],
+        ),
+        (
+            script_info(8, "", ScriptState::None, "", 0),
+            vec!["object 8 \"my crate\" has no script."],
+        ),
+        (
+            script_info(8, source, ScriptState::Disabled, "", 0),
+            vec!["scripting is switched off in this world, so it does not run"],
+        ),
+    ];
+    for (reply, wants) in replies {
+        let call = c.start_call("get_script", json!({"id": 8})).await;
+        let msg = conn.recv().await;
+        assert_eq!(msg.body, Some(C::ScriptGet(tv_proto::v1::ScriptGet { object_id: 8 })));
+        conn.send(msg.seq, reply);
+        let (text, err) = c.finish_call(call).await;
+        assert!(!err, "{text}");
+        for want in wants {
+            assert!(text.contains(want), "wanted {want:?} in {text}");
+        }
+    }
+    let call = c.start_call("remove_script", json!({"id": 8})).await;
+    let msg = conn.recv().await;
+    let Some(C::ScriptSet(s)) = &msg.body else { panic!("expected ScriptSet: {msg:?}") };
+    assert_eq!((s.object_id, s.source.as_str()), (8, ""));
+    conn.send(msg.seq, script_info(8, "", ScriptState::None, "", 0));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && text.starts_with("Removed the script of object 8 \"my crate\""), "{text}");
+
+    let call = c.start_call("get_script", json!({"id": 7})).await;
+    let msg = conn.recv().await;
+    conn.send(
+        msg.seq,
+        S::Error(tv_proto::v1::Error {
+            code: ErrorCode::PermissionDenied as i32,
+            message: "the object is locked by its owner".into(),
+        }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(err && text.contains("ERROR_CODE_PERMISSION_DENIED"), "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn touch_object_reports_what_the_script_did() {
+    let (_world, mut conn, mut c) = connected().await;
+    let call = c.start_call("touch_object", json!({"id": 8})).await;
+    let msg = conn.recv().await;
+    assert_eq!(msg.body, Some(C::ObjectTouch(tv_proto::v1::ObjectTouch { object_id: 8 })));
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    let o = crate_with("hi Scout", true, true);
+    conn.send(0, S::ObjectUpdated(ObjectUpdated { object: Some(o), by_avatar_id: 0 }));
+    let mut said = chat(0, ME_USER, "my crate", 1, "Hello Scout!");
+    said.sender_object_id = 8;
+    said.sender_kind = tv_proto::v1::ClientKind::Script as i32;
+    conn.send(0, S::ChatMessage(ChatMessage { entry: Some(said) }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert!(text.starts_with("You touched object 8 \"my crate\"."), "{text}");
+    assert!(text.contains("Its script changed it; now: object 8 \"my crate\""), "{text}");
+    assert!(text.contains("floating text \"hi Scout\""), "{text}");
+    assert!(text.contains("scripted, reacts to touch"), "{text}");
+    assert!(text.contains("It said: Hello Scout!"), "{text}");
+
+    // The log marks the object's line and the script's change, and the
+    // object's line is not taken for our own although it carries our user id.
+    let log = c.ok("recent_chat", json!({})).await;
+    assert!(log.contains("[local] my crate (object 8, script): Hello Scout!"), "{log}");
+    assert!(!log.contains("(you): Hello Scout"), "{log}");
+    assert!(
+        log.contains(
+            "the script of object 8 \"my crate\" changed it; its floating text is now \"hi Scout\""
+        ),
+        "{log}"
+    );
+
+    // Nothing visible happens.
+    let call = c.start_call("touch_object", json!({"id": 8})).await;
+    let msg = conn.recv().await;
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && text.contains("Nothing visible happened within 1.5 s"), "{text}");
+
+    // Refusals come with what to do about them.
+    for (message, hint) in [
+        ("object 8 is too far away to touch (more than 10 m)", "move_to to get within 10 m"),
+        ("object 7 does not react to touch", "defines on_touch"),
+    ] {
+        let call = c.start_call("touch_object", json!({"id": 8})).await;
+        let msg = conn.recv().await;
+        conn.send(
+            msg.seq,
+            S::Error(tv_proto::v1::Error {
+                code: ErrorCode::InvalidArgument as i32,
+                message: message.into(),
+            }),
+        );
+        let (text, err) = c.finish_call(call).await;
+        assert!(err && text.contains(message) && text.contains(hint), "{text}");
+    }
+    let text = c.fails("touch_object", json!({})).await;
+    assert!(text.contains("`id` is required"), "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn objects_show_their_text_and_whether_they_react_to_touch() {
+    let mut script = Script::default();
+    script.snapshot.objects[0].spec.as_mut().unwrap().text = "Ring the bell".into();
+    script.snapshot.objects[0].scripted = true;
+    script.snapshot.objects[0].touchable = true;
+    script.snapshot.objects[1].scripted = true;
+    let (_world, conn, mut c) = connected_with(script).await;
+    let text = c.ok("list_objects", json!({})).await;
+    assert!(
+        text.contains("floating text \"Ring the bell\", scripted, reacts to touch (touch_object)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\"my crate\"") && text.contains("scripted, does not react to touch"),
+        "{text}"
+    );
+    let info = c.ok("world_info", json!({})).await;
+    assert!(info.contains("Scripting: on") && info.contains("touch objects within 10 m"), "{info}");
+
+    // Flags changing by themselves and a pushed failure are logged.
+    c.ok("recent_chat", json!({})).await;
+    let o = crate_with("", false, false);
+    conn.send(0, S::ObjectUpdated(ObjectUpdated { object: Some(o), by_avatar_id: 0 }));
+    let pushed = script_info(
+        8,
+        "boom()",
+        ScriptState::Failed,
+        "attempt to call a nil value (global 'boom')",
+        1,
+    );
+    conn.send(0, pushed);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let log = c.ok("recent_chat", json!({})).await;
+    assert!(log.contains("object 8 \"my crate\" no longer has a script"), "{log}");
+    assert!(
+        log.contains(
+            "the script of object 8 \"my crate\" failed at line 1 and stopped: attempt to call a \
+             nil value (global 'boom')"
+        ),
+        "{log}"
+    );
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn floating_text_on_create_and_edit() {
+    let (_world, mut conn, mut c) = connected().await;
+    let call = c
+        .start_call(
+            "create_object",
+            json!({"shape": "box", "position": [1, 0.5, 1], "text": " Push me \n please "}),
+        )
+        .await;
+    let msg = conn.recv().await;
+    let Some(C::ObjectCreate(create)) = &msg.body else { panic!("{msg:?}") };
+    let spec = create.spec.clone().unwrap();
+    assert_eq!(spec.text, "Push me \n please");
+    let mut o = object(9, ME_USER, "", v(1.0, 0.5, 1.0));
+    o.spec = Some(spec);
+    conn.send(
+        msg.seq,
+        S::ObjectCreated(ObjectCreated { object: Some(o.clone()), by_avatar_id: ME }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && text.contains("floating text \"Push me \\n please\""), "{text}");
+
+    let call = c.start_call("edit_object", json!({"id": 9, "text": ""})).await;
+    let msg = conn.recv().await;
+    let Some(C::ObjectUpdate(u)) = &msg.body else { panic!("{msg:?}") };
+    assert_eq!((u.text.as_deref(), u.name.as_deref()), (Some(""), None));
+    o.spec.as_mut().unwrap().text.clear();
+    conn.send(msg.seq, S::ObjectUpdated(ObjectUpdated { object: Some(o), by_avatar_id: ME }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && !text.contains("floating text"), "{text}");
+
+    let long = "x".repeat(101);
+    let text = c
+        .fails("create_object", json!({"shape": "box", "position": [0, 0.5, 0], "text": long}))
+        .await;
+    assert!(text.contains("`text` is 101 characters") && text.contains("at most 100"), "{text}");
+    conn.expect_silence(Duration::from_millis(200)).await;
     c.shutdown().await;
 }
 

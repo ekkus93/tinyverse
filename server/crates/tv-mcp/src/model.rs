@@ -224,7 +224,11 @@ impl Session {
             }
             Body::ObjectUpdated(u) => {
                 if let Some(o) = &u.object {
-                    if u.by_avatar_id != self.avatar_id {
+                    if u.by_avatar_id == 0 {
+                        // The object's script, or the server setting its flags.
+                        let text = script_change(self.objects.get(&o.id), o);
+                        notes.push(Note::ObjectEvent(o.id, 0, text));
+                    } else if u.by_avatar_id != self.avatar_id {
                         notes.push(Note::ObjectEvent(
                             o.id,
                             u.by_avatar_id,
@@ -258,6 +262,21 @@ impl Session {
             }
             Body::Kicked(k) => {
                 notes.push(Note::Event(format!("you were kicked: {}", k.reason)));
+            }
+            // Pushed to the owner of an object whose running script failed.
+            Body::ScriptInfo(i) if msg.reply_to == 0 => {
+                let at = if i.error_line > 0 {
+                    format!(" at line {}", i.error_line)
+                } else {
+                    String::new()
+                };
+                notes.push(Note::Event(format!(
+                    "the script of object {}{} failed{at} and stopped: {} (get_script shows it; \
+                     fix it with set_script)",
+                    i.object_id,
+                    object_label(self.objects.get(&i.object_id)),
+                    i.error
+                )));
             }
             Body::Error(e) if msg.reply_to == 0 => {
                 notes.push(Note::Event(format!(
@@ -300,6 +319,41 @@ impl Session {
             }
         )
     }
+}
+
+/// ` "door"` for a named object, else nothing.
+fn object_label(o: Option<&ObjectInfo>) -> String {
+    o.and_then(|o| o.spec.as_ref())
+        .filter(|s| !s.name.is_empty())
+        .map_or(String::new(), |s| format!(" {:?}", s.name))
+}
+
+/// What an update made by no avatar (`by_avatar_id` 0) did: the object's
+/// script changed it, or setting a script changed whether it is scripted
+/// and touchable.
+fn script_change(old: Option<&ObjectInfo>, new: &ObjectInfo) -> String {
+    let label = format!("object {}{}", new.id, object_label(Some(new)));
+    let flags_only = old.is_some_and(|o| o.spec == new.spec);
+    if flags_only {
+        return if new.touchable {
+            format!("{label} now has a running script that reacts to touch")
+        } else if new.scripted {
+            format!("{label} now has a script that does not react to touch (or that failed)")
+        } else {
+            format!("{label} no longer has a script")
+        };
+    }
+    let mut text = format!("the script of {label} changed it");
+    let old_text = old.and_then(|o| o.spec.as_ref()).map(|s| s.text.as_str());
+    let new_text = new.spec.as_ref().map(|s| s.text.as_str()).unwrap_or_default();
+    if old_text != Some(new_text) {
+        if new_text.is_empty() {
+            text.push_str("; it has no floating text now");
+        } else {
+            text.push_str(&format!("; its floating text is now {new_text:?}"));
+        }
+    }
+    text
 }
 
 /// Something worth remembering produced by applying a server message.
@@ -348,7 +402,9 @@ impl LogLine<'_> {
         match self {
             LogLine::Chat(c) => {
                 let e = &c.entry;
-                let who = if c.own {
+                let who = if e.sender_object_id != 0 {
+                    format!("{} (object {}, script)", e.sender_name, e.sender_object_id)
+                } else if c.own {
                     format!("{} (you)", e.sender_name)
                 } else if Session::is_agent(e.sender_kind) {
                     format!("{} (agent)", e.sender_name)
@@ -387,7 +443,9 @@ impl Log {
     }
 
     pub fn push_chat(&mut self, entry: ChatEntry, live: bool, own_user: &str) {
-        let own = !own_user.is_empty() && entry.sender_user_id == own_user;
+        // An object speaks with its owner's user id: that is not our own line.
+        let own =
+            !own_user.is_empty() && entry.sender_user_id == own_user && entry.sender_object_id == 0;
         if !live {
             // History is resent on every join; skip lines already held.
             let dup = self.chat.iter().any(|c| {

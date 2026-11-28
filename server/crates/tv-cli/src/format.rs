@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use tv_proto::v1::{
-    AvatarInfo, AvatarTransform, ChatChannel, ChatEntry, ObjectInfo, Observation, ServerMessage,
-    Vec3, server_message::Body as SBody,
+    AvatarInfo, AvatarTransform, ChatChannel, ChatEntry, ObjectInfo, Observation, ScriptInfo,
+    ScriptState, ServerMessage, Vec3, server_message::Body as SBody,
 };
 
 use crate::{
@@ -136,7 +136,10 @@ pub fn avatar_line(a: &AvatarInfo) -> String {
     )
 }
 
-/// `object 7 box "door" at (..) rot (..) scale (..) #ff0000 glossy solid locked owner u`.
+/// `object 7 box "door" at (..) rot (..) scale (..) #ff0000 glossy solid locked
+/// scripted touchable owner u text "Open me"`. `scripted` means the object has
+/// a script (running or failed), `touchable` that touching it does something;
+/// the floating text comes last, quoted with escapes.
 pub fn object_line(o: &ObjectInfo) -> String {
     let s = o.spec.clone().unwrap_or_default();
     let mut line = format!("object {} {}", o.id, shape_name(s.shape));
@@ -161,8 +164,56 @@ pub fn object_line(o: &ObjectInfo) -> String {
     if s.locked {
         line += " locked";
     }
+    if o.scripted {
+        line += " scripted";
+    }
+    if o.touchable {
+        line += " touchable";
+    }
     line += &format!(" owner {}", o.owner_id);
+    if !s.text.is_empty() {
+        line += &format!(" text {:?}", s.text);
+    }
     line
+}
+
+/// `running`, `failed`, `none` or `disabled`.
+pub fn script_state_name(state: i32) -> String {
+    ScriptState::try_from(state)
+        .map(|s| s.as_str_name().trim_start_matches("SCRIPT_STATE_").to_lowercase())
+        .unwrap_or(format!("state {state}"))
+}
+
+/// One line saying what the script of an object is doing:
+/// `script of object 7: failed at line 3: unexpected symbol near 'then'`.
+pub fn script_status(info: &ScriptInfo) -> String {
+    let head = format!("script of object {}: ", info.object_id);
+    let at =
+        if info.error_line > 0 { format!(" at line {}", info.error_line) } else { String::new() };
+    match ScriptState::try_from(info.state) {
+        Ok(ScriptState::Failed) => format!("{head}failed{at}: {}", info.error),
+        Ok(ScriptState::None) => format!("{head}none (the object has no script)"),
+        Ok(ScriptState::Disabled) => {
+            format!("{head}disabled (scripting is switched off in this world)")
+        }
+        Ok(ScriptState::Running) if !info.error.is_empty() => {
+            format!("{head}running (the world refused its last request{at}: {})", info.error)
+        }
+        _ => format!("{head}{}", script_state_name(info.state)),
+    }
+}
+
+/// The source with line numbers, `  3 | if then`, for reading on a terminal.
+pub fn numbered_source(source: &str) -> Vec<String> {
+    let width = source.lines().count().max(1).to_string().len();
+    source.lines().enumerate().map(|(i, l)| format!("  {:>width$} | {l}", i + 1)).collect()
+}
+
+/// The line of the source an error points at, numbered, if there is one.
+pub fn error_context(info: &ScriptInfo) -> Option<String> {
+    let n = info.error_line as usize;
+    let line = info.source.lines().nth(n.checked_sub(1)?)?;
+    Some(format!("  {n} | {line}"))
 }
 
 fn transform_line(t: &Option<AvatarTransform>) -> String {
@@ -174,13 +225,20 @@ fn transform_line(t: &Option<AvatarTransform>) -> String {
     s
 }
 
-/// `[world] Ada (agent): hello`.
+/// `[world] Ada (agent): hello`, or `[local] door (object 12, script): hi`
+/// for a line spoken by an object's script.
 pub fn chat_line(e: &ChatEntry) -> String {
     let channel = match ChatChannel::try_from(e.channel) {
         Ok(ChatChannel::Local) => "local",
         Ok(ChatChannel::World) => "world",
         _ => "?",
     };
+    if e.sender_object_id != 0 {
+        return format!(
+            "[{channel}] {} (object {}, script): {}",
+            e.sender_name, e.sender_object_id, e.text
+        );
+    }
     format!("[{channel}] {} ({}): {}", e.sender_name, kind_name(e.sender_kind), e.text)
 }
 
@@ -291,11 +349,105 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
             one(format!("pong: round trip {rtt} ms"))
         }
         SBody::Ack(_) => one("ok".into()),
-        SBody::ScriptInfo(s) => one(format!(
-            "script of object {}: {}{}",
-            s.object_id,
-            s.state().as_str_name().trim_start_matches("SCRIPT_STATE_").to_lowercase(),
-            if s.error.is_empty() { String::new() } else { format!(" ({})", s.error) }
-        )),
+        // A push (reply_to 0) tells the owner that a running script failed;
+        // a reply (to /script) also shows the source, numbered.
+        SBody::ScriptInfo(s) if msg.reply_to == 0 => one(format!("! {}", script_status(s))),
+        SBody::ScriptInfo(s) => {
+            let mut lines = vec![format!("{}{reply}", script_status(s))];
+            lines.extend(numbered_source(&s.source));
+            lines
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tv_proto::v1::{ClientKind, ObjectSpec};
+
+    fn info(state: ScriptState, source: &str, error: &str, line: u32) -> ScriptInfo {
+        ScriptInfo {
+            object_id: 7,
+            source: source.into(),
+            state: state as i32,
+            error: error.into(),
+            error_line: line,
+        }
+    }
+
+    #[test]
+    fn script_states_read_plainly() {
+        let failed = info(ScriptState::Failed, "a\nb = = 1\n", "unexpected symbol near '='", 2);
+        assert_eq!(
+            script_status(&failed),
+            "script of object 7: failed at line 2: unexpected symbol near '='"
+        );
+        assert_eq!(error_context(&failed).as_deref(), Some("  2 | b = = 1"));
+        let no_line = info(ScriptState::Failed, "x", "the script is too long", 0);
+        assert_eq!(script_status(&no_line), "script of object 7: failed: the script is too long");
+        assert_eq!(error_context(&no_line), None);
+        assert_eq!(
+            script_status(&info(ScriptState::Running, "x", "", 0)),
+            "script of object 7: running"
+        );
+        assert_eq!(
+            script_status(&info(ScriptState::Running, "x", "out of bounds", 0)),
+            "script of object 7: running (the world refused its last request: out of bounds)"
+        );
+        assert!(
+            script_status(&info(ScriptState::None, "", "", 0))
+                .ends_with("none (the object has no script)")
+        );
+        assert!(script_status(&info(ScriptState::Disabled, "x", "", 0)).contains("disabled"));
+        let source = (1..=10).map(|i| format!("l{i}")).collect::<Vec<_>>().join("\n");
+        let numbered = numbered_source(&source);
+        assert_eq!((numbered[0].as_str(), numbered[9].as_str()), ("   1 | l1", "  10 | l10"));
+    }
+
+    #[test]
+    fn replies_show_the_source_and_pushes_a_warning() {
+        let roster = Roster::default();
+        let s = info(ScriptState::Running, "x = 1\ny = 2", "", 0);
+        let reply = ServerMessage { reply_to: 4, body: Some(SBody::ScriptInfo(s.clone())) };
+        assert_eq!(
+            describe(&reply, &roster),
+            ["script of object 7: running [reply to 4]", "  1 | x = 1", "  2 | y = 2"]
+        );
+        let f = info(ScriptState::Failed, "boom()", "attempt to call a nil value", 1);
+        let push = ServerMessage { reply_to: 0, body: Some(SBody::ScriptInfo(f)) };
+        assert_eq!(
+            describe(&push, &roster),
+            ["! script of object 7: failed at line 1: attempt to call a nil value"]
+        );
+    }
+
+    #[test]
+    fn objects_speak_as_scripts_and_show_text_and_flags() {
+        let e = ChatEntry {
+            sender_name: "door".into(),
+            sender_kind: ClientKind::Script as i32,
+            channel: ChatChannel::Local as i32,
+            text: "creak".into(),
+            sender_object_id: 12,
+            ..Default::default()
+        };
+        assert_eq!(chat_line(&e), "[local] door (object 12, script): creak");
+        let o = ObjectInfo {
+            id: 12,
+            owner_id: "u".into(),
+            spec: Some(ObjectSpec {
+                name: "door".into(),
+                text: "Push\n\"me\"".into(),
+                ..Default::default()
+            }),
+            scripted: true,
+            touchable: true,
+        };
+        let line = object_line(&o);
+        assert!(line.ends_with(" scripted touchable owner u text \"Push\\n\\\"me\\\"\""), "{line}");
+        let plain = ObjectInfo { scripted: false, touchable: false, ..o };
+        let mut plain = plain;
+        plain.spec.as_mut().unwrap().text.clear();
+        assert!(object_line(&plain).ends_with(" owner u"), "{}", object_line(&plain));
     }
 }
