@@ -14,6 +14,8 @@ namespace Tinyverse.UI
     {
         public const float MinScale = 0.01f, MaxScale = 64f;
         public const float MinSnapStep = 0.01f, MaxSnapStep = 16f;
+        /// <summary>The server's floating-text limit unless it says otherwise (SPEC 14.4).</summary>
+        public const int DefaultMaxFloatingTextLength = 100;
 
         static readonly ShapeKind[] Shapes = (ShapeKind[])Enum.GetValues(typeof(ShapeKind));
         static readonly BuildTool[] Tools = (BuildTool[])Enum.GetValues(typeof(BuildTool));
@@ -33,6 +35,8 @@ namespace Tinyverse.UI
         readonly Label _nothing;
         readonly Label _readOnlyNote;
         readonly TextField _name;
+        readonly TextField _text;
+        int _maxTextLength = DefaultMaxFloatingTextLength;
         readonly Toggle _solid, _locked;
         readonly Label _owner, _id;
 
@@ -40,6 +44,8 @@ namespace Tinyverse.UI
         public Vector3Fields PositionFields { get; }
         public Vector3Fields RotationFields { get; }
         public Vector3Fields ScaleFields { get; }
+        /// <summary>The Script section for the selected object; the glue wires its events to the network.</summary>
+        public ScriptEditor Script { get; }
 
         public event Action<ShapeKind> ShapeSelected;
         public event Action<BuildTool> ToolSelected;
@@ -51,6 +57,8 @@ namespace Tinyverse.UI
         public event Action<Color> ColorCommitted;
         public event Action<MaterialKind> MaterialSelected;
         public event Action<string> NameChanged;
+        /// <summary>The floating text was committed (Enter or leaving the field); empty removes it.</summary>
+        public event Action<string> FloatingTextChanged;
         public event Action<Vector3> PositionChanged;
         /// <summary>Euler angles in degrees.</summary>
         public event Action<Vector3> RotationChanged;
@@ -78,7 +86,9 @@ namespace Tinyverse.UI
         public bool CanRedo => _redo.enabledSelf;
         public string DisabledReason => BuildAllowed ? null : _disabledText.text;
 
-        internal BuildPanel(VisualElement root) : base(root)
+        internal BuildPanel(VisualElement root) : this(root, null) { }
+
+        internal BuildPanel(VisualElement root, ConfirmDialog confirm) : base(root)
         {
             _undo = Q<Button>("buildUndo");
             _redo = Q<Button>("buildRedo");
@@ -164,6 +174,19 @@ namespace Tinyverse.UI
                 if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); CommitName(_name.value); }
             }, TrickleDown.TrickleDown);
             _name.RegisterCallback<FocusOutEvent>(_ => CommitName(_name.value));
+
+            _text = Q<TextField>("inspectorText");
+            _text.maxLength = _maxTextLength;
+            _text.textEdition.placeholder = "Shown above the object";
+            _text.tooltip = $"Floating text, at most {_maxTextLength} characters";
+            _text.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); CommitFloatingText(_text.value); }
+            }, TrickleDown.TrickleDown);
+            _text.RegisterCallback<FocusOutEvent>(_ => CommitFloatingText(_text.value));
+
+            Script = new ScriptEditor(Q<VisualElement>("scriptSection"), confirm);
+            Script.WideChanged += wide => UIUtil.SetClass(Root.parent ?? Root, "tv-build-slot--wide", wide);
 
             PositionFields = new Vector3Fields(Q<VisualElement>("inspectorPosition")) { Step = 0.1f };
             RotationFields = new Vector3Fields(Q<VisualElement>("inspectorRotation"), r => Mathf.Repeat(r + 180f, 360f) - 180f) { Step = 15f };
@@ -277,6 +300,7 @@ namespace Tinyverse.UI
             UIUtil.SetShown(_inspectorBody, true);
             UIUtil.SetShown(_meta, true);
             if (_name.focusController?.focusedElement != _name) _name.SetValueWithoutNotify(info.Name ?? "");
+            if (_text.focusController?.focusedElement != _text) _text.SetValueWithoutNotify(info.Text ?? "");
             PositionFields.SetValue(info.Position);
             RotationFields.SetValue(info.Rotation);
             ScaleFields.SetValue(info.Scale);
@@ -288,6 +312,7 @@ namespace Tinyverse.UI
             SetMaterial(info.Material);
             ColorPicker.SetColor(info.Color);
             SetInspectorReadOnly(!editable);
+            Script.SetObject(info.Id, editable);
         }
 
         /// <summary>Updates only the transform, for live changes while a gizmo is dragged. Fields being typed in are left alone.</summary>
@@ -312,6 +337,7 @@ namespace Tinyverse.UI
             UIUtil.SetShown(_inspectorBody, false);
             UIUtil.SetShown(_meta, false);
             SetInspectorReadOnly(false);
+            Script.SetObject(null, false);
         }
 
         /// <summary>Marks the inspector fields read-only (for an object the user may not edit).</summary>
@@ -321,6 +347,9 @@ namespace Tinyverse.UI
             _name.isReadOnly = readOnly;
             _name.focusable = !readOnly;
             UIUtil.SetClass(_name, "tv-field--readonly", readOnly);
+            _text.isReadOnly = readOnly;
+            _text.focusable = !readOnly;
+            UIUtil.SetClass(_text, "tv-field--readonly", readOnly);
             PositionFields.SetReadOnly(readOnly);
             RotationFields.SetReadOnly(readOnly);
             ScaleFields.SetReadOnly(readOnly);
@@ -344,6 +373,32 @@ namespace Tinyverse.UI
             NameChanged?.Invoke(n);
         }
 
+        /// <summary>Longest floating text, in characters; the glue sets it from the server's limits. Default 100.</summary>
+        public int MaxFloatingTextLength
+        {
+            get => _maxTextLength;
+            set
+            {
+                _maxTextLength = value > 0 ? value : DefaultMaxFloatingTextLength;
+                _text.maxLength = _maxTextLength;
+                _text.tooltip = $"Floating text, at most {_maxTextLength} characters";
+            }
+        }
+
+        /// <summary>Applies typed floating text as committing the field would. Cut to the limit; ends trimmed.</summary>
+        public void CommitFloatingText(string text)
+        {
+            if (!HasSelection || IsInspectorReadOnly) return;
+            string t = (text ?? "").Replace('\n', ' ').Replace('\r', ' ').Trim();
+            if (t.Length > _maxTextLength) t = t.Substring(0, _maxTextLength).TrimEnd();
+            _text.SetValueWithoutNotify(t);
+            if (t == (Selection.Text ?? "")) return;
+            var s = Selection;
+            s.Text = t;
+            Selection = s;
+            FloatingTextChanged?.Invoke(t);
+        }
+
         internal Button ShapeButton(ShapeKind s) => _shapeButtons[s];
         internal Button ToolButton(BuildTool t) => _toolButtons[t];
         internal Button MaterialButton(MaterialKind m) => _materialButtons[m];
@@ -355,6 +410,7 @@ namespace Tinyverse.UI
         internal Toggle SnapToggle => _snap;
         internal TextField SnapStepField => _snapStep;
         internal TextField NameField => _name;
+        internal TextField FloatingTextField => _text;
         internal Toggle SolidToggle => _solid;
         internal Toggle LockedToggle => _locked;
         internal string OwnerText => _owner.text;

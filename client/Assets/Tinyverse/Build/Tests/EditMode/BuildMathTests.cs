@@ -340,5 +340,19 @@ namespace Tinyverse.Building.Tests
             b.Position += Vector3.up * 0.1f;
             Assert.That(BuildMath.SameTransform(a, b), Is.False);
         }
+
+        [Test]
+        public void SameStateComparesFloatingTextButNotScriptFlags()
+        {
+            var a = new PrimData { Id = 1, Text = null, Rotation = Quaternion.identity, Scale = Vector3.one, Color = Color.red };
+            var b = a;
+            b.Text = "";
+            Assert.That(BuildMath.SameState(a, b), Is.True, "null and empty are both no text");
+            b.Scripted = true;
+            b.Touchable = true;
+            Assert.That(BuildMath.SameState(a, b), Is.True, "the server's script flags are not an edit");
+            b.Text = "Open";
+            Assert.That(BuildMath.SameState(a, b), Is.False);
+        }
     }
 }

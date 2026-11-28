@@ -33,6 +33,12 @@ namespace Tinyverse.Building
 
         public const int MaxNameLength = 64;
 
+        /// <summary>The floating-text limit the server announces by default (characters).</summary>
+        public const int DefaultMaxTextLength = 100;
+
+        /// <summary>Longest floating text an edit may set; the glue sets it from the server's limits.</summary>
+        public int MaxTextLength { get; set; } = DefaultMaxTextLength;
+
         // ------------------------------------------------------------------ events
 
         /// <summary>Create a prim (Id = 0). Answer with <see cref="NotifyCreated"/> or <see cref="NotifyCreateFailed"/>.</summary>
@@ -528,6 +534,7 @@ namespace Tinyverse.Building
             {
                 Id = 0,
                 Name = "",
+                Text = "",
                 Shape = CurrentShape,
                 Material = CurrentMaterial,
                 Rotation = BuildMath.Normalised(PlaceRotation),
@@ -985,6 +992,15 @@ namespace Tinyverse.Building
                 Refuse($"Names are at most {MaxNameLength} characters.");
                 return;
             }
+            data.Text = data.Text ?? "";
+            if (data.Text.Length > MaxTextLength)
+            {
+                Refuse($"Floating text is at most {MaxTextLength} characters.");
+                return;
+            }
+            // Only the server sets these.
+            data.Scripted = d.Scripted;
+            data.Touchable = d.Touchable;
             if (!IsFinite(data.Position) || !BuildMath.InBounds(data.Position, limits.BoundsMin, limits.BoundsMax))
             {
                 Refuse("That position is outside the world bounds.");
@@ -999,6 +1015,14 @@ namespace Tinyverse.Building
             if ((int)data.Material < 0 || (int)data.Material > (int)PrimMaterial.Emissive) data.Material = d.Material;
             if (BuildMath.SameState(d, data)) return;
             RequestEdit(d, data);
+        }
+
+        /// <summary>Sets the selected prim's floating text (undoable, like a name change). Empty removes it.</summary>
+        public void SetSelectedText(string text)
+        {
+            if (!selected.HasValue || !registry.TryGet(selected.Value, out var d)) return;
+            d.Text = text ?? "";
+            SetSelectedData(d);
         }
 
         static bool IsFinite(Vector3 v) =>

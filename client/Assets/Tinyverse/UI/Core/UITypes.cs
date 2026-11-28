@@ -157,6 +157,8 @@ namespace Tinyverse.UI
         public bool Solid;
         public bool Locked;
         public string OwnerName;
+        /// <summary>Floating text drawn above the object; null or empty for none.</summary>
+        public string Text;
     }
 
     /// <summary>Client settings. Persistence is the glue's job.</summary>

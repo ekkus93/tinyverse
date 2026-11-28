@@ -277,7 +277,7 @@ namespace Tinyverse.Building
         /// <summary>Same user-visible state (everything except id and owner), within tolerance.</summary>
         public static bool SameState(in PrimData a, in PrimData b) =>
             a.Shape == b.Shape && a.Material == b.Material && a.Solid == b.Solid && a.Locked == b.Locked
-            && (a.Name ?? "") == (b.Name ?? "")
+            && (a.Name ?? "") == (b.Name ?? "") && (a.Text ?? "") == (b.Text ?? "")
             && Mathf.Abs(a.Color.r - b.Color.r) <= ColorTolerance && Mathf.Abs(a.Color.g - b.Color.g) <= ColorTolerance
             && Mathf.Abs(a.Color.b - b.Color.b) <= ColorTolerance && Mathf.Abs(a.Color.a - b.Color.a) <= ColorTolerance
             && SameTransform(a, b);

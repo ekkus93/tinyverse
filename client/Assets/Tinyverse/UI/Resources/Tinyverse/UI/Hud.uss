@@ -265,6 +265,11 @@
     align-items: stretch;
 }
 
+/* The script editor's Wide button: room for about 70 columns of code. */
+.tv-build-slot--wide {
+    width: 600px;
+}
+
 /* ---------- Chat ---------- */
 
 .tv-chat {
