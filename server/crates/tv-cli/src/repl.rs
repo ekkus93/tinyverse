@@ -31,6 +31,25 @@ pub enum Line {
     Delete {
         id: u64,
     },
+    /// Set the floating text; empty removes it.
+    Text {
+        id: u64,
+        text: String,
+    },
+    Touch {
+        id: u64,
+    },
+    ScriptGet {
+        id: u64,
+    },
+    /// Read a Lua file and make it the object's script.
+    ScriptSet {
+        id: u64,
+        path: String,
+    },
+    ScriptRemove {
+        id: u64,
+    },
     History,
     Who,
     Help,
@@ -50,7 +69,12 @@ commands:
   /move <id> x y z                         move an object
   /color <id> #rrggbb                      recolour an object
   /delete <id>                             delete an object
-  /history                                 request world chat history
+  /text <id> [text]                        set an object's floating text (none clears it)
+  /touch <id>                              touch an object, as a click does
+  /script <id>                             show an object's script and its state
+  /script <id> set <file.lua>              give an object a script from a file
+  /script <id> remove                      remove an object's script
+  /history                                request world chat history
   /who                                     list present avatars
   /help, /quit";
 
@@ -133,6 +157,29 @@ pub fn parse_line(line: &str) -> Result<Line, String> {
             [i] => Ok(Line::Delete { id: id(i)? }),
             _ => Err("usage: /delete <id>".into()),
         },
+        "text" => match args.as_slice() {
+            [i, ..] => {
+                let text = rest[i.len()..].trim().to_string();
+                Ok(Line::Text { id: id(i)?, text })
+            }
+            _ => Err("usage: /text <id> [text]".into()),
+        },
+        "touch" => match args.as_slice() {
+            [i] => Ok(Line::Touch { id: id(i)? }),
+            _ => Err("usage: /touch <id>".into()),
+        },
+        "script" => {
+            const USAGE: &str = "usage: /script <id> [set <file.lua> | remove]";
+            match args.as_slice() {
+                [i] => Ok(Line::ScriptGet { id: id(i)? }),
+                [i, "set", _, ..] => {
+                    let path = rest[i.len()..].trim_start()["set".len()..].trim().to_string();
+                    Ok(Line::ScriptSet { id: id(i)?, path })
+                }
+                [i, "remove"] => Ok(Line::ScriptRemove { id: id(i)? }),
+                _ => Err(USAGE.into()),
+            }
+        }
         "history" => Ok(Line::History),
         "who" => Ok(Line::Who),
         "help" | "?" => Ok(Line::Help),
@@ -244,6 +291,29 @@ mod tests {
         assert!(parse_line("/color 9").is_err());
         assert_eq!(parse_line("/delete 12"), Ok(Line::Delete { id: 12 }));
         assert!(parse_line("/delete -1").is_err());
+    }
+
+    #[test]
+    fn text_touch_and_scripts() {
+        assert_eq!(
+            parse_line("/text 4 Open  me"),
+            Ok(Line::Text { id: 4, text: "Open  me".into() })
+        );
+        assert_eq!(parse_line("/text 4"), Ok(Line::Text { id: 4, text: String::new() }));
+        assert!(parse_line("/text").is_err());
+        assert!(parse_line("/text x hi").is_err());
+        assert_eq!(parse_line("/touch 7"), Ok(Line::Touch { id: 7 }));
+        assert!(parse_line("/touch").is_err());
+        assert!(parse_line("/touch 7 8").is_err());
+        assert_eq!(parse_line("/script 7"), Ok(Line::ScriptGet { id: 7 }));
+        assert_eq!(
+            parse_line("/script 7 set my door.lua"),
+            Ok(Line::ScriptSet { id: 7, path: "my door.lua".into() })
+        );
+        assert_eq!(parse_line("/script 7 remove"), Ok(Line::ScriptRemove { id: 7 }));
+        for bad in ["/script", "/script 7 set", "/script 7 frob", "/script x"] {
+            assert!(parse_line(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

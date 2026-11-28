@@ -37,7 +37,10 @@ const INSTRUCTIONS: &str = "These tools put you in a shared 3D world (Tinyverse)
     that other people can see and talk to. Start with `look` (or `who` and `world_info`) to \
     see where you are. Talk with `say`; people's replies arrive as chat, which you read with \
     `wait_for_chat` (blocks until someone speaks) or `recent_chat`. Move with `move_to`, and \
-    build with `create_object`, `edit_object` and `delete_object`. Coordinates are metres, \
+    build with `create_object`, `edit_object` and `delete_object`. Objects marked \"reacts to \
+    touch\" do something when you `touch_object` them. You can program objects too: \
+    `script_help` explains the Lua API, `set_script` gives an object a script and says whether \
+    it runs or failed (with the line), `get_script` reads one back. Coordinates are metres, \
     Y up, ground at y = 0; headings are degrees clockwise from +z seen from above.";
 
 fn server_info() -> Value {

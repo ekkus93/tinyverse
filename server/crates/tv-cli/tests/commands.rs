@@ -5,15 +5,16 @@ mod common;
 
 use std::time::Instant;
 
-use common::{MockServer, avatar, run_cli, v, welcome};
+use common::{MockServer, avatar, run_cli, run_cli_err, v, welcome};
 use tv_cli::{
     cli::{EXIT_CONNECT, EXIT_FAILED, EXIT_OK},
     motion::{V3, norm180, yaw_of},
 };
 use tv_proto::v1::{
-    ChatChannel, ChatEntry, ChatMessage, ClientKind, Color, Error, ErrorCode, Material, MoveMode,
-    ObjectCreated, ObjectDeleted, ObjectInfo, ObjectSpec, ObjectUpdated, Observation, Shape,
-    client_message::Body as C, observation::SeenAvatar, server_message::Body as S,
+    Ack, ChatChannel, ChatEntry, ChatMessage, ClientKind, Color, Error, ErrorCode, Material,
+    MoveMode, ObjectCreated, ObjectDeleted, ObjectInfo, ObjectSpec, ObjectTouch, ObjectUpdated,
+    Observation, ScriptGet, ScriptInfo, ScriptSet, ScriptState, Shape, client_message::Body as C,
+    observation::SeenAvatar, server_message::Body as S,
 };
 
 #[tokio::test]
@@ -654,4 +655,248 @@ async fn connect_raw_prints_json() {
     assert_eq!(first["welcome"]["avatarId"], "3", "{out}");
     let last: serde_json::Value = serde_json::from_str(out.lines().last().unwrap()).unwrap();
     assert_eq!(last["avatarLeft"]["avatarId"], "9", "{out}");
+}
+
+// ------------------------------------------------------------ scripting
+
+fn info(id: u64, source: &str, state: ScriptState, error: &str, line: u32) -> S {
+    S::ScriptInfo(ScriptInfo {
+        object_id: id,
+        source: source.into(),
+        state: state as i32,
+        error: error.into(),
+        error_line: line,
+    })
+}
+
+/// A file holding `contents` in a fresh directory under the temp dir (the
+/// repo's tmp/ when run through scripts/check.sh). Remove the directory after.
+fn temp_file(name: &str, contents: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("tv-cli-script-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, contents).unwrap();
+    path
+}
+
+#[tokio::test]
+async fn touch_sends_object_touch_and_prints_the_ack() {
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        assert_eq!(m.body, Some(C::ObjectTouch(ObjectTouch { object_id: 12 })));
+        c.send(m.seq, S::Ack(Ack {})).await;
+        c.expect_close().await;
+        // A second run: too far away.
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        let e = Error {
+            code: ErrorCode::InvalidArgument as i32,
+            message: "object 12 is too far away to touch (more than 10 m)".into(),
+        };
+        c.send(m.seq, S::Error(e)).await;
+        c.expect_close().await;
+    });
+    let (code, out) = run_cli(&["--url", &url, "touch", "12"]).await;
+    assert_eq!((code, out.as_str()), (EXIT_OK, "touched object 12\n"));
+    let (code, out, err) = run_cli_err(&["--url", &url, "--json", "touch", "12"]).await;
+    script.await.unwrap();
+    assert_eq!((code, out.as_str()), (EXIT_FAILED, ""));
+    assert!(err.contains("INVALID_ARGUMENT") && err.contains("too far away"), "{err}");
+}
+
+#[tokio::test]
+async fn script_get_prints_the_source_alone_on_stdout() {
+    // No final newline: stdout must be the source byte for byte.
+    let source = "-- door\nfunction on_touch(who)\n  if then\nend";
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let replies = [
+            info(7, source, ScriptState::Failed, "unexpected symbol near 'then'", 3),
+            info(7, "", ScriptState::None, "", 0),
+            info(7, "x = 1\n", ScriptState::Disabled, "", 0),
+            S::Error(Error {
+                code: ErrorCode::PermissionDenied as i32,
+                message: "the object is locked by its owner".into(),
+            }),
+        ];
+        for reply in replies {
+            let mut c = server.accept().await;
+            c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+            let m = c.next().await;
+            assert_eq!(m.body, Some(C::ScriptGet(ScriptGet { object_id: 7 })));
+            c.send(m.seq, reply).await;
+            c.expect_close().await;
+        }
+    });
+    let args = ["--url", url.as_str(), "script", "get", "7"];
+    let (code, out, err) = run_cli_err(&args).await;
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(out, source);
+    assert!(
+        err.contains("script of object 7: failed at line 3: unexpected symbol near 'then'"),
+        "{err}"
+    );
+    assert!(err.contains("  3 |   if then"), "{err}");
+    let (code, out, err) = run_cli_err(&args).await;
+    assert_eq!((code, out.as_str()), (EXIT_OK, ""));
+    assert!(err.contains("none (the object has no script)"), "{err}");
+    let (code, out, err) = run_cli_err(&args).await;
+    assert_eq!((code, out.as_str()), (EXIT_OK, "x = 1\n"));
+    assert!(err.contains("disabled (scripting is switched off"), "{err}");
+    let (code, out, err) = run_cli_err(&args).await;
+    script.await.unwrap();
+    assert_eq!((code, out.as_str()), (EXIT_FAILED, ""));
+    assert!(err.contains("PERMISSION_DENIED"), "{err}");
+}
+
+#[tokio::test]
+async fn script_set_sends_the_file_and_fails_when_the_script_fails() {
+    let good = "function on_touch(who) say('hi') end\n";
+    let bad = "function on_touch(who)\n  if then\nend\n";
+    let good_file = temp_file("good.lua", good);
+    let bad_file = temp_file("bad.lua", bad);
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let refused =
+            S::Error(Error { code: ErrorCode::Script as i32, message: "scripting is off".into() });
+        for (source, reply) in [
+            (good, info(5, good, ScriptState::Running, "", 0)),
+            (bad, info(5, bad, ScriptState::Failed, "unexpected symbol near 'then'", 2)),
+            ("", info(5, "", ScriptState::None, "", 0)),
+            (good, refused),
+        ] {
+            let mut c = server.accept().await;
+            c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+            let m = c.next().await;
+            let Some(C::ScriptSet(s)) = &m.body else { panic!("{m:?}") };
+            assert_eq!((s.object_id, s.source.as_str()), (5, source));
+            c.send(m.seq, reply).await;
+            c.expect_close().await;
+        }
+    });
+    let good_path = good_file.to_str().unwrap();
+    let bad_path = bad_file.to_str().unwrap();
+    let (code, out, _) = run_cli_err(&["--url", &url, "script", "set", "5", good_path]).await;
+    assert_eq!((code, out.as_str()), (EXIT_OK, "script of object 5: running\n"));
+    let (code, out, err) = run_cli_err(&["--url", &url, "script", "set", "5", bad_path]).await;
+    assert_eq!(code, EXIT_FAILED, "a failed script fails the command");
+    assert!(
+        out.contains("script of object 5: failed at line 2: unexpected symbol near 'then'"),
+        "{out}"
+    );
+    assert!(out.contains("  2 |   if then"), "{out}");
+    assert!(err.contains("stored but is not running"), "{err}");
+    let (code, out, _) = run_cli_err(&["--url", &url, "script", "remove", "5"]).await;
+    assert_eq!((code, out.as_str()), (EXIT_OK, "removed the script of object 5\n"));
+    let (code, _, err) = run_cli_err(&["--url", &url, "script", "set", "5", good_path]).await;
+    assert_eq!(code, EXIT_FAILED);
+    assert!(err.contains("SCRIPT: scripting is off"), "{err}");
+    script.await.unwrap();
+    // A file that cannot be read fails before connecting.
+    let args = ["--url", &url, "script", "set", "5", "/nonexistent/x.lua"];
+    let (code, _, err) = run_cli_err(&args).await;
+    assert_eq!(code, EXIT_FAILED);
+    assert!(err.contains("cannot read /nonexistent/x.lua"), "{err}");
+    let _ = std::fs::remove_dir_all(good_file.parent().unwrap());
+    let _ = std::fs::remove_dir_all(bad_file.parent().unwrap());
+}
+
+#[tokio::test]
+async fn create_and_update_carry_the_floating_text() {
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        let Some(C::ObjectCreate(oc)) = m.body else { panic!("{m:?}") };
+        let s = oc.spec.unwrap();
+        assert_eq!(s.text, "Push me\nplease");
+        let mut obj = ObjectInfo {
+            id: 42,
+            owner_id: "user-3".into(),
+            spec: Some(s),
+            scripted: true,
+            touchable: true,
+        };
+        let created = ObjectCreated { object: Some(obj.clone()), by_avatar_id: 3 };
+        c.send(m.seq, S::ObjectCreated(created)).await;
+        c.expect_close().await;
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        let Some(C::ObjectUpdate(u)) = m.body else { panic!("{m:?}") };
+        assert_eq!((u.id, u.text.as_deref()), (42, Some("")));
+        assert_eq!((u.name, u.position, u.solid), (None, None, None));
+        obj.spec.as_mut().unwrap().text.clear();
+        obj.touchable = false;
+        c.send(m.seq, S::ObjectUpdated(ObjectUpdated { object: Some(obj), by_avatar_id: 3 })).await;
+        c.expect_close().await;
+    });
+    let args = ["--url", &url, "create", "--pos", "0,0.5,0", "--text", "Push me\nplease"];
+    let (code, out) = run_cli(&args).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(out.contains("scripted touchable owner user-3 text \"Push me\\nplease\""), "{out}");
+    let (code, out) = run_cli(&["--url", &url, "update", "42", "--text", ""]).await;
+    script.await.unwrap();
+    assert_eq!(code, EXIT_OK);
+    assert!(out.contains(" scripted owner user-3") && !out.contains("text \""), "{out}");
+}
+
+#[tokio::test]
+async fn connect_has_text_touch_and_script_commands() {
+    let lua = temp_file("lamp.lua", "function on_touch(who) end\n");
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let mut got = Vec::new();
+        while let Some(f) = c.next_frame().await {
+            let m: tv_proto::v1::ClientMessage = tv_proto::decode(&f).unwrap();
+            if !matches!(m.body, Some(C::Ping(_))) {
+                got.push(m.body.unwrap());
+            }
+        }
+        got
+    });
+    let input = format!(
+        "/text 9 Hello  there\n/text 9\n/touch 9\n/script 9\n/script 9 set {}\n\
+         /script 9 set /nonexistent.lua\n/script 9 remove\n/quit\n",
+        lua.display()
+    );
+    let mut out = Vec::new();
+    let r =
+        tv_cli::cli::connect_session(&global(&url, &[]), false, input.as_bytes(), &mut out).await;
+    assert!(r.is_ok(), "{r:?}");
+    let got = script.await.unwrap();
+    let _ = std::fs::remove_dir_all(lua.parent().unwrap());
+    let text = |t: &str| {
+        C::ObjectUpdate(tv_proto::v1::ObjectUpdate {
+            id: 9,
+            text: Some(t.into()),
+            ..Default::default()
+        })
+    };
+    let set = |source: &str| C::ScriptSet(ScriptSet { object_id: 9, source: source.into() });
+    assert_eq!(
+        got,
+        [
+            text("Hello  there"),
+            text(""),
+            C::ObjectTouch(ObjectTouch { object_id: 9 }),
+            C::ScriptGet(ScriptGet { object_id: 9 }),
+            set("function on_touch(who) end\n"),
+            set(""),
+        ]
+    );
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("cannot read /nonexistent.lua"), "{out}");
 }

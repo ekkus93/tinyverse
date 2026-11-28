@@ -8,15 +8,16 @@ use tv_proto::{
     Encoding,
     v1::{
         Appearance, Chat, ChatChannel, ChatHistoryRequest, ClientKind, Color, MoveMode, MoveTo,
-        ObjectCreate, ObjectDelete, ObjectSpec, ObjectUpdate, Observe, Quat, Stop, Vec3,
-        client_message::Body as CBody, server_message::Body as SBody,
+        ObjectCreate, ObjectDelete, ObjectSpec, ObjectTouch, ObjectUpdate, Observe, Quat,
+        ScriptGet, ScriptInfo, ScriptSet, ScriptState, Stop, Vec3, client_message::Body as CBody,
+        server_message::Body as SBody,
     },
 };
 
 use crate::{
     bots,
     client::{Client, ClientError, ClientOptions},
-    format::{Roster, describe, object_line, observation_lines},
+    format::{Roster, describe, error_context, object_line, observation_lines, script_status},
     parse::{parse_color, parse_material, parse_rotation, parse_scale, parse_shape, parse_vec3},
     repl::{HELP, Line, default_spec, parse_line},
     smoke,
@@ -148,6 +149,18 @@ pub enum Command {
         /// Object id.
         id: u64,
     },
+    /// Touch an object, as a click in the desktop client does. Only objects
+    /// whose script reacts to touch can be touched, from within the world's
+    /// touch radius (10 m by default).
+    Touch {
+        /// Object id.
+        id: u64,
+    },
+    /// Read, set or remove the Lua script of an object.
+    Script {
+        #[command(subcommand)]
+        script: ScriptCommand,
+    },
     /// Run a bot.
     Bot {
         #[command(subcommand)]
@@ -186,6 +199,9 @@ pub struct CreateArgs {
     /// Whether only its owner (and world owners) may edit it.
     #[arg(long, default_value_t = false, action = clap::ArgAction::Set)]
     pub locked: bool,
+    /// Floating text shown above the object (at most 100 characters by default).
+    #[arg(long, value_name = "TEXT", default_value = "")]
+    pub text: String,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -211,6 +227,35 @@ pub struct UpdateArgs {
     pub solid: Option<bool>,
     #[arg(long, action = clap::ArgAction::Set)]
     pub locked: Option<bool>,
+    /// New floating text; an empty string removes it.
+    #[arg(long, value_name = "TEXT")]
+    pub text: Option<String>,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum ScriptCommand {
+    /// Print the object's script to stdout, exactly as stored, so that
+    /// `script get 7 > door.lua` saves it. Its state (running, failed with
+    /// the error and line, none, disabled) goes to stderr.
+    Get {
+        /// Object id.
+        id: u64,
+    },
+    /// Give the object a script from a file (`-` reads stdin), replacing any
+    /// it had, and print what became of it. A script that does not compile is
+    /// still stored; then the error and its line are printed and the exit
+    /// status is 1. An empty file removes the script.
+    Set {
+        /// Object id.
+        id: u64,
+        /// Lua 5.4 source file, or `-` for stdin.
+        file: PathBuf,
+    },
+    /// Remove the object's script (what it stored goes with it).
+    Remove {
+        /// Object id.
+        id: u64,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -356,8 +401,17 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    run_args_with(args, out, &mut std::io::stderr()).await
+}
+
+/// [`run_args`] with the diagnostics (stderr) written to `err`.
+pub async fn run_args_with<I, T>(args: I, out: &mut dyn Write, err: &mut dyn Write) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
     match Cli::try_parse_from(args) {
-        Ok(cli) => run(cli, out).await,
+        Ok(cli) => run_with(cli, out, err).await,
         Err(e) => {
             let code = if e.use_stderr() { EXIT_FAILED } else { EXIT_OK };
             let _ = e.print();
@@ -369,17 +423,22 @@ where
 /// Runs a parsed command line; returns the process exit code. Errors are
 /// printed to stderr, results to `out`.
 pub async fn run(cli: Cli, out: &mut dyn Write) -> i32 {
-    match execute(cli, out).await {
+    run_with(cli, out, &mut std::io::stderr()).await
+}
+
+/// [`run`] with the diagnostics (stderr) written to `err`.
+pub async fn run_with(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    match execute(cli, out, err).await {
         Ok(()) => EXIT_OK,
         Err(f) => {
             let (Failure::Connect(m) | Failure::Failed(m)) = &f;
-            eprintln!("tv-cli: {m}");
+            emit(err, format!("tv-cli: {m}"));
             f.exit_code()
         }
     }
 }
 
-async fn execute(cli: Cli, out: &mut dyn Write) -> Result<(), Failure> {
+async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), Failure> {
     let g = &cli.global;
     match &cli.command {
         Command::Connect { raw } => connect(g, *raw, out).await,
@@ -388,6 +447,15 @@ async fn execute(cli: Cli, out: &mut dyn Write) -> Result<(), Failure> {
         Command::Create(a) => create(g, a, out).await,
         Command::Update(a) => update(g, a, out).await,
         Command::Delete { id } => delete(g, *id, out).await,
+        Command::Touch { id } => touch(g, *id, out).await,
+        Command::Script { script } => match script {
+            ScriptCommand::Get { id } => script_get(g, *id, out, err).await,
+            ScriptCommand::Set { id, file } => {
+                let source = read_source(file)?;
+                script_set(g, *id, source, out).await
+            }
+            ScriptCommand::Remove { id } => script_set(g, *id, String::new(), out).await,
+        },
         Command::Bot { bot } => match bot {
             BotCommand::Circle { radius, speed, duration } => {
                 if !(radius.is_finite() && *radius >= 0.5) {
@@ -533,6 +601,23 @@ fn run_line(client: &mut Client, roster: &Roster, line: Line) -> Result<Vec<Stri
             CBody::ObjectUpdate(ObjectUpdate { id, color: Some(color), ..Default::default() })
         }
         Line::Delete { id } => CBody::ObjectDelete(ObjectDelete { id }),
+        Line::Text { id, text } => {
+            CBody::ObjectUpdate(ObjectUpdate { id, text: Some(text), ..Default::default() })
+        }
+        Line::Touch { id } => CBody::ObjectTouch(ObjectTouch { object_id: id }),
+        Line::ScriptGet { id } => CBody::ScriptGet(ScriptGet { object_id: id }),
+        Line::ScriptSet { id, path } => match std::fs::read_to_string(&path) {
+            Ok(source) if source.is_empty() => {
+                return Ok(vec![format!(
+                    "{path} is empty; use /script {id} remove to remove a script"
+                )]);
+            }
+            Ok(source) => CBody::ScriptSet(ScriptSet { object_id: id, source }),
+            Err(e) => return Ok(vec![format!("cannot read {path}: {e}")]),
+        },
+        Line::ScriptRemove { id } => {
+            CBody::ScriptSet(ScriptSet { object_id: id, source: String::new() })
+        }
         Line::History => CBody::ChatHistoryRequest(ChatHistoryRequest { since_ms: 0, limit: 0 }),
     };
     client.send(body)?;
@@ -607,6 +692,7 @@ pub fn create_spec(a: &CreateArgs) -> ObjectSpec {
     spec.material = a.material;
     spec.solid = a.solid;
     spec.locked = a.locked;
+    spec.text = a.text.clone();
     spec
 }
 
@@ -623,7 +709,7 @@ pub fn update_message(a: &UpdateArgs) -> ObjectUpdate {
         material: a.material,
         solid: a.solid,
         locked: a.locked,
-        text: None,
+        text: a.text.clone(),
     }
 }
 
@@ -670,6 +756,98 @@ async fn update(g: &Global, a: &UpdateArgs, out: &mut dyn Write) -> Result<(), F
 
 async fn delete(g: &Global, id: u64, out: &mut dyn Write) -> Result<(), Failure> {
     object_request(g, CBody::ObjectDelete(ObjectDelete { id }), out).await
+}
+
+async fn touch(g: &Global, id: u64, out: &mut dyn Write) -> Result<(), Failure> {
+    let mut client = join(g).await?;
+    let reply = client.request(CBody::ObjectTouch(ObjectTouch { object_id: id }), REPLY_TIMEOUT);
+    let result = match reply.await {
+        Ok(m) => match &m.body {
+            Some(SBody::Ack(_)) => {
+                emit(out, format!("touched object {id}"));
+                Ok(())
+            }
+            other => Err(Failure::Failed(format!(
+                "expected Ack, got {}",
+                crate::client::body_name(other)
+            ))),
+        },
+        Err(e) => Err(e.into()),
+    };
+    client.close().await;
+    result
+}
+
+/// The source to save: a file, or stdin for `-`.
+fn read_source(path: &std::path::Path) -> Result<String, Failure> {
+    let read = if path.as_os_str() == "-" {
+        std::io::read_to_string(std::io::stdin())
+    } else {
+        std::fs::read_to_string(path)
+    };
+    read.map_err(|e| Failure::Failed(format!("cannot read {}: {e}", path.display())))
+}
+
+/// Sends `body` and returns the `ScriptInfo` it is answered with.
+async fn script_request(g: &Global, body: CBody) -> Result<ScriptInfo, Failure> {
+    let mut client = join(g).await?;
+    let reply = client.request(body, REPLY_TIMEOUT).await;
+    client.close().await;
+    match reply?.body {
+        Some(SBody::ScriptInfo(info)) => Ok(info),
+        other => Err(Failure::Failed(format!(
+            "expected ScriptInfo, got {}",
+            crate::client::body_name(&other)
+        ))),
+    }
+}
+
+/// `script get`: the source, unchanged, to `out`; the state to `err`.
+async fn script_get(
+    g: &Global,
+    id: u64,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), Failure> {
+    let info = script_request(g, CBody::ScriptGet(ScriptGet { object_id: id })).await?;
+    let _ = out.write_all(info.source.as_bytes());
+    let _ = out.flush();
+    emit(err, script_status(&info));
+    if let Some(context) = error_context(&info) {
+        emit(err, context);
+    }
+    Ok(())
+}
+
+/// `script set` and `script remove` (an empty source): prints the state, and
+/// fails when the script was stored but is not running.
+async fn script_set(
+    g: &Global,
+    id: u64,
+    source: String,
+    out: &mut dyn Write,
+) -> Result<(), Failure> {
+    let removing = source.is_empty();
+    let info = script_request(g, CBody::ScriptSet(ScriptSet { object_id: id, source })).await?;
+    match ScriptState::try_from(info.state) {
+        Ok(ScriptState::None) if removing => {
+            emit(out, format!("removed the script of object {id}"));
+            Ok(())
+        }
+        Ok(ScriptState::Running) => {
+            emit(out, script_status(&info));
+            Ok(())
+        }
+        _ => {
+            emit(out, script_status(&info));
+            if let Some(context) = error_context(&info) {
+                emit(out, context);
+            }
+            Err(Failure::Failed(format!(
+                "the script of object {id} was stored but is not running; fix it and set it again"
+            )))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -737,6 +915,38 @@ mod tests {
     }
 
     #[test]
+    fn floating_text_and_script_commands() {
+        let Command::Create(a) = parse(&["create", "--pos", "0,1,0", "--text", "Open me"]).command
+        else {
+            panic!()
+        };
+        assert_eq!(create_spec(&a).text, "Open me");
+        let Command::Update(a) = parse(&["update", "3", "--text", ""]).command else { panic!() };
+        assert_eq!(update_message(&a).text.as_deref(), Some(""));
+        let Command::Update(a) = parse(&["update", "3", "--solid", "true"]).command else {
+            panic!()
+        };
+        assert_eq!(update_message(&a).text, None);
+        let Command::Touch { id: 9 } = parse(&["touch", "9"]).command else { panic!() };
+        let Command::Script { script: ScriptCommand::Set { id: 9, file } } =
+            parse(&["script", "set", "9", "-"]).command
+        else {
+            panic!()
+        };
+        assert_eq!(file, PathBuf::from("-"));
+        let Command::Script { script: ScriptCommand::Get { id: 9 } } =
+            parse(&["script", "get", "9"]).command
+        else {
+            panic!()
+        };
+        let Command::Script { script: ScriptCommand::Remove { id: 9 } } =
+            parse(&["script", "remove", "9"]).command
+        else {
+            panic!()
+        };
+    }
+
+    #[test]
     fn bad_values_are_usage_errors() {
         for args in [
             &["create"][..],
@@ -745,6 +955,11 @@ mod tests {
             &["update", "x"],
             &["bot", "circle", "--speed", "warp"],
             &["--kind", "robot", "connect"],
+            &["touch"],
+            &["touch", "x"],
+            &["script", "set", "4"],
+            &["script", "get"],
+            &["script", "frob", "4"],
         ] {
             let r = Cli::try_parse_from(std::iter::once("tv-cli").chain(args.iter().copied()));
             assert!(r.is_err(), "{args:?} parsed");

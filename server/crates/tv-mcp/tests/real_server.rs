@@ -263,6 +263,86 @@ async fn bridge_works_against_the_real_server() {
 }
 
 #[tokio::test]
+async fn a_model_can_write_touch_and_fix_a_script_against_the_real_server() {
+    let Some(bin) = server_binary() else { return };
+    let world = World::start(&bin, false).await;
+    let mut c = Client::start(world.config());
+    c.initialize().await;
+
+    let info = c.ok("world_info", json!({})).await;
+    assert!(info.contains("Scripting: on"), "{info}");
+    let help = c.ok("script_help", json!({})).await;
+    assert!(help.contains("on_touch(who)"), "{help}");
+
+    let text = c
+        .ok(
+            "create_object",
+            json!({"shape": "box", "position": [1, 0.5, 1], "name": "bell", "text": "Ring me"}),
+        )
+        .await;
+    assert!(text.contains("floating text \"Ring me\""), "{text}");
+    let id: u64 = text["Created object ".len()..].split(' ').next().unwrap().parse().unwrap();
+
+    let source = "local rings = store.get('rings') or 0\n\
+                  function on_touch(who)\n  \
+                  rings = rings + 1\n  \
+                  store.set('rings', rings)\n  \
+                  self:set_text('Rung ' .. rings .. ' times')\n  \
+                  say('Ding! Thank you, ' .. who.name)\n\
+                  end\n";
+    let text = c.ok("set_script", json!({"id": id, "source": source})).await;
+    assert!(text.starts_with(&format!("The script of object {id} \"bell\" is RUNNING.")), "{text}");
+    // The flags arrive as an update of their own.
+    let mut listed = String::new();
+    for _ in 0..50 {
+        listed = c.ok("list_objects", json!({"owner": "me"})).await;
+        if listed.contains("reacts to touch") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(listed.contains("scripted, reacts to touch (touch_object)"), "{listed}");
+
+    let text = c.ok("touch_object", json!({"id": id})).await;
+    assert!(text.starts_with(&format!("You touched object {id} \"bell\".")), "{text}");
+    assert!(text.contains("floating text \"Rung 1 times\""), "{text}");
+    assert!(text.contains("It said: Ding! Thank you, Scout"), "{text}");
+    let log = c.ok("recent_chat", json!({"include_events": false})).await;
+    assert!(log.contains("bell (object"), "{log}");
+
+    let text = c.ok("get_script", json!({"id": id})).await;
+    assert!(text.contains("is RUNNING") && text.contains(source), "{text}");
+
+    let broken = "function on_touch(who)\n  self:set_text('oops'\nend\n";
+    let text = c.fails("set_script", json!({"id": id, "source": broken})).await;
+    assert!(text.contains("FAILED and is not running. Error at line 3:"), "{text}");
+    assert!(text.contains("Line 3 reads: end"), "{text}");
+    let text = c.fails("touch_object", json!({"id": id})).await;
+    assert!(text.contains("does not react to touch"), "{text}");
+
+    // Fixed: the stored count carries over to the new script.
+    let text = c.ok("set_script", json!({"id": id, "source": source})).await;
+    assert!(text.contains("RUNNING"), "{text}");
+    let mut touched = String::new();
+    for _ in 0..50 {
+        let (t, err) = c.call("touch_object", json!({"id": id})).await;
+        if !err {
+            touched = t;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(touched.contains("Rung 2 times"), "{touched}");
+
+    let text = c.ok("remove_script", json!({"id": id})).await;
+    assert!(text.starts_with(&format!("Removed the script of object {id}")), "{text}");
+    let text = c.ok("get_script", json!({"id": id})).await;
+    assert_eq!(text, format!("object {id} \"bell\" has no script."));
+    c.ok("delete_object", json!({"id": id})).await;
+    c.shutdown().await;
+}
+
+#[tokio::test]
 async fn bridge_works_over_wss_with_a_ca_file_and_reconnects() {
     let Some(bin) = server_binary() else { return };
     let mut world = World::start(&bin, true).await;
