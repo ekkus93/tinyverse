@@ -1099,13 +1099,15 @@ color = "#5e4530"
 solid = false
 
 [[object]]
-name = "flames"
+name = "campfire"
 shape = "cone"
 position = [4, 0.45, 2]
 scale = [0.45, 0.7, 0.45]
 color = "#ff8a2a"
 material = "emissive"
 solid = false
+# Greets whoever comes within a few metres of the fire.
+script = "campfire"
 
 [[object]]
 name = "flames"

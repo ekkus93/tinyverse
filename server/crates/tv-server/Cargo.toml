@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 tv-proto.workspace = true
 tv-store.workspace = true
+tv-script.workspace = true
 tv-world.workspace = true
 tv-tls.workspace = true
 anyhow.workspace = true

@@ -91,6 +91,11 @@ pub enum Cmd {
         /// creating a self-signed pair first if there is none.
         #[arg(long, conflicts_with_all = ["no_tls", "tls_cert"])]
         self_signed: bool,
+        /// Run no object scripts this time, as `scripts = false` in
+        /// world.toml does: nothing is touchable and ScriptSet is refused.
+        /// Stored scripts are kept and can still be read.
+        #[arg(long)]
+        no_scripts: bool,
     },
     /// Manage the world's TLS certificate.
     Tls {
@@ -329,7 +334,7 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
             init(&dir, name, description, password, &template, out)
         }
         Cmd::Template { command: TemplateCmd::List { json } } => list_templates(json, out),
-        Cmd::Run { dir, port, bind, tls_cert, tls_key, no_tls, self_signed } => {
+        Cmd::Run { dir, port, bind, tls_cert, tls_key, no_tls, self_signed, no_scripts } => {
             let tls = match (tls_cert, tls_key) {
                 (Some(cert), Some(key)) => Some(TlsFiles { cert, key }),
                 _ if no_tls => None,
@@ -347,7 +352,8 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
                     found => found,
                 },
             };
-            run(&dir, SocketAddr::new(bind, port), tls, out)
+            let tuning = Tuning { no_scripts, ..Tuning::default() };
+            run(&dir, SocketAddr::new(bind, port), tls, tuning, out)
         }
         Cmd::Tls { command: TlsCmd::SelfSigned { dir, hosts, force } } => {
             require_world(&dir)?;
@@ -508,6 +514,9 @@ fn init(
         if !template.objects.is_empty() {
             let (objects, next) = template.seed(&file.world_config(), &owner.id)?;
             store.save_objects(&objects, &[], next)?;
+            for (object, source) in template.seed_scripts(&objects) {
+                store.save_script(object, source)?;
+            }
         }
         auth::write_secret_file(&paths.owner_token(), &format!("{token}\n"))
             .context("cannot write owner.token")?;
@@ -526,9 +535,14 @@ fn init(
 
     writeln!(out, "created world {:?} in {}", file.name, dir.display())?;
     if !template.objects.is_empty() {
+        let scripted = match template.scripted() {
+            0 => String::new(),
+            1 => ", one of them scripted".to_owned(),
+            n => format!(", {n} of them scripted"),
+        };
         writeln!(
             out,
-            "  from the {} template: {} objects, owned by the owner and locked",
+            "  from the {} template: {} objects{scripted}, owned by the owner and locked",
             template.name,
             template.objects.len()
         )?;
@@ -640,11 +654,12 @@ fn run(
     dir: &Path,
     bind: SocketAddr,
     tls: Option<TlsFiles>,
+    tuning: Tuning,
     out: &mut dyn Write,
 ) -> anyhow::Result<()> {
     let runtime = tokio::runtime::Runtime::new()?;
     runtime.block_on(async {
-        let server = crate::start_with(dir, bind, Tuning::default(), tls.as_ref()).await?;
+        let server = crate::start_with(dir, bind, tuning, tls.as_ref()).await?;
         let mut lines = Vec::new();
         if let (Some(files), Some(fingerprint)) = (&tls, server.tls_fingerprint()) {
             tracing::info!(cert = %files.cert.display(), %fingerprint, "serving TLS");
@@ -804,12 +819,17 @@ mod tests {
     fn parses_the_documented_commands() {
         let parse = |args: &[&str]| Cli::try_parse_from(args).map(|c| c.command);
         match parse(&["tinyverse-server", "run", "w"]).unwrap() {
-            Cmd::Run { port, bind, .. } => {
+            Cmd::Run { port, bind, no_scripts, .. } => {
                 assert_eq!(port, 7878);
                 assert_eq!(bind.to_string(), "0.0.0.0");
+                assert!(!no_scripts, "scripts run unless switched off");
             }
             other => panic!("{other:?}"),
         }
+        assert!(matches!(
+            parse(&["tinyverse-server", "run", "w", "--no-scripts", "--port", "9"]),
+            Ok(Cmd::Run { no_scripts: true, port: 9, .. })
+        ));
         match parse(&["tinyverse-server", "token", "create", "w", "--name", "scout"]).unwrap() {
             Cmd::Token { command: TokenCmd::Create { role, kind, name, .. } } => {
                 assert_eq!(
@@ -834,6 +854,13 @@ mod tests {
             parse(&["tinyverse-server", "-vv", "user", "ban", "w", "u1", "--reason", "spam"]),
             Ok(Cmd::User { command: UserCmd::Ban { .. } })
         ));
+    }
+
+    #[test]
+    fn run_help_documents_no_scripts() {
+        let mut cmd = Cli::command();
+        let run = cmd.find_subcommand_mut("run").unwrap().render_long_help().to_string();
+        assert!(run.contains("--no-scripts") && run.contains("scripts = false"), "{run}");
     }
 
     #[test]
@@ -906,6 +933,14 @@ mod tests {
         assert!(loaded.next_entity_id > loaded.objects.last().unwrap().id);
         let specs: Vec<_> = loaded.objects.iter().map(|o| o.spec.clone()).collect();
         assert_eq!(specs, house.objects);
+        // The door is stored with its script.
+        assert!(printed.contains("one of them scripted"), "{printed}");
+        let scripts = store.load_scripts().unwrap();
+        assert_eq!(scripts.len(), 1);
+        let door = loaded.objects.iter().find(|o| o.id == scripts[0].object).unwrap();
+        assert_eq!(door.spec.name, "front door");
+        assert_eq!(scripts[0].source, template::example_script("door").unwrap());
+        assert!(scripts[0].data.is_empty());
 
         // --name and --description win over the template's.
         let named = tmp.path().join("named");

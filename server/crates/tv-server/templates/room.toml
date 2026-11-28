@@ -642,6 +642,8 @@ scale = [0.16, 0.16, 0.16]
 color = "#fff1c9"
 material = "emissive"
 solid = false
+# Touch it to switch the light on and off.
+script = "lamp"
 
 # ---- Bookshelf between the back windows
 

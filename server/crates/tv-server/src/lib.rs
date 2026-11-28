@@ -25,6 +25,7 @@ pub mod convert;
 pub mod hub;
 pub mod persist;
 pub mod ratelimit;
+pub mod scripts;
 pub mod session;
 pub mod store;
 pub mod template;
@@ -46,6 +47,7 @@ use tokio::task::JoinHandle;
 
 use crate::config::{WorldDir, WorldFile};
 use crate::hub::{Hub, HubTiming};
+use crate::scripts::Scripts;
 use crate::session::{SessionCtx, SessionTiming};
 use crate::store::StoreHandle;
 
@@ -70,6 +72,9 @@ const HUB_QUEUE: usize = 4096;
 pub struct Tuning {
     pub session: SessionTiming,
     pub hub: HubTiming,
+    /// Switch object scripts off for this run whatever `world.toml` says
+    /// (`run --no-scripts`). Stored scripts are kept.
+    pub no_scripts: bool,
 }
 
 /// A running server.
@@ -169,7 +174,10 @@ pub async fn start_with(
     let tls = tls.map(tls::load).transpose()?;
     let dir = WorldDir::new(dir);
     let file = WorldFile::load(&dir)?;
-    let config = file.world_config();
+    let mut config = file.world_config();
+    if tuning.no_scripts {
+        config.scripts_enabled = false;
+    }
 
     let db = dir.db();
     let store = tokio::task::spawn_blocking(move || tv_store::Store::open(&db))
@@ -183,7 +191,16 @@ pub async fn start_with(
         "world loaded"
     );
     let saved_next_id = loaded.next_entity_id;
-    let world = tv_world::World::new(config.clone(), loaded.objects, loaded.next_entity_id);
+    let mut world = tv_world::World::new(config.clone(), loaded.objects, loaded.next_entity_id);
+
+    // Scripts start before anyone can join, so the first snapshot already
+    // shows which objects react to a touch.
+    let stored_scripts =
+        store.call(|s| s.load_scripts()).await?.context("cannot load the scripts")?;
+    let mut scripts = Scripts::new(&config, now_ms());
+    let count = stored_scripts.len();
+    let failed = scripts.load_stored(stored_scripts, &mut world, now_ms());
+    tracing::info!(scripts = count, failed, enabled = config.scripts_enabled, "scripts loaded");
 
     let listener = tokio::net::TcpListener::bind(bind)
         .await
@@ -193,7 +210,7 @@ pub async fn start_with(
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (hub_tx, hub_rx) = mpsc::channel(HUB_QUEUE);
     let users = Arc::new(AtomicUsize::new(0));
-    let hub = Hub::new(world, saved_next_id, store.clone(), users.clone());
+    let hub = Hub::new(world, scripts, saved_next_id, store.clone(), users.clone());
     let hub_task = tokio::spawn(hub.run(hub_rx, shutdown_rx.clone(), tuning.hub.clone()));
 
     let session = Arc::new(SessionCtx {

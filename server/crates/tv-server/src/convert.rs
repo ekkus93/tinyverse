@@ -110,9 +110,9 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::SetAppearance(_) => MessageType::SetAppearance,
         C::Admin(_) => MessageType::Admin,
         C::Ping(_) => MessageType::Ping,
-        // Until M5.G gives these their own classes they share the budget of
-        // object edits.
-        C::ObjectTouch(_) | C::ScriptSet(_) | C::ScriptGet(_) => MessageType::ObjectUpdate,
+        C::ObjectTouch(_) => MessageType::ObjectTouch,
+        C::ScriptSet(_) => MessageType::ScriptSet,
+        C::ScriptGet(_) => MessageType::ScriptGet,
     })
 }
 
@@ -621,6 +621,44 @@ pub fn avatar_states_to(
     }
 }
 
+/// The `ScriptInfo` of `object`. `source` is its stored script (`None`: it
+/// has none). `status` is what the engine says about it, or `None` when
+/// scripting is switched off in this world, which reports a stored script as
+/// `SCRIPT_STATE_DISABLED`.
+///
+/// A running script may carry an error too: the last request of it that the
+/// world refused.
+pub fn script_info(
+    object: w::EntityId,
+    source: Option<&str>,
+    status: Option<&tv_script::ScriptStatus>,
+) -> v1::ScriptInfo {
+    let Some(source) = source else {
+        return v1::ScriptInfo {
+            object_id: object,
+            state: v1::ScriptState::None as i32,
+            ..Default::default()
+        };
+    };
+    let (state, error) = match status {
+        None => (v1::ScriptState::Disabled, None),
+        Some(status) => {
+            let state = match status.state {
+                tv_script::ScriptState::Running => v1::ScriptState::Running,
+                tv_script::ScriptState::Failed => v1::ScriptState::Failed,
+            };
+            (state, status.error.as_ref())
+        }
+    };
+    v1::ScriptInfo {
+        object_id: object,
+        source: source.to_owned(),
+        state: state as i32,
+        error: error.map(|e| e.message.clone()).unwrap_or_default(),
+        error_line: error.and_then(|e| e.line).unwrap_or(0),
+    }
+}
+
 /// The server message body for an event, or `None` for host-only events.
 /// `AvatarStates` here carries every entry; use [`avatar_states_to`] per
 /// recipient.
@@ -720,6 +758,46 @@ mod tests {
     }
 
     #[test]
+    fn script_info_states() {
+        use tv_script::{Handlers, ScriptError, ScriptState, ScriptStatus};
+        let none = script_info(4, None, None);
+        assert_eq!(none.object_id, 4);
+        assert_eq!(none.state, v1::ScriptState::None as i32);
+        assert!(none.source.is_empty() && none.error.is_empty() && none.error_line == 0);
+
+        let running = ScriptStatus {
+            state: ScriptState::Running,
+            error: None,
+            handlers: Handlers { touch: true, ..Default::default() },
+        };
+        let info = script_info(4, Some("x = 1"), Some(&running));
+        assert_eq!(info.state, v1::ScriptState::Running as i32);
+        assert_eq!(info.source, "x = 1");
+        assert!(info.error.is_empty());
+
+        let refused = ScriptStatus {
+            error: Some(ScriptError { message: "too far".into(), line: None }),
+            ..running.clone()
+        };
+        let info = script_info(4, Some("x = 1"), Some(&refused));
+        assert_eq!(info.state, v1::ScriptState::Running as i32);
+        assert_eq!((info.error.as_str(), info.error_line), ("too far", 0));
+
+        let failed = ScriptStatus {
+            state: ScriptState::Failed,
+            error: Some(ScriptError { message: "boom".into(), line: Some(3) }),
+            handlers: Handlers::default(),
+        };
+        let info = script_info(4, Some("bad"), Some(&failed));
+        assert_eq!(info.state, v1::ScriptState::Failed as i32);
+        assert_eq!((info.error.as_str(), info.error_line), ("boom", 3));
+
+        let off = script_info(4, Some("x = 1"), None);
+        assert_eq!(off.state, v1::ScriptState::Disabled as i32);
+        assert_eq!(off.source, "x = 1");
+    }
+
+    #[test]
     fn every_world_error_has_a_code() {
         let cases = [
             (WorldError::NotJoined, v1::ErrorCode::BadRequest),
@@ -729,6 +807,7 @@ mod tests {
             (WorldError::InvalidArgument("x".into()), v1::ErrorCode::InvalidArgument),
             (WorldError::OutOfBounds("x".into()), v1::ErrorCode::OutOfBounds),
             (WorldError::LimitExceeded("x".into()), v1::ErrorCode::LimitExceeded),
+            (WorldError::ScriptsDisabled, v1::ErrorCode::Script),
         ];
         for (err, code) in cases {
             let refusal = Refusal::from(&err);
@@ -750,6 +829,12 @@ mod tests {
             message_type(&C::ObjectUpdate(Default::default())),
             Some(MessageType::ObjectUpdate)
         );
+        assert_eq!(
+            message_type(&C::ObjectTouch(Default::default())),
+            Some(MessageType::ObjectTouch)
+        );
+        assert_eq!(message_type(&C::ScriptSet(Default::default())), Some(MessageType::ScriptSet));
+        assert_eq!(message_type(&C::ScriptGet(Default::default())), Some(MessageType::ScriptGet));
     }
 
     #[test]

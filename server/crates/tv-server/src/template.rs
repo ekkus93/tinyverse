@@ -22,12 +22,20 @@
 //! material = "matte"             # matte, glossy, metal, glass, emissive
 //! solid = true                   # avatars collide (default true)
 //! locked = true                  # only the owner may edit (default true)
+//! text = "Open daily"            # floating text above it, up to 100 characters
+//! script = "door"                # an example script it starts with (see below)
 //! repeat = 5                     # copies, each `step` further on (default 1)
 //! step = [2, 0, 0]
 //! ```
 //!
 //! `at` lists several positions for one otherwise identical object (trees,
 //! posts); `repeat` and `step` apply to each of them.
+//!
+//! `script` names one of the example scripts of the repository's
+//! `scripts/lua/` directory, compiled into the binary: `door`, `lamp`,
+//! `campfire`, `clock` or `counter` (see [`EXAMPLE_SCRIPTS`]). `init` stores
+//! the script with the object, so the world starts with it running; the
+//! object's owner can read and change it like any other script.
 
 use anyhow::{Context, bail};
 use glam::{EulerRot, Quat, Vec3};
@@ -45,6 +53,21 @@ pub const DEFAULT_TEMPLATE: &str = "empty";
 /// Most objects one template may hold. Far below the world's own limit, so a
 /// templated world leaves plenty of room to build.
 pub const MAX_TEMPLATE_OBJECTS: usize = 1000;
+
+/// The example scripts a template object can start with (`script = "name"`):
+/// name and Lua source, from the repository's `scripts/lua/`.
+pub const EXAMPLE_SCRIPTS: &[(&str, &str)] = &[
+    ("door", include_str!("../../../../scripts/lua/door.lua")),
+    ("lamp", include_str!("../../../../scripts/lua/lamp.lua")),
+    ("campfire", include_str!("../../../../scripts/lua/campfire.lua")),
+    ("clock", include_str!("../../../../scripts/lua/clock.lua")),
+    ("counter", include_str!("../../../../scripts/lua/counter.lua")),
+];
+
+/// The source of the example script called `name`.
+pub fn example_script(name: &str) -> Option<&'static str> {
+    EXAMPLE_SCRIPTS.iter().find(|(n, _)| *n == name).map(|(_, source)| *source)
+}
 
 /// The built-in templates: file name (the template's name) and contents.
 const BUILT_IN: &[(&str, &str)] = &[
@@ -69,6 +92,9 @@ pub struct Template {
     pub world: WorldFile,
     /// The objects, normalised the way the world stores them.
     pub objects: Vec<ObjectSpec>,
+    /// For each of `objects`, in the same order, the name of the example
+    /// script it starts with, if any.
+    pub scripts: Vec<Option<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,6 +142,9 @@ struct ObjectEntry {
     solid: bool,
     #[serde(default = "yes")]
     locked: bool,
+    #[serde(default)]
+    text: String,
+    script: Option<String>,
     #[serde(default = "single")]
     repeat: u32,
     #[serde(default)]
@@ -196,13 +225,25 @@ fn load(name: &str, file: TemplateFile) -> anyhow::Result<Template> {
     world.validate().context("[world]")?;
 
     let mut specs = Vec::new();
+    let mut scripts = Vec::new();
     for (i, entry) in file.objects.into_iter().enumerate() {
         let label = if entry.name.is_empty() {
             format!("object {}", i + 1)
         } else {
             format!("object {} ({:?})", i + 1, entry.name)
         };
+        if let Some(name) = &entry.script
+            && example_script(name).is_none()
+        {
+            let names: Vec<&str> = EXAMPLE_SCRIPTS.iter().map(|(n, _)| *n).collect();
+            bail!(
+                "{label}: there is no example script {name:?}; choose one of: {}",
+                names.join(", ")
+            );
+        }
+        let script = entry.script.clone();
         expand(entry, &mut specs).with_context(|| label.clone())?;
+        scripts.resize(specs.len(), script);
         if specs.len() > MAX_TEMPLATE_OBJECTS {
             bail!("more than {MAX_TEMPLATE_OBJECTS} objects");
         }
@@ -219,12 +260,20 @@ fn load(name: &str, file: TemplateFile) -> anyhow::Result<Template> {
     }
     let owner = UserId::from("template-check");
     let (objects, _) = seed_specs(&config, &owner, &specs)?;
+    let scripted = scripts.iter().filter(|s| s.is_some()).count();
+    if scripted > config.limits.max_scripted_objects {
+        bail!(
+            "{scripted} objects with a script do not fit the world's limit of {}",
+            config.limits.max_scripted_objects
+        );
+    }
     Ok(Template {
         name: name.to_owned(),
         title: file.title.trim().to_owned(),
         description: file.description.trim().to_owned(),
         world,
         objects: objects.into_iter().map(|o| o.spec).collect(),
+        scripts,
     })
 }
 
@@ -251,7 +300,7 @@ fn expand(entry: ObjectEntry, out: &mut Vec<ObjectSpec>) -> anyhow::Result<()> {
         material: material(&entry.material)?,
         solid: entry.solid,
         locked: entry.locked,
-        text: String::new(),
+        text: entry.text,
     };
     let step = Vec3::from(entry.step);
     for p in positions {
@@ -343,6 +392,21 @@ impl Template {
     ) -> anyhow::Result<(Vec<Object>, EntityId)> {
         seed_specs(config, owner, &self.objects)
     }
+
+    /// The scripts to store with the objects [`Template::seed`] returned:
+    /// object id and Lua source.
+    pub fn seed_scripts(&self, objects: &[Object]) -> Vec<(EntityId, &'static str)> {
+        objects
+            .iter()
+            .zip(&self.scripts)
+            .filter_map(|(object, name)| Some((object.id, example_script(name.as_deref()?)?)))
+            .collect()
+    }
+
+    /// How many of the objects start with a script.
+    pub fn scripted(&self) -> usize {
+        self.scripts.iter().filter(|s| s.is_some()).count()
+    }
 }
 
 #[cfg(test)]
@@ -404,6 +468,114 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The scripted objects of a template: name and script.
+    fn scripted(t: &Template) -> Vec<(&str, &str)> {
+        t.objects
+            .iter()
+            .zip(&t.scripts)
+            .filter_map(|(o, s)| Some((o.name.as_str(), s.as_deref()?)))
+            .collect()
+    }
+
+    #[test]
+    fn the_places_have_their_scripted_objects() {
+        assert_eq!(scripted(&find("empty").unwrap()), []);
+        assert_eq!(scripted(&find("house").unwrap()), [("front door", "door")]);
+        assert_eq!(scripted(&find("room").unwrap()), [("bulb", "lamp")]);
+        assert_eq!(scripted(&find("island").unwrap()), [("campfire", "campfire")]);
+        assert_eq!(scripted(&find("town").unwrap()), [("clock sign", "clock")]);
+        for (name, _) in EXAMPLE_SCRIPTS {
+            assert!(example_script(name).unwrap().starts_with("-- "), "{name}");
+        }
+        assert_eq!(example_script("castle"), None);
+    }
+
+    #[test]
+    fn every_template_script_starts_on_its_object() {
+        for t in all().unwrap() {
+            let config = t.world.world_config();
+            let owner = UserId::from("owner");
+            let (objects, next) = t.seed(&config, &owner).unwrap();
+            let world = World::new(config.clone(), objects.clone(), next);
+            let mut engine = tv_script::Engine::new(crate::scripts::limits_for(&config), 1_000_000);
+            let seeded = t.seed_scripts(&objects);
+            assert_eq!(seeded.len(), t.scripted(), "{}", t.name);
+            for (id, source) in seeded {
+                let status = engine.load(id, source, Vec::new(), &world, 1_000_000);
+                assert_eq!(status.state, tv_script::ScriptState::Running, "{}: {status:?}", t.name);
+                for step in 1..=40 {
+                    let actions = engine.tick(&world, 1_000_000 + step * 50);
+                    for action in actions {
+                        if let tv_script::Action::Update { object, patch } = action {
+                            // Everything the script does at start is allowed.
+                            let mut scratch = World::new(config.clone(), objects.clone(), next);
+                            scratch.script_update(object, patch).unwrap();
+                        }
+                    }
+                }
+                assert_eq!(engine.status(id).unwrap().state, tv_script::ScriptState::Running);
+            }
+        }
+    }
+
+    /// The world-space box around an object, rotation included.
+    fn bounds(o: &ObjectSpec) -> (Vec3, Vec3) {
+        let m = glam::Mat3::from_quat(o.rotation);
+        let half = o.scale * 0.5;
+        let extent =
+            Vec3::new(m.row(0).abs().dot(half), m.row(1).abs().dot(half), m.row(2).abs().dot(half));
+        (o.position - extent, o.position + extent)
+    }
+
+    fn overlap(a: (Vec3, Vec3), b: (Vec3, Vec3)) -> bool {
+        a.0.cmplt(b.1).all() && b.0.cmplt(a.1).all()
+    }
+
+    #[test]
+    fn the_house_door_covers_the_doorway_and_slides_clear_of_the_walls() {
+        let t = find("house").unwrap();
+        let door = t.objects.iter().find(|o| o.name == "front door").unwrap();
+        // The door script slides it by SLIDE = {1, 0, 0}.
+        assert!(example_script("door").unwrap().contains("local SLIDE = {1, 0, 0}"));
+        let closed = bounds(door);
+        let open = (closed.0 + Vec3::X, closed.1 + Vec3::X);
+        // Closed, it covers the doorway between the wall pieces at x = ±0.6.
+        assert!(closed.0.x <= -0.6 && closed.1.x >= 0.6, "{closed:?}");
+        for other in t.objects.iter().filter(|o| o.name != "front door") {
+            let b = bounds(other);
+            if other.solid {
+                assert!(!overlap(closed, b), "closed door overlaps {:?}", other.name);
+                assert!(!overlap(open, b), "open door overlaps {:?}", other.name);
+            }
+        }
+        // Open, it leaves most of a metre of the doorway free.
+        assert!(open.0.x >= 0.3, "{open:?}");
+    }
+
+    #[test]
+    fn template_objects_may_carry_text_and_a_script() {
+        let t = one_object(
+            "name = \"sign\"\nshape = \"box\"\nposition = [0, 1, 0]\ntext = \"Hello\"\n\
+             script = \"counter\"\nrepeat = 2\nstep = [2, 0, 0]",
+        )
+        .unwrap();
+        assert_eq!(t.objects.len(), 2);
+        assert!(t.objects.iter().all(|o| o.text == "Hello"));
+        assert_eq!(t.scripts, [Some("counter".to_owned()), Some("counter".to_owned())]);
+        let (objects, _) = t.seed(&t.world.world_config(), &UserId::from("o")).unwrap();
+        let ids: Vec<EntityId> = t.seed_scripts(&objects).into_iter().map(|(id, _)| id).collect();
+        assert_eq!(ids, objects.iter().map(|o| o.id).collect::<Vec<_>>());
+
+        let err = format!(
+            "{:#}",
+            one_object("name = \"x\"\nshape = \"box\"\nposition = [0, 0, 0]\nscript = \"robot\"")
+                .unwrap_err()
+        );
+        assert!(err.contains("robot") && err.contains("door"), "{err}");
+        let long = format!("shape = \"box\"\nposition = [0, 0, 0]\ntext = \"{}\"", "x".repeat(101));
+        assert!(format!("{:#}", one_object(&long).unwrap_err()).contains("text"));
     }
 
     #[test]

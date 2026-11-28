@@ -5,8 +5,14 @@
 //! session's bounded outbound queue as ready-to-send frames. There is no lock
 //! around world state (SPEC 7). A session whose queue is full is dropped
 //! rather than slowing the world down.
+//!
+//! Object scripts ([`Scripts`]) run on this task too: after each world tick
+//! (and after its avatar states have gone out) the engine ticks and what the
+//! scripts asked for is applied as world changes. Host events (touches,
+//! script requests and submissions) are handled as soon as the command that
+//! caused them, before the next command.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -22,6 +28,7 @@ use tv_world::{
 use crate::convert::{self, Refusal};
 use crate::now_ms;
 use crate::persist::{Dirty, SaveBatch};
+use crate::scripts::Scripts;
 use crate::store::StoreHandle;
 
 /// What the world task puts into a session's outbound queue.
@@ -268,6 +275,9 @@ impl Default for HubTiming {
 /// The world task's state.
 pub struct Hub {
     world: World,
+    /// The world's object scripts; they run on this task, after the world's
+    /// own tick.
+    scripts: Scripts,
     fanout: Fanout,
     dirty: Dirty,
     store: StoreHandle,
@@ -299,9 +309,11 @@ fn stored_target(command: &Command) -> Option<&UserId> {
 }
 
 impl Hub {
-    /// `saved_next_id` is the id counter the store already holds.
+    /// `saved_next_id` is the id counter the store already holds. `scripts`
+    /// already holds the stored scripts (see [`Scripts::load_stored`]).
     pub fn new(
         world: World,
+        scripts: Scripts,
         saved_next_id: EntityId,
         store: StoreHandle,
         users: Arc<AtomicUsize>,
@@ -310,6 +322,7 @@ impl Hub {
         let (checked_tx, checked_rx) = mpsc::unbounded_channel();
         Hub {
             world,
+            scripts,
             fanout: Fanout::default(),
             dirty: Dirty::new(saved_next_id),
             store,
@@ -349,8 +362,11 @@ impl Hub {
                     let now = Instant::now();
                     let dt = now.duration_since(last_tick).as_secs_f32();
                     last_tick = now;
-                    let events = self.world.tick(dt, now_ms());
+                    let now = now_ms();
+                    let events = self.world.tick(dt, now);
+                    // Avatar states go out first; script work comes after.
                     self.deliver(events, None);
+                    self.run_scripts(now);
                 }
                 _ = flush.tick() => self.flush(),
                 Some(batch) = self.failed_rx.recv() => self.dirty.restore(&batch, 0),
@@ -508,24 +524,93 @@ impl Hub {
         self.deliver(events, None);
     }
 
+    /// Delivers events, then everything they lead to: host events are
+    /// handled at once (a script submission is compiled and its flags set
+    /// before this returns), and sessions dropped on the way leave the world.
     fn deliver(&mut self, events: Vec<Event>, cause: Option<(EntityId, u32)>) {
         let now = now_ms();
-        let mut queue = vec![(events, cause)];
-        while let Some((events, cause)) = queue.pop() {
+        let mut queue = VecDeque::from([(events, cause)]);
+        while let Some((events, cause)) = queue.pop_front() {
             self.dirty.note_all(&events);
+            for event in &events {
+                self.scripts.observe(event, &self.world);
+            }
             let delivery = self.fanout.deliver(&events, cause, now);
             for kind in delivery.host {
-                self.host_event(kind);
+                let mut follow = Vec::new();
+                self.host_event(kind, cause, now, &mut follow);
+                if !follow.is_empty() {
+                    queue.push_back((follow, None));
+                }
             }
             for id in delivery.dropped {
-                queue.push((self.world.leave(id, now), None));
+                queue.push_back((self.world.leave(id, now), None));
             }
         }
         self.users.store(self.fanout.len(), Ordering::Relaxed);
     }
 
-    fn host_event(&mut self, kind: EventKind) {
+    /// Sends one message outside the world's events; a session dropped on
+    /// the way leaves the world with the `follow` events.
+    fn send_direct(&mut self, avatar: EntityId, reply_to: u32, body: S, follow: &mut Vec<Event>) {
+        if let Some(dropped) = self.fanout.send(avatar, reply_to, body) {
+            follow.extend(self.world.leave(dropped, now_ms()));
+        }
+    }
+
+    /// One engine tick, its actions carried out and their events delivered.
+    fn run_scripts(&mut self, now: i64) {
+        if !self.scripts.enabled() || self.scripts.is_empty() {
+            return;
+        }
+        let outcome = self.scripts.tick(&mut self.world, &self.store, now);
+        let mut events = outcome.events;
+        for (object, info) in outcome.failed {
+            let owner = self.world.object(object).map(|o| o.owner.clone());
+            let avatar = owner.and_then(|u| self.world.avatar_of_user(&u).map(|a| a.id));
+            if let Some(avatar) = avatar {
+                self.send_direct(avatar, 0, S::ScriptInfo(info), &mut events);
+            }
+        }
+        if !events.is_empty() {
+            self.deliver(events, None);
+        }
+    }
+
+    /// The `reply_to` for `avatar` of a host event caused by `cause`.
+    fn reply_to(avatar: EntityId, cause: Option<(EntityId, u32)>) -> u32 {
+        match cause {
+            Some((actor, seq)) if actor == avatar => seq,
+            _ => 0,
+        }
+    }
+
+    fn host_event(
+        &mut self,
+        kind: EventKind,
+        cause: Option<(EntityId, u32)>,
+        now: i64,
+        follow: &mut Vec<Event>,
+    ) {
         match kind {
+            EventKind::ObjectTouched { object, by } => self.scripts.touched(object, &by),
+            EventKind::ScriptRequested { object, by } => {
+                let info = self.scripts.info(object);
+                self.send_direct(by, Self::reply_to(by, cause), S::ScriptInfo(info), follow);
+            }
+            EventKind::ScriptSubmitted { object, by, source } => {
+                let reply_to = Self::reply_to(by, cause);
+                match self.scripts.submit(object, source, &mut self.world, &self.store, now) {
+                    Ok((info, events)) => {
+                        tracing::info!(object, by, state = info.state, "script saved");
+                        self.send_direct(by, reply_to, S::ScriptInfo(info), follow);
+                        follow.extend(events);
+                    }
+                    Err(error) => {
+                        self.send_direct(by, reply_to, Refusal::from(&error).body(), follow)
+                    }
+                }
+            }
             EventKind::UserBanned { user_id, reason } => {
                 self.store.submit(move |s| match s.ban(&user_id, &reason) {
                     Ok(true) => tracing::info!(user = %user_id, %reason, "banned"),

@@ -42,6 +42,11 @@ impl TestWorld {
     }
 
     pub fn with(edit: impl FnOnce(&mut WorldFile)) -> Self {
+        Self::init("empty", edit)
+    }
+
+    /// A world made by `init --template <template>`, then edited.
+    pub fn init(template: &str, edit: impl FnOnce(&mut WorldFile)) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("world");
         let cli = Cli::try_parse_from([
@@ -50,6 +55,8 @@ impl TestWorld {
             dir.as_os_str(),
             "--name".as_ref(),
             "Test World".as_ref(),
+            "--template".as_ref(),
+            template.as_ref(),
         ])
         .unwrap();
         // Never inherit TINYVERSE_PASSWORD from the developer's shell.
@@ -65,6 +72,14 @@ impl TestWorld {
 
     pub fn path(&self) -> &Path {
         &self.dir
+    }
+
+    /// Rewrites `world.toml` (the server must not be running).
+    pub fn edit(&self, edit: impl FnOnce(&mut WorldFile)) {
+        let paths = WorldDir::new(&self.dir);
+        let mut file = WorldFile::load(&paths).unwrap();
+        edit(&mut file);
+        std::fs::write(paths.toml(), file.to_toml()).unwrap();
     }
 
     pub fn owner_token(&self) -> String {
@@ -211,6 +226,18 @@ impl Client {
             assert_eq!(frame.encoding(), self.encoding, "server answered in the wrong encoding");
             let msg: v1::ServerMessage = tv_proto::decode(&frame).expect("server frame decodes");
             return Got::Msg(Box::new(msg));
+        }
+    }
+
+    /// The next text frame as it came, for checking the JSON itself. Panics
+    /// on a binary frame, a timeout or a closed connection.
+    pub async fn recv_text(&mut self) -> String {
+        loop {
+            match tokio::time::timeout(WAIT, self.ws.next()).await {
+                Ok(Some(Ok(Message::Text(t)))) => return t.as_str().to_owned(),
+                Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => continue,
+                other => panic!("expected a text frame, got {other:?}"),
+            }
         }
     }
 
