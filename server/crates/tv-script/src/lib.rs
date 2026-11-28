@@ -19,10 +19,24 @@
 //!
 //! The public API of this crate is a frozen contract with `tv-server`.
 
-// The bodies arrive with task M5.A; until then nothing here is called.
-#![allow(unused_variables, dead_code)]
+mod convert;
+mod errors;
+mod natives;
+mod pattern;
+mod sandbox;
+mod script;
+mod shared;
+mod source;
+#[cfg(test)]
+mod tests;
 
-use tv_world::{Avatar, ChatEntry, EntityId, ObjectPatch, World};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use tv_world::{Avatar, ChatChannel, ChatEntry, EntityId, ObjectPatch, World};
+
+use crate::script::{Event, Script};
+use crate::shared::{Mail, Target, Who};
 
 /// The limits every script runs under. See `docs/SPEC.md` section 14.5.
 #[derive(Clone, Debug, PartialEq)]
@@ -145,13 +159,16 @@ pub enum Action {
 pub struct Engine {
     limits: ScriptLimits,
     started_ms: i64,
+    scripts: BTreeMap<EntityId, Script>,
+    /// Messages sent since the last tick, delivered by the next one.
+    mail: Vec<Mail>,
 }
 
 impl Engine {
     /// An engine with no scripts. `now_ms` is the moment the world started:
     /// `world.time()` in a script counts seconds from it.
     pub fn new(limits: ScriptLimits, now_ms: i64) -> Self {
-        Engine { limits, started_ms: now_ms }
+        Engine { limits, started_ms: now_ms, scripts: BTreeMap::new(), mail: Vec::new() }
     }
 
     /// The limits scripts run under.
@@ -181,29 +198,38 @@ impl Engine {
         world: &World,
         now_ms: i64,
     ) -> ScriptStatus {
-        todo!("M5.A")
+        self.scripts.remove(&object);
+        let mut script =
+            Script::load(object, source, data, world, now_ms, &self.limits, self.started_ms);
+        self.mail.extend(script.take_mail());
+        let status = script.status.clone();
+        self.scripts.insert(object, script);
+        status
     }
 
     /// Removes the script of `object`, if it has one: when the script is
     /// removed and when the object is deleted. True if there was one.
     pub fn remove(&mut self, object: EntityId) -> bool {
-        todo!("M5.A")
+        self.scripts.remove(&object).is_some()
     }
 
     /// What the script of `object` is doing, or `None` if it has none.
     pub fn status(&self, object: EntityId) -> Option<ScriptStatus> {
-        todo!("M5.A")
+        self.scripts.get(&object).map(|script| script.status.clone())
     }
 
     /// The objects that have a script (running or failed), in ascending order.
     pub fn scripted(&self) -> Vec<EntityId> {
-        todo!("M5.A")
+        self.scripts.keys().copied().collect()
     }
 
     /// An avatar touched `object`: queues `on_touch(who)`. Does nothing if
     /// the object has no running script that handles touch.
     pub fn touch(&mut self, object: EntityId, who: &Avatar) {
-        todo!("M5.A")
+        let max = self.limits.max_queued_events;
+        if let Some(script) = self.scripts.get_mut(&object) {
+            script.queue(Event::Touch(Who::of(who)), max);
+        }
     }
 
     /// An avatar spoke. Queues `on_chat(who, text)` for every running script
@@ -213,14 +239,28 @@ impl Engine {
     /// objects (`sender_object` set), is ignored, so scripts cannot set each
     /// other off.
     pub fn heard(&mut self, entry: &ChatEntry, world: &World) {
-        todo!("M5.A")
+        if entry.channel != ChatChannel::Local || entry.sender_object.is_some() {
+            return;
+        }
+        let Some(speaker) = world.avatar(entry.sender_avatar) else { return };
+        let who = Who::of(speaker);
+        let radius = world.config().limits.local_chat_radius;
+        let max = self.limits.max_queued_events;
+        for (id, script) in &mut self.scripts {
+            let Some(object) = world.object(*id) else { continue };
+            if object.spec.position.distance(who.position) <= radius {
+                script.queue(Event::Chat(who.clone(), entry.text.clone()), max);
+            }
+        }
     }
 
     /// Records that the world refused a request of the script of `object`
     /// (an [`Action`] it returned): `message` becomes the `error` of its
     /// status. The script keeps running.
     pub fn refused(&mut self, object: EntityId, message: &str) {
-        todo!("M5.A")
+        if let Some(script) = self.scripts.get_mut(&object) {
+            script.refused(message);
+        }
     }
 
     /// Advances all scripts to `now_ms` and returns what they ask for, in
@@ -233,6 +273,40 @@ impl Engine {
     /// `events_per_tick` waiting events. A script whose object is no longer
     /// in `world` is removed.
     pub fn tick(&mut self, world: &World, now_ms: i64) -> Vec<Action> {
-        todo!("M5.A")
+        let avatars = Arc::new(Who::all(world));
+        let deliveries = std::mem::take(&mut self.mail);
+        let mut actions = Vec::new();
+        self.scripts.retain(|id, _| world.object(*id).is_some());
+        for (id, script) in &mut self.scripts {
+            let Some(object) = world.object(*id) else { continue };
+            script.begin_tick();
+            if script.running() {
+                script.fire_timers(now_ms);
+                script.watch(&avatars, world);
+                let max = self.limits.max_queued_events;
+                for mail in &deliveries {
+                    let addressed = match &mail.target {
+                        Target::Id(target) => target == id,
+                        Target::Name(name) => *name == object.spec.name,
+                    };
+                    if addressed && mail.from != *id && mail.owner == object.owner {
+                        let event = Event::Message {
+                            from: mail.from,
+                            name: mail.from_name.clone(),
+                            text: mail.text.clone(),
+                        };
+                        script.queue(event, max);
+                    }
+                }
+                for _ in 0..self.limits.events_per_tick {
+                    if !script.running() || !script.run_next(&avatars, world, now_ms) {
+                        break;
+                    }
+                }
+            }
+            actions.extend(script.take_actions());
+            self.mail.extend(script.take_mail());
+        }
+        actions
     }
 }
