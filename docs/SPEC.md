@@ -213,7 +213,7 @@ of y = 0, because neither the server nor `MoveTo` knows any other floor.
   animation hint, appearance, display name, kind (human or agent).
 - Movement is client-driven. The client simulates its own avatar and reports
   `AvatarState` at up to 15 Hz while moving and 1 Hz when idle. The server
-  checks speed against the move mode (walk 4 m/s, run 8 m/s, fly 16 m/s, with
+  checks speed against the move mode (walk 2 m/s, run 6 m/s, fly 16 m/s, with
   tolerance) and world bounds. On a violation it sends `AvatarCorrection`.
 - The server broadcasts changed avatar states at 20 Hz. Clients render other
   avatars about 100 ms in the past and interpolate.
@@ -225,7 +225,7 @@ of y = 0, because neither the server nor `MoveTo` knows any other floor.
   and an appearance editor (body preset, skin tone, hair, clothing colours).
 - Swimming: where the ground preset is `water`, an avatar that is not flying
   and stands on the ground plane (not on a solid object) swims: slower (2 m/s,
-  3 m/s with run, inside the walk limit), no jumping, drawn treading water or
+  3 m/s with run, capped by the walk and run limits), no jumping, drawn treading water or
   swimming with the body in the sea; `F` still takes off. Every client decides
   this for every avatar from its position (the local avatar reports the hint
   `swim`, but bots and agents report `walk`), so the server knows nothing of
