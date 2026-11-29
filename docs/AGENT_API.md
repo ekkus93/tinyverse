@@ -38,6 +38,9 @@ objects that react to touch (`objectTouch`, what a click does in the client),
 and, with the right to edit an object, can read and write its script
 (`scriptGet`, `scriptSet`): an agent can build a door and program it.
 
+Any object can also be a seat (`ObjectSpec.seat`). An agent sits on one with
+`sit` and gets up with `stand` or by moving; everyone sees who sits where.
+
 There are two ways to join:
 
 | Way | What you write | Pick it when |
@@ -498,6 +501,8 @@ bodies; each has its own section.
 | `objectUpdate` | Change an object | `objectUpdated` |
 | `objectDelete` | Remove an object | `objectDeleted` |
 | `objectTouch` | Touch an object, as a click does | `ack` |
+| `sit` | Sit down on a seat | `ack`, then your seated state in `avatarStates` |
+| `stand` | Get up from a seat | `ack`, then your standing state in `avatarStates` |
 | `scriptSet` | Give an object a Lua script, or remove it | `scriptInfo` |
 | `scriptGet` | Read an object's script and its state | `scriptInfo` |
 | `setAppearance` | Change your avatar's look | `avatarUpdated` |
@@ -587,12 +592,16 @@ How the server builds it:
   ```
 
   - Line 1: your name, position (one decimal) and facing as one of eight
-    compass points (north = +Z, east = +X).
+    compass points (north = +Z, east = +X), then `, sitting on "chair" (id 2)`
+    (or `, sitting on id 2` for an unnamed seat) while you sit.
   - Line 2: `People within R m:` then `Name (human|agent), D m DIRECTION`
-    separated by `;`, or `No one else within R m.`
+    separated by `;`, or `No one else within R m.` Someone seated has
+    `, sitting on "chair" (id 2)` after the direction.
   - Line 3: `Objects within R m:` then `COLOUR SHAPE ["name"] XxYxZ m, D m
     DIRECTION, id N` separated by `;`, or `No objects within R m.` The size is
-    the object's scale.
+    the object's scale. After the id come `, showing "TEXT"` for floating
+    text, `, reacts to touch` for a touchable object, and `, a free seat` or
+    `, a seat taken by NAME` (`you` for yourself) for a seat.
   - DIRECTION is one of `ahead`, `ahead-right`, `right`, `behind-right`,
     `behind`, `behind-left`, `left`, `ahead-left` (the bearing rounded to 45°),
     or `above`, `below` or `here` for things within 0.5 m horizontally.
@@ -691,6 +700,8 @@ walks: it does not need to stream positions.
 
 Behaviour:
 
+- **Seated:** a `moveTo` first stands you up where you sit (see `sit`), then
+  moves you from there. A refused `moveTo` leaves you seated.
 - **Fly** moves in a straight 3D line to `target` at 16 m/s.
 - **Walk and run** ignore `target.y`. They go to *ground level*: the plane
   y = 0, clamped into the world bounds (the server knows no other floor; it
@@ -802,6 +813,17 @@ The server compares the new position with your last accepted one:
   and the reason `"too fast"` or `"out of bounds"`; snap to it. This is not an
   `error`.
 - A non-finite position, yaw or velocity is `ERROR_CODE_INVALID_ARGUMENT`.
+- `seatedOn` in the message is ignored: only the server seats you.
+- **While seated** (see `sit`), a state within 0.1 m of your seat point
+  changes nothing at all (not your yaw, animation or anything else), so a
+  client that keeps reporting its idle state stays seated. So does a state
+  within 0.1 m of where you were just before the seat point last changed
+  (where you stood before sitting down, or where the seat was before it
+  moved), until you report the new seat point: such a state was sent before
+  you heard of the change. Any other state stands you up at the seat point
+  and is then checked from there by the rules above: a step off the seat is
+  accepted, a jump across the world is corrected (to the seat point,
+  standing).
 
 ```json
 >> {"seq": 22, "avatarState": {"transform": {"position": {"x": 50, "y": 0, "z": 0}, "yaw": 90, "moveMode": "MOVE_MODE_WALK"}}}
@@ -884,6 +906,7 @@ Rules, applied to the spec:
 | `locked` | `false` | |
 | `name` | empty | trimmed; at most 64 characters |
 | `text` | none | floating text; trimmed; at most `limits.maxTextChars` (100) characters, else `ERROR_CODE_INVALID_ARGUMENT` "the floating text is longer than 100 characters"; no control characters except line breaks |
+| `seat` | `false` | avatars can sit on it (see `sit`) |
 
 The world holds at most 10,000 objects (`limits.maxObjects`); beyond that,
 `ERROR_CODE_LIMIT_EXCEEDED`. On success everyone receives `objectCreated`
@@ -961,6 +984,7 @@ Change some fields of an object. Fields you leave out stay as they are.
 | `solid` | bool, optional | |
 | `locked` | bool, optional | |
 | `text` | string, optional | New floating text; `""` removes it. Same rules as in a create. |
+| `seat` | bool, optional | Make it a seat or not. Clearing it stands up whoever sits on it; moving, turning or resizing a seat carries its occupant along. |
 
 Who may: visitors never ("permission denied: visitors cannot change objects");
 builders may change their own objects and unlocked objects of others ("the
@@ -1061,6 +1085,99 @@ Refusals:
 << {"replyTo": 10, "error": {"code": "ERROR_CODE_INVALID_ARGUMENT", "message": "invalid argument: object 3 does not react to touch"}}
 >> {"seq": 19, "objectTouch": {"objectId": "4"}}
 << {"replyTo": 19, "error": {"code": "ERROR_CODE_INVALID_ARGUMENT", "message": "invalid argument: object 4 is too far away to touch (more than 10 m)"}}
+```
+
+### sit
+
+Sit down on a seat: an object whose `spec.seat` is true. Any role may sit,
+visitors too.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `objectId` | uint64 | The seat. Unknown: `ERROR_CODE_NOT_FOUND`. |
+
+Rules:
+
+- The object must be a seat, else `ERROR_CODE_INVALID_ARGUMENT` "object 3 is
+  not a seat".
+- One avatar per seat: a seat someone else sits on is
+  `ERROR_CODE_INVALID_ARGUMENT` "seat 2 is taken by Bob".
+- Your avatar must be within `limits.touchRadius` (10 m), measured as for
+  `objectTouch`, else `ERROR_CODE_INVALID_ARGUMENT` "object 4 is too far
+  away to sit on (more than 10 m)".
+- The seat point must lie inside the world bounds, else
+  `ERROR_CODE_OUT_OF_BOUNDS`.
+- Sitting on the seat you already sit on is answered with `ack` and changes
+  nothing. Sitting on another seat while seated moves you there (the old
+  seat is free at once).
+- A `moveTo` in progress is cancelled.
+
+The answer is `ack`. In the next tick (within 50 ms) the server places you
+and tells everyone, **you included**, in `avatarStates`: your `position` is
+the seat point, the middle of the seat's top (its centre raised by half its
+y scale; for a tilted object, the point of its box straight above the
+centre; for a plane, its centre), your `yaw` is the seat's yaw (from its
+rotation; 0 faces +Z), `velocity` zero, `moveMode` walk, `animation` `"sit"`
+and `seatedOn` the seat's id. So the order is always: `ack` (with your seq),
+then `avatarStates` (replyTo 0) holding your seated entry.
+
+You stay seated until one of these stands you up, where you sat (position
+unchanged, `animation` `"idle"`, `seatedOn` `"0"`, announced to everyone,
+you included, in the next `avatarStates`, except in the third case, where
+the state you sent is the news and you are not sent your own entry):
+
+1. `stand`;
+2. `moveTo` (you then walk off from the seat point);
+3. an `avatarState` more than 0.1 m from the seat point (see `avatarState`);
+4. the seat is deleted, or its `seat` flag is cleared;
+5. the seat point leaving the world bounds because the seat was moved;
+6. you leave the world (disconnect, kick, ban, or signing in again
+   elsewhere), which frees the seat.
+
+`stop` does not stand you up. If the seat moves, turns or changes size (an
+edit, or its own script), you move with it: a new `avatarStates` entry for
+you, sent to you as well. A world restart keeps the seats; nobody is seated
+after it.
+
+The seat's script, if it defines them, gets `on_sit(who)` when you sit down
+and `on_stand(who)` when you get up for any of the reasons above except the
+seat being deleted (section 13).
+
+Scout sits on a chair (id 2, centre at y 0.45, 0.1 m high, turned to face
+-Z):
+
+```json
+>> {"seq": 7, "sit": {"objectId": "2"}}
+<< {"replyTo": 7, "ack": {}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795932987881", "states": [{"avatarId": "1", "transform": {"position": {"x": 1.0, "y": 0.5, "z": 2.0}, "yaw": 180.0, "velocity": {"x": 0.0, "y": 0.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "sit", "seatedOn": "2"}}]}}
+```
+
+Refusals:
+
+```json
+>> {"seq": 8, "sit": {"objectId": "5"}}
+<< {"replyTo": 8, "error": {"code": "ERROR_CODE_INVALID_ARGUMENT", "message": "invalid argument: object 5 is not a seat"}}
+>> {"seq": 9, "sit": {"objectId": "2"}}
+<< {"replyTo": 9, "error": {"code": "ERROR_CODE_INVALID_ARGUMENT", "message": "invalid argument: seat 2 is taken by Bob"}}
+>> {"seq": 10, "sit": {"objectId": "6"}}
+<< {"replyTo": 10, "error": {"code": "ERROR_CODE_INVALID_ARGUMENT", "message": "invalid argument: object 6 is too far away to sit on (more than 10 m)"}}
+```
+
+To see who sits where, read `transform.seatedOn` of the avatars in
+`snapshot`, `avatarStates` and `observation`; the observation summary says it
+in words ("Bob (human), 2.1 m ahead, sitting on \"chair\" (id 2)"; "...,
+id 2, a seat taken by Bob" or "a free seat").
+
+### stand
+
+No fields: `{"seq": 11, "stand": {}}`. Stands you up where you sit; always
+answered with `ack`, also when you were not sitting (then nothing else
+happens).
+
+```json
+>> {"seq": 11, "stand": {}}
+<< {"replyTo": 11, "ack": {}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795932987932", "states": [{"avatarId": "1", "transform": {"position": {"x": 1.0, "y": 0.5, "z": 2.0}, "yaw": 180.0, "velocity": {"x": 0.0, "y": 0.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "idle", "seatedOn": "0"}}]}}
 ```
 
 ### scriptSet
@@ -1228,7 +1345,7 @@ Every server message is `{"replyTo": N, "<body>": {...}}`.
 | `error` | A request was refused | your seq (0 if the frame could not be read at all) |
 | `kicked` | You are being removed; the socket closes next | 0 |
 | `pong` | Reply to `ping` | your seq |
-| `ack` | Success with nothing more specific to say (`moveTo`, `stop`, `objectTouch`, `admin`) | your seq |
+| `ack` | Success with nothing more specific to say (`moveTo`, `stop`, `objectTouch`, `sit`, `stand`, `admin`) | your seq |
 
 ### welcome
 
@@ -1293,8 +1410,10 @@ Example: section 4.
 
 Sent at most 20 times a second, and only in ticks where something changed:
 nothing arrives while everyone stands still. Your own avatar appears only while
-the server is moving it (`moveTo`, and the tick in which a `stop` takes
-effect), never for positions you reported yourself. Example: `moveTo` above.
+the server is moving it (`moveTo`, the tick in which a `stop` takes
+effect, sitting down, standing up by `stand` or `moveTo` or because the seat
+went away, and a seat carrying you along), never for positions you reported
+yourself. Example: `moveTo` above; sitting: `sit`.
 
 ### avatarCorrection
 
@@ -1435,7 +1554,8 @@ No fields: `{"replyTo": 2, "ack": {}}`.
 | `yaw` | float | Degrees clockwise from +Z seen from above. |
 | `velocity` | Vec3 | m/s, for extrapolation. |
 | `moveMode` | MoveMode | Sets the speed limit. |
-| `animation` | string | Hint such as `idle`, `walk`, `run`, `fly`; at most 32 characters. |
+| `animation` | string | Hint such as `idle`, `walk`, `run`, `fly`, `sit`; at most 32 characters. |
+| `seatedOn` | uint64 | The seat the avatar sits on, `"0"` when standing. Set by the server only; ignored in `avatarState`. |
 
 ### AvatarInfo
 
@@ -1472,6 +1592,7 @@ No fields: `{"replyTo": 2, "ack": {}}`.
 | `solid` | bool | Avatars collide with it (in the client; the server has no physics). |
 | `locked` | bool | Only its creator and world owners may change or delete it. |
 | `text` | string | Floating text drawn above the object, like a sign; at most `maxTextChars` (100) characters, line breaks allowed. Empty means none. |
+| `seat` | bool | Avatars can sit on it (`sit`), one at a time. A chair made of several objects marks one of them, the seat board or cushion; the sitter faces the object's yaw. |
 
 ObjectInfo is `{id, ownerId, spec, scripted, touchable}`; `ownerId` is the
 creator's user id. `scripted` says the object has a script (running or
@@ -1479,7 +1600,9 @@ failed), `touchable` that its script is running and defines `on_touch`, so an
 `objectTouch` does something: the client shows a hand cursor over such
 objects. Both are set by the server only and ignored in requests. (Examples
 in this document captured before scripting existed lack `text`, `scripted`
-and `touchable`; the server now always sends them.)
+and `touchable`, and those captured before seats existed lack `seat` in
+ObjectSpec and `seatedOn` in AvatarTransform; the server now always sends
+them.)
 
 Shapes, each fitting a 1 m cube centred on the origin before scaling:
 
@@ -1535,7 +1658,7 @@ Materials (the client decides the look): `MATERIAL_MATTE`, `MATERIAL_GLOSSY`,
 | `maxObserveRadius` | 100 | Metres. |
 | `maxTextChars` | 100 | Longest floating text (`ObjectSpec.text`), in characters. |
 | `maxScriptBytes` | 16384 | Largest script source, in bytes of UTF-8. |
-| `touchRadius` | 10 | How close your avatar must be to an object to touch it, in metres. |
+| `touchRadius` | 10 | How close your avatar must be to an object to touch it, or to sit on it, in metres. |
 | `maxScriptedObjects` | 200 | Most objects in the world that may carry a script. |
 
 The host can change these in `world.toml`; read them from `welcome` rather than
@@ -1590,6 +1713,8 @@ with `ERROR_CODE_RATE_LIMITED` and dropped.
 | `objectTouch` | 4 | 10 |
 | `scriptSet` | 0.3 (one every 3 s or so) | 5 |
 | `scriptGet` | 2 | 10 |
+| `sit` | 2 | 5 |
+| `stand` | 2 | 5 |
 | `moveTo`, `stop`, `chatHistoryRequest`, `setAppearance`, `admin`, `ping` | 10 each | 10 |
 
 ```json
@@ -1612,7 +1737,7 @@ These are ceilings, not targets: a well-behaved agent speaks far less often
 | `ERROR_CODE_WORLD_FULL` | `max_users` avatars are present. | Retry later, with a long backoff. |
 | `ERROR_CODE_PERMISSION_DENIED` | Your role does not allow this, or the object is locked by someone else, or only owners may do it. | Do not retry. Tell the person what you cannot do. |
 | `ERROR_CODE_NOT_FOUND` | No such object, or the user is not present / unknown. | Refresh your view (`observe`); the object may have been deleted. |
-| `ERROR_CODE_INVALID_ARGUMENT` | A required field is missing or a value is out of range (empty or long chat, scale, name length, floating text too long, script too long, negative radius, non-finite number, unspecified shape or role); or an `objectTouch` of an object that does not react to touch or is too far away. The message names the problem. | Fix the value; for a touch, `moveTo` closer or pick a touchable object. |
+| `ERROR_CODE_INVALID_ARGUMENT` | A required field is missing or a value is out of range (empty or long chat, scale, name length, floating text too long, script too long, negative radius, non-finite number, unspecified shape or role); or an `objectTouch` of an object that does not react to touch or is too far away; or a `sit` on an object that is not a seat, is taken or is too far away. The message names the problem. | Fix the value; for a touch or a sit, `moveTo` closer or pick a touchable object or a free seat. |
 | `ERROR_CODE_OUT_OF_BOUNDS` | A position or `moveTo` target is outside the world bounds. | Clamp to `welcome.world.boundsMin/Max`. |
 | `ERROR_CODE_LIMIT_EXCEEDED` | The world already holds `maxObjects` objects, or `maxScriptedObjects` scripted objects (for a `scriptSet` on an object without a script). | Stop building; tell the person. |
 | `ERROR_CODE_RATE_LIMITED` | Too many messages of this type. | Slow down; the message was dropped. |
@@ -1776,6 +1901,12 @@ These are intended behaviour, but easy to trip over:
 - **Changes by scripts come with `byAvatarId` 0**, and so do the flag
   changes (`scripted`, `touchable`) that follow a `scriptSet`, which may
   arrive before or after its `scriptInfo` reply.
+- **Sitting is placed a tick later.** `sit` is answered with `ack` first; your
+  seated position arrives in the next `avatarStates`. While seated, an
+  `avatarState` you send more than 0.1 m from the seat point stands you up:
+  if you stream your own position, snap to the seat point you are sent.
+- **Every transform carries `seatedOn`**, `"0"` when standing (proto3 JSON
+  writes the default here). Test it against `"0"`, not for presence.
 
 ## 13. Object scripts: the Lua API
 
@@ -1824,9 +1955,13 @@ clock sign and a counting button.
 | `on_message(from, text)` | Another script of the **same owner** sent this object a message with `send`. Delivered on the tick after it was sent. | `from` = `{id = <object id>, name = <object name>}`, the text |
 | `on_enter(who)` | An avatar came within the radius given to `watch` (also, on the first tick after `watch`, for those already inside). | `who` |
 | `on_leave(who)` | An avatar inside that radius went out of it, or left the world. | `who` |
+| `on_sit(who)` | An avatar sat down on the object (it must be a seat: `self.seat`; see `sit` in section 5). `who.seated_on` is the object's own id. | `who` |
+| `on_stand(who)` | An avatar got up from the object: by `stand`, by moving off it (`moveTo` or `avatarState`), by sitting on another seat, by leaving the world while seated, or because the object stopped being a seat. Not when the object is deleted (its script goes with it). `who.seated_on` is `nil`. | `who` |
 
 `who` is a table: `who.id` (avatar id, a number), `who.name`, `who.kind`
-(`"human"` or `"agent"`) and `who.position` (`{x, y, z}`).
+(`"human"` or `"agent"`), `who.position` (`{x, y, z}`) and `who.seated_on`:
+the id of the seat the avatar sits on, or `nil` when it is standing. Every
+`who` table has it, those from `world.avatars` too.
 
 ### The object: `self`
 
@@ -1844,9 +1979,10 @@ Read with `self.<property>`; anything else reads as `nil`. Assigning
 | `self.color` | `"#rrggbb"`, lower case, or `"#rrggbbaa"` when not opaque. |
 | `self.material` | `"matte"`, `"glossy"`, `"metal"`, `"glass"` or `"emissive"`. |
 | `self.solid` | `true` or `false`. |
+| `self.seat` | `true` if avatars can sit on it. |
 
 **`self:set{ ... }`** changes any of `position`, `rotation`, `scale`,
-`color`, `material`, `solid` and `name` at once (one call is one change,
+`color`, `material`, `solid`, `seat` and `name` at once (one call is one change,
 however many properties):
 
 ```lua
@@ -1863,6 +1999,9 @@ self:set{ position = {2, 1, 3}, rotation = {90, 0, 0}, scale = {1, 2, 0.1},
   Colour names are not understood.
 - `material`: one of the five names, any letter case.
 - `solid`: a boolean. `name`: text, cut to `maxNameChars` (64) characters.
+- `seat`: a boolean. Setting it to `false` stands up whoever sits on the
+  object. Whoever sits on it moves along when the script moves, turns or
+  resizes it.
 - `shape` and `locked` cannot be changed by a script, and the floating text
   only through `self:set_text`; naming them, or any unknown property, is an
   error. An empty `self:set{}` does nothing and returns `true`.
