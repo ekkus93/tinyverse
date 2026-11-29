@@ -281,7 +281,7 @@ Small flaws seen while playing. No contract changes; a task that needs one stops
 Walk by default at a real walking pace; Shift or Caps Lock runs (SPEC 16). Starts after M7.A, which owns `Avatar/` until then.
 
 - [ ] **M8.A Speeds** — Rust, owns `server/` and `docs/AGENT_API.md`. Default limits walk 2 m/s and run 6 m/s; update the tests, smoke checks and docs that quote the old speeds, and SPEC 5 and 8. Done when `scripts/check.sh` passes.
-- [ ] **M8.B Client** — C#, owns `client/`. Fallback limits and animation thresholds so 2 m/s plays the walk cycle and 6 m/s a run; Caps Lock toggles always-run (Shift then walks); "Run" in the status bar; the controls list in Settings; README. Done when EditMode and PlayMode tests pass and screenshots show the walk and the run.
+- [ ] **M8.B Client** — C#, owns `client/`. Fallback limits and animation thresholds so 2 m/s plays the walk cycle and 6 m/s a run; Caps Lock toggles running, exactly as if Shift were held; "Run" in the status bar; the controls list in Settings; README. Done when EditMode and PlayMode tests pass and screenshots show the walk and the run.
 - [ ] **M8.C Integration** (coordinator) — merge, run all checks, rebuild the player, play-test the feel of both speeds and tune them.
 
 ## Decisions

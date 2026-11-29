@@ -712,8 +712,9 @@ time. Holding Shift gives 8 m/s, a sprint.
   from `Welcome.limits`.
 - At the walk speed the avatar plays its walk cycle, at the run speed a run.
 - Holding Shift runs, as before.
-- Caps Lock toggles "always run": one press keeps the avatar running without
-  Shift, another returns to walking. While it is on, holding Shift walks. The
+- Caps Lock is a held Shift: one press keeps the avatar running without
+  Shift, another returns to walking. While it is on, Shift changes nothing:
+  the avatar runs either way. The
   client tracks the toggle itself and does not read the keyboard's lock
   state, so the key's light can disagree with the game if the lock was on at
   launch; the status bar shows "Run" whenever running is on, so the game's
