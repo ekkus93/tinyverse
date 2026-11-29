@@ -287,7 +287,7 @@ Walk by default at a real walking pace; Shift or Caps Lock runs (SPEC 16).
 
 An agent that writes object scripts on request in chat (SPEC 17). Runs in parallel with M8.
 
-- [ ] **M9.A Scripter** — Python, owns `agents/` except `docs`. The package `agents/scripter/` with the rules of SPEC 17.2, tests with a fake brain against a real server, and its part of `agents/README.md`. Done when the tests pass and a transcript shows it scripting an object on request and refusing a visitor.
+- [x] **M9.A Scripter** — Python, owns `agents/` except `docs`. The package `agents/scripter/` with the rules of SPEC 17.2, tests with a fake brain against a real server, and its part of `agents/README.md`. Done when the tests pass and a transcript shows it scripting an object on request and refusing a visitor.
 - [ ] **M9.B Integration** (coordinator) — merge, try it with a real API key if one is available, README pointer.
 
 ## Decisions
