@@ -290,6 +290,20 @@ impl Session {
         notes
     }
 
+    /// Who sits on the seat `seat`: "you", another avatar's name, or `None`.
+    pub fn occupant(&self, seat: u64) -> Option<String> {
+        let on = |t: &Option<AvatarTransform>| t.as_ref().is_some_and(|t| t.seated_on == seat);
+        if on(&self.me.transform) {
+            return Some("you".into());
+        }
+        self.avatars.values().find(|a| on(&a.transform)).map(|a| a.name.clone())
+    }
+
+    /// `object 7 "chair"`, or `object 7` for an unnamed or unknown object.
+    pub fn seat_label(&self, seat: u64) -> String {
+        format!("object {seat}{}", object_label(self.objects.get(&seat)))
+    }
+
     /// Distance from the own avatar to a point.
     pub fn distance_to(&self, p: &Vec3) -> f32 {
         format::distance(&self.my_position(), p)
@@ -312,7 +326,10 @@ impl Session {
             format::role_name(self.role),
             vec3(t.position.as_ref()),
             num(t.yaw),
-            if t.velocity.map(|v| v.x.abs() + v.y.abs() + v.z.abs() > 0.01).unwrap_or(false) {
+            if t.seated_on != 0 {
+                format!(", sitting on {}", self.seat_label(t.seated_on))
+            } else if t.velocity.map(|v| v.x.abs() + v.y.abs() + v.z.abs() > 0.01).unwrap_or(false)
+            {
                 format!(", moving ({})", format::mode_name(t.move_mode))
             } else {
                 String::new()

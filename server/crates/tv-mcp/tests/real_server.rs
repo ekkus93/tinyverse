@@ -263,6 +263,53 @@ async fn bridge_works_against_the_real_server() {
 }
 
 #[tokio::test]
+async fn a_model_can_build_a_chair_sit_on_it_and_get_up_against_the_real_server() {
+    let Some(bin) = server_binary() else { return };
+    let world = World::start(&bin, false).await;
+    let mut c = Client::start(world.config());
+    c.initialize().await;
+
+    let text = c
+        .ok(
+            "create_object",
+            json!({"shape": "box", "position": [1, 0.45, 2], "scale": [0.5, 0.1, 0.5],
+                   "rotation_euler_deg": [0, 90, 0], "name": "stool", "seat": true}),
+        )
+        .await;
+    assert!(text.contains("a free seat (sit_on)"), "{text}");
+    let id: u64 = text["Created object ".len()..].split(' ').next().unwrap().parse().unwrap();
+    let greeting = "function on_sit(who) say('Sit down, ' .. who.name) end\n\
+                    function on_stand(who) say('Goodbye') end\n";
+    let text = c.ok("set_script", json!({"id": id, "source": greeting})).await;
+    assert!(text.contains("RUNNING"), "{text}");
+
+    let text = c.ok("sit_on", json!({"id": id})).await;
+    assert!(
+        text.starts_with(&format!(
+            "You are sitting on object {id} \"stool\" at (1, 0.5, 2), facing 90°."
+        )),
+        "{text}"
+    );
+    assert!(text.contains("It said: Sit down, Scout"), "{text}");
+    let text = c.ok("look", json!({"radius": 10})).await;
+    assert!(text.contains(&format!("sitting on object {id} \"stool\"")), "{text}");
+    assert!(text.contains("a seat taken by you"), "{text}");
+
+    let text = c.ok("stand_up", json!({})).await;
+    assert_eq!(text, format!("You stood up from object {id} \"stool\" and stand at (1, 0.5, 2)."));
+    // Sitting again and walking off stands up too.
+    c.ok("sit_on", json!({"id": id})).await;
+    let text = c.ok("move_to", json!({"x": 4, "z": 2})).await;
+    assert_eq!(text, "Arrived at (4, 0, 2) (walk).");
+    let text = c.ok("who", json!({})).await;
+    assert!(!text.contains("sitting"), "{text}");
+    let text = c.fails("sit_on", json!({"id": 999_999})).await;
+    assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
+    c.ok("delete_object", json!({"id": id})).await;
+    c.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_model_can_write_touch_and_fix_a_script_against_the_real_server() {
     let Some(bin) = server_binary() else { return };
     let world = World::start(&bin, false).await;
