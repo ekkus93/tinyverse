@@ -344,9 +344,10 @@ fn move_to_stands_the_avatar_up_and_walks_off_from_the_seat() {
     assert!(s[0].server_driven);
     assert_eq!(s[0].transform.seated_on, None);
     assert_eq!(s[0].transform.animation, "walk");
-    // One tick of walking (0.05 s at 4 m/s) from the seat point towards the
-    // target, settling towards the ground on the way.
-    assert!(approx(s[0].transform.position.z, 2.2), "{:?}", s[0].transform.position);
+    // One tick of walking (0.05 s at walk speed) from the seat point towards
+    // the target, settling towards the ground on the way.
+    let z = 2.0 + 0.05 * crate::types::Limits::default().walk_speed;
+    assert!(approx(s[0].transform.position.z, z), "{:?}", s[0].transform.position);
     assert!(w.occupant(chair).is_none());
 }
 
