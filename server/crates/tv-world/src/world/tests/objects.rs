@@ -205,6 +205,7 @@ fn update_applies_only_present_fields() {
             solid: Some(false),
             locked: Some(true),
             text: None,
+            seat: Some(true),
         },
     )
     .unwrap();
@@ -223,6 +224,7 @@ fn update_applies_only_present_fields() {
             solid: false,
             locked: true,
             text: String::new(),
+            seat: true,
         }
     );
     assert_eq!(w.object(id), Some(&after));

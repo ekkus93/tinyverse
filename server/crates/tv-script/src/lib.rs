@@ -7,7 +7,7 @@
 //! Like `tv-world`, the engine is pure and synchronous: no sockets, no disk,
 //! no clock, no threads. The server's world task owns one [`Engine`] next to
 //! its `World`. It tells the engine what happened ([`Engine::touch`],
-//! [`Engine::heard`]), calls [`Engine::tick`] once per world tick, and
+//! [`Engine::heard`], [`Engine::sat`], [`Engine::stood`]), calls [`Engine::tick`] once per world tick, and
 //! carries out the [`Action`]s the tick returns: object changes and chat go
 //! through `World::script_update` and `World::script_say`, stored values to
 //! the database. Time is always passed in (`now_ms`, milliseconds since the
@@ -125,6 +125,8 @@ pub struct Handlers {
     pub message: bool,
     pub enter: bool,
     pub leave: bool,
+    pub sit: bool,
+    pub stand: bool,
 }
 
 /// What the script of one object is doing.
@@ -229,6 +231,25 @@ impl Engine {
         let max = self.limits.max_queued_events;
         if let Some(script) = self.scripts.get_mut(&object) {
             script.queue(Event::Touch(Who::of(who)), max);
+        }
+    }
+
+    /// An avatar sat down on `object`, a seat: queues `on_sit(who)`. Does
+    /// nothing if the object has no running script that handles it.
+    pub fn sat(&mut self, object: EntityId, who: &Avatar) {
+        let max = self.limits.max_queued_events;
+        if let Some(script) = self.scripts.get_mut(&object) {
+            script.queue(Event::Sit(Who::of(who)), max);
+        }
+    }
+
+    /// An avatar got up from `object`, a seat (or a former seat): queues
+    /// `on_stand(who)`. Does nothing if the object has no running script
+    /// that handles it.
+    pub fn stood(&mut self, object: EntityId, who: &Avatar) {
+        let max = self.limits.max_queued_events;
+        if let Some(script) = self.scripts.get_mut(&object) {
+            script.queue(Event::Stand(Who::of(who)), max);
         }
     }
 

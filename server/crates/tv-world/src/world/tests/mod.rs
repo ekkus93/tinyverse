@@ -8,6 +8,7 @@ mod observe;
 mod perf;
 mod presence;
 mod scripting;
+mod sitting;
 
 use glam::{Quat, Vec3};
 
@@ -79,6 +80,7 @@ fn transform(position: Vec3, mode: MoveMode) -> AvatarTransform {
         velocity: Vec3::ZERO,
         move_mode: mode,
         animation: "walk".to_owned(),
+        seated_on: None,
     }
 }
 

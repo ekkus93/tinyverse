@@ -96,6 +96,14 @@ impl World {
         validate::finite(transform.yaw, "yaw")?;
         validate::finite_vec(transform.velocity, "velocity")?;
 
+        // A seated avatar stays put while the client reports the seat point;
+        // a report elsewhere stands it up and is then checked from the seat
+        // point like any other.
+        let mut stood = Vec::new();
+        if let Some(events) = self.seated_report(actor, transform.position, &mut stood) {
+            return Ok(events);
+        }
+
         let limits = &self.config.limits;
         let in_bounds = validate::in_bounds(&self.config, transform.position);
         let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
@@ -115,17 +123,21 @@ impl World {
                 presence.avatar.transform.move_mode,
                 now_ms,
             );
-            return Ok(vec![Event::new(
+            let mut events = vec![Event::new(
                 Audience::Only(actor),
                 EventKind::AvatarCorrection {
                     transform: presence.avatar.transform.clone(),
                     reason: reason.to_owned(),
                 },
-            )]);
+            )];
+            events.extend(stood);
+            return Ok(events);
         }
 
         let transform = AvatarTransform {
             animation: validate::truncate_chars(&transform.animation, MAX_TAG_CHARS),
+            // Only the world seats an avatar.
+            seated_on: None,
             ..transform
         };
         presence.move_to = None;
@@ -133,7 +145,7 @@ impl World {
             presence.avatar.transform = transform;
             presence.changed = Some(false);
         }
-        Ok(Vec::new())
+        Ok(stood)
     }
 
     pub(super) fn move_to(
@@ -149,9 +161,13 @@ impl World {
             MoveMode::Fly => target,
         };
         validate::check_bounds(&self.config, target, "the target")?;
+        // A seated avatar stands up where it sits and walks off from there.
+        let stood = self.unseat(actor);
         let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
         presence.move_to = Some(MoveTarget { target, mode });
-        Ok(vec![ack(actor)])
+        let mut events = vec![ack(actor)];
+        events.extend(stood);
+        Ok(events)
     }
 
     pub(super) fn stop(&mut self, actor: EntityId, now_ms: i64) -> Vec<Event> {

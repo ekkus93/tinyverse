@@ -10,6 +10,10 @@
 //! text change and hear it speak. They are skipped, with a note, when the
 //! world has scripting switched off (`WorldInfo.scripts_enabled`). The object
 //! is deleted at the end even when a check failed half way.
+//!
+//! The `sit` check makes a seat of A's between A and B: B sits on it and
+//! both see it seated, A is refused the taken seat, and B stands up by
+//! stepping off it. The seat is deleted at the end too.
 
 use std::{io::Write, time::Duration};
 
@@ -19,7 +23,7 @@ use tv_proto::{
         Admin, AvatarState, AvatarTransform, Chat, ChatChannel, ChatHistoryRequest, ClientKind,
         Color, ErrorCode, Limits, Material, MoveMode, MoveTo, ObjectCreate, ObjectDelete,
         ObjectInfo, ObjectSpec, ObjectTouch, ObjectUpdate, Observe, Ping, Quat, Role, ScriptGet,
-        ScriptInfo, ScriptSet, ScriptState, ServerMessage, Shape, admin,
+        ScriptInfo, ScriptSet, ScriptState, ServerMessage, Shape, Sit, admin,
         client_message::Body as CBody, server_message::Body as SBody,
     },
 };
@@ -52,6 +56,7 @@ pub const CHECKS: &[&str] = &[
     "script-get",
     "script-error",
     "script-remove",
+    "sit",
     "ping",
     "bad-request",
     "admin",
@@ -269,6 +274,8 @@ struct Ctx<'o> {
     scripted: Option<ObjectInfo>,
     /// `script-set` passed: the object runs `SMOKE_SCRIPT`.
     script_ok: bool,
+    /// The seat the `sit` check made, while it exists.
+    seat: Option<ObjectInfo>,
 }
 
 /// Why the scripting checks are skipped.
@@ -380,6 +387,7 @@ pub async fn run(o: SmokeOptions, out: &mut dyn Write) -> SmokeReport {
         b_pos,
         scripted: None,
         script_ok: false,
+        seat: None,
     };
 
     for &name in &CHECKS[1..] {
@@ -470,6 +478,7 @@ impl Ctx<'_> {
             "script-get" => self.script_get().await,
             "script-error" => self.script_error().await,
             "script-remove" => self.script_remove().await,
+            "sit" => self.sit().await,
             "ping" => self.ping().await,
             "bad-request" => self.bad_request().await,
             "admin" => self.admin().await,
@@ -1407,10 +1416,113 @@ impl Ctx<'_> {
         Ok(format!("removed (state none), B saw object {id} unscripted; object {id} deleted"))
     }
 
+    async fn sit(&mut self) -> Check {
+        let t = self.t();
+        let (_, b_id, _) = self.ids();
+        let role = self.a()?.welcome().role;
+        if role < Role::Builder as i32 {
+            return Err(fail(format!(
+                "A has role {}; the sit check needs builder",
+                role_name(role)
+            )));
+        }
+        // A chair seat between A and B, its top 0.5 m above A's feet.
+        let centre = (self.a_pos + self.b_pos) * 0.5 + V3::new(1.0, 0.45, 0.0);
+        let point = centre + V3::new(0.0, 0.05, 0.0);
+        let spec = ObjectSpec {
+            name: format!("smoke-seat-{}", self.tag),
+            shape: Shape::Box as i32,
+            position: Some(centre.into()),
+            rotation: Some(Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }),
+            scale: Some(V3::new(0.5, 0.1, 0.5).into()),
+            color: Some(Color { r: 0.6, g: 0.4, b: 0.2, a: 1.0 }),
+            material: Material::Matte as i32,
+            solid: true,
+            locked: false,
+            text: String::new(),
+            seat: true,
+        };
+        let body = CBody::ObjectCreate(ObjectCreate { spec: Some(spec) });
+        let m = req(self.a()?, "A", "ObjectCreate (a seat)", body, t).await?;
+        let Some(SBody::ObjectCreated(c)) = m.body else {
+            return Err(fail(format!(
+                "A's reply is {}, expected ObjectCreated",
+                body_name(&m.body)
+            )));
+        };
+        let obj = c.object.unwrap_or_default();
+        let id = obj.id;
+        self.seat = Some(obj.clone());
+        if !obj.spec.as_ref().is_some_and(|s| s.seat) {
+            return Err(fail("the seat came back with seat = false"));
+        }
+
+        // B sits; the server places it and tells everyone, B included.
+        let m = req(self.b()?, "B", "Sit", CBody::Sit(Sit { object_id: id }), t).await?;
+        if !matches!(m.body, Some(SBody::Ack(_))) {
+            return Err(fail(format!("B's reply to Sit is {}, expected Ack", body_name(&m.body))));
+        }
+        let seated = |m: &ServerMessage| {
+            has_state(m, b_id, |s| s.seated_on == id && close_v(pos_of(s), point, 0.05))
+        };
+        let what = format!("an AvatarStates entry with B seated on object {id} at its top");
+        let m = expect(self.b()?, "B", &format!("its own {what}"), t, seated).await?;
+        let mut animation = String::new();
+        has_state(&m, b_id, |s| {
+            animation = s.animation.clone();
+            true
+        });
+        expect(self.a()?, "A", &what, t, seated).await?;
+
+        // Taken: A is refused.
+        let body = CBody::Sit(Sit { object_id: id });
+        let refusal = match self.a()?.request(body, t).await {
+            Err(ClientError::Server { code, message })
+                if code == ErrorCode::InvalidArgument as i32 =>
+            {
+                message
+            }
+            Err(e) => return Err(fail(format!("A sitting on the taken seat: {e}"))),
+            Ok(m) => {
+                return Err(fail(format!(
+                    "A sitting on B's seat was answered with {}, expected INVALID_ARGUMENT",
+                    body_name(&m.body)
+                )));
+            }
+        };
+
+        // B steps off: that stands it up, from the seat point.
+        let off = point + V3::new(0.4, 0.0, 0.0);
+        let step = AvatarTransform {
+            position: Some(off.into()),
+            yaw: 90.0,
+            velocity: Some(V3::ZERO.into()),
+            move_mode: MoveMode::Walk as i32,
+            animation: "idle".into(),
+            seated_on: 0,
+        };
+        self.b()?
+            .send(CBody::AvatarState(AvatarState { transform: Some(step) }))
+            .map_err(|e| fail(e.to_string()))?;
+        let what = format!("an AvatarStates entry with B standing at {}", vec(&Some(off.into())));
+        expect(self.a()?, "A", &what, t, |m| {
+            has_state(m, b_id, |s| s.seated_on == 0 && close_v(pos_of(s), off, 0.05))
+        })
+        .await?;
+        self.b_pos = off;
+
+        let body = CBody::ObjectDelete(ObjectDelete { id });
+        req(self.a()?, "A", "ObjectDelete (the seat)", body, t).await?;
+        self.seat = None;
+        Ok(format!(
+            "B sat on object {id} (animation {animation:?}) and A and B saw it; A was refused              ({refusal}); B stood up by stepping off; the seat was deleted"
+        ))
+    }
+
     /// Deletes what the checks created and did not delete themselves.
     async fn clean_up(&mut self, out: &mut dyn Write) {
         let t = self.t();
-        let left: Vec<u64> = [self.scripted.take(), self.object.take()]
+        let left: Vec<u64> = [self.scripted.take(), self.object.take(), self.seat.take()]
             .into_iter()
             .flatten()
             .map(|o| o.id)

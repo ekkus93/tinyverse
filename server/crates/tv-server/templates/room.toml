@@ -401,15 +401,19 @@ color = "#455568"
 name = "cushion"
 shape = "box"
 position = [-3.89, 0.47, 0.025]
-scale = [0.62, 0.1, 1.21]
+rotation = [0, 90, 0]
+scale = [1.21, 0.1, 0.62]
 color = "#5b6e85"
+seat = true
 
 [[object]]
 name = "cushion"
 shape = "box"
 position = [-3.89, 0.47, 1.275]
-scale = [0.62, 0.1, 1.21]
+rotation = [0, 90, 0]
+scale = [1.21, 0.1, 0.62]
 color = "#5b6e85"
+seat = true
 
 [[object]]
 name = "pillow"
@@ -508,6 +512,7 @@ shape = "box"
 position = [1.5, 0.46, 0.45]
 scale = [0.44, 0.04, 0.44]
 color = "#3f6b5a"
+seat = true
 
 [[object]]
 name = "chair back"
@@ -530,6 +535,7 @@ shape = "box"
 position = [2.3, 0.46, 0.45]
 scale = [0.44, 0.04, 0.44]
 color = "#3f6b5a"
+seat = true
 
 [[object]]
 name = "chair back"
@@ -550,8 +556,10 @@ material = "metal"
 name = "chair seat"
 shape = "box"
 position = [1.5, 0.46, 2.15]
+rotation = [0, 180, 0]
 scale = [0.44, 0.04, 0.44]
 color = "#3f6b5a"
+seat = true
 
 [[object]]
 name = "chair back"
@@ -572,8 +580,10 @@ material = "metal"
 name = "chair seat"
 shape = "box"
 position = [2.3, 0.46, 2.15]
+rotation = [0, 180, 0]
 scale = [0.44, 0.04, 0.44]
 color = "#3f6b5a"
+seat = true
 
 [[object]]
 name = "chair back"
@@ -1169,6 +1179,7 @@ shape = "box"
 position = [5.8, 0.45, -2.45]
 scale = [0.48, 0.04, 0.48]
 color = "#e8e2d4"
+seat = true
 
 [[object]]
 name = "terrace chair back"
@@ -1189,8 +1200,10 @@ material = "metal"
 name = "terrace chair seat"
 shape = "box"
 position = [7.2, 0.45, -0.75]
+rotation = [0, 180, 0]
 scale = [0.48, 0.04, 0.48]
 color = "#e8e2d4"
+seat = true
 
 [[object]]
 name = "terrace chair back"

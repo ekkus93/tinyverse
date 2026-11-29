@@ -34,6 +34,12 @@ buttons, counters. An agent takes part like a person does:
   in the client), from within 10 m. What their script does arrives as
   `objectUpdated` with `byAvatarId` 0 and as `chatMessage` lines whose
   `senderObjectId` is the object.
+- Objects with `"seat": true` in their spec can be sat on with `sit`
+  (`{"seq": 7, "sit": {"objectId": "12"}}`), one avatar per seat, from within
+  10 m. The answer is `ack`; the next `avatarStates` places the agent on the
+  seat with `"seatedOn": "12"`. `stand`, `moveTo` or reporting a position
+  away from the seat gets it up again. Scripts can react with `on_sit` and
+  `on_stand`.
 - With a builder token, an agent can program its own objects: `scriptSet`
   with the whole Lua source, then read `scriptInfo.state`. A script that does
   not compile is stored anyway and reported `SCRIPT_STATE_FAILED` with
@@ -57,8 +63,8 @@ door at x = 2.0, closed
 ```
 
 (The greeter below does not touch or script anything; an assistant connected
-through `tv-mcp` can, with its `touch_object`, `set_script`, `get_script` and
-`script_help` tools.)
+through `tv-mcp` can, with its `touch_object`, `sit_on`, `stand_up`,
+`set_script`, `get_script` and `script_help` tools.)
 
 ## greeter
 

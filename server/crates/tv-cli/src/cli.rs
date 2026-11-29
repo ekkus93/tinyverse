@@ -9,8 +9,8 @@ use tv_proto::{
     v1::{
         Appearance, Chat, ChatChannel, ChatHistoryRequest, ClientKind, Color, MoveMode, MoveTo,
         ObjectCreate, ObjectDelete, ObjectSpec, ObjectTouch, ObjectUpdate, Observe, Quat,
-        ScriptGet, ScriptInfo, ScriptSet, ScriptState, Stop, Vec3, client_message::Body as CBody,
-        server_message::Body as SBody,
+        ScriptGet, ScriptInfo, ScriptSet, ScriptState, Sit, Stand, Stop, Vec3,
+        client_message::Body as CBody, server_message::Body as SBody,
     },
 };
 
@@ -156,6 +156,21 @@ pub enum Command {
         /// Object id.
         id: u64,
     },
+    /// Sit on a seat (an object made with --seat true), from within the
+    /// world's touch radius (10 m by default); the server places the avatar
+    /// on it. Each tv-cli command is a connection of its own, so the avatar
+    /// stands up again when the command ends: --hold keeps it seated for a
+    /// while first. In `connect`, use /sit and /stand instead.
+    Sit {
+        /// Object id of the seat.
+        id: u64,
+        /// Seconds to stay seated before leaving.
+        #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+        hold: f64,
+    },
+    /// Stand up from a seat. A fresh connection is never seated, so this
+    /// only answers "standing"; it is here for symmetry with /stand.
+    Stand,
     /// Read, set or remove the Lua script of an object.
     Script {
         #[command(subcommand)]
@@ -202,6 +217,11 @@ pub struct CreateArgs {
     /// Floating text shown above the object (at most 100 characters by default).
     #[arg(long, value_name = "TEXT", default_value = "")]
     pub text: String,
+    /// Avatars can sit on it (`--seat` alone means true). The avatar sits on
+    /// the middle of its top, facing the way the object faces (its yaw).
+    #[arg(long, default_value_t = false, num_args = 0..=1, default_missing_value = "true",
+          action = clap::ArgAction::Set)]
+    pub seat: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -230,6 +250,10 @@ pub struct UpdateArgs {
     /// New floating text; an empty string removes it.
     #[arg(long, value_name = "TEXT")]
     pub text: Option<String>,
+    /// Make it a seat or not (`--seat` alone means true). Clearing it stands
+    /// up whoever sits on it.
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set)]
+    pub seat: Option<bool>,
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -448,6 +472,8 @@ async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(
         Command::Update(a) => update(g, a, out).await,
         Command::Delete { id } => delete(g, *id, out).await,
         Command::Touch { id } => touch(g, *id, out).await,
+        Command::Sit { id, hold } => sit(g, *id, *hold, out).await,
+        Command::Stand => stand(g, out).await,
         Command::Script { script } => match script {
             ScriptCommand::Get { id } => script_get(g, *id, out, err).await,
             ScriptCommand::Set { id, file } => {
@@ -605,6 +631,8 @@ fn run_line(client: &mut Client, roster: &Roster, line: Line) -> Result<Vec<Stri
             CBody::ObjectUpdate(ObjectUpdate { id, text: Some(text), ..Default::default() })
         }
         Line::Touch { id } => CBody::ObjectTouch(ObjectTouch { object_id: id }),
+        Line::Sit { id } => CBody::Sit(Sit { object_id: id }),
+        Line::Stand => CBody::Stand(Stand {}),
         Line::ScriptGet { id } => CBody::ScriptGet(ScriptGet { object_id: id }),
         Line::ScriptSet { id, path } => match std::fs::read_to_string(&path) {
             Ok(source) if source.is_empty() => {
@@ -693,6 +721,7 @@ pub fn create_spec(a: &CreateArgs) -> ObjectSpec {
     spec.solid = a.solid;
     spec.locked = a.locked;
     spec.text = a.text.clone();
+    spec.seat = a.seat;
     spec
 }
 
@@ -710,7 +739,7 @@ pub fn update_message(a: &UpdateArgs) -> ObjectUpdate {
         solid: a.solid,
         locked: a.locked,
         text: a.text.clone(),
-        seat: None,
+        seat: a.seat,
     }
 }
 
@@ -777,6 +806,80 @@ async fn touch(g: &Global, id: u64, out: &mut dyn Write) -> Result<(), Failure> 
     };
     client.close().await;
     result
+}
+
+async fn sit(g: &Global, id: u64, hold: f64, out: &mut dyn Write) -> Result<(), Failure> {
+    if !(hold.is_finite() && hold >= 0.0) {
+        return Err(Failure::Failed("--hold must be a number of seconds, 0 or more".into()));
+    }
+    let hold = Duration::from_secs_f64(hold);
+    let mut client = join(g).await?;
+    let result = sit_on(&mut client, id, hold, out).await;
+    client.close().await;
+    result
+}
+
+/// Sits, waits for the server to place the avatar and prints where it is.
+async fn sit_on(
+    client: &mut Client,
+    id: u64,
+    hold: Duration,
+    out: &mut dyn Write,
+) -> Result<(), Failure> {
+    let reply = client.request(CBody::Sit(Sit { object_id: id }), REPLY_TIMEOUT).await?;
+    if !matches!(reply.body, Some(SBody::Ack(_))) {
+        return Err(Failure::Failed(format!(
+            "expected Ack, got {}",
+            crate::client::body_name(&reply.body)
+        )));
+    }
+    let me = client.avatar_id();
+    let placed = client
+        .wait_for(REPLY_TIMEOUT, "the seated avatar state", |m| {
+            seated_state(m, me).is_some_and(|t| t.seated_on == id)
+        })
+        .await?;
+    let t = seated_state(&placed, me).unwrap_or_default();
+    emit(
+        out,
+        format!(
+            "sitting on object {id} at {} facing yaw {:.0}",
+            crate::format::vec(&t.position),
+            t.yaw
+        ),
+    );
+    if !hold.is_zero() {
+        tokio::time::sleep(hold).await;
+    }
+    Ok(())
+}
+
+/// The transform of `avatar` in an `AvatarStates` message, if it holds one.
+fn seated_state(
+    m: &tv_proto::v1::ServerMessage,
+    avatar: u64,
+) -> Option<tv_proto::v1::AvatarTransform> {
+    match &m.body {
+        Some(SBody::AvatarStates(s)) => {
+            s.states.iter().find(|e| e.avatar_id == avatar).and_then(|e| e.transform.clone())
+        }
+        _ => None,
+    }
+}
+
+async fn stand(g: &Global, out: &mut dyn Write) -> Result<(), Failure> {
+    let mut client = join(g).await?;
+    let reply = client.request(CBody::Stand(Stand {}), REPLY_TIMEOUT).await;
+    client.close().await;
+    match reply?.body {
+        Some(SBody::Ack(_)) => {
+            emit(out, "standing");
+            Ok(())
+        }
+        other => {
+            Err(Failure::Failed(format!("expected Ack, got {}", crate::client::body_name(&other))))
+        }
+    }
 }
 
 /// The source to save: a file, or stdin for `-`.
@@ -929,6 +1032,13 @@ mod tests {
         };
         assert_eq!(update_message(&a).text, None);
         let Command::Touch { id: 9 } = parse(&["touch", "9"]).command else { panic!() };
+        let Command::Sit { id: 9, hold } = parse(&["sit", "9"]).command else { panic!() };
+        assert_eq!(hold, 0.0);
+        let Command::Sit { id: 4, hold } = parse(&["sit", "4", "--hold", "2.5"]).command else {
+            panic!()
+        };
+        assert_eq!(hold, 2.5);
+        let Command::Stand = parse(&["stand"]).command else { panic!() };
         let Command::Script { script: ScriptCommand::Set { id: 9, file } } =
             parse(&["script", "set", "9", "-"]).command
         else {
@@ -948,6 +1058,29 @@ mod tests {
     }
 
     #[test]
+    fn seats() {
+        let Command::Create(a) = parse(&["create", "--pos", "0,0.4,0", "--seat"]).command else {
+            panic!()
+        };
+        assert!(create_spec(&a).seat);
+        let Command::Create(a) = parse(&["create", "--seat", "false", "--pos", "0,0,0"]).command
+        else {
+            panic!()
+        };
+        assert!(!create_spec(&a).seat);
+        let Command::Create(a) = parse(&["create", "--pos", "0,0,0"]).command else { panic!() };
+        assert!(!create_spec(&a).seat, "not a seat by default");
+        let Command::Update(a) = parse(&["update", "3", "--seat"]).command else { panic!() };
+        assert_eq!(update_message(&a).seat, Some(true));
+        let Command::Update(a) = parse(&["update", "3", "--seat", "false"]).command else {
+            panic!()
+        };
+        assert_eq!(update_message(&a).seat, Some(false));
+        let Command::Update(a) = parse(&["update", "3", "--text", "x"]).command else { panic!() };
+        assert_eq!(update_message(&a).seat, None);
+    }
+
+    #[test]
     fn bad_values_are_usage_errors() {
         for args in [
             &["create"][..],
@@ -958,6 +1091,10 @@ mod tests {
             &["--kind", "robot", "connect"],
             &["touch"],
             &["touch", "x"],
+            &["sit"],
+            &["sit", "x"],
+            &["stand", "3"],
+            &["create", "--pos", "0,0,0", "--seat", "maybe"],
             &["script", "set", "4"],
             &["script", "get"],
             &["script", "frob", "4"],

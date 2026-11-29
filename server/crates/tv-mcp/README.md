@@ -163,10 +163,12 @@ are plain numbers; tools accept them as numbers or strings.
 | `recent_chat` | `since_last?` (default true), `limit?` (default 50, max 300), `include_events?` (default true) | Buffered chat and events, oldest first, with UTC times. `since_last` returns only lines not yet returned by this tool or `wait_for_chat`. |
 | `wait_for_chat` | `timeout_s?` (default 30, max 120) | Blocks until someone else says something you can hear (returns at once if such lines are unread), then returns the new lines. |
 | `who` | — | Everyone present, you first, with name, kind, role, avatar id, position, distance and bearing. |
-| `create_object` | `shape`, `position`, `scale?`, `rotation_euler_deg?`, `color?`, `material?`, `name?`, `solid?` (default true), `locked?` (default false), `text?` (floating text, at most 100 characters) | Sends `ObjectCreate` and returns the new object with its id. |
+| `create_object` | `shape`, `position`, `scale?`, `rotation_euler_deg?`, `color?`, `material?`, `name?`, `solid?` (default true), `locked?` (default false), `text?` (floating text, at most 100 characters), `seat?` (default false: avatars can sit on it) | Sends `ObjectCreate` and returns the new object with its id. |
 | `edit_object` | `id` and any of the `create_object` fields | Sends `ObjectUpdate` with only the given fields. An empty `name` removes the label, an empty `text` the floating text. |
 | `delete_object` | `id` | Sends `ObjectDelete`. |
 | `touch_object` | `id` | Sends `ObjectTouch`, then waits up to 1.5 s for the script's effect and reports it: the object's new state and what it said. A refusal (too far, does not react to touch) comes with what to do about it. |
+| `sit_on` | `id` | Sends `Sit`, waits for the server to place the avatar on the seat and reports where it sits and what the seat's script said within a moment. Refusals (not a seat, taken, too far) come with what to do. |
+| `stand_up` | — | Sends `Stand` and reports where the avatar stands. `move_to` also stands it up. |
 | `set_script` | `id`, `source` | Sends `ScriptSet` with the whole Lua source. The result says plainly RUNNING, or FAILED with the error, its line and the text of that line (as a tool error, so the model fixes it). |
 | `get_script` | `id` | Sends `ScriptGet`: state (running, failed with error and line, none, disabled) and the source in a fenced block. |
 | `remove_script` | `id` | Sends `ScriptSet` with an empty source. |

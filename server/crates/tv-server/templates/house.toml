@@ -513,8 +513,10 @@ color = "#7b4b3a"
 name = "sofa cushion"
 shape = "box"
 position = [-4.34, 0.46, 6.2]
-scale = [0.52, 0.08, 2.3]
+rotation = [0, 90, 0]
+scale = [2.3, 0.08, 0.52]
 color = "#8d5a47"
+seat = true
 
 [[object]]
 name = "coffee table"
@@ -646,6 +648,7 @@ shape = "box"
 position = [2.2, 0.44, 4.75]
 scale = [0.4, 0.04, 0.4]
 color = "#c0392b"
+seat = true
 
 [[object]]
 name = "kitchen chair back"
@@ -667,6 +670,7 @@ shape = "box"
 position = [3, 0.44, 4.75]
 scale = [0.4, 0.04, 0.4]
 color = "#c0392b"
+seat = true
 
 [[object]]
 name = "kitchen chair back"
@@ -1162,8 +1166,10 @@ solid = false
 name = "bench seat"
 shape = "box"
 position = [6.625, 0.445, 6.4]
-scale = [0.45, 0.05, 1.8]
+rotation = [0, -90, 0]
+scale = [1.8, 0.05, 0.45]
 color = "#8a6a4a"
+seat = true
 
 [[object]]
 name = "bench back"

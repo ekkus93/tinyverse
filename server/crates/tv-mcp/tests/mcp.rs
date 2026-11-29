@@ -14,7 +14,7 @@ use tv_proto::v1::{
     observation, server_message::Body as S,
 };
 
-const TOOLS: [&str; 17] = [
+const TOOLS: [&str; 19] = [
     "look",
     "move_to",
     "stop",
@@ -26,6 +26,8 @@ const TOOLS: [&str; 17] = [
     "edit_object",
     "delete_object",
     "touch_object",
+    "sit_on",
+    "stand_up",
     "set_script",
     "get_script",
     "remove_script",
@@ -1030,6 +1032,12 @@ async fn script_help_explains_the_api_without_a_world() {
         "cut to 100 characters",
         "EXAMPLE: a door",
         "EXAMPLE: a button",
+        "on_sit(who)",
+        "on_stand(who)",
+        "who.seated_on",
+        "self.seat",
+        "seat = true",
+        "EXAMPLE: a chair",
     ] {
         assert!(text.contains(want), "script_help lacks {want:?}");
     }
@@ -1367,4 +1375,168 @@ async fn binary_writes_only_json_rpc_to_stdout() {
     let mut err = String::new();
     child.stderr.take().unwrap().read_to_string(&mut err).await.unwrap();
     assert!(err.contains("tv-mcp") && err.contains("starting"), "logs go to stderr: {err}");
+}
+// ------------------------------------------------------------ sitting
+
+/// An `AvatarStates` batch with one entry: avatar `id` at `p`, on `seat`.
+fn sitting_state(id: u64, p: tv_proto::v1::Vec3, seat: u64) -> S {
+    let mut t = transform(p, v(0.0, 0.0, 0.0));
+    t.seated_on = seat;
+    t.yaw = 180.0;
+    t.animation = if seat == 0 { "idle" } else { "sit" }.into();
+    S::AvatarStates(AvatarStates {
+        server_time_ms: 1,
+        states: vec![avatar_states::Entry { avatar_id: id, transform: Some(t) }],
+    })
+}
+
+/// The crate of the default script made a seat.
+fn seat_crate() -> tv_proto::v1::ObjectInfo {
+    let mut o = object(8, ME_USER, "my crate", v(2.0, 0.5, 0.0));
+    o.spec.as_mut().unwrap().seat = true;
+    o
+}
+
+#[tokio::test]
+async fn sit_on_waits_to_be_placed_and_reports_what_the_seat_said() {
+    let mut script = Script::default();
+    script.snapshot.objects[1] = seat_crate();
+    let (_world, mut conn, mut c) = connected_with(script).await;
+    let text = c.ok("list_objects", json!({})).await;
+    assert!(text.contains("a free seat (sit_on)"), "{text}");
+
+    let call = c.start_call("sit_on", json!({"id": 8})).await;
+    let msg = conn.recv().await;
+    assert_eq!(msg.body, Some(C::Sit(tv_proto::v1::Sit { object_id: 8 })));
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    conn.send(0, sitting_state(ME, v(2.0, 1.0, 0.0), 8));
+    let mut said = chat(0, ME_USER, "my crate", 1, "Welcome, Scout");
+    said.sender_object_id = 8;
+    said.sender_kind = tv_proto::v1::ClientKind::Script as i32;
+    conn.send(0, S::ChatMessage(ChatMessage { entry: Some(said) }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert!(
+        text.starts_with("You are sitting on object 8 \"my crate\" at (2, 1, 0), facing 180°."),
+        "{text}"
+    );
+    assert!(text.contains("It said: Welcome, Scout"), "{text}");
+
+    // Everyone's listings say so.
+    let text = c.ok("list_objects", json!({})).await;
+    assert!(text.contains("a seat taken by you"), "{text}");
+    let text = c.ok("who", json!({})).await;
+    assert!(text.contains("facing 180°, sitting on object 8 \"my crate\""), "{text}");
+    let info = c.ok("world_info", json!({})).await;
+    assert!(info.contains("sitting on object 8 \"my crate\""), "{info}");
+
+    // Standing up.
+    let call = c.start_call("stand_up", json!({})).await;
+    let msg = conn.recv().await;
+    assert_eq!(msg.body, Some(C::Stand(tv_proto::v1::Stand {})));
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    conn.send(0, sitting_state(ME, v(2.0, 1.0, 0.0), 0));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert_eq!(text, "You stood up from object 8 \"my crate\" and stand at (2, 1, 0).");
+    let text = c.ok("list_objects", json!({})).await;
+    assert!(text.contains("a free seat (sit_on)"), "{text}");
+
+    // Not sitting: still asks, says so.
+    let call = c.start_call("stand_up", json!({})).await;
+    let msg = conn.recv().await;
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && text.starts_with("You were not sitting"), "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn sit_on_refusals_come_with_what_to_do() {
+    let (_world, mut conn, mut c) = connected().await;
+    for (message, hint) in [
+        ("object 8 is too far away to sit on (more than 10 m)", "move_to to get within 10 m"),
+        ("object 8 is not a seat", "seat=true"),
+        ("seat 8 is taken by Ada", "Pick another seat"),
+    ] {
+        let call = c.start_call("sit_on", json!({"id": 8})).await;
+        let msg = conn.recv().await;
+        conn.send(
+            msg.seq,
+            S::Error(tv_proto::v1::Error {
+                code: ErrorCode::InvalidArgument as i32,
+                message: message.into(),
+            }),
+        );
+        let (text, err) = c.finish_call(call).await;
+        assert!(err && text.contains(message) && text.contains(hint), "{text}");
+    }
+    let text = c.fails("sit_on", json!({})).await;
+    assert!(text.contains("`id` is required"), "{text}");
+    let text = c.fails("stand_up", json!({"id": 8})).await;
+    assert!(text.contains("id"), "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn others_are_seen_sitting_and_seats_are_made_with_create_and_edit() {
+    let mut script = Script::default();
+    script.snapshot.objects[1] = seat_crate();
+    let (_world, mut conn, mut c) = connected_with(script).await;
+    conn.send(0, sitting_state(ADA, v(2.0, 1.0, 0.0), 8));
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let text = c.ok("list_objects", json!({})).await;
+    assert!(text.contains("a seat taken by Ada"), "{text}");
+    let text = c.ok("who", json!({})).await;
+    assert!(text.contains("Ada (human, owner), avatar 3") && text.contains("sitting on object 8"));
+
+    let call = c
+        .start_call(
+            "create_object",
+            json!({"shape": "box", "position": [1, 0.25, 1], "seat": true}),
+        )
+        .await;
+    let msg = conn.recv().await;
+    let Some(C::ObjectCreate(oc)) = msg.body else { panic!("{msg:?}") };
+    let spec = oc.spec.unwrap();
+    assert!(spec.seat);
+    let created = tv_proto::v1::ObjectInfo {
+        id: 20,
+        owner_id: ME_USER.into(),
+        spec: Some(spec),
+        scripted: false,
+        touchable: false,
+    };
+    conn.send(
+        msg.seq,
+        S::ObjectCreated(ObjectCreated { object: Some(created.clone()), by_avatar_id: ME }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && text.contains("a free seat (sit_on)"), "{text}");
+
+    let call = c.start_call("edit_object", json!({"id": 20, "seat": false})).await;
+    let msg = conn.recv().await;
+    let Some(C::ObjectUpdate(u)) = msg.body else { panic!("{msg:?}") };
+    assert_eq!((u.id, u.seat, u.position), (20, Some(false), None));
+    let mut plain = created;
+    plain.spec.as_mut().unwrap().seat = false;
+    conn.send(msg.seq, S::ObjectUpdated(ObjectUpdated { object: Some(plain), by_avatar_id: ME }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && !text.contains("seat"), "{text}");
+
+    // A plain create is not a seat.
+    let call =
+        c.start_call("create_object", json!({"shape": "box", "position": [1, 0.5, 1]})).await;
+    let msg = conn.recv().await;
+    let Some(C::ObjectCreate(oc)) = msg.body else { panic!("{msg:?}") };
+    assert!(!oc.spec.unwrap().seat);
+    conn.send(
+        msg.seq,
+        S::Error(tv_proto::v1::Error {
+            code: ErrorCode::LimitExceeded as i32,
+            message: "x".into(),
+        }),
+    );
+    c.finish_call(call).await;
+    c.shutdown().await;
 }

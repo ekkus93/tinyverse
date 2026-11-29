@@ -96,6 +96,9 @@ pub(crate) fn who_table(lua: &Lua, who: &Who) -> mlua::Result<Table> {
     table.raw_set("name", who.name.as_str())?;
     table.raw_set("kind", kind_name(who.kind))?;
     table.raw_set("position", vec_table(lua, who.position)?)?;
+    if let Some(seat) = who.seated_on {
+        table.raw_set("seated_on", seat)?;
+    }
     Ok(table)
 }
 

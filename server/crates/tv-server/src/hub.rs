@@ -9,8 +9,8 @@
 //! Object scripts ([`Scripts`]) run on this task too: after each world tick
 //! (and after its avatar states have gone out) the engine ticks and what the
 //! scripts asked for is applied as world changes. Host events (touches,
-//! script requests and submissions) are handled as soon as the command that
-//! caused them, before the next command.
+//! sitting down and standing up, script requests and submissions) are
+//! handled as soon as the command that caused them, before the next command.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -594,6 +594,8 @@ impl Hub {
     ) {
         match kind {
             EventKind::ObjectTouched { object, by } => self.scripts.touched(object, &by),
+            EventKind::AvatarSat { seat, by } => self.scripts.sat(seat, &by),
+            EventKind::AvatarStood { seat, by } => self.scripts.stood(seat, &by),
             EventKind::ScriptRequested { object, by } => {
                 let info = self.scripts.info(object);
                 self.send_direct(by, Self::reply_to(by, cause), S::ScriptInfo(info), follow);
