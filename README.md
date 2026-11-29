@@ -136,7 +136,8 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 | Key | Action |
 |---|---|
 | W A S D or arrows | move |
-| Shift | run (full speed while flying) |
+| Shift | run (full speed while flying, faster while swimming) |
+| Caps Lock | run without holding Shift: one press keeps you running, another walks again (the status bar shows Run) |
 | F | fly on or off |
 | Space | jump (not while swimming); up while flying |
 | Ctrl or C | down while flying |

@@ -281,7 +281,9 @@ namespace Tinyverse.Avatars.Tests
                 Assert.That(Play("idle", 0f), Is.EqualTo(HumanClip.Idle));
                 var hipsIdle = Bone(visual.Figure, HumanBodyBones.Hips).localPosition;
                 Assert.That(Play("walk", 1.2f), Is.EqualTo(HumanClip.Walk));
+                Assert.That(Play("walk", 2f), Is.EqualTo(HumanClip.Walk), "the default walk speed");
                 Assert.That(Play("walk", 4f), Is.EqualTo(HumanClip.Jog));
+                Assert.That(Play("run", 6f), Is.EqualTo(HumanClip.Jog), "the default run speed: a run");
                 Assert.That(Play("run", 8f), Is.EqualTo(HumanClip.Sprint));
                 Assert.That(Play("fly", 0f), Is.EqualTo(HumanClip.Hover));
                 Assert.That(Play("fly", 14f), Is.EqualTo(HumanClip.FlyForward));

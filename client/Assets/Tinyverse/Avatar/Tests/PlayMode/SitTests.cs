@@ -311,8 +311,21 @@ namespace Tinyverse.Avatars.Tests
             // And then it walks on normally.
             var start = avatar.transform.position;
             input.Move = Vector2.up;
-            yield return Frames(30);
+            yield return Frames(45);
             Assert.That(avatar.transform.position.z - start.z, Is.GreaterThan(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator CapsLockWhileSeatedSetsTheRunLockWithoutStandingUp()
+        {
+            var seat = new Vector3(0f, 0.45f, 0f);
+            var (avatar, input, stands) = SeatedLocal(seat, 0f, out _);
+            yield return Frames(5);
+            input.ToggleRunLock();
+            yield return Frames(5);
+            Assert.That(avatar.RunLocked, Is.True);
+            Assert.That(avatar.IsSeated, Is.True, "still seated");
+            Assert.That(stands, Is.Empty);
         }
 
         [UnityTest]

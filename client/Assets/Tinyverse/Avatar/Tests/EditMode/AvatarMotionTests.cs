@@ -46,12 +46,14 @@ namespace Tinyverse.Avatars.Tests
         [Test]
         public void ModeSpeeds()
         {
-            Assert.That(AvatarMotion.GroundVelocity(Vector2.up, 0f, false, Limits).magnitude, Is.EqualTo(4f).Within(1e-4f));
-            Assert.That(AvatarMotion.GroundVelocity(Vector2.up, 0f, true, Limits).magnitude, Is.EqualTo(8f).Within(1e-4f));
+            // The defaults of SPEC 16: walk 2, run 6, fly 16 m/s.
+            Assert.That(AvatarMotion.GroundVelocity(Vector2.up, 0f, false, Limits).magnitude, Is.EqualTo(2f).Within(1e-4f));
+            Assert.That(AvatarMotion.GroundVelocity(Vector2.up, 0f, true, Limits).magnitude, Is.EqualTo(6f).Within(1e-4f));
             Assert.That(AvatarMotion.FlyVelocity(Vector2.up, 0f, 0f, true, Limits).magnitude, Is.EqualTo(16f).Within(1e-4f));
             Assert.That(AvatarMotion.FlyVelocity(Vector2.up, 0f, 0f, false, Limits, 0.5f).magnitude, Is.EqualTo(8f).Within(1e-4f));
             Assert.That(AvatarMotion.GroundVelocity(Vector2.zero, 0f, true, Limits), Is.EqualTo(Vector3.zero));
-            Assert.That(Limits.SpeedFor(MoveKind.Run), Is.EqualTo(8f));
+            Assert.That(Limits.SpeedFor(MoveKind.Run), Is.EqualTo(6f));
+            Assert.That(Limits.SpeedFor(MoveKind.Walk), Is.EqualTo(2f));
         }
 
         [Test]
@@ -118,11 +120,14 @@ namespace Tinyverse.Avatars.Tests
         [Test]
         public void ReportedModeIsTheTrueMode()
         {
-            Assert.That(AvatarMotion.ClassifyMode(3.9f, false, false, Limits), Is.EqualTo(MoveKind.Walk));
-            Assert.That(AvatarMotion.ClassifyMode(4f, false, false, Limits), Is.EqualTo(MoveKind.Walk), "walking (or a walking jump or fall)");
+            Assert.That(AvatarMotion.ClassifyMode(1.9f, false, false, Limits), Is.EqualTo(MoveKind.Walk));
+            Assert.That(AvatarMotion.ClassifyMode(2f, false, false, Limits), Is.EqualTo(MoveKind.Walk), "walking (or a walking jump or fall)");
             Assert.That(AvatarMotion.ClassifyMode(0f, false, false, Limits), Is.EqualTo(MoveKind.Walk), "falling straight down");
             Assert.That(AvatarMotion.ClassifyMode(0f, false, true, Limits), Is.EqualTo(MoveKind.Run));
-            Assert.That(AvatarMotion.ClassifyMode(7.5f, false, false, Limits), Is.EqualTo(MoveKind.Run), "airborne from a running jump, Shift released");
+            Assert.That(AvatarMotion.ClassifyMode(AvatarWater.SwimRunSpeed, false, false, Limits), Is.EqualTo(MoveKind.Run),
+                "swimming at the swim-run speed (3 m/s, above the 2 m/s walk limit) reports Run, not Walk at the edge of the server's allowance");
+            Assert.That(AvatarMotion.ClassifyMode(AvatarWater.SwimSpeed, false, false, Limits), Is.EqualTo(MoveKind.Walk), "plain swimming is within the walk limit");
+            Assert.That(AvatarMotion.ClassifyMode(5.5f, false, false, Limits), Is.EqualTo(MoveKind.Run), "airborne from a running jump, Shift released");
             Assert.That(AvatarMotion.ClassifyMode(0f, true, false, Limits), Is.EqualTo(MoveKind.Fly));
             Assert.That(AvatarMotion.ClassifyMode(0f, true, true, Limits), Is.EqualTo(MoveKind.Fly));
         }
@@ -131,9 +136,9 @@ namespace Tinyverse.Avatars.Tests
         public void AnimationHints()
         {
             Assert.That(AvatarMotion.AnimationFor(false, true, 0f, Limits), Is.EqualTo("idle"));
-            Assert.That(AvatarMotion.AnimationFor(false, true, 4f, Limits), Is.EqualTo("walk"));
-            Assert.That(AvatarMotion.AnimationFor(false, true, 8f, Limits), Is.EqualTo("run"));
-            Assert.That(AvatarMotion.AnimationFor(false, false, 4f, Limits), Is.EqualTo("fall"));
+            Assert.That(AvatarMotion.AnimationFor(false, true, 2f, Limits), Is.EqualTo("walk"));
+            Assert.That(AvatarMotion.AnimationFor(false, true, 6f, Limits), Is.EqualTo("run"));
+            Assert.That(AvatarMotion.AnimationFor(false, false, 2f, Limits), Is.EqualTo("fall"));
             Assert.That(AvatarMotion.AnimationFor(true, false, 0f, Limits), Is.EqualTo("fly"));
         }
 

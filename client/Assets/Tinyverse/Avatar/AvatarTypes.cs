@@ -103,11 +103,14 @@ namespace Tinyverse.Avatars
         public float WalkSpeed, RunSpeed, FlySpeed;
         public Vector3 BoundsMin, BoundsMax;
 
-        /// <summary>The server defaults: walk 4, run 8, fly 16 m/s; bounds ±1000 m horizontally, −100…500 m vertically.</summary>
+        /// <summary>
+        /// The server defaults (SPEC 16): walk 2, run 6, fly 16 m/s; bounds ±1000 m horizontally, −100…500 m
+        /// vertically. Used until the server's Welcome gives the world's own limits.
+        /// </summary>
         public static MoveLimits Default => new MoveLimits
         {
-            WalkSpeed = 4f,
-            RunSpeed = 8f,
+            WalkSpeed = 2f,
+            RunSpeed = 6f,
             FlySpeed = 16f,
             BoundsMin = new Vector3(-1000f, -100f, -1000f),
             BoundsMax = new Vector3(1000f, 500f, 1000f),

@@ -41,6 +41,19 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void StatusBar_SaysRunWhileRunningIsOn()
+        {
+            // Shift held or the Caps Lock run lock: Run, standing still too, so the lock's state is always visible.
+            Assert.AreEqual(UI.MoveMode.Run, WorldSession.StatusMoveMode(false, MoveKind.Walk, running: true));
+            Assert.AreEqual(UI.MoveMode.Run, WorldSession.StatusMoveMode(false, MoveKind.Run, running: true));
+            Assert.AreEqual(UI.MoveMode.Walk, WorldSession.StatusMoveMode(false, MoveKind.Walk, running: false));
+            Assert.AreEqual(UI.MoveMode.Run, WorldSession.StatusMoveMode(false, MoveKind.Run, running: false), "still slowing down from a run");
+            // The other states win.
+            Assert.AreEqual(UI.MoveMode.Fly, WorldSession.StatusMoveMode(false, MoveKind.Fly, running: true));
+            Assert.AreEqual(UI.MoveMode.Sit, WorldSession.StatusMoveMode(true, MoveKind.Walk, running: true));
+        }
+
+        [Test]
         public void Update_CarriesSeatOnlyWhenItChanged()
         {
             var a = Chair(false);

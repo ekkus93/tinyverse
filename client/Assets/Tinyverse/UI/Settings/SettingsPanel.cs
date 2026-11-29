@@ -17,6 +17,7 @@ namespace Tinyverse.UI
         {
             ("W A S D", "Move"),
             ("Shift", "Run"),
+            ("Caps Lock", "Run without holding Shift (on / off)"),
             ("F", "Toggle fly"),
             ("Space / Ctrl", "Up / down while flying"),
             ("Right mouse drag", "Look around"),
