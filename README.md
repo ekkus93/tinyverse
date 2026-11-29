@@ -8,13 +8,13 @@ same network protocol. Everyone has an avatar, walks or flies around, chats, and
 with primitive shapes (boxes, spheres, cylinders, cones, wedges, planes). Everything
 built is saved on the host's disk.
 
-![In the world: your avatar running past a row of shapes, two AI agents nearby, and the chat](docs/images/in-world.png)
+![In the world: your avatar walking beside two AI agents, a row of shapes, the Walk chip in the status bar, and the chat](docs/images/in-world.png)
 
-![A short clip: walking, running and flying around the world](docs/images/demo.gif)
+![A short clip: walking among AI agents, running, jumping, flying low over the ground and landing, then sitting down on a bench in the town square](docs/images/demo.gif)
 
 The same clip as a video: [`docs/images/demo.mp4`](docs/images/demo.mp4).
 
-![Build mode: a selected sphere and the build panel](docs/images/build-mode.png)
+![Build mode: a box selected with the rotate gizmo, and the build panel with its selection bar](docs/images/build-mode.png)
 
 ![The avatars: four body builds and the two classic figures, front and side](docs/images/avatars.png)
 
@@ -102,7 +102,7 @@ owner and are locked, so visitors cannot take the place apart, but you can chang
 ![The house template: a small house with a pitched roof behind a garden fence](docs/images/template-house.jpg)
 ![The town template: a square with a fountain among coloured houses and shops](docs/images/template-town.jpg)
 ![The island template: a sandy island with palms and a hut, seen from the end of the jetty](docs/images/template-island.jpg)
-![The teaparty template: a long table laid with teapots and cups, with the March Hare, the Dormouse and the Hatter seated behind it](docs/images/template-teaparty.jpg)
+![The teaparty template: a long table laid with teapots and cups, with the March Hare, the Dormouse and the Hatter seated behind it and their floating labels](docs/images/template-teaparty.jpg)
 
 ## Join a world
 
@@ -186,7 +186,7 @@ objects the person asking may edit themselves. It needs an Anthropic API key on 
 see `agents/README.md`.
 
 ![The house's front door, outlined under the pointer: click it and it slides open](docs/images/script-door.jpg)
-![The build panel with the door's script in the editor](docs/images/script-editor.jpg)
+![The build panel with the door selected: the selection bar says its script is running, and the script is in the editor](docs/images/script-editor.jpg)
 
 A door that slides aside when touched and closes by itself five seconds later:
 
