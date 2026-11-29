@@ -630,7 +630,9 @@ end
 
 ## 15. Sitting
 
-Status: approved on 2026-11-28; built as milestone M6 in `docs/TODO.md`.
+Status: built on 2026-11-28 as milestone M6 in `docs/TODO.md`. The seat point
+of a tilted object is the point on its box straight above its centre. The
+exact messages and the Lua additions are in `docs/AGENT_API.md`.
 
 ### 15.1 What it is
 
