@@ -39,6 +39,10 @@ pub enum Line {
     Touch {
         id: u64,
     },
+    Sit {
+        id: u64,
+    },
+    Stand,
     ScriptGet {
         id: u64,
     },
@@ -71,6 +75,8 @@ commands:
   /delete <id>                             delete an object
   /text <id> [text]                        set an object's floating text (none clears it)
   /touch <id>                              touch an object, as a click does
+  /sit <id>                                sit on a seat (moving stands you up)
+  /stand                                   stand up from a seat
   /script <id>                             show an object's script and its state
   /script <id> set <file.lua>              give an object a script from a file
   /script <id> remove                      remove an object's script
@@ -168,6 +174,14 @@ pub fn parse_line(line: &str) -> Result<Line, String> {
         "touch" => match args.as_slice() {
             [i] => Ok(Line::Touch { id: id(i)? }),
             _ => Err("usage: /touch <id>".into()),
+        },
+        "sit" => match args.as_slice() {
+            [i] => Ok(Line::Sit { id: id(i)? }),
+            _ => Err("usage: /sit <id>".into()),
+        },
+        "stand" => match args.as_slice() {
+            [] => Ok(Line::Stand),
+            _ => Err("usage: /stand".into()),
         },
         "script" => {
             const USAGE: &str = "usage: /script <id> [set <file.lua> | remove]";
@@ -306,6 +320,11 @@ mod tests {
         assert_eq!(parse_line("/touch 7"), Ok(Line::Touch { id: 7 }));
         assert!(parse_line("/touch").is_err());
         assert!(parse_line("/touch 7 8").is_err());
+        assert_eq!(parse_line("/sit 7"), Ok(Line::Sit { id: 7 }));
+        assert!(parse_line("/sit").is_err());
+        assert!(parse_line("/sit x").is_err());
+        assert_eq!(parse_line("/stand"), Ok(Line::Stand));
+        assert!(parse_line("/stand 7").is_err());
         assert_eq!(parse_line("/script 7"), Ok(Line::ScriptGet { id: 7 }));
         assert_eq!(
             parse_line("/script 7 set my door.lua"),

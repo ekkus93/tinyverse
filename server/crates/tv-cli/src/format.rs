@@ -123,23 +123,29 @@ impl Roster {
     }
 }
 
-/// `Ada (avatar 3, human, builder) at (1.00, 0.00, -2.50)`.
+/// `Ada (avatar 3, human, builder) at (1.00, 0.00, -2.50)`, with
+/// `sitting on object 7` at the end while seated.
 pub fn avatar_line(a: &AvatarInfo) -> String {
     let pos = a.transform.as_ref().map(|t| vec(&t.position)).unwrap_or_else(|| "?".into());
-    format!(
+    let mut line = format!(
         "{} (avatar {}, {}, {}, user {}) at {pos}",
         a.name,
         a.id,
         kind_name(a.kind),
         role_name(a.role),
         a.user_id
-    )
+    );
+    if let Some(seat) = a.transform.as_ref().map(|t| t.seated_on).filter(|s| *s != 0) {
+        line += &format!(" sitting on object {seat}");
+    }
+    line
 }
 
 /// `object 7 box "door" at (..) rot (..) scale (..) #ff0000 glossy solid locked
-/// scripted touchable owner u text "Open me"`. `scripted` means the object has
-/// a script (running or failed), `touchable` that touching it does something;
-/// the floating text comes last, quoted with escapes.
+/// scripted touchable seat owner u text "Open me"`. `scripted` means the
+/// object has a script (running or failed), `touchable` that touching it does
+/// something, `seat` that avatars can sit on it; the floating text comes
+/// last, quoted with escapes.
 pub fn object_line(o: &ObjectInfo) -> String {
     let s = o.spec.clone().unwrap_or_default();
     let mut line = format!("object {} {}", o.id, shape_name(s.shape));
@@ -169,6 +175,9 @@ pub fn object_line(o: &ObjectInfo) -> String {
     }
     if o.touchable {
         line += " touchable";
+    }
+    if s.seat {
+        line += " seat";
     }
     line += &format!(" owner {}", o.owner_id);
     if !s.text.is_empty() {
@@ -221,6 +230,9 @@ fn transform_line(t: &Option<AvatarTransform>) -> String {
     let mut s = format!("{} yaw {:.0} {}", vec(&t.position), t.yaw, mode_name(t.move_mode));
     if !t.animation.is_empty() {
         s += &format!(" \"{}\"", t.animation);
+    }
+    if t.seated_on != 0 {
+        s += &format!(" sitting on object {}", t.seated_on);
     }
     s
 }
@@ -422,6 +434,25 @@ mod tests {
     }
 
     #[test]
+    fn seated_avatars_say_where_they_sit() {
+        let mut a = AvatarInfo {
+            id: 3,
+            name: "Ada".into(),
+            transform: Some(AvatarTransform {
+                animation: "sit".into(),
+                seated_on: 7,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(avatar_line(&a).ends_with(" sitting on object 7"), "{}", avatar_line(&a));
+        assert!(transform_line(&a.transform).ends_with("\"sit\" sitting on object 7"));
+        a.transform.as_mut().unwrap().seated_on = 0;
+        assert!(!avatar_line(&a).contains("sitting"));
+        assert!(!transform_line(&a.transform).contains("sitting"));
+    }
+
+    #[test]
     fn objects_speak_as_scripts_and_show_text_and_flags() {
         let e = ChatEntry {
             sender_name: "door".into(),
@@ -445,6 +476,9 @@ mod tests {
         };
         let line = object_line(&o);
         assert!(line.ends_with(" scripted touchable owner u text \"Push\\n\\\"me\\\"\""), "{line}");
+        let mut seat = o.clone();
+        seat.spec.as_mut().unwrap().seat = true;
+        assert!(object_line(&seat).contains(" touchable seat owner u"), "{}", object_line(&seat));
         let plain = ObjectInfo { scripted: false, touchable: false, ..o };
         let mut plain = plain;
         plain.spec.as_mut().unwrap().text.clear();
