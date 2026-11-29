@@ -96,11 +96,13 @@ owner and are locked, so visitors cannot take the place apart, but you can chang
 | `house` | A small house with four rooms under a pitched roof, in a fenced garden with a pond and trees. |
 | `town` | A town square with a fountain, trees, benches and street lamps among houses and shops. |
 | `island` | A sandy island with palms, a thatched hut, a campfire and a jetty, in the sea: walk out past the sand and you swim. |
+| `teaparty` | The Mad Tea-Party from *Alice's Adventures in Wonderland*: a long table under a tree with the Hatter, the March Hare and the sleeping Dormouse. 37 of its objects are scripted: click the hat, the Dormouse, the red teapot, the bell or the Drink Me bottle, or say "riddle" or "wine". An AI built it through `tv-mcp`. |
 
 ![The room template: a living room with a sofa, a dining table, shelves and big windows](docs/images/template-room.jpg)
 ![The house template: a small house with a pitched roof behind a garden fence](docs/images/template-house.jpg)
 ![The town template: a square with a fountain among coloured houses and shops](docs/images/template-town.jpg)
 ![The island template: a sandy island with palms and a hut, seen from the end of the jetty](docs/images/template-island.jpg)
+![The teaparty template: a long table laid with teapots and cups, with the March Hare, the Dormouse and the Hatter seated behind it](docs/images/template-teaparty.jpg)
 
 ## Join a world
 

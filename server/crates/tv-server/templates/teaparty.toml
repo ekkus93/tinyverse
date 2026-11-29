@@ -1,0 +1,2173 @@
+# The teaparty template: the Mad Tea-Party from Lewis Carroll's "Alice's
+# Adventures in Wonderland" (1865, public domain), with scripted guests.
+# Built in a running world by an AI builder through tv-mcp, then exported;
+# the scripts are in templates/teaparty/. The format is described in
+# src/template.rs.
+title = "Mad Tea-Party"
+description = "A long table under a tree, laid for far too many, with the Hatter, the March Hare and the sleeping Dormouse. Click the hat, the Dormouse, the teapot, the bell and the Drink Me bottle, or say \"riddle\" or \"wine\"."
+
+[world]
+name = "A Mad Tea-Party"
+description = "A table set out under a tree. No room! No room!"
+spawn_point = [0, 0, -9]
+ground_size = 128
+ground = "grass"
+time_of_day = 16
+
+[[object]]
+name = "Table top"
+shape = "box"
+position = [0, 0.76, 1]
+scale = [8, 0.08, 1.4]
+color = "#8b5a2b"
+
+[[object]]
+name = "Tablecloth"
+shape = "box"
+position = [0, 0.81, 1]
+scale = [8.2, 0.02, 1.6]
+color = "#fbf7ee"
+
+[[object]]
+name = "Tablecloth drape (front)"
+shape = "box"
+position = [0, 0.72, 0.2]
+scale = [8.2, 0.2, 0.02]
+color = "#fbf7ee"
+
+[[object]]
+name = "Tablecloth drape (back)"
+shape = "box"
+position = [0, 0.72, 1.8]
+scale = [8.2, 0.2, 0.02]
+color = "#fbf7ee"
+
+[[object]]
+name = "Tablecloth drape (west end)"
+shape = "box"
+position = [-4.1, 0.72, 1]
+scale = [0.02, 0.2, 1.6]
+color = "#fbf7ee"
+
+[[object]]
+name = "Tablecloth drape (east end)"
+shape = "box"
+position = [4.1, 0.72, 1]
+scale = [0.02, 0.2, 1.6]
+color = "#fbf7ee"
+
+[[object]]
+name = "Table leg"
+shape = "box"
+position = [-3.8, 0.36, 0.45]
+scale = [0.12, 0.72, 0.12]
+color = "#6e4420"
+
+[[object]]
+name = "Table leg"
+shape = "box"
+position = [-3.8, 0.36, 1.55]
+scale = [0.12, 0.72, 0.12]
+color = "#6e4420"
+
+[[object]]
+name = "Table leg"
+shape = "box"
+position = [0, 0.36, 0.45]
+scale = [0.12, 0.72, 0.12]
+color = "#6e4420"
+
+[[object]]
+name = "Table leg"
+shape = "box"
+position = [0, 0.36, 1.55]
+scale = [0.12, 0.72, 0.12]
+color = "#6e4420"
+
+[[object]]
+name = "Table leg"
+shape = "box"
+position = [3.8, 0.36, 0.45]
+scale = [0.12, 0.72, 0.12]
+color = "#6e4420"
+
+[[object]]
+name = "Table leg"
+shape = "box"
+position = [3.8, 0.36, 1.55]
+scale = [0.12, 0.72, 0.12]
+color = "#6e4420"
+
+[[object]]
+name = "Table runner"
+shape = "plane"
+position = [0, 0.823, 1]
+scale = [8.2, 1, 0.45]
+color = "#d64545"
+
+[[object]]
+name = "Tree trunk"
+shape = "cylinder"
+position = [0.8, 2.9, 4.6]
+scale = [1.1, 5.8, 1.1]
+color = "#6b4a2b"
+
+[[object]]
+name = "Tree branch (west)"
+shape = "cylinder"
+position = [-0.6, 5, 3.8]
+rotation = [15, 0, 45]
+scale = [0.45, 3.2, 0.45]
+color = "#6b4a2b"
+
+[[object]]
+name = "Tree branch (east)"
+shape = "cylinder"
+position = [2.2, 5.1, 4]
+rotation = [12, 0, -45]
+scale = [0.4, 3, 0.4]
+color = "#6b4a2b"
+
+[[object]]
+name = "Tree root"
+shape = "sphere"
+position = [0.1, 0.1, 4.6]
+scale = [1.4, 0.4, 0.5]
+color = "#5e3f24"
+
+[[object]]
+name = "Tree root"
+shape = "sphere"
+position = [1.3, 0.1, 4.2]
+rotation = [0, -50, 0]
+scale = [1.2, 0.4, 0.5]
+color = "#5e3f24"
+
+[[object]]
+name = "Tree root"
+shape = "sphere"
+position = [1, 0.1, 5.2]
+rotation = [0, 70, 0]
+scale = [1.2, 0.4, 0.5]
+color = "#5e3f24"
+
+[[object]]
+name = "Tree canopy"
+shape = "sphere"
+position = [0.6, 6.9, 3.4]
+scale = [7, 4.2, 6]
+color = "#3f8f3a"
+solid = false
+
+[[object]]
+name = "Tree canopy"
+shape = "sphere"
+position = [-2.7, 6.1, 2.5]
+scale = [4.2, 3.2, 4]
+color = "#4fa046"
+solid = false
+
+[[object]]
+name = "Tree canopy"
+shape = "sphere"
+position = [3.9, 6.3, 2.8]
+scale = [4.5, 3.4, 4.2]
+color = "#3a8034"
+solid = false
+
+[[object]]
+name = "Tree canopy"
+shape = "sphere"
+position = [0.8, 8.6, 4.6]
+scale = [5, 3.2, 4.5]
+color = "#57a84c"
+solid = false
+
+[[object]]
+name = "March Hare's house"
+shape = "box"
+position = [-10, 1.6, 13]
+scale = [5, 3.2, 4]
+color = "#f0dcc0"
+
+[[object]]
+name = "Fur-thatched roof (front)"
+shape = "wedge"
+position = [-10, 4.2, 11.85]
+rotation = [0, -180, 0]
+scale = [5.6, 2, 2.3]
+color = "#9b7653"
+
+[[object]]
+name = "Fur-thatched roof (back)"
+shape = "wedge"
+position = [-10, 4.2, 14.15]
+scale = [5.6, 2, 2.3]
+color = "#9b7653"
+
+[[object]]
+name = "House door"
+shape = "box"
+position = [-10, 0.95, 10.96]
+scale = [1, 1.9, 0.1]
+color = "#2f6b8a"
+text = "The March Hare's House"
+
+[[object]]
+name = "Door knob"
+shape = "sphere"
+position = [-9.65, 0.95, 10.89]
+scale = [0.1, 0.1, 0.1]
+color = "#ffd700"
+material = "metal"
+
+[[object]]
+name = "House window"
+shape = "box"
+position = [-11.7, 1.9, 10.97]
+scale = [0.9, 0.9, 0.08]
+color = "#9fd3ea"
+material = "glass"
+
+[[object]]
+name = "House window"
+shape = "box"
+position = [-8.3, 1.9, 10.97]
+scale = [0.9, 0.9, 0.08]
+color = "#9fd3ea"
+material = "glass"
+
+[[object]]
+name = "Window frame"
+shape = "box"
+position = [-11.7, 1.9, 10.99]
+scale = [1.1, 1.1, 0.05]
+color = "#ffffff"
+
+[[object]]
+name = "Window frame"
+shape = "box"
+position = [-8.3, 1.9, 10.99]
+scale = [1.1, 1.1, 0.05]
+color = "#ffffff"
+
+[[object]]
+name = "Ear chimney (left)"
+shape = "sphere"
+position = [-11.3, 6.3, 13]
+rotation = [0, 0, 12]
+scale = [0.75, 2.6, 0.45]
+color = "#a88a6e"
+
+[[object]]
+name = "Ear chimney (right)"
+shape = "sphere"
+position = [-8.7, 6.3, 13]
+rotation = [0, 0, -12]
+scale = [0.75, 2.6, 0.45]
+color = "#a88a6e"
+
+[[object]]
+name = "Ear chimney lining"
+shape = "sphere"
+position = [-11.33, 6.35, 12.78]
+rotation = [0, 0, 12]
+scale = [0.42, 2, 0.1]
+color = "#f2a7b5"
+
+[[object]]
+name = "Ear chimney lining"
+shape = "sphere"
+position = [-8.67, 6.35, 12.78]
+rotation = [0, 0, -12]
+scale = [0.42, 2, 0.1]
+color = "#f2a7b5"
+
+[[object]]
+name = "Fur tuft"
+shape = "sphere"
+position = [-12.3, 3.25, 10.8]
+scale = [1.3, 0.45, 0.6]
+color = "#b08b65"
+
+[[object]]
+name = "Fur tuft"
+shape = "sphere"
+position = [-11.1, 3.22, 10.75]
+scale = [1.3, 0.45, 0.6]
+color = "#8f6a48"
+
+[[object]]
+name = "Fur tuft"
+shape = "sphere"
+position = [-9.9, 3.25, 10.8]
+scale = [1.3, 0.45, 0.6]
+color = "#b08b65"
+
+[[object]]
+name = "Fur tuft"
+shape = "sphere"
+position = [-8.7, 3.22, 10.75]
+scale = [1.3, 0.45, 0.6]
+color = "#8f6a48"
+
+[[object]]
+name = "Fur tuft"
+shape = "sphere"
+position = [-7.6, 3.25, 10.8]
+scale = [1.2, 0.45, 0.6]
+color = "#b08b65"
+
+[[object]]
+name = "Fur tuft (ridge)"
+shape = "sphere"
+position = [-12, 5.2, 13]
+scale = [1.6, 0.6, 0.8]
+color = "#c09a72"
+
+[[object]]
+name = "Fur tuft (ridge)"
+shape = "sphere"
+position = [-10, 5.2, 13]
+scale = [1.8, 0.6, 0.8]
+color = "#c09a72"
+
+[[object]]
+name = "Fur tuft (ridge)"
+shape = "sphere"
+position = [-8, 5.2, 13]
+scale = [1.6, 0.6, 0.8]
+color = "#c09a72"
+
+[[object]]
+name = "Fur tuft"
+shape = "sphere"
+position = [-11, 4.3, 11.9]
+rotation = [-40, 0, 0]
+scale = [1.2, 0.4, 0.7]
+color = "#a8825c"
+
+[[object]]
+name = "Fur tuft"
+shape = "sphere"
+position = [-9, 4.3, 11.9]
+rotation = [-40, 0, 0]
+scale = [1.2, 0.4, 0.7]
+color = "#a8825c"
+
+[[object]]
+name = "Hedge bush"
+shape = "sphere"
+position = [-13.2, 0.6, 11.4]
+scale = [1.4, 1.2, 1.2]
+color = "#2f7d32"
+
+[[object]]
+name = "Hedge bush"
+shape = "sphere"
+position = [-6.8, 0.6, 11.4]
+scale = [1.4, 1.2, 1.2]
+color = "#2f7d32"
+
+[[object]]
+name = "Doorstep"
+shape = "box"
+position = [-10, 0.08, 10.7]
+scale = [1.4, 0.16, 0.5]
+color = "#9e9e9e"
+
+[[object]]
+name = "Hare's chair seat"
+shape = "box"
+position = [1.9, 0.42, 2.15]
+scale = [0.5, 0.06, 0.5]
+color = "#7b4fa0"
+
+[[object]]
+name = "Hare's chair back"
+shape = "box"
+position = [1.9, 0.8, 2.42]
+scale = [0.5, 0.7, 0.06]
+color = "#7b4fa0"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [1.69, 0.195, 1.94]
+scale = [0.06, 0.39, 0.06]
+color = "#5a3678"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [2.11, 0.195, 1.94]
+scale = [0.06, 0.39, 0.06]
+color = "#5a3678"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [1.69, 0.195, 2.36]
+scale = [0.06, 0.39, 0.06]
+color = "#5a3678"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [2.11, 0.195, 2.36]
+scale = [0.06, 0.39, 0.06]
+color = "#5a3678"
+
+[[object]]
+name = "Dormouse's stool seat"
+shape = "cylinder"
+position = [2.7, 0.41, 2.15]
+scale = [0.42, 0.08, 0.42]
+color = "#e8862a"
+
+[[object]]
+name = "Stool pedestal"
+shape = "cylinder"
+position = [2.7, 0.185, 2.15]
+scale = [0.1, 0.37, 0.1]
+color = "#9c5a18"
+
+[[object]]
+name = "Dormouse's cushion"
+shape = "sphere"
+position = [2.7, 0.49, 2.15]
+scale = [0.4, 0.12, 0.4]
+color = "#3c9a5f"
+
+[[object]]
+name = "Hatter's chair seat"
+shape = "box"
+position = [3.5, 0.42, 2.15]
+scale = [0.5, 0.06, 0.5]
+color = "#e86aa6"
+
+[[object]]
+name = "Hatter's chair back"
+shape = "box"
+position = [3.5, 0.9, 2.42]
+scale = [0.5, 0.9, 0.06]
+color = "#e86aa6"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [3.29, 0.195, 1.94]
+scale = [0.06, 0.39, 0.06]
+color = "#b8467e"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [3.71, 0.195, 1.94]
+scale = [0.06, 0.39, 0.06]
+color = "#b8467e"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [3.29, 0.195, 2.36]
+scale = [0.06, 0.39, 0.06]
+color = "#b8467e"
+
+[[object]]
+name = "Chair leg"
+shape = "box"
+position = [3.71, 0.195, 2.36]
+scale = [0.06, 0.39, 0.06]
+color = "#b8467e"
+
+[[object]]
+name = "Red chair seat"
+shape = "box"
+position = [-3.4, 0.42, 2.15]
+scale = [0.5, 0.06, 0.5]
+color = "#c8402f"
+
+[[object]]
+name = "Red chair back (top rail)"
+shape = "box"
+position = [-3.4, 1.05, 2.42]
+scale = [0.56, 0.12, 0.06]
+color = "#c8402f"
+
+[[object]]
+name = "Red chair back (rail)"
+shape = "box"
+position = [-3.4, 0.78, 2.42]
+scale = [0.5, 0.1, 0.05]
+color = "#c8402f"
+
+[[object]]
+name = "Red chair post"
+shape = "box"
+position = [-3.64, 0.56, 2.38]
+scale = [0.06, 1.12, 0.06]
+color = "#8e2a1e"
+
+[[object]]
+name = "Red chair post"
+shape = "box"
+position = [-3.16, 0.56, 2.38]
+scale = [0.06, 1.12, 0.06]
+color = "#8e2a1e"
+
+[[object]]
+name = "Red chair front legs"
+shape = "box"
+position = [-3.4, 0.195, 1.94]
+scale = [0.48, 0.39, 0.06]
+color = "#8e2a1e"
+
+[[object]]
+name = "Blue stool seat"
+shape = "cylinder"
+position = [-2.2, 0.41, 2.15]
+scale = [0.46, 0.08, 0.46]
+color = "#3f6fd1"
+
+[[object]]
+name = "Blue stool pedestal"
+shape = "cylinder"
+position = [-2.2, 0.2, 2.15]
+scale = [0.1, 0.38, 0.1]
+color = "#27467f"
+
+[[object]]
+name = "Blue stool base"
+shape = "cylinder"
+position = [-2.2, 0.02, 2.15]
+scale = [0.36, 0.04, 0.36]
+color = "#27467f"
+
+[[object]]
+name = "Green throne base"
+shape = "box"
+position = [-1, 0.2, 2.15]
+scale = [0.56, 0.4, 0.5]
+color = "#1f6b43"
+
+[[object]]
+name = "Green throne cushion"
+shape = "box"
+position = [-1, 0.43, 2.13]
+scale = [0.52, 0.08, 0.48]
+color = "#e8c547"
+
+[[object]]
+name = "Green throne back"
+shape = "box"
+position = [-1, 0.95, 2.43]
+scale = [0.56, 1.1, 0.08]
+color = "#2e8b57"
+
+[[object]]
+name = "Throne finial"
+shape = "sphere"
+position = [-1, 1.58, 2.43]
+scale = [0.16, 0.16, 0.16]
+color = "#ffd700"
+material = "metal"
+
+[[object]]
+name = "Yellow chair seat"
+shape = "cylinder"
+position = [0.2, 0.42, 2.15]
+scale = [0.48, 0.06, 0.48]
+color = "#e8c22e"
+
+[[object]]
+name = "Yellow chair round back"
+shape = "cylinder"
+position = [0.2, 0.88, 2.4]
+rotation = [90, 0, 0]
+scale = [0.5, 0.05, 0.5]
+color = "#e8c22e"
+
+[[object]]
+name = "Yellow chair legs (left)"
+shape = "box"
+position = [0, 0.4, 2.36]
+scale = [0.05, 0.8, 0.05]
+color = "#a8861a"
+
+[[object]]
+name = "Yellow chair legs (right)"
+shape = "box"
+position = [0.4, 0.4, 2.36]
+scale = [0.05, 0.8, 0.05]
+color = "#a8861a"
+
+[[object]]
+name = "Yellow chair front legs"
+shape = "box"
+position = [0.2, 0.2, 1.95]
+scale = [0.4, 0.39, 0.05]
+color = "#a8861a"
+
+[[object]]
+name = "Wicker chair seat"
+shape = "box"
+position = [-2.8, 0.415, -0.15]
+scale = [0.52, 0.07, 0.5]
+color = "#c9a66b"
+
+[[object]]
+name = "Wicker chair side"
+shape = "box"
+position = [-3.04, 0.21, -0.15]
+scale = [0.05, 0.42, 0.5]
+color = "#a8854e"
+
+[[object]]
+name = "Wicker chair side"
+shape = "box"
+position = [-2.56, 0.21, -0.15]
+scale = [0.05, 0.42, 0.5]
+color = "#a8854e"
+
+[[object]]
+name = "Wicker chair back"
+shape = "box"
+position = [-2.8, 0.77, -0.42]
+scale = [0.52, 0.65, 0.06]
+color = "#c9a66b"
+
+[[object]]
+name = "Teal stool seat"
+shape = "cylinder"
+position = [-0.9, 0.42, -0.15]
+scale = [0.44, 0.06, 0.44]
+color = "#2bb3a3"
+
+[[object]]
+name = "Teal stool base"
+shape = "cone"
+position = [-0.9, 0.2, -0.15]
+scale = [0.36, 0.4, 0.36]
+color = "#1b7a6f"
+
+[[object]]
+name = "Rocking chair seat"
+shape = "box"
+position = [1, 0.42, -0.15]
+scale = [0.5, 0.06, 0.48]
+color = "#e07b39"
+
+[[object]]
+name = "Rocking chair back"
+shape = "box"
+position = [1, 0.82, -0.45]
+rotation = [-10, 0, 0]
+scale = [0.5, 0.8, 0.06]
+color = "#e07b39"
+
+[[object]]
+name = "Rocking chair side"
+shape = "box"
+position = [0.77, 0.24, -0.15]
+scale = [0.05, 0.36, 0.42]
+color = "#a8542a"
+
+[[object]]
+name = "Rocking chair side"
+shape = "box"
+position = [1.23, 0.24, -0.15]
+scale = [0.05, 0.36, 0.42]
+color = "#a8542a"
+
+[[object]]
+name = "Rocker"
+shape = "cylinder"
+position = [0.77, 0.04, -0.15]
+rotation = [90, 0, 0]
+scale = [0.06, 0.9, 0.06]
+color = "#7a3b1c"
+
+[[object]]
+name = "Rocker"
+shape = "cylinder"
+position = [1.23, 0.04, -0.15]
+rotation = [90, 0, 0]
+scale = [0.06, 0.9, 0.06]
+color = "#7a3b1c"
+
+[[object]]
+name = "Barrel seat"
+shape = "cylinder"
+position = [3, 0.225, -0.15]
+scale = [0.5, 0.45, 0.5]
+color = "#8a5a2e"
+
+[[object]]
+name = "Barrel hoop"
+shape = "cylinder"
+position = [3, 0.08, -0.15]
+scale = [0.52, 0.04, 0.52]
+color = "#555555"
+material = "metal"
+
+[[object]]
+name = "Barrel hoop"
+shape = "cylinder"
+position = [3, 0.37, -0.15]
+scale = [0.52, 0.04, 0.52]
+color = "#555555"
+material = "metal"
+
+[[object]]
+name = "Armchair base"
+shape = "box"
+position = [-4.75, 0.2, 1]
+scale = [0.75, 0.35, 0.9]
+color = "#8e1b2c"
+
+[[object]]
+name = "Alice's armchair"
+shape = "box"
+position = [-4.68, 0.43, 1]
+scale = [0.62, 0.12, 0.66]
+color = "#b02a3e"
+script = "teaparty/alice_armchair"
+
+[[object]]
+name = "Armchair back"
+shape = "box"
+position = [-5.05, 0.9, 1]
+scale = [0.2, 1.1, 0.9]
+color = "#8e1b2c"
+
+[[object]]
+name = "Armchair back roll"
+shape = "cylinder"
+position = [-5.05, 1.45, 1]
+rotation = [90, 0, 0]
+scale = [0.28, 0.96, 0.28]
+color = "#b02a3e"
+
+[[object]]
+name = "Armchair arm"
+shape = "box"
+position = [-4.75, 0.55, 0.58]
+scale = [0.7, 0.3, 0.16]
+color = "#8e1b2c"
+
+[[object]]
+name = "Armchair arm"
+shape = "box"
+position = [-4.75, 0.55, 1.42]
+scale = [0.7, 0.3, 0.16]
+color = "#8e1b2c"
+
+[[object]]
+name = "Armchair arm roll"
+shape = "cylinder"
+position = [-4.72, 0.72, 0.58]
+rotation = [0, 0, 90]
+scale = [0.2, 0.74, 0.2]
+color = "#b02a3e"
+
+[[object]]
+name = "Armchair arm roll"
+shape = "cylinder"
+position = [-4.72, 0.72, 1.42]
+rotation = [0, 0, 90]
+scale = [0.2, 0.74, 0.2]
+color = "#b02a3e"
+
+[[object]]
+name = "Armchair foot"
+shape = "sphere"
+position = [-4.45, 0.05, 0.62]
+scale = [0.11, 0.11, 0.11]
+color = "#ffd700"
+material = "metal"
+
+[[object]]
+name = "Armchair foot"
+shape = "sphere"
+position = [-4.45, 0.05, 1.38]
+scale = [0.11, 0.11, 0.11]
+color = "#ffd700"
+material = "metal"
+
+[[object]]
+name = "Armchair foot"
+shape = "sphere"
+position = [-5.05, 0.05, 0.62]
+scale = [0.11, 0.11, 0.11]
+color = "#ffd700"
+material = "metal"
+
+[[object]]
+name = "Armchair foot"
+shape = "sphere"
+position = [-5.05, 0.05, 1.38]
+scale = [0.11, 0.11, 0.11]
+color = "#ffd700"
+material = "metal"
+
+[[object]]
+name = "Hatter's leg"
+shape = "box"
+position = [3.4, 0.53, 1.95]
+scale = [0.15, 0.15, 0.45]
+color = "#d9a441"
+
+[[object]]
+name = "Hatter's leg"
+shape = "box"
+position = [3.6, 0.53, 1.95]
+scale = [0.15, 0.15, 0.45]
+color = "#d9a441"
+
+[[object]]
+name = "Hatter"
+shape = "cylinder"
+position = [3.5, 0.73, 2.17]
+scale = [0.42, 0.55, 0.36]
+color = "#5b2a6e"
+
+[[object]]
+name = "Hatter's waistcoat"
+shape = "box"
+position = [3.5, 0.76, 1.99]
+scale = [0.24, 0.4, 0.05]
+color = "#e8c547"
+
+[[object]]
+name = "Hatter's bow tie"
+shape = "box"
+position = [3.5, 0.97, 1.97]
+scale = [0.2, 0.08, 0.04]
+color = "#c8102e"
+
+[[object]]
+name = "Hatter's head"
+shape = "sphere"
+position = [3.5, 1.18, 2.15]
+scale = [0.34, 0.34, 0.34]
+color = "#f1c9a5"
+
+[[object]]
+name = "Hatter's nose"
+shape = "sphere"
+position = [3.5, 1.16, 1.98]
+scale = [0.08, 0.08, 0.11]
+color = "#e8a07f"
+
+[[object]]
+name = "Hatter's eye"
+shape = "sphere"
+position = [3.43, 1.23, 2]
+scale = [0.05, 0.05, 0.05]
+color = "#000000"
+material = "glossy"
+
+[[object]]
+name = "Hatter's eye"
+shape = "sphere"
+position = [3.57, 1.23, 2]
+scale = [0.05, 0.05, 0.05]
+color = "#000000"
+material = "glossy"
+
+[[object]]
+name = "Hatter's smile"
+shape = "box"
+position = [3.5, 1.09, 2]
+scale = [0.1, 0.02, 0.02]
+color = "#a0203a"
+
+[[object]]
+name = "Hatter's hair"
+shape = "cylinder"
+position = [3.5, 1.27, 2.16]
+scale = [0.38, 0.1, 0.36]
+color = "#b5542a"
+
+[[object]]
+name = "Hatter's hat brim"
+shape = "cylinder"
+position = [3.5, 1.335, 2.15]
+scale = [0.54, 0.03, 0.54]
+color = "#2e5e3e"
+
+[[object]]
+name = "Hatter's hat"
+shape = "cylinder"
+position = [3.5, 1.6, 2.15]
+scale = [0.36, 0.5, 0.36]
+color = "#2e5e3e"
+script = "teaparty/hatter_hat"
+
+[[object]]
+name = "Hatter's hat band"
+shape = "cylinder"
+position = [3.5, 1.4, 2.15]
+scale = [0.375, 0.08, 0.375]
+color = "#c8102e"
+
+[[object]]
+name = "Hat ticket"
+shape = "box"
+position = [3.47, 1.47, 1.96]
+rotation = [0, 0, 10]
+scale = [0.15, 0.11, 0.012]
+color = "#fffbe8"
+text = "In this Style 10/6"
+
+[[object]]
+name = "Hatter's arm"
+shape = "box"
+position = [3.26, 0.9, 1.95]
+rotation = [-14, 0, 0]
+scale = [0.12, 0.12, 0.44]
+color = "#5b2a6e"
+
+[[object]]
+name = "Hatter's arm"
+shape = "box"
+position = [3.74, 0.9, 1.95]
+rotation = [-14, 0, 0]
+scale = [0.12, 0.12, 0.44]
+color = "#5b2a6e"
+
+[[object]]
+name = "Hatter's hand"
+shape = "sphere"
+position = [3.26, 0.86, 1.73]
+scale = [0.11, 0.11, 0.11]
+color = "#f1c9a5"
+
+[[object]]
+name = "Hatter's hand"
+shape = "sphere"
+position = [3.74, 0.86, 1.73]
+scale = [0.11, 0.11, 0.11]
+color = "#f1c9a5"
+
+[[object]]
+name = "Hare's leg"
+shape = "sphere"
+position = [1.78, 0.54, 1.97]
+scale = [0.2, 0.2, 0.44]
+color = "#b88a5a"
+
+[[object]]
+name = "Hare's leg"
+shape = "sphere"
+position = [2.02, 0.54, 1.97]
+scale = [0.2, 0.2, 0.44]
+color = "#b88a5a"
+
+[[object]]
+name = "March Hare's body"
+shape = "sphere"
+position = [1.9, 0.76, 2.18]
+scale = [0.46, 0.62, 0.42]
+color = "#b88a5a"
+
+[[object]]
+name = "Hare's belly"
+shape = "sphere"
+position = [1.9, 0.74, 1.99]
+scale = [0.3, 0.42, 0.12]
+color = "#f3e6cc"
+
+[[object]]
+name = "Hare's bow tie"
+shape = "box"
+position = [1.9, 1.02, 2]
+scale = [0.2, 0.08, 0.04]
+color = "#3aa655"
+
+[[object]]
+name = "March Hare"
+shape = "sphere"
+position = [1.9, 1.2, 2.13]
+scale = [0.36, 0.32, 0.36]
+color = "#b88a5a"
+script = "teaparty/march_hare"
+
+[[object]]
+name = "Hare's muzzle"
+shape = "sphere"
+position = [1.9, 1.14, 1.97]
+scale = [0.2, 0.13, 0.14]
+color = "#f3e6cc"
+
+[[object]]
+name = "Hare's nose"
+shape = "sphere"
+position = [1.9, 1.18, 1.9]
+scale = [0.06, 0.06, 0.06]
+color = "#f28aa0"
+
+[[object]]
+name = "Hare's eye"
+shape = "sphere"
+position = [1.82, 1.27, 2]
+scale = [0.11, 0.11, 0.11]
+color = "#ffffff"
+
+[[object]]
+name = "Hare's eye"
+shape = "sphere"
+position = [1.98, 1.27, 2]
+scale = [0.11, 0.11, 0.11]
+color = "#ffffff"
+
+[[object]]
+name = "Hare's pupil"
+shape = "sphere"
+position = [1.81, 1.29, 1.95]
+scale = [0.05, 0.05, 0.05]
+color = "#000000"
+material = "glossy"
+
+[[object]]
+name = "Hare's pupil"
+shape = "sphere"
+position = [1.99, 1.25, 1.95]
+scale = [0.05, 0.05, 0.05]
+color = "#000000"
+material = "glossy"
+
+[[object]]
+name = "Hare's ear"
+shape = "sphere"
+position = [1.77, 1.62, 2.15]
+rotation = [0, 0, 12]
+scale = [0.13, 0.6, 0.07]
+color = "#b88a5a"
+
+[[object]]
+name = "Hare's ear"
+shape = "sphere"
+position = [2.03, 1.62, 2.15]
+rotation = [0, 0, -12]
+scale = [0.13, 0.6, 0.07]
+color = "#b88a5a"
+
+[[object]]
+name = "Hare's ear lining"
+shape = "sphere"
+position = [1.77, 1.63, 2.11]
+rotation = [0, 0, 12]
+scale = [0.07, 0.45, 0.02]
+color = "#f2a7b5"
+
+[[object]]
+name = "Hare's ear lining"
+shape = "sphere"
+position = [2.03, 1.63, 2.11]
+rotation = [0, 0, -12]
+scale = [0.07, 0.45, 0.02]
+color = "#f2a7b5"
+
+[[object]]
+name = "Hare's arm"
+shape = "box"
+position = [1.65, 0.9, 1.96]
+rotation = [-14, 0, 0]
+scale = [0.12, 0.12, 0.42]
+color = "#b88a5a"
+
+[[object]]
+name = "Hare's arm"
+shape = "box"
+position = [2.15, 0.9, 1.96]
+rotation = [-14, 0, 0]
+scale = [0.12, 0.12, 0.42]
+color = "#b88a5a"
+
+[[object]]
+name = "Hare's paw"
+shape = "sphere"
+position = [1.65, 0.86, 1.75]
+scale = [0.11, 0.11, 0.11]
+color = "#f3e6cc"
+
+[[object]]
+name = "Hare's paw"
+shape = "sphere"
+position = [2.15, 0.86, 1.75]
+scale = [0.11, 0.11, 0.11]
+color = "#f3e6cc"
+
+[[object]]
+name = "Dormouse's body"
+shape = "sphere"
+position = [2.7, 0.72, 2.17]
+scale = [0.34, 0.36, 0.32]
+color = "#c08a4a"
+
+[[object]]
+name = "Dormouse's belly"
+shape = "sphere"
+position = [2.7, 0.7, 2.02]
+scale = [0.22, 0.24, 0.08]
+color = "#f3e0c0"
+
+[[object]]
+name = "Dormouse's tail"
+shape = "sphere"
+position = [2.7, 0.62, 2.44]
+rotation = [20, 0, 0]
+scale = [0.08, 0.08, 0.4]
+color = "#a87438"
+
+[[object]]
+name = "Dormouse's paw"
+shape = "sphere"
+position = [2.62, 0.7, 1.98]
+scale = [0.07, 0.07, 0.07]
+color = "#e0a080"
+
+[[object]]
+name = "Dormouse's paw"
+shape = "sphere"
+position = [2.78, 0.7, 1.98]
+scale = [0.07, 0.07, 0.07]
+color = "#e0a080"
+
+[[object]]
+name = "Dormouse"
+shape = "sphere"
+position = [2.7, 0.96, 2.06]
+scale = [0.26, 0.26, 0.26]
+color = "#c08a4a"
+text = "Zzz..."
+script = "teaparty/dormouse"
+
+[[object]]
+name = "Dormouse"
+shape = "sphere"
+position = [2.6, 1.08, 2.1]
+scale = [0.12, 0.12, 0.04]
+color = "#e0a080"
+script = "teaparty/dormouse_2"
+
+[[object]]
+name = "Dormouse"
+shape = "sphere"
+position = [2.8, 1.08, 2.1]
+scale = [0.12, 0.12, 0.04]
+color = "#e0a080"
+script = "teaparty/dormouse_2"
+
+[[object]]
+name = "Dormouse"
+shape = "sphere"
+position = [2.7, 0.94, 1.925]
+scale = [0.045, 0.045, 0.045]
+color = "#f28aa0"
+script = "teaparty/dormouse_2"
+
+[[object]]
+name = "Dormouse"
+shape = "box"
+position = [2.65, 0.99, 1.93]
+scale = [0.06, 0.012, 0.012]
+color = "#2a1a10"
+script = "teaparty/dormouse_3"
+
+[[object]]
+name = "Dormouse"
+shape = "box"
+position = [2.75, 0.99, 1.93]
+scale = [0.06, 0.012, 0.012]
+color = "#2a1a10"
+script = "teaparty/dormouse_3"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-3.2, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-2.2, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#ffd6e0"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-1.2, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#cfe8ff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-0.2, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [0.8, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#fff3d6"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [1.8, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#d6ffe8"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [2.8, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [3.8, 0.8275, 0.42]
+scale = [0.26, 0.015, 0.26]
+color = "#ffd6e0"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-3.2, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#cfe8ff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-2.2, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-1.2, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#fff3d6"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [-0.2, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#ffd6e0"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [0.8, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [1.8, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#d6ffe8"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [2.8, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#cfe8ff"
+material = "glossy"
+
+[[object]]
+name = "Saucer"
+shape = "cylinder"
+position = [3.8, 0.8275, 1.56]
+scale = [0.26, 0.015, 0.26]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-3.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#fff3d6"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-2.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-1.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#cfe8ff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-0.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#ffd6e0"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [0.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [1.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#fff3d6"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [2.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#d6ffe8"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [3.5, 0.8275, 0.58]
+scale = [0.3, 0.015, 0.3]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-3.5, 0.8275, 1.43]
+scale = [0.3, 0.015, 0.3]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-2.5, 0.8275, 1.43]
+scale = [0.3, 0.015, 0.3]
+color = "#ffd6e0"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-1.5, 0.8275, 1.43]
+scale = [0.3, 0.015, 0.3]
+color = "#cfe8ff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [-0.5, 0.8275, 1.43]
+scale = [0.3, 0.015, 0.3]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [0.5, 0.8275, 1.43]
+scale = [0.3, 0.015, 0.3]
+color = "#d6ffe8"
+material = "glossy"
+
+[[object]]
+name = "Plate"
+shape = "cylinder"
+position = [1.5, 0.8275, 1.43]
+scale = [0.3, 0.015, 0.3]
+color = "#fff3d6"
+material = "glossy"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-2.2, 0.91, 0.42]
+scale = [0.17, 0.15, 0.17]
+color = "#e63946"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-1.2, 0.925, 0.42]
+scale = [0.15, 0.18, 0.15]
+color = "#457b9d"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-0.2, 0.9, 0.42]
+scale = [0.2, 0.13, 0.2]
+color = "#f4a261"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [0.8, 0.91, 0.42]
+scale = [0.16, 0.15, 0.16]
+color = "#2a9d8f"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [1.8, 0.905, 0.42]
+scale = [0.19, 0.14, 0.19]
+color = "#9b5de5"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [2.8, 0.92, 0.42]
+scale = [0.15, 0.17, 0.15]
+color = "#f15bb5"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [3.8, 0.91, 0.42]
+scale = [0.17, 0.15, 0.17]
+color = "#00bbf9"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-3.2, 0.905, 0.42]
+scale = [0.2, 0.14, 0.2]
+color = "#ffca3a"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-2.2, 0.91, 1.56]
+scale = [0.16, 0.15, 0.16]
+color = "#06d6a0"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-1.2, 0.9, 1.56]
+scale = [0.19, 0.13, 0.19]
+color = "#ff7f50"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-0.2, 0.925, 1.56]
+scale = [0.15, 0.18, 0.15]
+color = "#8ac926"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [0.8, 0.91, 1.56]
+scale = [0.17, 0.15, 0.17]
+color = "#6a4c93"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [1.8, 0.905, 1.56]
+scale = [0.2, 0.14, 0.2]
+color = "#ff595e"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [2.8, 0.91, 1.56]
+scale = [0.16, 0.15, 0.16]
+color = "#1982c4"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [3.8, 0.92, 1.56]
+scale = [0.15, 0.17, 0.15]
+color = "#ffffff"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "teacup"
+shape = "cylinder"
+position = [-3.2, 0.91, 1.56]
+scale = [0.17, 0.15, 0.17]
+color = "#e9c46a"
+material = "glossy"
+script = "teaparty/teacup"
+
+[[object]]
+name = "Big blue teapot"
+shape = "sphere"
+position = [-0.9, 1.025, 1]
+scale = [0.48, 0.4, 0.48]
+color = "#2f5fb3"
+material = "glossy"
+
+[[object]]
+name = "Blue teapot lid"
+shape = "cylinder"
+position = [-0.9, 1.235, 1]
+scale = [0.24, 0.05, 0.24]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Blue teapot knob"
+shape = "sphere"
+position = [-0.9, 1.28, 1]
+scale = [0.08, 0.08, 0.08]
+color = "#2f5fb3"
+material = "glossy"
+
+[[object]]
+name = "Blue teapot spout"
+shape = "cylinder"
+position = [-0.59, 1.07, 1]
+rotation = [0, 0, -50]
+scale = [0.07, 0.28, 0.07]
+color = "#2f5fb3"
+material = "glossy"
+
+[[object]]
+name = "Blue teapot handle"
+shape = "sphere"
+position = [-1.16, 1.04, 1]
+scale = [0.08, 0.26, 0.05]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Yellow teapot"
+shape = "sphere"
+position = [-2.9, 0.975, 1]
+scale = [0.36, 0.3, 0.36]
+color = "#f2c14e"
+material = "glossy"
+
+[[object]]
+name = "Yellow teapot lid"
+shape = "cylinder"
+position = [-2.9, 1.13, 1]
+scale = [0.18, 0.04, 0.18]
+color = "#3aa655"
+material = "glossy"
+
+[[object]]
+name = "Yellow teapot knob"
+shape = "sphere"
+position = [-2.9, 1.17, 1]
+scale = [0.06, 0.06, 0.06]
+color = "#3aa655"
+material = "glossy"
+
+[[object]]
+name = "Yellow teapot spout"
+shape = "cylinder"
+position = [-3.135, 1.02, 1]
+rotation = [0, 0, 50]
+scale = [0.055, 0.22, 0.055]
+color = "#f2c14e"
+material = "glossy"
+
+[[object]]
+name = "Yellow teapot handle"
+shape = "sphere"
+position = [-2.7, 0.99, 1]
+scale = [0.065, 0.2, 0.04]
+color = "#3aa655"
+material = "glossy"
+
+[[object]]
+name = "Pouring teapot"
+shape = "sphere"
+position = [2.2, 0.965, 1.12]
+scale = [0.34, 0.28, 0.34]
+color = "#d62828"
+material = "glossy"
+script = "teaparty/pouring_teapot"
+
+[[object]]
+name = "Pouring teapot"
+shape = "cylinder"
+position = [2.2, 1.12, 1.12]
+scale = [0.18, 0.04, 0.18]
+color = "#ffffff"
+material = "glossy"
+script = "teaparty/pouring_teapot_2"
+
+[[object]]
+name = "Pouring teapot"
+shape = "sphere"
+position = [2.2, 1.16, 1.12]
+scale = [0.06, 0.06, 0.06]
+color = "#d62828"
+material = "glossy"
+script = "teaparty/pouring_teapot_2"
+
+[[object]]
+name = "Pouring teapot"
+shape = "cylinder"
+position = [2.42, 1, 1.12]
+rotation = [0, 0, -50]
+scale = [0.05, 0.2, 0.05]
+color = "#d62828"
+material = "glossy"
+script = "teaparty/pouring_teapot_2"
+
+[[object]]
+name = "Pouring teapot"
+shape = "sphere"
+position = [2.01, 0.98, 1.12]
+scale = [0.06, 0.2, 0.04]
+color = "#ffffff"
+material = "glossy"
+script = "teaparty/pouring_teapot_2"
+
+[[object]]
+name = "Cake stand foot"
+shape = "cylinder"
+position = [0.3, 0.885, 1]
+scale = [0.1, 0.12, 0.1]
+color = "#e0e0e0"
+material = "metal"
+
+[[object]]
+name = "Cake stand plate"
+shape = "cylinder"
+position = [0.3, 0.955, 1]
+scale = [0.44, 0.02, 0.44]
+color = "#e0e0e0"
+material = "metal"
+
+[[object]]
+name = "Cake"
+shape = "cylinder"
+position = [0.3, 1.065, 1]
+scale = [0.34, 0.2, 0.34]
+color = "#f7d6a0"
+
+[[object]]
+name = "Cake icing"
+shape = "cylinder"
+position = [0.3, 1.17, 1]
+scale = [0.36, 0.05, 0.36]
+color = "#ff8fab"
+material = "glossy"
+
+[[object]]
+name = "Cherry"
+shape = "sphere"
+position = [0.3, 1.225, 1]
+scale = [0.08, 0.08, 0.08]
+color = "#c1121f"
+material = "glossy"
+
+[[object]]
+name = "Bread-and-butter plate"
+shape = "cylinder"
+position = [-2, 0.83, 1]
+scale = [0.4, 0.015, 0.4]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Bread-and-butter"
+shape = "box"
+position = [-2.05, 0.855, 0.97]
+rotation = [0, 15, 0]
+scale = [0.16, 0.035, 0.14]
+color = "#e8c48a"
+
+[[object]]
+name = "Bread-and-butter"
+shape = "box"
+position = [-1.95, 0.89, 1.03]
+rotation = [0, -20, 0]
+scale = [0.16, 0.035, 0.14]
+color = "#e8c48a"
+
+[[object]]
+name = "Butter spread"
+shape = "box"
+position = [-1.95, 0.91, 1.03]
+rotation = [0, -20, 0]
+scale = [0.13, 0.01, 0.11]
+color = "#ffe066"
+
+[[object]]
+name = "Bread-and-butter"
+shape = "box"
+position = [-2.12, 0.855, 1.1]
+rotation = [0, 40, 0]
+scale = [0.16, 0.035, 0.14]
+color = "#e8c48a"
+
+[[object]]
+name = "Butter spread"
+shape = "box"
+position = [-2.12, 0.875, 1.1]
+rotation = [0, 40, 0]
+scale = [0.13, 0.01, 0.11]
+color = "#ffe066"
+
+[[object]]
+name = "Butter dish"
+shape = "cylinder"
+position = [-1.55, 0.835, 1]
+scale = [0.2, 0.02, 0.2]
+color = "#cfe8ff"
+material = "glossy"
+
+[[object]]
+name = "The BEST butter"
+shape = "box"
+position = [-1.55, 0.87, 1]
+scale = [0.12, 0.05, 0.08]
+color = "#ffd93d"
+
+[[object]]
+name = "Milk jug"
+shape = "cylinder"
+position = [1.2, 0.925, 1]
+scale = [0.14, 0.2, 0.14]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Milk jug stripe"
+shape = "cylinder"
+position = [1.2, 0.95, 1]
+scale = [0.145, 0.03, 0.145]
+color = "#2f5fb3"
+material = "glossy"
+
+[[object]]
+name = "Milk jug lip"
+shape = "cone"
+position = [1.29, 1.01, 1]
+rotation = [0, 0, -70]
+scale = [0.05, 0.07, 0.05]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Milk jug handle"
+shape = "sphere"
+position = [1.11, 0.94, 1]
+scale = [0.04, 0.13, 0.03]
+color = "#ffffff"
+material = "glossy"
+
+[[object]]
+name = "Sugar bowl"
+shape = "sphere"
+position = [1.6, 0.87, 0.95]
+scale = [0.16, 0.11, 0.16]
+color = "#f15bb5"
+material = "glossy"
+
+[[object]]
+name = "Sugar lump"
+shape = "box"
+position = [1.6, 0.93, 0.95]
+scale = [0.04, 0.04, 0.04]
+color = "#ffffff"
+
+[[object]]
+name = "Hatter's saucer"
+shape = "cylinder"
+position = [3, 0.8275, 1.2]
+scale = [0.28, 0.015, 0.28]
+color = "#ffd6e0"
+material = "glossy"
+
+[[object]]
+name = "Hatter's teacup"
+shape = "cylinder"
+position = [3, 0.915, 1.2]
+scale = [0.2, 0.16, 0.2]
+color = "#7fb069"
+material = "glossy"
+
+[[object]]
+name = "Tea"
+shape = "cylinder"
+position = [3, 0.99, 1.2]
+scale = [0.17, 0.012, 0.17]
+color = "#8a4b1c"
+material = "glossy"
+
+[[object]]
+name = "Hatter's watch"
+shape = "cylinder"
+position = [3.42, 0.905, 1.22]
+rotation = [90, 0, 0]
+scale = [0.16, 0.035, 0.16]
+color = "#ffd700"
+material = "metal"
+script = "teaparty/hatter_watch"
+
+[[object]]
+name = "Move-one-place-on bell"
+shape = "cone"
+position = [3.1, 0.945, 0.82]
+scale = [0.2, 0.24, 0.2]
+color = "#e0b000"
+material = "metal"
+text = "Move one place on!"
+script = "teaparty/move_one_place_on_bell"
+
+[[object]]
+name = "Bell handle"
+shape = "sphere"
+position = [3.1, 1.09, 0.82]
+scale = [0.07, 0.1, 0.07]
+color = "#6e4420"
+material = "glossy"
+
+[[object]]
+name = "Path from the gate"
+shape = "plane"
+position = [0, 0.012, -5.25]
+scale = [1.4, 1, 7.5]
+color = "#d8c49a"
+
+[[object]]
+name = "Path along the table"
+shape = "plane"
+position = [-2.9, 0.011, -1.2]
+scale = [7.4, 1, 1.2]
+color = "#d8c49a"
+
+[[object]]
+name = "Path to the March Hare's house"
+shape = "plane"
+position = [-8.1, 0.01, 4.62]
+rotation = [0, -18, 0]
+scale = [1.2, 1, 12.4]
+color = "#d8c49a"
+
+[[object]]
+name = "Signpost"
+shape = "cylinder"
+position = [-1.5, 1.1, -6.2]
+scale = [0.12, 2.2, 0.12]
+color = "#7a5230"
+
+[[object]]
+name = "Signpost cap"
+shape = "sphere"
+position = [-1.5, 2.22, -6.2]
+scale = [0.18, 0.18, 0.18]
+color = "#d62828"
+material = "glossy"
+
+[[object]]
+name = "Sign: to the Hatter"
+shape = "box"
+position = [-0.95, 1.9, -6.2]
+scale = [1, 0.22, 0.05]
+color = "#f2e2b8"
+text = "In THAT direction lives a Hatter →"
+
+[[object]]
+name = "Sign: to the March Hare"
+shape = "box"
+position = [-2.05, 1.45, -6.2]
+scale = [1, 0.22, 0.05]
+color = "#f2e2b8"
+text = "← In THAT direction lives a March Hare"
+
+[[object]]
+name = "Toadstool stalk"
+shape = "cylinder"
+position = [2.6, 0.3, -5.5]
+scale = [0.25, 0.6, 0.25]
+color = "#f5ecd7"
+
+[[object]]
+name = "Toadstool cap"
+shape = "sphere"
+position = [2.6, 0.65, -5.5]
+scale = [0.9, 0.4, 0.9]
+color = "#d7263d"
+material = "glossy"
+
+[[object]]
+name = "Toadstool spot"
+shape = "sphere"
+position = [2.45, 0.83, -5.6]
+scale = [0.1, 0.1, 0.1]
+color = "#ffffff"
+
+[[object]]
+name = "Toadstool spot"
+shape = "sphere"
+position = [2.8, 0.82, -5.4]
+scale = [0.1, 0.1, 0.1]
+color = "#ffffff"
+
+[[object]]
+name = "Toadstool spot"
+shape = "sphere"
+position = [2.6, 0.83, -5.3]
+scale = [0.09, 0.09, 0.09]
+color = "#ffffff"
+
+[[object]]
+name = "Toadstool spot"
+shape = "sphere"
+position = [2.3, 0.78, -5.35]
+scale = [0.09, 0.09, 0.09]
+color = "#ffffff"
+
+[[object]]
+name = "Mushroom stalk"
+shape = "cylinder"
+position = [3.3, 0.125, -6.6]
+scale = [0.1, 0.25, 0.1]
+color = "#f5ecd7"
+
+[[object]]
+name = "Mushroom cap"
+shape = "sphere"
+position = [3.3, 0.27, -6.6]
+scale = [0.36, 0.16, 0.36]
+color = "#ff8c42"
+material = "glossy"
+
+[[object]]
+name = "Mushroom stalk"
+shape = "cylinder"
+position = [-3.5, 0.175, -3.6]
+scale = [0.14, 0.35, 0.14]
+color = "#f5ecd7"
+
+[[object]]
+name = "Mushroom cap"
+shape = "sphere"
+position = [-3.5, 0.37, -3.6]
+scale = [0.5, 0.22, 0.5]
+color = "#8e44ad"
+material = "glossy"
+
+[[object]]
+name = "Mushroom stalk"
+shape = "cylinder"
+position = [-6.4, 0.25, 4.6]
+scale = [0.2, 0.5, 0.2]
+color = "#f5ecd7"
+
+[[object]]
+name = "Mushroom cap"
+shape = "sphere"
+position = [-6.4, 0.53, 4.6]
+scale = [0.7, 0.3, 0.7]
+color = "#3d7dd8"
+material = "glossy"
+
+[[object]]
+name = "Flower stem"
+shape = "cylinder"
+position = [1.1, 0.2, -8]
+scale = [0.04, 0.4, 0.04]
+color = "#2e8b3a"
+
+[[object]]
+name = "Flower"
+shape = "sphere"
+position = [1.1, 0.42, -8]
+scale = [0.22, 0.1, 0.22]
+color = "#e63946"
+
+[[object]]
+name = "Flower stem"
+shape = "cylinder"
+position = [-1.15, 0.18, -7.4]
+scale = [0.04, 0.36, 0.04]
+color = "#2e8b3a"
+
+[[object]]
+name = "Flower"
+shape = "sphere"
+position = [-1.15, 0.38, -7.4]
+scale = [0.22, 0.1, 0.22]
+color = "#ffca3a"
+
+[[object]]
+name = "Flower stem"
+shape = "cylinder"
+position = [1.2, 0.22, -6]
+scale = [0.04, 0.44, 0.04]
+color = "#2e8b3a"
+
+[[object]]
+name = "Flower"
+shape = "sphere"
+position = [1.2, 0.46, -6]
+scale = [0.22, 0.1, 0.22]
+color = "#f15bb5"
+
+[[object]]
+name = "Flower stem"
+shape = "cylinder"
+position = [-1.1, 0.2, -4.6]
+scale = [0.04, 0.4, 0.04]
+color = "#2e8b3a"
+
+[[object]]
+name = "Flower"
+shape = "sphere"
+position = [-1.1, 0.42, -4.6]
+scale = [0.22, 0.1, 0.22]
+color = "#9b5de5"
+
+[[object]]
+name = "Little glass table"
+shape = "cylinder"
+position = [1.7, 0.74, -3.3]
+scale = [0.6, 0.04, 0.6]
+color = "#cfefff"
+material = "glass"
+
+[[object]]
+name = "Glass table leg"
+shape = "cylinder"
+position = [1.7, 0.36, -3.08]
+scale = [0.04, 0.72, 0.04]
+color = "#cfefff"
+material = "glass"
+
+[[object]]
+name = "Glass table leg"
+shape = "cylinder"
+position = [1.89, 0.36, -3.41]
+scale = [0.04, 0.72, 0.04]
+color = "#cfefff"
+material = "glass"
+
+[[object]]
+name = "Glass table leg"
+shape = "cylinder"
+position = [1.51, 0.36, -3.41]
+scale = [0.04, 0.72, 0.04]
+color = "#cfefff"
+material = "glass"
+
+[[object]]
+name = "Drink Me bottle"
+shape = "cylinder"
+position = [1.58, 0.88, -3.3]
+scale = [0.15, 0.24, 0.15]
+color = "#5aa9e6"
+material = "glass"
+script = "teaparty/drink_me_bottle"
+
+[[object]]
+name = "Drink Me bottle"
+shape = "cylinder"
+position = [1.58, 1.05, -3.3]
+scale = [0.06, 0.1, 0.06]
+color = "#5aa9e6"
+material = "glass"
+script = "teaparty/drink_me_bottle"
+
+[[object]]
+name = "Drink Me bottle"
+shape = "cylinder"
+position = [1.58, 1.12, -3.3]
+scale = [0.07, 0.05, 0.07]
+color = "#c9a66b"
+script = "teaparty/drink_me_bottle"
+
+[[object]]
+name = "Drink Me bottle"
+shape = "box"
+position = [1.58, 0.88, -3.37]
+scale = [0.11, 0.09, 0.03]
+color = "#fffbe8"
+text = "DRINK ME"
+script = "teaparty/drink_me_bottle_2"
+
+[[object]]
+name = "Eat Me cake"
+shape = "cylinder"
+position = [1.85, 0.8, -3.25]
+scale = [0.16, 0.08, 0.16]
+color = "#d9a066"
+text = "EAT ME"
+script = "teaparty/eat_me_cake"

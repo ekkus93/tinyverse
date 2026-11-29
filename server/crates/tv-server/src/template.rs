@@ -35,7 +35,9 @@
 //! `scripts/lua/` directory, compiled into the binary: `door`, `lamp`,
 //! `campfire`, `clock` or `counter` (see [`EXAMPLE_SCRIPTS`]). `init` stores
 //! the script with the object, so the world starts with it running; the
-//! object's owner can read and change it like any other script.
+//! object's owner can read and change it like any other script. A template
+//! with many scripts of its own keeps them in a folder beside it and names
+//! them `<template>/<name>` (see [`TEMPLATE_SCRIPTS`]).
 
 use anyhow::{Context, bail};
 use glam::{EulerRot, Quat, Vec3};
@@ -64,9 +66,37 @@ pub const EXAMPLE_SCRIPTS: &[(&str, &str)] = &[
     ("counter", include_str!("../../../../scripts/lua/counter.lua")),
 ];
 
-/// The source of the example script called `name`.
+/// Scripts that belong to one template: `<template>/<name>` and Lua source,
+/// from `crates/tv-server/templates/<template>/`. A template object names
+/// one the same way as an example script (`script = "teaparty/teacup"`).
+pub const TEMPLATE_SCRIPTS: &[(&str, &str)] = &[
+    ("teaparty/alice_armchair", include_str!("../templates/teaparty/alice_armchair.lua")),
+    ("teaparty/dormouse", include_str!("../templates/teaparty/dormouse.lua")),
+    ("teaparty/dormouse_2", include_str!("../templates/teaparty/dormouse_2.lua")),
+    ("teaparty/dormouse_3", include_str!("../templates/teaparty/dormouse_3.lua")),
+    ("teaparty/drink_me_bottle", include_str!("../templates/teaparty/drink_me_bottle.lua")),
+    ("teaparty/drink_me_bottle_2", include_str!("../templates/teaparty/drink_me_bottle_2.lua")),
+    ("teaparty/eat_me_cake", include_str!("../templates/teaparty/eat_me_cake.lua")),
+    ("teaparty/hatter_hat", include_str!("../templates/teaparty/hatter_hat.lua")),
+    ("teaparty/hatter_watch", include_str!("../templates/teaparty/hatter_watch.lua")),
+    ("teaparty/march_hare", include_str!("../templates/teaparty/march_hare.lua")),
+    (
+        "teaparty/move_one_place_on_bell",
+        include_str!("../templates/teaparty/move_one_place_on_bell.lua"),
+    ),
+    ("teaparty/pouring_teapot", include_str!("../templates/teaparty/pouring_teapot.lua")),
+    ("teaparty/pouring_teapot_2", include_str!("../templates/teaparty/pouring_teapot_2.lua")),
+    ("teaparty/teacup", include_str!("../templates/teaparty/teacup.lua")),
+];
+
+/// The source of the script called `name`: an example script, or one of a
+/// template's own.
 pub fn example_script(name: &str) -> Option<&'static str> {
-    EXAMPLE_SCRIPTS.iter().find(|(n, _)| *n == name).map(|(_, source)| *source)
+    EXAMPLE_SCRIPTS
+        .iter()
+        .chain(TEMPLATE_SCRIPTS)
+        .find(|(n, _)| *n == name)
+        .map(|(_, source)| *source)
 }
 
 /// The built-in templates: file name (the template's name) and contents.
@@ -76,6 +106,7 @@ const BUILT_IN: &[(&str, &str)] = &[
     ("house", include_str!("../templates/house.toml")),
     ("town", include_str!("../templates/town.toml")),
     ("island", include_str!("../templates/island.toml")),
+    ("teaparty", include_str!("../templates/teaparty.toml")),
 ];
 
 /// A loaded, validated template.
@@ -486,6 +517,9 @@ mod tests {
         assert_eq!(scripted(&find("room").unwrap()), [("bulb", "lamp")]);
         assert_eq!(scripted(&find("island").unwrap()), [("campfire", "campfire")]);
         assert_eq!(scripted(&find("town").unwrap()), [("clock sign", "clock")]);
+        let party = find("teaparty").unwrap();
+        assert_eq!(party.scripted(), 37);
+        assert_eq!(scripted(&party).iter().filter(|(_, s)| *s == "teaparty/teacup").count(), 16);
         for (name, _) in EXAMPLE_SCRIPTS {
             assert!(example_script(name).unwrap().starts_with("-- "), "{name}");
         }
