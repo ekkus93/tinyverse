@@ -433,9 +433,10 @@ Decided on 2026-11-26:
 
 ## 14. Scripting
 
-Status: approved on 2026-11-28; the contracts (protocol, `tv-world` types,
-`tv-store` and `tv-script` APIs) are in place and the rest is being built as
-milestone M5 in `docs/TODO.md`.
+Status: built on 2026-11-28 as milestone M5 in `docs/TODO.md`. This section
+is the design; the exact behaviour of every script function, including
+details the design left open, is in the Lua reference in `docs/AGENT_API.md`,
+which was written against the engine.
 
 ### 14.1 What it is for
 
