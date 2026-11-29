@@ -216,7 +216,7 @@ Everything else depends on this. Do not parallelise.
 - [x] Scripting: Lua scripts on objects (SPEC 14), built as milestone M5 below. Mini-games need more (scripts creating objects, moving avatars) and stay in the backlog
 - [ ] Voice chat
 - [ ] glTF import and textures
-- [x] World templates: `empty`, `room`, `house`, `town`, `island` (`init --template`, Host screen), with ground presets (SPEC 5.1)
+- [x] World templates: `empty`, `room`, `house`, `town`, `island`, `teaparty` (the last built by an AI through `tv-mcp` and exported) (`init --template`, Host screen), with ground presets (SPEC 5.1)
 - [ ] Terrain: height and slopes that walking avatars follow
 - [ ] Internet play without port forwarding (on hold: local network only for now)
 - [ ] Server-side collision

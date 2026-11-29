@@ -34,7 +34,8 @@ async fn two_clients_see_each_other_join_move_and_leave() {
         }
         a.collect(Duration::from_millis(200)).await
     };
-    let watcher = b.collect(Duration::from_millis(1200));
+    // Well past the mover's second of sending, so a busy machine does not cut it short.
+    let watcher = b.collect(Duration::from_millis(2500));
     let (ada_saw, bob_saw) = tokio::join!(mover, watcher);
     assert!(
         ada_saw.iter().all(|m| state_of(m, ada).is_none()),
