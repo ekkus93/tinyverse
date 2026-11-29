@@ -276,13 +276,19 @@ Small flaws seen while playing. No contract changes; a task that needs one stops
   - [x] Undoing the deletion of a scripted object brings it back without its script
 - [x] **M7.C Integration** (coordinator) — merge both, run all checks, rebuild the player. Also: the Seat checkbox and the selection bar's name were cut off in the narrow build panel; a race in the Host tests' fake server (pid file written before its signal handler was set) made `OrphanGuardTests.ParentDeathSignal…` fail now and then.
 
-## Milestone M8: walking and running (approved in outline 2026-11-29)
+## Milestone M8: walking and running (approved 2026-11-29)
 
-Walk by default at a real walking pace; Shift or Caps Lock runs (SPEC 16). Starts after M7.A, which owns `Avatar/` until then.
-
+Walk by default at a real walking pace; Shift or Caps Lock runs (SPEC 16). 
 - [ ] **M8.A Speeds** — Rust, owns `server/` and `docs/AGENT_API.md`. Default limits walk 2 m/s and run 6 m/s; update the tests, smoke checks and docs that quote the old speeds, and SPEC 5 and 8. Done when `scripts/check.sh` passes.
 - [ ] **M8.B Client** — C#, owns `client/`. Fallback limits and animation thresholds so 2 m/s plays the walk cycle and 6 m/s a run; Caps Lock toggles running, exactly as if Shift were held; "Run" in the status bar; the controls list in Settings; README. Done when EditMode and PlayMode tests pass and screenshots show the walk and the run.
 - [ ] **M8.C Integration** (coordinator) — merge, run all checks, rebuild the player, play-test the feel of both speeds and tune them.
+
+## Milestone M9: the scripter agent (approved 2026-11-29)
+
+An agent that writes object scripts on request in chat (SPEC 17). Runs in parallel with M8.
+
+- [ ] **M9.A Scripter** — Python, owns `agents/` except `docs`. The package `agents/scripter/` with the rules of SPEC 17.2, tests with a fake brain against a real server, and its part of `agents/README.md`. Done when the tests pass and a transcript shows it scripting an object on request and refusing a visitor.
+- [ ] **M9.B Integration** (coordinator) — merge, try it with a real API key if one is available, README pointer.
 
 ## Decisions
 

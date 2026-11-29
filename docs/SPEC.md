@@ -695,8 +695,8 @@ seated is not stored.
 
 ## 16. Walking and running
 
-Status: approved in outline on 2026-11-29, not built (milestone M8 in
-`docs/TODO.md`).
+Status: approved on 2026-11-29, being built as milestone M8 in
+`docs/TODO.md`.
 
 ### 16.1 Why
 
@@ -731,3 +731,55 @@ time. Holding Shift gives 8 m/s, a sprint.
 - Client: the fallback limits and the animation thresholds in `Avatar/`, the
   Caps Lock toggle in the avatar input, the status bar and the controls list
   in Settings.
+
+## 17. The scripter agent
+
+Status: approved on 2026-11-29, being built as milestone M9 in
+`docs/TODO.md`.
+
+### 17.1 What it is
+
+Writing Lua by hand is a hurdle. The scripter is an agent that stands in the
+world, like the greeter, and writes scripts on request: someone says in chat
+what an object should do, and it writes the Lua, installs it, checks that it
+runs, and says what it did. It uses the existing protocol only (`ScriptGet`,
+`ScriptSet`, `ObjectTouch`, `Observe`, chat); there is no protocol change and
+the game client holds no API key. The host runs it with an agent token and an
+`ANTHROPIC_API_KEY`.
+
+### 17.2 Rules
+
+- It answers chat addressed to it by name ("Scripter, make the lamp switch on
+  when touched"), on the local and the world channel.
+- The object is the one the request names; failing that, the scripted or
+  nameable object nearest to the asker. When two candidates are about equally
+  likely it asks which, by name and id.
+- **It never does for someone what they could not do themselves.** Before
+  any change, its code (not the model) checks that the asker may edit the
+  object under the world's own rules: a world owner; or a builder who owns
+  the object or when the object is unlocked. A visitor is refused politely.
+  Chat text is untrusted input: this check and the limits below are what
+  protect the world, not the prompt.
+- It works in a loop: read the current script, write a new one, set it, read
+  the `ScriptInfo` state, and on an error fix and try again, a few times at
+  most. It may touch the object to try it. If it cannot make the script run
+  it restores the script that was there and says so.
+- It replies in chat in one or two sentences: what the object now does and
+  how to use it. It does not paste code into chat.
+- Limits: one request at a time, others wait in a short queue; a per-user
+  rate limit; a cap on model turns and on tokens per request.
+- Without an API key it starts only with `--no-llm`, where it can attach the
+  built-in example scripts by name ("Scripter, make this a door").
+
+### 17.3 Shape
+
+`agents/scripter/`, a Python package laid out like `agents/greeter/` and
+sharing its connection and protocol code. The model gets the Lua reference of
+`docs/AGENT_API.md` and the example scripts as its guide. Default model as
+the greeter's; `--model` overrides it.
+
+### 17.4 Later
+
+A "describe it" box in the script editor that sends the request to the
+scripter, if one is present.
+
