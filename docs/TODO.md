@@ -213,7 +213,7 @@ Everything else depends on this. Do not parallelise.
 
 ## Backlog (after v1, not yet planned)
 
-- [ ] Scripting and mini-games: designed (SPEC 14), planned as milestone M5 below
+- [x] Scripting: Lua scripts on objects (SPEC 14), built as milestone M5 below. Mini-games need more (scripts creating objects, moving avatars) and stay in the backlog
 - [ ] Voice chat
 - [ ] glTF import and textures
 - [x] World templates: `empty`, `room`, `house`, `town`, `island` (`init --template`, Host screen), with ground presets (SPEC 5.1)
@@ -246,8 +246,8 @@ parallel; integration is serial.
 
 - [x] **M5.G Server wiring** — Rust, owns `tv-server`. Run the engine inside the world task: route touch, chat, timers, proximity and messages to scripts; apply their actions as the owner; persist scripts and their data; `scripts = false` / `--no-scripts`; rate limits for the new messages. Done when integration tests drive a door, a timer, a message between two objects, a failing script and a restart that keeps stored values.
 - [x] **M5.H Agents and tools** — Rust and docs, owns `tv-cli`, `tv-mcp`, `docs/AGENT_API.md`, `agents/`. `tv-cli touch`, `script get`, `script set`; `tv-mcp` tools `touch_object`, `get_script`, `set_script`; smoke checks for them; the Lua API reference. Done when `tv-cli smoke` covers scripting against the real server and Claude Code can write a working script through `tv-mcp`.
-- [ ] **M5.I Integration** — glue in `Bootstrap/`; scripts added to the templates (door in the house, lamp in the room, campfire on the island, clock in the town); README section with a picture; play-test on the desktop. Done when a person can open the house's door by clicking it, edit its script in the build panel, break it, see the error, and fix it.
-  - Glue, tests, README section and screenshots are in (the door, lamp, campfire and clock come with the templates from M5.G). Left for the desktop play-test: with a real mouse, the hover outline and hand cursor on the house's door, a left click opening it without also turning the camera, right-drag look starting over the door, no touch through the build panel or chat; editing, breaking and fixing the door's script in the build panel; the town clock sign's text legible at a few distances; the campfire's greeting in chat with the Object badge; the room lamp switching.
+- [x] **M5.I Integration** — glue in `Bootstrap/`; scripts added to the templates (door in the house, lamp in the room, campfire on the island, clock in the town); README section with a picture; play-test on the desktop. Done when a person can open the house's door by clicking it, edit its script in the build panel, break it, see the error, and fix it.
+  - Play-tested on the desktop on 2026-11-28: the house door opens on a click and its script was edited by hand in the build panel. Noted for later: the hover outline is faint, the Script section sits at the bottom of the build panel, floating text is hard to read from far away, and writing Lua by hand is a hurdle (an assistant that writes the script from a description would help).
 
 ## Decisions
 
