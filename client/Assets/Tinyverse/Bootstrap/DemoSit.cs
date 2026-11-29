@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Tinyverse.Bootstrap
 {
     /// <summary>
-    /// <c>--demo-sit</c>: walks to the seat nearest the spawn point (any object marked as a seat; the templates mark
+    /// <c>--demo-sit</c>: walks up to the seat nearest the spawn point (any object marked as a seat; the templates mark
     /// their chairs and benches), points at it (hover outline), clicks it, and once the server has seated the avatar
     /// turns the camera to look at it from the front and the side; then walks off (standing up) and is done. Raises
     /// <see cref="DemoScript.ShotWanted"/> at each moment worth a screenshot: <c>sit-hover</c>, <c>sit-front</c>,
@@ -50,15 +50,6 @@ namespace Tinyverse.Bootstrap
             DemoScript.RaiseShot(label);
         }
 
-        /// <summary>Where to walk to: a little in front of the seat, on its facing side.</summary>
-        Vector3 Approach(in PrimData d)
-        {
-            var forward = d.Rotation * Vector3.forward;
-            forward.y = 0f;
-            forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
-            return d.Position + forward * (0.5f * Mathf.Max(d.Scale.x, d.Scale.z) + 0.9f);
-        }
-
         public void Tick(float dt)
         {
             if (t < 0f || Phase == "done") return;
@@ -86,9 +77,11 @@ namespace Tinyverse.Bootstrap
                 case "walk":
                 {
                     if (!session.Objects.TryGet(seat, out var d)) { Next("done"); return; }
-                    var to = Approach(d) - avatar.transform.position;
+                    // Straight toward the seat, stopping a step short of it (whatever side that is: the seat's
+                    // front is often under a table).
+                    var to = d.Position - avatar.transform.position;
                     to.y = 0f;
-                    bool arrived = to.magnitude < 0.4f || InPhase > 20f;
+                    bool arrived = to.magnitude < 0.5f * Mathf.Max(d.Scale.x, d.Scale.z) + 0.8f || InPhase > 20f;
                     AvatarInput.Move = arrived ? Vector2.zero : ViewRelative(to.normalized, orbit);
                     if (arrived) Next("settle");
                     break;
@@ -181,14 +174,36 @@ namespace Tinyverse.Bootstrap
             return Vector2.ClampMagnitude(new Vector2(local.x, local.z), 1f);
         }
 
+        /// <summary>Points at a part of the seat's top the camera can see (its back or a table may hide the middle).</summary>
         void PointAtSeat()
         {
             var cam = session.Orbit != null ? session.Orbit.Camera : null;
-            var go = session.Objects.GetGameObject(seat);
-            if (cam == null || go == null) return;
-            var p = cam.WorldToScreenPoint(go.transform.position);
-            Input.HasPointer = p.z > 0f;
-            Input.Pointer = new Vector2(p.x, p.y);
+            var touch = session.Touch;
+            if (cam == null || touch == null || !session.Objects.TryGet(seat, out var d)) return;
+            Vector2? best = null;
+            for (int i = 0; i <= 2 && best == null; i++)
+            {
+                float f = i * 0.35f; // the middle, then further out toward each edge
+                foreach (var o in new[] { Vector3.zero, Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+                {
+                    var local = o * f + new Vector3(0f, 0.5f, 0f);
+                    var world = d.Position + d.Rotation * Vector3.Scale(local, d.Scale);
+                    var p = cam.WorldToScreenPoint(world);
+                    if (p.z <= 0f) continue;
+                    if (touch.Pick(cam.ScreenPointToRay(p)) == seat)
+                    {
+                        best = new Vector2(p.x, p.y);
+                        break;
+                    }
+                }
+            }
+            if (best == null)
+            {
+                var c = cam.WorldToScreenPoint(d.Position);
+                best = new Vector2(c.x, c.y);
+            }
+            Input.HasPointer = true;
+            Input.Pointer = best.Value;
         }
     }
 }

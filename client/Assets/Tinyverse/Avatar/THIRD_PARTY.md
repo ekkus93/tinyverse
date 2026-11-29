@@ -73,7 +73,7 @@ deletes the skin under the clothes, decimates every part, merges the parts into 
 greyscale versions of the textures into atlases (`Modern/Textures`), so that the client tints them. The `.mat`
 files in `Modern/Materials` are ours (plain URP Lit), made by `Editor/AvatarAssetTool.cs`.
 
-## Our own (the standing idle)
+## Our own (the standing idle and sitting)
 
 `Animations/Idle.anim` is made by us, from no third-party material, and is under the project's own licence. The
 library's `Idle_Loop` (used until 2026-11-27) is a wide-legged, bent-knee "ready" stance with clenched fists, which
@@ -82,3 +82,8 @@ clip: an upright, relaxed pose (feet about hip-width apart, knees straight, arms
 breathing and a slight shift of weight, 8 s long, its feet held in place by IK goals
 (`-executeMethod Tinyverse.Avatars.Editor.IdleClipAuthor.Author`; it measures the pose on the modern
 `Body_masculine` model and learns that body's IK goal frame from `Walk.anim`).
+
+`Animations/Sit.anim` is ours too, under the project's own licence: the animation library's clips in the project
+have no sitting pose (its source pack is not kept in the repository). `Editor/SitClipAuthor.cs` writes it as a
+humanoid muscle clip solved on the modern masculine body: thighs level, lower legs down, soles flat, hands resting
+palms-down on the thighs, with breathing and a slow look around, 12 s long.

@@ -15,8 +15,8 @@ namespace Tinyverse.Avatars.Editor
     /// muscle clip, so it retargets onto every body. The leg and arm muscles are solved on the reference body for
     /// those geometric aims (thigh and shin angles, sole pitch, where the wrists rest), not guessed. The body does
     /// not move in the loop, so the hips stay on the seat; <see cref="HumanFigure"/> places the hip joints on the
-    /// seat point at run time from the pose as drawn, whatever the body's proportions. The clip is played without
-    /// foot IK (its feet hang where its legs put them); the foot goals are keyed anyway, from the pose itself.
+    /// seat point at run time from the pose as drawn, whatever the body's proportions. The foot IK goals are keyed
+    /// from the pose itself (normalised, so they scale with each body); the clip plays with foot IK like the others.
     /// Every curve is a sum of sines whose periods divide <see cref="Length"/>, so the loop has no seam.
     /// <code>Unity -batchmode -nographics -quit -projectPath client -executeMethod Tinyverse.Avatars.Editor.SitClipAuthor.Author</code>
     /// </summary>
@@ -70,24 +70,22 @@ namespace Tinyverse.Avatars.Editor
             ("Both Shoulder Down-Up", -0.15f), ("Both Shoulder Front-Back", 0.1f),
             ("Both Arm Twist In-Out", 0f), ("Both Hand In-Out", 0.0f),
             ("Both Thumb 1 Stretched", 0.2f), ("Both Thumb Spread", -0.2f), ("Both Thumb 2 Stretched", 0.3f), ("Both Thumb 3 Stretched", 0.3f),
-            ("Both Index 1 Stretched", 0.55f), ("Both Index Spread", -0.1f), ("Both Index 2 Stretched", 0.5f), ("Both Index 3 Stretched", 0.6f),
-            ("Both Middle 1 Stretched", 0.5f), ("Both Middle Spread", -0.1f), ("Both Middle 2 Stretched", 0.45f), ("Both Middle 3 Stretched", 0.6f),
-            ("Both Ring 1 Stretched", 0.45f), ("Both Ring Spread", -0.1f), ("Both Ring 2 Stretched", 0.4f), ("Both Ring 3 Stretched", 0.55f),
-            ("Both Little 1 Stretched", 0.4f), ("Both Little Spread", -0.15f), ("Both Little 2 Stretched", 0.35f), ("Both Little 3 Stretched", 0.5f),
+            ("Both Index 1 Stretched", 0.55f), ("Both Index Spread", -0.35f), ("Both Index 2 Stretched", 0.5f), ("Both Index 3 Stretched", 0.6f),
+            ("Both Middle 1 Stretched", 0.5f), ("Both Middle Spread", -0.3f), ("Both Middle 2 Stretched", 0.45f), ("Both Middle 3 Stretched", 0.6f),
+            ("Both Ring 1 Stretched", 0.45f), ("Both Ring Spread", -0.3f), ("Both Ring 2 Stretched", 0.4f), ("Both Ring 3 Stretched", 0.55f),
+            ("Both Little 1 Stretched", 0.4f), ("Both Little Spread", -0.35f), ("Both Little 2 Stretched", 0.35f), ("Both Little 3 Stretched", 0.5f),
         };
 
         /// <summary>
         /// Slow motion on top of the pose: (muscle, amplitude, cycles per loop, phase in cycles). Breathing is three
-        /// cycles per loop (4 s); the look around and the shoulder shift one (12 s). Only the upper body moves, so the
+        /// cycles per loop (4 s); the look around and a slight lean one (12 s). Only the upper body moves, so the
         /// hips stay put and the hands stay on the thighs (the arm muscles are not moved).
         /// </summary>
         private static readonly (string muscle, float amplitude, int cycles, float phase)[] Motion =
         {
-            ("Chest Front-Back", -0.025f, 3, 0f), ("UpperChest Front-Back", -0.03f, 3, 0f),
-            ("Both Shoulder Down-Up", 0.015f, 3, 0f), ("Neck Nod Down-Up", 0.012f, 3, 0f),
+            ("Chest Front-Back", -0.02f, 3, 0f), ("UpperChest Front-Back", -0.025f, 3, 0f), ("Neck Nod Down-Up", 0.012f, 3, 0f),
             ("Head Turn Left-Right", 0.09f, 1, 0f), ("Neck Turn Left-Right", 0.04f, 1, 0f), ("Head Nod Down-Up", 0.03f, 2, 0.15f),
-            ("Spine Left-Right", 0.02f, 1, 0.25f), ("Chest Left-Right", 0.015f, 1, 0.25f), ("Head Tilt Left-Right", -0.02f, 1, 0.3f),
-            ("Spine Twist Left-Right", 0.02f, 1, 0.1f),
+            ("Spine Left-Right", 0.008f, 1, 0.25f), ("Chest Left-Right", 0.006f, 1, 0.25f), ("Head Tilt Left-Right", -0.02f, 1, 0.3f),
         };
 
         public static void Author()
