@@ -111,6 +111,7 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::Admin(_) => MessageType::Admin,
         C::Ping(_) => MessageType::Ping,
         C::ObjectTouch(_) => MessageType::ObjectTouch,
+        C::Sit(_) | C::Stand(_) => MessageType::ObjectTouch,
         C::ScriptSet(_) => MessageType::ScriptSet,
         C::ScriptGet(_) => MessageType::ScriptGet,
     })
@@ -312,6 +313,10 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
         C::ObjectDelete(d) => Command::ObjectDelete { id: d.id },
         C::Observe(o) => Command::Observe { radius: o.radius },
         C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
+        // Sitting arrives with M6.A; until then the messages are refused.
+        C::Sit(_) | C::Stand(_) => {
+            return Err(Refusal::bad_request("sitting is not available in this version yet"));
+        }
         C::ScriptGet(g) => Command::ScriptGet { id: g.object_id },
         C::ScriptSet(s) => Command::ScriptSet { id: s.object_id, source: s.source.clone() },
         C::SetAppearance(s) => {
@@ -434,6 +439,7 @@ pub fn transform_to(t: &w::AvatarTransform) -> v1::AvatarTransform {
         velocity: Some(vec3_to(t.velocity)),
         move_mode: move_mode_to(t.move_mode) as i32,
         animation: t.animation.clone(),
+        seated_on: 0,
     }
 }
 
@@ -461,6 +467,7 @@ pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
         solid: s.solid,
         locked: s.locked,
         text: s.text.clone(),
+        seat: false,
     }
 }
 
@@ -846,6 +853,7 @@ mod tests {
                 velocity: None,
                 move_mode: 0,
                 animation: "idle".into(),
+                seated_on: 0,
             }),
         });
         let Command::AvatarState(t) = command_from(&body).unwrap() else { panic!() };
@@ -967,6 +975,7 @@ mod tests {
             solid: Some(true),
             locked: None,
             text: None,
+            seat: None,
         };
         let Command::ObjectUpdate { id, patch } =
             command_from(&C::ObjectUpdate(u.clone())).unwrap()

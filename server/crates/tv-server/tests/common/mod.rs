@@ -145,6 +145,7 @@ pub fn box_at(x: f32, y: f32, z: f32) -> v1::ObjectSpec {
         solid: true,
         locked: false,
         text: String::new(),
+        seat: false,
     }
 }
 

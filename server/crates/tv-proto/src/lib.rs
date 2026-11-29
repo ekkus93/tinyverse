@@ -150,6 +150,7 @@ mod tests {
             velocity: Some(vec3(0.0, 0.0, 4.0)),
             move_mode: MoveMode::Walk as i32,
             animation: "walk".into(),
+            seated_on: 0,
         }
     }
 
@@ -177,6 +178,7 @@ mod tests {
             solid: true,
             locked: true,
             text: "Push".into(),
+            seat: false,
         }
     }
 
@@ -233,6 +235,7 @@ mod tests {
                 solid: Some(false),
                 locked: None,
                 text: Some("Open".into()),
+                seat: None,
             }),
             C::ObjectDelete(ObjectDelete { id: 7 }),
             C::Observe(Observe { radius: 30.0 }),
@@ -265,6 +268,8 @@ mod tests {
                 source: "function on_touch(who)\n  say(\"hi \" .. who.name)\nend\n".into(),
             }),
             C::ScriptGet(ScriptGet { object_id: 7 }),
+            C::Sit(Sit { object_id: 7 }),
+            C::Stand(Stand {}),
         ]
     }
 
@@ -360,9 +365,9 @@ mod tests {
 
     #[test]
     fn every_client_message_round_trips_in_both_encodings() {
-        // 16 message kinds; Admin appears once per action.
+        // 18 message kinds; Admin appears once per action.
         let bodies = client_bodies();
-        assert_eq!(bodies.len(), 19);
+        assert_eq!(bodies.len(), 21);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ClientMessage { seq: i as u32 + 1, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {

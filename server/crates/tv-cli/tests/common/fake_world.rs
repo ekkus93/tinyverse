@@ -374,6 +374,10 @@ impl World {
                 seq,
                 S::Pong(Pong { client_time_ms: p.client_time_ms, server_time_ms: now_ms() }),
             ),
+            // Sitting is not part of the fake world yet (M6.A).
+            C::Sit(_) | C::Stand(_) => {
+                self.send(me, seq, err(ErrorCode::BadRequest, "no sitting in the fake world"))
+            }
             C::ScriptSet(s) => {
                 if !self.objects.contains_key(&s.object_id) {
                     return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
@@ -641,6 +645,7 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 velocity: Some(Vec3::default()),
                 move_mode: MoveMode::Walk as i32,
                 animation: "idle".into(),
+                seated_on: 0,
             }),
         };
         let welcome = Welcome {

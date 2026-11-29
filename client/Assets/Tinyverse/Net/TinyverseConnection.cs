@@ -777,6 +777,14 @@ namespace Tinyverse.Net
         public uint SetScript(ulong objectId, string source) =>
             Send(new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = objectId, Source = source ?? "" } });
 
+        /// <summary>Sit on a seat (an object with Spec.Seat). Answered by Ack or Error; the seated
+        /// state then arrives in AvatarStates with Transform.SeatedOn set.</summary>
+        public uint Sit(ulong objectId) =>
+            Send(new P.ClientMessage { Sit = new P.Sit { ObjectId = objectId } });
+
+        /// <summary>Stand up from a seat. Answered by Ack; a no-op when not seated.</summary>
+        public uint Stand() => Send(new P.ClientMessage { Stand = new P.Stand() });
+
         public uint Observe(float radius = 0) =>
             Send(new P.ClientMessage { Observe = new P.Observe { Radius = radius } });
 

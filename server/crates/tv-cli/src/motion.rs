@@ -142,6 +142,7 @@ fn transform(pos: V3, yaw: f32, vel: V3, mode: MoveMode, animation: &str) -> Ava
         velocity: Some(vel.into()),
         move_mode: mode as i32,
         animation: animation.into(),
+        seated_on: 0,
     }
 }
 

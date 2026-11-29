@@ -710,6 +710,7 @@ pub fn update_message(a: &UpdateArgs) -> ObjectUpdate {
         solid: a.solid,
         locked: a.locked,
         text: a.text.clone(),
+        seat: None,
     }
 }
 

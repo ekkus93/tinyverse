@@ -1383,6 +1383,7 @@ async fn create(bridge: &Bridge, spec: SpecArgs) -> Outcome {
         solid: spec.solid.unwrap_or(true),
         locked: spec.locked.unwrap_or(false),
         text: spec.text.unwrap_or_default(),
+        seat: false,
     };
     let msg =
         bridge.request(C::ObjectCreate(tv_proto::v1::ObjectCreate { spec: Some(full) })).await?;
@@ -1439,6 +1440,7 @@ async fn edit(bridge: &Bridge, e: EditArgs) -> Outcome {
         solid: spec.solid,
         locked: spec.locked,
         text: spec.text,
+        seat: None,
     };
     let msg = bridge.request(C::ObjectUpdate(update)).await?;
     if let Some(err) = refused(&msg, &format!("change object {}", e.id)) {

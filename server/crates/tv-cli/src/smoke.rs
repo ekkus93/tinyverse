@@ -669,6 +669,7 @@ impl Ctx<'_> {
                 velocity: Some((dir * speed).into()),
                 move_mode: MoveMode::Walk as i32,
                 animation: "walk".into(),
+                seated_on: 0,
             };
             self.a()?
                 .send(CBody::AvatarState(AvatarState { transform: Some(tr) }))
@@ -681,6 +682,7 @@ impl Ctx<'_> {
             velocity: Some(V3::ZERO.into()),
             move_mode: MoveMode::Walk as i32,
             animation: "idle".into(),
+            seated_on: 0,
         };
         self.a()?
             .send(CBody::AvatarState(AvatarState { transform: Some(idle) }))
@@ -720,6 +722,7 @@ impl Ctx<'_> {
                     velocity: Some(V3::ZERO.into()),
                     move_mode: MoveMode::Walk as i32,
                     animation: "idle".into(),
+                    seated_on: 0,
                 }),
             })
         };
@@ -853,6 +856,7 @@ impl Ctx<'_> {
             solid: true,
             locked: false,
             text: String::new(),
+            seat: false,
         };
         let m = req(
             self.a()?,
@@ -1147,6 +1151,7 @@ impl Ctx<'_> {
             solid: true,
             locked: false,
             text: SMOKE_TEXT.into(),
+            seat: false,
         };
         let body = CBody::ObjectCreate(ObjectCreate { spec: Some(spec) });
         let m = req(self.a()?, "A", "ObjectCreate", body, t).await?;
