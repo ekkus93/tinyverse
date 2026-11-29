@@ -25,18 +25,26 @@ EVENTS (define any of these as global functions)
                            is {id = <object id>, name = <object name>}
   on_enter(who), on_leave(who)
                            an avatar came within / went out of the radius given to watch()
+  on_sit(who)              an avatar sat down on the object (it must be a seat:
+                           self.seat is true; see sit_on)
+  on_stand(who)            an avatar got up from it: stand_up, moving off, sitting
+                           elsewhere, leaving the world, or the object no longer being
+                           a seat. (Not when the object itself is deleted.)
   `who` is a table: who.id (avatar id), who.name, who.kind ("human" or "agent"),
-  who.position ({x, y, z}).
+  who.position ({x, y, z}), and who.seated_on: the id of the seat the avatar sits
+  on, or nil when standing (in on_sit it is the object's own id, in on_stand nil).
 
 THE OBJECT: self
   Read:  self.id, self.name, self.text (floating text), self.position {x, y, z},
          self.rotation {yaw, pitch, roll} in degrees, self.scale {x, y, z},
          self.color "#rrggbb" (or "#rrggbbaa" if not opaque), self.material
-         ("matte", "glossy", "metal", "glass", "emissive"), self.solid (boolean).
+         ("matte", "glossy", "metal", "glass", "emissive"), self.solid (boolean),
+         self.seat (boolean: avatars can sit on it).
          Vectors are lists: p[1] is x, p[2] is y, p[3] is z. Assigning
          self.x = ... is an error.
   self:set{ position = {x,y,z}, rotation = {yaw,pitch,roll}, scale = {x,y,z},
-            color = "#ff8800", material = "glass", solid = false, name = "gate" }
+            color = "#ff8800", material = "glass", solid = false, seat = true,
+            name = "gate" }
          Rotation is Unity's: yaw about y, pitch about x, roll about z.
          Colours may be "#rrggbb" or "#rrggbbaa".
          Change any of these (all at once is one change). Returns true, or
@@ -45,6 +53,8 @@ THE OBJECT: self
          64 characters. Use a colon: self:set{...}, not self.set{...}.
   self:set_text(text)      floating text above the object, cut to 100 characters;
                            "" or nil removes it. Returns true, or false when over the rate.
+  Whoever sits on the object moves with it when it moves or turns, and stands
+  up if seat is set to false.
   Within one event the script sees its own changes at once (self.position is
   the new position right after self:set{position = ...}).
   The world still checks every change like an edit by the owner (bounds, sizes
@@ -128,6 +138,10 @@ EXAMPLE: a door that opens when touched and closes after 5 s
   function on_timer(name)
     if name == "close" then set_open(false) end
   end
+
+EXAMPLE: a chair that greets whoever sits on it
+  function on_sit(who) say("Make yourself at home, " .. who.name) end
+  function on_stand(who) say("Come back soon") end
 
 EXAMPLE: a button that opens the object named "door" of the same owner
   function on_touch(who)

@@ -25,7 +25,8 @@ pub enum Audience {
 pub struct AvatarStateUpdate {
     pub id: EntityId,
     pub transform: AvatarTransform,
-    /// True if the world itself moved the avatar (`MoveTo`). The server omits
+    /// True if the world itself moved the avatar (`MoveTo`, sitting, standing
+    /// up by `Stand`, a moving seat). The server omits
     /// an avatar's own entry when sending the batch to that avatar unless
     /// this is set, because a client simulates its own avatar.
     pub server_driven: bool,
@@ -45,7 +46,8 @@ impl Event {
 }
 
 /// What happened. Variants up to `Kicked` map one-to-one to server messages
-/// of the protocol; the `User*`, `ObjectTouched` and `Script*` variants are
+/// of the protocol; the `User*`, `ObjectTouched`, `AvatarSat`, `AvatarStood`
+/// and `Script*` variants are
 /// always addressed to [`Audience::Host`].
 ///
 /// In `ObjectUpdated`, `by` is 0 when the object's own script or the host
@@ -108,6 +110,20 @@ pub enum EventKind {
     /// the avatar as it was at that moment.
     ObjectTouched {
         object: EntityId,
+        by: Box<Avatar>,
+    },
+    /// Host: an avatar sat down on `seat`; tell its script. `by` is the
+    /// avatar as it was at that moment, seated.
+    AvatarSat {
+        seat: EntityId,
+        by: Box<Avatar>,
+    },
+    /// Host: an avatar got up from `seat`, for whatever reason: `Stand`,
+    /// moving, sitting elsewhere, the seat deleted or no longer a seat, or
+    /// the avatar leaving the world. Tell the seat's script (if the seat
+    /// still exists). `by` is the avatar after standing up.
+    AvatarStood {
+        seat: EntityId,
         by: Box<Avatar>,
     },
     /// Host: `by` may read the script of `object`; send it to them.

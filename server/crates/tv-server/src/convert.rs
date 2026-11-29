@@ -111,7 +111,8 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::Admin(_) => MessageType::Admin,
         C::Ping(_) => MessageType::Ping,
         C::ObjectTouch(_) => MessageType::ObjectTouch,
-        C::Sit(_) | C::Stand(_) => MessageType::ObjectTouch,
+        C::Sit(_) => MessageType::Sit,
+        C::Stand(_) => MessageType::Stand,
         C::ScriptSet(_) => MessageType::ScriptSet,
         C::ScriptGet(_) => MessageType::ScriptGet,
     })
@@ -246,6 +247,8 @@ pub fn transform_from(
         velocity: t.velocity.as_ref().map_or(w::Vec3::ZERO, vec3_from),
         move_mode: move_mode_from(t.move_mode, &format!("{field}.move_mode"))?,
         animation: t.animation.clone(),
+        // Only the world seats an avatar; a client cannot say it is seated.
+        seated_on: None,
     })
 }
 
@@ -262,6 +265,7 @@ pub fn spec_from(s: Option<&v1::ObjectSpec>, field: &str) -> Result<w::ObjectSpe
         solid: s.solid,
         locked: s.locked,
         text: s.text.clone(),
+        seat: s.seat,
     })
 }
 
@@ -278,6 +282,7 @@ pub fn patch_from(u: &v1::ObjectUpdate) -> Result<w::ObjectPatch, Refusal> {
         solid: u.solid,
         locked: u.locked,
         text: u.text.clone(),
+        seat: u.seat,
     })
 }
 
@@ -313,10 +318,8 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
         C::ObjectDelete(d) => Command::ObjectDelete { id: d.id },
         C::Observe(o) => Command::Observe { radius: o.radius },
         C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
-        // Sitting arrives with M6.A; until then the messages are refused.
-        C::Sit(_) | C::Stand(_) => {
-            return Err(Refusal::bad_request("sitting is not available in this version yet"));
-        }
+        C::Sit(s) => Command::Sit { id: s.object_id },
+        C::Stand(_) => Command::Stand,
         C::ScriptGet(g) => Command::ScriptGet { id: g.object_id },
         C::ScriptSet(s) => Command::ScriptSet { id: s.object_id, source: s.source.clone() },
         C::SetAppearance(s) => {
@@ -439,7 +442,7 @@ pub fn transform_to(t: &w::AvatarTransform) -> v1::AvatarTransform {
         velocity: Some(vec3_to(t.velocity)),
         move_mode: move_mode_to(t.move_mode) as i32,
         animation: t.animation.clone(),
-        seated_on: 0,
+        seated_on: t.seated_on.unwrap_or(0),
     }
 }
 
@@ -467,7 +470,7 @@ pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
         solid: s.solid,
         locked: s.locked,
         text: s.text.clone(),
-        seat: false,
+        seat: s.seat,
     }
 }
 
@@ -707,6 +710,8 @@ pub fn event_body(kind: &EventKind, now_ms: i64) -> Option<S> {
         | EventKind::UserUnbanned { .. }
         | EventKind::UserRoleChanged { .. }
         | EventKind::ObjectTouched { .. }
+        | EventKind::AvatarSat { .. }
+        | EventKind::AvatarStood { .. }
         | EventKind::ScriptRequested { .. }
         | EventKind::ScriptSubmitted { .. } => return None,
     })
@@ -735,6 +740,7 @@ mod tests {
                 velocity: w::Vec3::new(0.5, 0.0, 0.0),
                 move_mode: w::MoveMode::Run,
                 animation: "run".into(),
+                seated_on: None,
             },
         }
     }
@@ -756,6 +762,7 @@ mod tests {
                 solid: false,
                 locked: true,
                 text: String::new(),
+                seat: true,
             },
         }
     }
@@ -842,6 +849,30 @@ mod tests {
         );
         assert_eq!(message_type(&C::ScriptSet(Default::default())), Some(MessageType::ScriptSet));
         assert_eq!(message_type(&C::ScriptGet(Default::default())), Some(MessageType::ScriptGet));
+        assert_eq!(message_type(&C::Sit(Default::default())), Some(MessageType::Sit));
+        assert_eq!(message_type(&C::Stand(Default::default())), Some(MessageType::Stand));
+    }
+
+    #[test]
+    fn sit_stand_and_seats() {
+        assert_eq!(
+            command_from(&C::Sit(v1::Sit { object_id: 7 })).unwrap(),
+            Command::Sit { id: 7 }
+        );
+        assert_eq!(command_from(&C::Stand(v1::Stand {})).unwrap(), Command::Stand);
+
+        // The server says who is seated; a client cannot.
+        let mut seated = avatar(1).transform;
+        seated.seated_on = Some(9);
+        assert_eq!(transform_to(&seated).seated_on, 9);
+        assert_eq!(transform_to(&avatar(1).transform).seated_on, 0);
+        let mut claimed = transform_to(&seated);
+        claimed.seated_on = 9;
+        assert_eq!(transform_from(Some(&claimed), "t").unwrap().seated_on, None);
+
+        let o = object(3);
+        assert!(spec_to(&o.spec).seat);
+        assert!(spec_from(Some(&spec_to(&o.spec)), "s").unwrap().seat);
     }
 
     #[test]
@@ -975,7 +1006,7 @@ mod tests {
             solid: Some(true),
             locked: None,
             text: None,
-            seat: None,
+            seat: Some(true),
         };
         let Command::ObjectUpdate { id, patch } =
             command_from(&C::ObjectUpdate(u.clone())).unwrap()
@@ -996,6 +1027,7 @@ mod tests {
                 solid: Some(true),
                 locked: None,
                 text: None,
+                seat: Some(true),
             }
         );
         let err =
@@ -1320,6 +1352,8 @@ mod tests {
             EventKind::UserBanned { user_id: "u".into(), reason: "r".into() },
             EventKind::UserUnbanned { user_id: "u".into() },
             EventKind::UserRoleChanged { user_id: "u".into(), role: w::Role::Owner },
+            EventKind::AvatarSat { seat: 2, by: Box::new(a.clone()) },
+            EventKind::AvatarStood { seat: 2, by: Box::new(a.clone()) },
         ] {
             assert!(event_body(&host, 0).is_none());
             let _ = Event::new(Audience::Host, host);

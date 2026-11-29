@@ -195,6 +195,21 @@ impl Scripts {
         }
     }
 
+    /// An avatar sat down on the seat `object`.
+    pub fn sat(&mut self, object: EntityId, by: &tv_world::Avatar) {
+        if let Some(engine) = &mut self.engine {
+            engine.sat(object, by);
+        }
+    }
+
+    /// An avatar got up from the seat `object` (or left the world while
+    /// sitting on it).
+    pub fn stood(&mut self, object: EntityId, by: &tv_world::Avatar) {
+        if let Some(engine) = &mut self.engine {
+            engine.stood(object, by);
+        }
+    }
+
     /// An event the world produced. Local chat of avatars is heard by the
     /// scripts nearby (the engine itself ignores chat spoken by objects);
     /// a deleted object takes its script along (the store deletes the row

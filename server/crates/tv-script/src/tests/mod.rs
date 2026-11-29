@@ -7,6 +7,7 @@ mod examples;
 mod hostile;
 mod limits;
 mod patterns;
+mod sitting;
 
 use std::time::{Duration, Instant};
 

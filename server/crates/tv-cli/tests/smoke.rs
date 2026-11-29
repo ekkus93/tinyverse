@@ -34,7 +34,8 @@ async fn smoke_passes_against_a_well_behaved_world() {
     }
     assert_eq!(report.exit_code(), EXIT_OK, "{out}");
     assert!(out.contains("PASS  observe"), "{out}");
-    assert!(out.contains("22 passed, 0 failed, 0 skipped"), "{out}");
+    assert!(out.contains("23 passed, 0 failed, 0 skipped"), "{out}");
+    assert!(out.contains("PASS  sit"), "{out}");
     assert!(out.contains("PASS  touch"), "{out}");
 }
 
@@ -64,6 +65,19 @@ async fn smoke_fails_when_a_touch_has_no_effect_and_still_cleans_up() {
     // The later checks still run on the same object.
     assert!(report.passed("script-get") && report.passed("script-remove"), "{out}");
     assert_eq!(report.exit_code(), EXIT_FAILED);
+}
+
+#[tokio::test]
+async fn smoke_fails_when_a_seat_never_seats_and_still_deletes_it() {
+    let url = fake_world::start(Quirks { lazy_seats: true, ..Default::default() }).await;
+    let (report, out) = run(options(&url)).await;
+    let Some(Outcome::Fail(why)) = report.outcome("sit") else { panic!("sit should fail:\n{out}") };
+    assert!(why.contains("B seated on object"), "{why}");
+    assert!(report.passed("ping") && report.passed("leave"), "{out}");
+    assert_eq!(report.exit_code(), EXIT_FAILED);
+    let (code, look) = common::run_cli(&["--url", &url, "look"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(!look.contains("smoke-seat-"), "left behind:\n{look}");
 }
 
 #[tokio::test]

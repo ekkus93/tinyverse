@@ -900,3 +900,140 @@ async fn connect_has_text_touch_and_script_commands() {
     let out = String::from_utf8(out).unwrap();
     assert!(out.contains("cannot read /nonexistent.lua"), "{out}");
 }
+
+/// An `AvatarStates` batch with avatar 3 seated on `seat` at (1, 0.5, 2).
+fn seated_states(seat: u64) -> S {
+    use tv_proto::v1::{AvatarStates, AvatarTransform, avatar_states::Entry};
+    S::AvatarStates(AvatarStates {
+        server_time_ms: 1,
+        states: vec![Entry {
+            avatar_id: 3,
+            transform: Some(AvatarTransform {
+                position: Some(v(1.0, 0.5, 2.0)),
+                yaw: 90.0,
+                animation: "sit".into(),
+                seated_on: seat,
+                ..Default::default()
+            }),
+        }],
+    })
+}
+
+#[tokio::test]
+async fn sit_waits_to_be_placed_and_stand_answers() {
+    use tv_proto::v1::{Sit, Stand};
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        assert_eq!(m.body, Some(C::Sit(Sit { object_id: 12 })));
+        c.send(m.seq, S::Ack(Ack {})).await;
+        c.send(0, seated_states(12)).await;
+        c.expect_close().await;
+        // Taken.
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        let e = Error {
+            code: ErrorCode::InvalidArgument as i32,
+            message: "seat 12 is taken by Ada".into(),
+        };
+        c.send(m.seq, S::Error(e)).await;
+        c.expect_close().await;
+        // Stand.
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        assert_eq!(m.body, Some(C::Stand(Stand {})));
+        c.send(m.seq, S::Ack(Ack {})).await;
+        c.expect_close().await;
+    });
+    let (code, out) = run_cli(&["--url", &url, "sit", "12"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert_eq!(out, "sitting on object 12 at (1.00, 0.50, 2.00) facing yaw 90\n");
+    let (code, out, err) = run_cli_err(&["--url", &url, "sit", "12"]).await;
+    assert_eq!((code, out.as_str()), (EXIT_FAILED, ""));
+    assert!(err.contains("INVALID_ARGUMENT") && err.contains("taken by Ada"), "{err}");
+    let (code, out) = run_cli(&["--url", &url, "stand"]).await;
+    script.await.unwrap();
+    assert_eq!((code, out.as_str()), (EXIT_OK, "standing\n"));
+    let (code, _, err) = run_cli_err(&["--url", &url, "sit", "12", "--hold", "-1"]).await;
+    assert_eq!(code, EXIT_FAILED);
+    assert!(err.contains("--hold"), "{err}");
+}
+
+#[tokio::test]
+async fn create_and_update_carry_the_seat_flag() {
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        let Some(C::ObjectCreate(oc)) = m.body else { panic!("{m:?}") };
+        let s = oc.spec.unwrap();
+        assert!(s.seat);
+        let mut obj = ObjectInfo {
+            id: 42,
+            owner_id: "user-3".into(),
+            spec: Some(s),
+            scripted: false,
+            touchable: false,
+        };
+        let created = ObjectCreated { object: Some(obj.clone()), by_avatar_id: 3 };
+        c.send(m.seq, S::ObjectCreated(created)).await;
+        c.expect_close().await;
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let m = c.next().await;
+        let Some(C::ObjectUpdate(u)) = m.body else { panic!("{m:?}") };
+        assert_eq!((u.id, u.seat, u.text), (42, Some(false), None));
+        obj.spec.as_mut().unwrap().seat = false;
+        c.send(m.seq, S::ObjectUpdated(ObjectUpdated { object: Some(obj), by_avatar_id: 3 })).await;
+        c.expect_close().await;
+    });
+    let (code, out) = run_cli(&["--url", &url, "create", "--pos", "0,0.4,0", "--seat"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(out.contains(" solid seat owner user-3"), "{out}");
+    let (code, out) = run_cli(&["--url", &url, "update", "42", "--seat", "false"]).await;
+    script.await.unwrap();
+    assert_eq!(code, EXIT_OK);
+    assert!(!out.contains(" seat "), "{out}");
+}
+
+#[tokio::test]
+async fn connect_has_sit_and_stand() {
+    use tv_proto::v1::{Sit, Stand};
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let mut got = Vec::new();
+        while let Some(f) = c.next_frame().await {
+            let m: tv_proto::v1::ClientMessage = tv_proto::decode(&f).unwrap();
+            match m.body {
+                Some(C::Ping(_)) => {}
+                Some(C::Sit(s)) => {
+                    c.send(m.seq, S::Ack(Ack {})).await;
+                    c.send(0, seated_states(s.object_id)).await;
+                    got.push(C::Sit(s));
+                }
+                Some(body) => got.push(body),
+                None => {}
+            }
+        }
+        got
+    });
+    let input = "/sit 7\n/stand\n/sit\n/quit\n";
+    let mut out = Vec::new();
+    let r =
+        tv_cli::cli::connect_session(&global(&url, &[]), false, input.as_bytes(), &mut out).await;
+    assert!(r.is_ok(), "{r:?}");
+    let got = script.await.unwrap();
+    assert_eq!(got, [C::Sit(Sit { object_id: 7 }), C::Stand(Stand {})]);
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("usage: /sit <id>"), "{out}");
+}

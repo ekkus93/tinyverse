@@ -98,8 +98,14 @@ CREATE TABLE script_data (
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// Version 3: whether avatars can sit on an object. Who is seated is not
+/// stored: nobody is seated when the world starts.
+const V3: &str = "
+ALTER TABLE objects ADD COLUMN seat INTEGER NOT NULL DEFAULT 0 CHECK (seat IN (0, 1));
+";
+
 /// All migrations, oldest first.
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2];
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///
