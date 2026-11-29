@@ -398,7 +398,7 @@ async fn circle_bot_streams_legal_states_on_the_circle() {
     assert_eq!(code, EXIT_OK);
     let states = script.await.unwrap();
 
-    let limit = 8.0;
+    let limit = 6.0;
     let c = V3::from(center);
     assert!((20..=30).contains(&states.len()), "{} states in 2.5 s", states.len());
     let (last_t, last) = states.last().unwrap();
@@ -429,7 +429,7 @@ async fn circle_bot_streams_legal_states_on_the_circle() {
             yaw_of(vel)
         );
     }
-    // 2 m at 6.8 m/s takes 0.3 s; everything after the first second is on the circle.
+    // 2 m at 5.1 m/s takes 0.4 s; everything after the first second is on the circle.
     let on_circle: Vec<_> =
         states.iter().filter(|(t, _)| (*t - first_t).as_secs_f32() > 1.0).collect();
     assert!(on_circle.len() > 10);

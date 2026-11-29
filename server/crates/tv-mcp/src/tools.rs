@@ -249,7 +249,7 @@ pub fn definitions() -> Vec<Value> {
                  you were in the air; flying moves in 3D. With \
                  wait=true (the default) this returns when you arrive, stop, or the timeout \
                  passes, and reports where you ended up. With wait=false it returns at once \
-                 while the avatar keeps moving. Typical speeds: walk 4 m/s, run 8 m/s, fly \
+                 while the avatar keeps moving. Typical speeds: walk 2 m/s, run 6 m/s, fly \
                  16 m/s. {COORDS}"
             ),
             "inputSchema": {
@@ -893,9 +893,9 @@ fn speed(s: &Session, mode: MoveMode) -> f32 {
         v
     } else {
         match mode {
-            MoveMode::Run => 8.0,
+            MoveMode::Run => 6.0,
             MoveMode::Fly => 16.0,
-            _ => 4.0,
+            _ => 2.0,
         }
     }
 }
@@ -1236,8 +1236,8 @@ fn world_info(s: &Session) -> Outcome {
         num(or(l.min_scale, 0.01)),
         num(or(l.max_scale, 64.0)),
         ou(l.max_objects, 10_000),
-        num(or(l.walk_speed, 4.0)),
-        num(or(l.run_speed, 8.0)),
+        num(or(l.walk_speed, 2.0)),
+        num(or(l.run_speed, 6.0)),
         num(or(l.fly_speed, 16.0)),
         num(l.max_observe_radius),
     ));

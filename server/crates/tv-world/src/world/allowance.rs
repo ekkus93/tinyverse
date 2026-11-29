@@ -127,8 +127,8 @@ impl Allowance {
     /// at [`START_S`] seconds' worth: enough for a client that obeys the
     /// correction to carry on, but never more than it had. Raising the
     /// budgets to that level instead would hand a client that ignores
-    /// corrections fresh distance with each one, enough to sustain 8 m/s
-    /// against a 6 m/s walking limit.
+    /// corrections fresh distance with each one, enough to sustain a third
+    /// more than the tolerated walking speed.
     pub(super) fn after_correction(
         &mut self,
         limits: &Limits,
