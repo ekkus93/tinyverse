@@ -13,7 +13,7 @@ namespace Tinyverse.Avatars
         /// <summary>x = right, y = forward, length at most 1.</summary>
         Vector2 Move { get; }
 
-        /// <summary>Run on the ground; full speed while flying.</summary>
+        /// <summary>Held: run on the ground; full speed while flying.</summary>
         bool Run { get; }
 
         /// <summary>Held: rise while flying.</summary>
@@ -27,11 +27,18 @@ namespace Tinyverse.Avatars
 
         /// <summary>True once per press of the fly toggle. Called once per frame.</summary>
         bool ConsumeToggleFly();
+
+        /// <summary>
+        /// True once per press of the run lock key (Caps Lock), which turns running on or off as if the run key were
+        /// held. The avatar keeps the lock's state itself (<see cref="LocalAvatar.RunLocked"/>). Called once per frame.
+        /// </summary>
+        bool ConsumeToggleRunLock();
     }
 
     /// <summary>
-    /// Keyboard controls built in code with the Input System: WASD or arrows move, Shift runs, F toggles flying,
-    /// Space jumps or rises, Ctrl or C descends.
+    /// Keyboard controls built in code with the Input System: WASD or arrows move, Shift runs, Caps Lock locks
+    /// running on or off (a held Shift), F toggles flying, Space jumps or rises, Ctrl or C descends. Caps Lock is read
+    /// as a key press only, never the keyboard's lock state, so the game's run lock starts off in each session.
     /// </summary>
     public sealed class KeyboardAvatarInput : ILocalAvatarInput, IDisposable
     {
@@ -40,6 +47,7 @@ namespace Tinyverse.Avatars
         private readonly InputAction up;
         private readonly InputAction down;
         private readonly InputAction toggleFly;
+        private readonly InputAction runLock;
 
         public KeyboardAvatarInput()
         {
@@ -55,12 +63,14 @@ namespace Tinyverse.Avatars
             up = Button("Up", "<Keyboard>/space");
             down = Button("Down", "<Keyboard>/leftCtrl", "<Keyboard>/rightCtrl", "<Keyboard>/c");
             toggleFly = Button("ToggleFly", "<Keyboard>/f");
+            runLock = Button("RunLock", "<Keyboard>/capsLock");
 
             move.Enable();
             run.Enable();
             up.Enable();
             down.Enable();
             toggleFly.Enable();
+            runLock.Enable();
         }
 
         private static InputAction Button(string name, params string[] paths)
@@ -76,6 +86,7 @@ namespace Tinyverse.Avatars
         public bool Down => down.IsPressed();
         public bool ConsumeJump() => up.WasPressedThisFrame();
         public bool ConsumeToggleFly() => toggleFly.WasPressedThisFrame();
+        public bool ConsumeToggleRunLock() => runLock.WasPressedThisFrame();
 
         public void Dispose()
         {
@@ -84,14 +95,16 @@ namespace Tinyverse.Avatars
             up.Dispose();
             down.Dispose();
             toggleFly.Dispose();
+            runLock.Dispose();
         }
     }
 
-    /// <summary>Input set from code. Jump and fly toggle are one-shot requests consumed by the next frame.</summary>
+    /// <summary>Input set from code. Jump, the fly toggle and the run lock toggle are one-shot requests consumed by the next frame.</summary>
     public sealed class ScriptedAvatarInput : ILocalAvatarInput
     {
         private bool jumpRequested;
         private bool toggleFlyRequested;
+        private bool toggleRunLockRequested;
 
         public Vector2 Move { get; set; }
         public bool Run { get; set; }
@@ -100,6 +113,9 @@ namespace Tinyverse.Avatars
 
         public void Jump() => jumpRequested = true;
         public void ToggleFly() => toggleFlyRequested = true;
+
+        /// <summary>A press of Caps Lock.</summary>
+        public void ToggleRunLock() => toggleRunLockRequested = true;
 
         public bool ConsumeJump()
         {
@@ -115,11 +131,18 @@ namespace Tinyverse.Avatars
             return r;
         }
 
+        public bool ConsumeToggleRunLock()
+        {
+            bool r = toggleRunLockRequested;
+            toggleRunLockRequested = false;
+            return r;
+        }
+
         public void Reset()
         {
             Move = Vector2.zero;
             Run = Up = Down = false;
-            jumpRequested = toggleFlyRequested = false;
+            jumpRequested = toggleFlyRequested = toggleRunLockRequested = false;
         }
     }
 }

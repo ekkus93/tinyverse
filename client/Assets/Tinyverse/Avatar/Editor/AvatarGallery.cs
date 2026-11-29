@@ -109,6 +109,77 @@ namespace Tinyverse.Avatars.Editor
         }
 
         /// <summary>
+        /// Review images of walking and running at the default speeds (SPEC 16: walk 2 m/s, run 6 m/s): for every
+        /// figure, a side-view strip of eight moments of one cycle (<c>walk-2ms-*.png</c>, <c>run-6ms-*.png</c>,
+        /// stacked into <c>walk-2ms-all.png</c> and <c>run-6ms-all.png</c>), and all figures side by side walking and
+        /// running at two moments (<c>walkrun-lineup-*.png</c>).
+        /// <code>Unity -batchmode -projectPath client -executeMethod Tinyverse.Avatars.Editor.AvatarGallery.RenderWalkRun -galleryOut DIR</code>
+        /// </summary>
+        public static void RenderWalkRun()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-galleryOut");
+            outDir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Logs/walkrun-review";
+            Directory.CreateDirectory(outDir);
+            var before = HumanCatalog.Style;
+            try
+            {
+                SetUpScene();
+                WalkRunShots();
+            }
+            finally
+            {
+                HumanCatalog.Style = before;
+                Clear();
+            }
+            Debug.Log("[AvatarGallery] wrote " + outDir);
+        }
+
+        private static void WalkRunShots()
+        {
+            var walkLength = Resources.Load<AnimationClip>(HumanCatalog.AnimationsFolder + "Walk").length;
+            var jogLength = Resources.Load<AnimationClip>(HumanCatalog.AnimationsFolder + "Jog").length;
+            foreach (var (name, hint, speed) in new[] { ("walk-2ms", "walk", 2f), ("run-6ms", "run", 6f) })
+            {
+                var rows = new List<string>();
+                foreach (var (style, preset) in Everyone())
+                {
+                    const int n = 8;
+                    float cycle = 0f;
+                    for (int k = 0; k < n; k++)
+                    {
+                        var f = Figure(style, preset, new Vector3((k - (n - 1) * 0.5f) * 1.3f, 0f, 0f), 90f);
+                        var t = HumanAnimationLogic.Choose(hint, Vector3.forward * speed, bodyScale: f.Animator.humanScale);
+                        cycle = hint == "walk" ? walkLength / t.WalkRate : jogLength / t.JogRate;
+                        Pose(f, hint, speed, 2f + k * cycle / n);
+                        if (k == 0) Debug.Log($"[AvatarGallery] {name} {style} {preset}: {t}, cycle {cycle:0.000} s, {2f / cycle:0.00} steps/s");
+                    }
+                    string file = $"{name}-{style}-{preset}";
+                    Shoot(file, new Vector3(0f, 0.95f, -11.5f), new Vector3(0f, 0.9f, 0f), 30f, 2000, 520);
+                    rows.Add(Path.Combine(outDir, file + ".png"));
+                    Clear();
+                }
+                Stack(Path.Combine(outDir, name + "-all.png"), rows.ToArray());
+            }
+
+            // Everyone side by side, walking (front row) and running (back row), at two moments.
+            var everyone = new List<(AvatarStyle, string)>(Everyone());
+            foreach (var moment in new[] { 0f, 0.3f })
+            {
+                for (int k = 0; k < everyone.Count; k++)
+                {
+                    float x = (k - (everyone.Count - 1) * 0.5f) * 1.7f;
+                    var w = Figure(everyone[k].Item1, everyone[k].Item2, new Vector3(x, 0f, 0f), 90f);
+                    Pose(w, "walk", 2f, 2f + moment);
+                    var r = Figure(everyone[k].Item1, everyone[k].Item2, new Vector3(x, 0f, 3.5f), 90f);
+                    Pose(r, "run", 6f, 2f + moment);
+                }
+                Shoot($"walkrun-lineup-{moment:0.0}", new Vector3(0f, 3.2f, -10.5f), new Vector3(0f, 0.8f, 1.6f), 48f);
+                Clear();
+            }
+        }
+
+        /// <summary>
         /// Review images of sitting: every figure seated on a chair-height box (0.45 m) from the front and the side,
         /// two on a bench side by side, seats of other heights (0.3 m and a 0.75 m stool), close-ups of the hands and
         /// hips, and every hair style seated.
@@ -677,8 +748,9 @@ namespace Tinyverse.Avatars.Editor
             // 5. The clips, side view, modern masculine and feminine and classic masculine.
             var clips = new (string name, string hint, float speed, Vector3 vel)[]
             {
-                ("idle", "idle", 0f, Vector3.zero), ("walk", "walk", 1.2f, Vector3.zero), ("jog", "walk", 4f, Vector3.zero),
-                ("sprint", "run", 8f, Vector3.zero), ("hover", "fly", 0f, Vector3.zero), ("fly", "fly", 12f, Vector3.zero), ("fall", "fall", 0f, Vector3.zero),
+                ("idle", "idle", 0f, Vector3.zero), ("walk", "walk", 1.2f, Vector3.zero), ("walk 2", "walk", 2f, Vector3.zero),
+                ("jog", "walk", 4f, Vector3.zero), ("run 6", "run", 6f, Vector3.zero), ("sprint", "run", 8f, Vector3.zero),
+                ("hover", "fly", 0f, Vector3.zero), ("fly", "fly", 12f, Vector3.zero), ("fall", "fall", 0f, Vector3.zero),
             };
             foreach (var (style, preset) in new[] { (AvatarStyle.Modern, HumanCatalog.Masculine), (AvatarStyle.Modern, HumanCatalog.Feminine), (AvatarStyle.Classic, HumanCatalog.Masculine) })
             {
@@ -687,21 +759,21 @@ namespace Tinyverse.Avatars.Editor
                     for (int i = 0; i < clips.Length; i++)
                     {
                         float y = clips[i].hint == "fall" ? 0.6f : 0f; // flying is drawn above its position
-                        var f = Figure(style, preset, new Vector3((i - 3f) * 1.25f, y, 0f), 90f);
+                        var f = Figure(style, preset, new Vector3((i - (clips.Length - 1) * 0.5f) * 1.15f, y, 0f), 90f);
                         Pose(f, clips[i].hint, clips[i].speed, 1.5f + phase);
                     }
-                    Shoot($"clips-{style}-{preset}-{phase:0.00}", new Vector3(0f, 1.3f, -8.2f), new Vector3(0f, 1.0f, 0f), 45f);
+                    Shoot($"clips-{style}-{preset}-{phase:0.00}", new Vector3(0f, 1.3f, -9.4f), new Vector3(0f, 1.0f, 0f), 50f);
                     Clear();
                 }
             }
 
-            // 6. Close-up of shoulders and arms while jogging (clothes clipping, wrists).
+            // 6. Close-up of shoulders and arms while walking and running (clothes clipping, wrists).
             foreach (var preset in new[] { HumanCatalog.Masculine, HumanCatalog.Feminine, HumanCatalog.MasculineHeavy, HumanCatalog.FeminineSlim })
             {
                 for (int k = 0; k < 4; k++)
                 {
                     var f = Figure(AvatarStyle.Modern, preset, new Vector3((k - 1.5f) * 1.1f, 0f, 0f), 200f);
-                    Pose(f, k < 2 ? "walk" : "run", k < 2 ? 4f : 8f, 1.2f + k * 0.13f);
+                    Pose(f, k < 2 ? "walk" : "run", k < 2 ? 2f : 6f, 1.2f + k * 0.13f);
                 }
                 Shoot($"motion-closeup-{preset}", new Vector3(0f, 1.3f, -3.6f), new Vector3(0f, 1.1f, 0f), 50f);
                 Clear();

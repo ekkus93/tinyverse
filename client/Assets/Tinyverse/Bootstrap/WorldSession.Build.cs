@@ -302,6 +302,7 @@ namespace Tinyverse.Bootstrap
         public bool Down => !Masked && inner.Down;
         public bool ConsumeJump() => inner.ConsumeJump();
         public bool ConsumeToggleFly() => inner.ConsumeToggleFly();
+        public bool ConsumeToggleRunLock() => inner.ConsumeToggleRunLock();
     }
 
     /// <summary>

@@ -54,8 +54,23 @@ namespace Tinyverse.Avatars
         /// <summary>Read each frame. Defaults to <see cref="KeyboardAvatarInput"/>; replace for tests or scripted moves.</summary>
         public ILocalAvatarInput InputSource { get; set; }
 
-        /// <summary>When false (a text field has focus, a menu is open) input is ignored; gravity still applies.</summary>
+        /// <summary>
+        /// When false (a text field has focus, a menu is open) input is ignored, Caps Lock too (typing does not flip
+        /// the run lock); gravity still applies.
+        /// </summary>
         public bool InputEnabled { get; set; } = true;
+
+        /// <summary>
+        /// The run lock (Caps Lock): while on, the avatar runs as if the run key were held, and the run key changes
+        /// nothing. Each press of the key flips it; it starts off. The client keeps it, not the keyboard's lock light.
+        /// </summary>
+        public bool RunLocked { get; set; }
+
+        /// <summary>
+        /// Running is on: the run lock, or the run key held (while input is enabled). Shown in the status bar whether
+        /// or not the avatar moves. On the ground it runs; flying, it flies at full speed; swimming, it swims faster.
+        /// </summary>
+        public bool IsRunning => RunLocked || (InputEnabled && InputSource != null && InputSource.Run);
 
         /// <summary>
         /// Heading the movement keys are relative to, degrees. <see cref="OrbitCamera.Follow"/> sets it to the
@@ -129,8 +144,8 @@ namespace Tinyverse.Avatars
         /// <summary>The seat point the avatar last sat on (where standing up starts).</summary>
         public Vector3 LastSeatPoint => seatPoint;
 
-        /// <summary>Speed of stepping out of a seat, m/s (well under the walking limit).</summary>
-        public const float StepOutSpeed = 2f;
+        /// <summary>Speed of stepping out of a seat, m/s (under the walking limit of 2 m/s).</summary>
+        public const float StepOutSpeed = 1.5f;
 
         /// <summary>How far in front of the seat point the avatar tries to stand, metres, nearest first.</summary>
         public static readonly float[] StepOutDistances = { 0.5f, 0.65f, 0.85f, 1.1f };
@@ -463,6 +478,8 @@ namespace Tinyverse.Avatars
             var input = InputSource;
             bool jump = input != null && input.ConsumeJump();
             bool toggleFly = input != null && input.ConsumeToggleFly();
+            // Caps Lock flips the run lock anywhere, seated too, but not while typing.
+            if (input != null && input.ConsumeToggleRunLock() && InputEnabled) RunLocked = !RunLocked;
             if (seatedOn != 0)
             {
                 // Seated: nothing moves until the player does, which stands the avatar up.
@@ -494,7 +511,7 @@ namespace Tinyverse.Avatars
             if (InputEnabled && input != null)
             {
                 move = Vector2.ClampMagnitude(input.Move, 1f);
-                run = input.Run;
+                run = input.Run || RunLocked;
                 up = input.Up;
                 down = input.Down;
             }

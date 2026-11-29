@@ -264,7 +264,7 @@ namespace Tinyverse.Avatars
             if (player == null) return;
             bool seated = pose.IsSeated;
             bool water = !seated && pose.Animation != AvatarAnimations.Fly && AvatarWater.IsOpenWater(pose.Position);
-            player.Update(HumanAnimationLogic.Choose(pose.Animation, pose.Velocity, water, seated), dt);
+            player.Update(HumanAnimationLogic.Choose(pose.Animation, pose.Velocity, water, seated, animator.humanScale), dt);
             var offset = new Vector3(0f, player.SwimDrop * animator.humanScale, 0f);
             // Seated, the hips go onto the seat point whatever the body's proportions: the pose is measured as
             // drawn (in the figure's own space, so its offset does not count) and moved to put the hip joints

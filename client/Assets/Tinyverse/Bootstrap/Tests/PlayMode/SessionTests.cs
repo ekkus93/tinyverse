@@ -67,6 +67,7 @@ namespace Tinyverse.Bootstrap.Tests
             // The bot walks out from the spawn point first.
             yield return Wait.For(() => Flat(bot.transform.position).magnitude > 4.7f, 10f, "the bot to reach its circle");
 
+            float walk = h.Session.LocalAvatar.Limits.WalkSpeed; // the world's walk limit, from the Welcome
             var last = bot.transform.position;
             float path = 0f, maxStep = 0f, minR = float.MaxValue, maxR = 0f;
             float end = Time.realtimeSinceStartup + 4f;
@@ -76,7 +77,7 @@ namespace Tinyverse.Bootstrap.Tests
                 yield return null;
                 var p = bot.transform.position;
                 float step = Vector3.Distance(p, last);
-                float allowed = 4f * 1.5f * Mathf.Max(Time.deltaTime, 0.02f) + 0.05f;
+                float allowed = walk * 1.5f * Mathf.Max(Time.deltaTime, 0.02f) + 0.05f;
                 maxStep = Mathf.Max(maxStep, step / allowed);
                 path += step;
                 float r = Flat(p).magnitude;
@@ -86,7 +87,7 @@ namespace Tinyverse.Bootstrap.Tests
                 frames++;
             }
             Debug.Log($"[Test] circle: {frames} frames, path {path:0.00} m, radius {minR:0.00}..{maxR:0.00}, worst step {maxStep:0.00} of allowed");
-            Assert.Greater(path, 8f, "it moved");
+            Assert.Greater(path, 2.5f * walk, "it moved (4 s at the walk speed, less the frames this slow machine drops)");
             Assert.That(minR, Is.GreaterThan(4.5f));
             Assert.That(maxR, Is.LessThan(5.5f));
             Assert.LessOrEqual(maxStep, 1f, "no frame jumps faster than walking (no snapping)");
