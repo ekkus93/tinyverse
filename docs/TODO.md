@@ -281,14 +281,14 @@ Small flaws seen while playing. No contract changes; a task that needs one stops
 Walk by default at a real walking pace; Shift or Caps Lock runs (SPEC 16). 
 - [x] **M8.A Speeds** — Rust, owns `server/` and `docs/AGENT_API.md`. Default limits walk 2 m/s and run 6 m/s; update the tests, smoke checks and docs that quote the old speeds, and SPEC 5 and 8. Done when `scripts/check.sh` passes.
 - [x] **M8.B Client** — C#, owns `client/`. Fallback limits and animation thresholds so 2 m/s plays the walk cycle and 6 m/s a run; Caps Lock toggles running, exactly as if Shift were held; "Run" in the status bar; the controls list in Settings; README. Done when EditMode and PlayMode tests pass and screenshots show the walk and the run.
-- [ ] **M8.C Integration** (coordinator) — merge, run all checks, rebuild the player, play-test the feel of both speeds and tune them.
+- [ ] **M8.C Integration** (coordinator) — merged, all checks pass, player rebuilt (2026-11-29). Still to do: play-test the feel of both speeds and tune them; the stretched walk at 2 m/s may look better slower (about 1.5 m/s).
 
 ## Milestone M9: the scripter agent (approved 2026-11-29)
 
 An agent that writes object scripts on request in chat (SPEC 17). Runs in parallel with M8.
 
 - [x] **M9.A Scripter** — Python, owns `agents/` except `docs`. The package `agents/scripter/` with the rules of SPEC 17.2, tests with a fake brain against a real server, and its part of `agents/README.md`. Done when the tests pass and a transcript shows it scripting an object on request and refusing a visitor.
-- [ ] **M9.B Integration** (coordinator) — merge, try it with a real API key if one is available, README pointer.
+- [ ] **M9.B Integration** (coordinator) — merged, tests pass, README pointer added (2026-11-29). Still to do: try the Claude-backed path with a real API key; it has never run against the API.
 
 ## Decisions
 

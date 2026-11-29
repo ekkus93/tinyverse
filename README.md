@@ -26,7 +26,7 @@ The design is in [`docs/SPEC.md`](docs/SPEC.md); the task plan in [`docs/TODO.md
   `tv-cli` is a text client, bot and smoke tester; `tv-mcp` is an MCP bridge for AI assistants.
 - `client/`: the Unity desktop client (Unity 6000.6, URP).
 - `proto/tinyverse/v1/`: the protocol (protobuf over one WebSocket), the contract between them.
-- `agents/`: example agents.
+- `agents/`: example agents, the greeter and the scripter.
 
 ## Build and run from source
 
@@ -179,6 +179,11 @@ Ctrl+S) to run it. If it fails, the panel shows the error and its line; click th
 there. **Remove** deletes the script. The panel also offers starter scripts and a list of the events
 and functions. You need the right to edit the object (the world's owner may edit everything;
 builders their own objects and unlocked ones).
+
+**Or ask for one.** A host can run the scripter, an agent that stands in the world and writes
+scripts on request: say "Scripter, make the lamp switch on when touched" in chat. It only changes
+objects the person asking may edit themselves. It needs an Anthropic API key on the host's side;
+see `agents/README.md`.
 
 ![The house's front door, outlined under the pointer: click it and it slides open](docs/images/script-door.jpg)
 ![The build panel with the door's script in the editor](docs/images/script-editor.jpg)
