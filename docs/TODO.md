@@ -27,9 +27,8 @@ Open:
 - [ ] Avatars later: more clothing choices and better hair
 - [ ] M4.I on a fresh machine: download, host, and a second machine joins; tag `v0.1.0`
 - [ ] Play-test with real input on a machine with a GPU (started 2026-11-28 on the AMD integrated GPU: walking, flying and swimming tried; build mode, chat, people list and settings still to try)
-- [ ] An agent that flies with `MoveTo` is drawn standing in mid-air: the server sets the `idle` animation hint when a `MoveTo` arrives
-- [ ] Flying forward low over the ground shows a gap of about half a metre under the body
-- [ ] Idle pose: arms hang slightly away from the body and the fingers look curled
+- [x] An agent that flies with `MoveTo` is drawn standing in mid-air: a flight that ends or is stopped above the ground now keeps the `fly` hint, so it hovers
+- [ ] Polish from the play-tests: milestone M7 below
 - [ ] Only the world's ground can be water; a pond or fountain built from shapes is not swimmable (objects have no "water" property)
 - [x] TLS for LAN guests: self-signed certificates cover the LAN addresses; clients join by an address with a certificate fingerprint (`wss://…/ws#sha256=…`) or a trust prompt
 - [x] Name tags of avatars standing close together overlap
@@ -257,6 +256,25 @@ Any object can be a seat; click it to sit, move to stand (SPEC 15).
 - [x] **M6.A Server side** — Rust, owns `server/` (all crates) and `docs/AGENT_API.md`, `agents/`. World rules of SPEC 15.2 in `tv-world`; the `seat` column in `tv-store`; `on_sit` / `on_stand`, `self.seat` and `who.seated_on` in `tv-script`; wiring, rate limits and `seat = true` in templates in `tv-server` (chairs, sofas and benches of every template, the tea party's chairs included); `tv-cli sit` / `stand`, `tv-mcp` `sit_on` / `stand_up`, smoke checks, docs. Done when unit and integration tests cover every rule and `scripts/check.sh` passes.
 - [x] **M6.B Client side** — C#, owns `client/`. A sitting pose for both avatar styles with the hips on the seat; seats hover and click like touchable objects; movement stands up; the Seat checkbox in the build panel with undo; glue in `Bootstrap/`; README. Done when EditMode and PlayMode tests pass and screenshots show an avatar seated on a chair and on a bench.
 - [x] **M6.C Integration** (coordinator) — merge both, run all checks, rebuild the player, play-test at the tea party.
+
+## Milestone M7: polish from the play-tests (2026-11-29)
+
+Small flaws seen while playing. No contract changes; a task that needs one stops and reports.
+
+- [x] **M7.0** (coordinator) — a flying `MoveTo` that ends in the air hovers; `--host <dir> --template <name>` gives a new world the template's name.
+- [ ] **M7.A Avatar poses** — C#, owns `client/Assets/Tinyverse/Avatar/` only. Done when EditMode and PlayMode tests pass and gallery screenshots show each fix on several body types.
+  - [ ] Flying forward low over the ground shows a gap of about half a metre under the body
+  - [ ] Idle pose: arms hang slightly away from the body and the fingers look curled
+  - [ ] Sitting: fingers look clawed; feet hang above the ground or go through it when the seat height does not suit the body
+  - [ ] Sitting: long hair hangs into the back of a chair (only if there is a cheap fix)
+- [ ] **M7.B Touch, text and panels** — C#, owns `client/Assets/Tinyverse/{World,UI,Build,Bootstrap}/`. Done when EditMode and PlayMode tests pass and screenshots show each visible fix.
+  - [ ] The hover outline of touchable objects and seats is faint
+  - [ ] Floating text is hard to read from far away, and labels close together overlap
+  - [ ] The Script section sits at the very bottom of the build panel
+  - [ ] The Seat checkbox snaps back for a moment after it is ticked
+  - [ ] The status bar says "Walk" while seated
+  - [ ] Undoing the deletion of a scripted object brings it back without its script
+- [ ] **M7.C Integration** (coordinator) — merge both, run all checks, rebuild the player.
 
 ## Decisions
 

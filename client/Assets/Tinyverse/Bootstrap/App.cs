@@ -529,7 +529,9 @@ namespace Tinyverse.Bootstrap
         {
             var d = HostingController.Defaults(profile, LastName());
             d.WorldFolder = System.IO.Path.GetFullPath(directory);
-            d.WorldName = WorldDirectories.ReadName(d.WorldFolder) ?? System.IO.Path.GetFileName(d.WorldFolder.TrimEnd('/'));
+            // A new world from a template takes the template's own name: an empty name leaves it to the server.
+            d.WorldName = WorldDirectories.ReadName(d.WorldFolder)
+                ?? (string.IsNullOrEmpty(args.Template) ? System.IO.Path.GetFileName(d.WorldFolder.TrimEnd('/')) : "");
             if (port.HasValue) d.Port = port.Value;
             if (!string.IsNullOrEmpty(args.Name)) d.DisplayName = args.Name;
             if (string.IsNullOrEmpty(d.DisplayName)) d.DisplayName = "Host";

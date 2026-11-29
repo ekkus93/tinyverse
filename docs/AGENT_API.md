@@ -727,7 +727,7 @@ Behaviour:
 `avatarStates` entries with your own `avatarId`. You have arrived on the tick
 whose entry has `position` equal to the target (for walk and run: the
 horizontal target *and* y at ground level), `velocity` zero and `animation`
-`"idle"`; after that no more entries for you arrive. Checking only x and z is
+`"idle"` (`"fly"` when a flight ends above the ground, where you hover); after that no more entries for you arrive. Checking only x and z is
 not enough: a walk that starts in the air can reach the horizontal target
 while still coming down. Expect arrival after the longer of horizontal
 distance ÷ speed and height above ground ÷ 10 m/s.
