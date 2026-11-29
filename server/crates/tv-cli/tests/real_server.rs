@@ -275,6 +275,65 @@ async fn the_script_commands_work_against_the_real_server() {
 }
 
 #[tokio::test]
+async fn the_sit_commands_work_against_the_real_server() {
+    let Some(bin) = server_binary() else { return };
+    let server = Server::start(&bin, false);
+    let url = server.url.as_str();
+    let cli = |args: &[&str]| {
+        let argv: Vec<String> = ["--url", url].iter().chain(args).map(|s| s.to_string()).collect();
+        async move {
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            common::run_cli_err(&argv).await
+        }
+    };
+    let (code, out, _) = cli(&[
+        "create",
+        "--pos",
+        "1,0.45,2",
+        "--scale",
+        "0.5,0.1,0.5",
+        "--rot",
+        "0,180,0",
+        "--object-name",
+        "chair",
+        "--seat",
+    ])
+    .await;
+    assert_eq!(code, EXIT_OK, "{out}");
+    assert!(out.contains(" seat owner"), "{out}");
+    let id: String = out.split_whitespace().nth(1).unwrap().to_string();
+
+    // One sits and stays a while; meanwhile the others see it and cannot sit.
+    let sitting = cli(&["--name", "sitter", "sit", &id, "--hold", "3"]);
+    let looking = async {
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let look = cli(&["look", "--radius", "20"]).await;
+        let taken = cli(&["sit", &id]).await;
+        (look, taken)
+    };
+    let ((code, out, err), ((look_code, look, _), (taken_code, _, taken_err))) =
+        tokio::join!(sitting, looking);
+    assert_eq!(code, EXIT_OK, "{err}");
+    assert_eq!(out.trim(), format!("sitting on object {id} at (1.00, 0.50, 2.00) facing yaw 180"));
+    assert_eq!(look_code, EXIT_OK);
+    assert!(look.contains(&format!("id {id}, a seat taken by sitter")), "{look}");
+    assert!(look.contains(&format!("sitting on object {id}")), "{look}");
+    assert_eq!(taken_code, EXIT_FAILED);
+    assert!(taken_err.contains("taken by sitter"), "{taken_err}");
+
+    // Leaving freed it.
+    let (code, out, _) = cli(&["sit", &id]).await;
+    assert_eq!(code, EXIT_OK, "{out}");
+    assert_eq!(cli(&["stand"]).await.1.trim(), "standing");
+    let (code, out, _) = cli(&["update", &id, "--seat", "false"]).await;
+    assert_eq!(code, EXIT_OK);
+    assert!(!out.contains(" seat "), "{out}");
+    let (code, _, err) = cli(&["sit", &id]).await;
+    assert_eq!(code, EXIT_FAILED);
+    assert!(err.contains("not a seat"), "{err}");
+}
+
+#[tokio::test]
 async fn smoke_passes_over_wss_with_a_ca_file() {
     let Some(bin) = server_binary() else { return };
     let server = Server::start(&bin, true);

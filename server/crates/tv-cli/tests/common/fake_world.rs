@@ -36,6 +36,8 @@ pub struct Quirks {
     pub scripts_off: bool,
     /// Touching a scripted object is acknowledged but does nothing.
     pub dead_scripts: bool,
+    /// Sitting is acknowledged but the avatar is never placed on the seat.
+    pub lazy_seats: bool,
 }
 
 /// A stand-in for the script engine: no Lua runs. A source with a line
@@ -145,7 +147,18 @@ impl World {
         match body {
             C::Hello(_) => self.send(me, seq, err(ErrorCode::BadRequest, "already joined")),
             C::AvatarState(s) => {
-                let t = s.transform.unwrap_or_default();
+                let mut t = s.transform.unwrap_or_default();
+                t.seated_on = 0;
+                let seated = self.avatars[&me].info.transform.clone().unwrap_or_default();
+                if seated.seated_on != 0 {
+                    // At the seat point: stays seated. Elsewhere: stands up.
+                    if d3(seated.position.unwrap_or_default(), t.position.unwrap_or_default())
+                        <= 0.1
+                    {
+                        return;
+                    }
+                    self.stand(me);
+                }
                 let a = self.avatars.get_mut(&me).unwrap();
                 let now = Instant::now();
                 let dt = (now - a.last_state).as_secs_f32();
@@ -168,6 +181,7 @@ impl World {
                 }
             }
             C::MoveTo(m) => {
+                self.stand(me);
                 let a = self.avatars.get_mut(&me).unwrap();
                 let mut target = m.target.unwrap_or_default();
                 if m.mode != MoveMode::Fly as i32 {
@@ -266,6 +280,9 @@ impl World {
                 if let Some(v) = u.text {
                     s.text = v;
                 }
+                if let Some(v) = u.seat {
+                    s.seat = v;
+                }
                 let body =
                     S::ObjectUpdated(ObjectUpdated { object: Some(obj.clone()), by_avatar_id: me });
                 self.broadcast(me, seq, body, |_| true);
@@ -274,6 +291,15 @@ impl World {
                 self.scripts.remove(&d.id);
                 if self.objects.remove(&d.id).is_none() {
                     return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
+                }
+                let sitters: Vec<u64> = self
+                    .avatars
+                    .iter()
+                    .filter(|(_, a)| a.info.transform.as_ref().is_some_and(|t| t.seated_on == d.id))
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in sitters {
+                    self.stand(id);
                 }
                 let body = S::ObjectDeleted(ObjectDeleted { id: d.id, by_avatar_id: me });
                 self.broadcast(me, seq, body, |_| true);
@@ -374,9 +400,45 @@ impl World {
                 seq,
                 S::Pong(Pong { client_time_ms: p.client_time_ms, server_time_ms: now_ms() }),
             ),
-            // Sitting is not part of the fake world yet (M6.A).
-            C::Sit(_) | C::Stand(_) => {
-                self.send(me, seq, err(ErrorCode::BadRequest, "no sitting in the fake world"))
+            C::Sit(st) => {
+                let Some(obj) = self.objects.get(&st.object_id) else {
+                    return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
+                };
+                let spec = obj.spec.clone().unwrap_or_default();
+                if !spec.seat {
+                    let message = format!("object {} is not a seat", st.object_id);
+                    return self.send(me, seq, err(ErrorCode::InvalidArgument, &message));
+                }
+                let taken = self.avatars.iter().find(|(id, a)| {
+                    **id != me
+                        && a.info.transform.as_ref().is_some_and(|t| t.seated_on == st.object_id)
+                });
+                if let Some((_, other)) = taken {
+                    let message = format!("seat {} is taken by {}", st.object_id, other.info.name);
+                    return self.send(me, seq, err(ErrorCode::InvalidArgument, &message));
+                }
+                if self.quirks.lazy_seats {
+                    return self.send(me, seq, S::Ack(Ack {}));
+                }
+                let mut point = spec.position.unwrap_or_default();
+                point.y += spec.scale.unwrap_or_default().y / 2.0;
+                let a = self.avatars.get_mut(&me).unwrap();
+                a.moveto = None;
+                a.info.transform = Some(AvatarTransform {
+                    position: Some(point),
+                    yaw: 0.0,
+                    velocity: Some(Vec3::default()),
+                    move_mode: MoveMode::Walk as i32,
+                    animation: "sit".into(),
+                    seated_on: st.object_id,
+                });
+                a.dirty = true;
+                a.server_moved = true;
+                self.send(me, seq, S::Ack(Ack {}));
+            }
+            C::Stand(_) => {
+                self.stand(me);
+                self.send(me, seq, S::Ack(Ack {}));
             }
             C::ScriptSet(s) => {
                 if !self.objects.contains_key(&s.object_id) {
@@ -428,6 +490,19 @@ impl World {
                 }
             }
         }
+    }
+
+    /// Stands `who` up where it sits, if it is seated.
+    fn stand(&mut self, who: u64) {
+        let Some(a) = self.avatars.get_mut(&who) else { return };
+        let t = a.info.transform.get_or_insert_default();
+        if t.seated_on == 0 {
+            return;
+        }
+        t.seated_on = 0;
+        t.animation = "idle".into();
+        a.dirty = true;
+        a.server_moved = true;
     }
 
     fn script_info(&self, id: u64) -> ScriptInfo {
