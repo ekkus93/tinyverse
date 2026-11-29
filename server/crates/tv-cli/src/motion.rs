@@ -109,7 +109,7 @@ pub fn bearing(from: V3, yaw: f32, target: V3) -> f32 {
 }
 
 /// The server's speed limit for a mode, from `Limits`, with the spec's
-/// defaults (walk 4, run 8, fly 16 m/s) for missing values.
+/// defaults (walk 2, run 6, fly 16 m/s) for missing values.
 pub fn speed_limit(limits: Option<&Limits>, mode: MoveMode) -> f32 {
     let (walk, run, fly) = match limits {
         Some(l) => (l.walk_speed, l.run_speed, l.fly_speed),
@@ -117,9 +117,9 @@ pub fn speed_limit(limits: Option<&Limits>, mode: MoveMode) -> f32 {
     };
     let pick = |v: f32, d: f32| if v > 0.0 { v } else { d };
     match mode {
-        MoveMode::Run => pick(run, 8.0),
+        MoveMode::Run => pick(run, 6.0),
         MoveMode::Fly => pick(fly, 16.0),
-        _ => pick(walk, 4.0),
+        _ => pick(walk, 2.0),
     }
 }
 

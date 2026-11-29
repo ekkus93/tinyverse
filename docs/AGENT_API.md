@@ -696,7 +696,7 @@ walks: it does not need to stream positions.
 | Field | Type | Meaning |
 |---|---|---|
 | `target` | Vec3 | Required (`ERROR_CODE_INVALID_ARGUMENT` "`move_to.target` is required"). |
-| `mode` | MoveMode | `MOVE_MODE_WALK` (4 m/s), `MOVE_MODE_RUN` (8 m/s) or `MOVE_MODE_FLY` (16 m/s). Unspecified means walk. |
+| `mode` | MoveMode | `MOVE_MODE_WALK` (2 m/s), `MOVE_MODE_RUN` (6 m/s) or `MOVE_MODE_FLY` (16 m/s). Unspecified means walk. |
 
 Behaviour:
 
@@ -732,33 +732,32 @@ not enough: a walk that starts in the air can reach the horizontal target
 while still coming down. Expect arrival after the longer of horizontal
 distance ÷ speed and height above ground ÷ 10 m/s.
 
-A walk on the ground from (0, 0, 0) to (6, 5, 8): 10 m at 4 m/s, so 2.5 s and
-51 ticks; `y: 5` is ignored:
+A walk on the ground from (0, 0, 0) to (6, 5, 8): 10 m at 2 m/s, so 5 s and
+101 ticks; `y: 5` is ignored:
 
 ```json
 >> {"seq": 2, "moveTo": {"target": {"x": 6, "y": 5, "z": 8}, "mode": "MOVE_MODE_WALK"}}
 << {"replyTo": 2, "ack": {}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766389579", "states": [{"avatarId": "55", "transform": {"position": {"x": 0.12010057, "y": 0.0, "z": 0.16013409}, "yaw": 36.869896, "velocity": {"x": 2.4, "y": 0.0, "z": 3.2}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766389630", "states": [{"avatarId": "55", "transform": {"position": {"x": 0.24327236, "y": 0.0, "z": 0.3243631}, "yaw": 36.869896, "velocity": {"x": 2.4, "y": 0.0, "z": 3.1999998}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
-   ... 47 more ticks ...
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766392028", "states": [{"avatarId": "55", "transform": {"position": {"x": 5.9989343, "y": 0.0, "z": 7.998579}, "yaw": 36.869896, "velocity": {"x": 2.4, "y": 0.0, "z": 3.2}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766392079", "states": [{"avatarId": "55", "transform": {"position": {"x": 6.0, "y": 0.0, "z": 8.0}, "yaw": 36.869896, "velocity": {"x": 0.0, "y": 0.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "idle"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949695521", "states": [{"avatarId": "55", "transform": {"position": {"x": 0.060395554, "y": 0.0, "z": 0.0805274}, "yaw": 36.869896, "velocity": {"x": 1.2, "y": 0.0, "z": 1.6}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949695571", "states": [{"avatarId": "55", "transform": {"position": {"x": 0.12018712, "y": 0.0, "z": 0.1602495}, "yaw": 36.869896, "velocity": {"x": 1.1999999, "y": 0.0, "z": 1.6}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
+   ... 97 more ticks ...
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949700470", "states": [{"avatarId": "55", "transform": {"position": {"x": 5.999585, "y": 0.0, "z": 7.999447}, "yaw": 36.869896, "velocity": {"x": 1.2, "y": 0.0, "z": 1.6}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949700520", "states": [{"avatarId": "55", "transform": {"position": {"x": 6.0, "y": 0.0, "z": 8.0}, "yaw": 36.869896, "velocity": {"x": 0.0, "y": 0.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "idle"}}]}}
 ```
 
 A walk that starts in the air: after flying to (0, 6, 0), walk to (1, 0, 0).
-The horizontal metre takes 0.25 s, the 6 m descent 0.6 s; the avatar reaches
-x = 1 on the fifth tick while still 3.5 m up, and arrives only on the
-thirteenth (some ticks left out):
+The horizontal metre takes 0.5 s, the 6 m descent 0.6 s; the avatar reaches
+x = 1 on the tenth tick while still 1 m up, and arrives only on the
+twelfth (some ticks left out):
 
 ```json
 >> {"seq": 3, "moveTo": {"target": {"x": 1, "y": 0, "z": 0}, "mode": "MOVE_MODE_WALK"}}
 << {"replyTo": 3, "ack": {}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766092876", "states": [{"avatarId": "48", "transform": {"position": {"x": 0.19941728, "y": 5.5014567, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 4.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "fall"}}]}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766093077", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 3.4917722, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "fall"}}]}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766093326", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 0.9983174, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "fall"}}]}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766093376", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 0.4949047, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766093426", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 0.000238657, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
-<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795766093476", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 0.0, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": 0.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "idle"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949790951", "states": [{"avatarId": "48", "transform": {"position": {"x": 0.100069426, "y": 5.499653, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 2.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "fall"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949791351", "states": [{"avatarId": "48", "transform": {"position": {"x": 0.9009067, "y": 1.4954671, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 2.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "fall"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949791401", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 0.9973771, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "fall"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949791451", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 0.49928063, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": -10.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "walk"}}]}}
+<< {"replyTo": 0, "avatarStates": {"serverTimeMs": "1795949791501", "states": [{"avatarId": "48", "transform": {"position": {"x": 1.0, "y": 0.0, "z": 0.0}, "yaw": 90.0, "velocity": {"x": 0.0, "y": 0.0, "z": 0.0}, "moveMode": "MOVE_MODE_WALK", "animation": "idle"}}]}}
 ```
 
 Errors:
@@ -802,7 +801,7 @@ The server compares the new position with your last accepted one:
 
 - **Speed rule.** With `elapsed` = time since the last accepted state, clamped
   to 0.05..2.0 s, the move is allowed if its length is at most
-  `speed × 1.5 × elapsed + 0.001 m`, where `speed` is 4, 8 or 16 m/s for the
+  `speed × 1.5 × elapsed + 0.001 m`, where `speed` is 2, 6 or 16 m/s for the
   `moveMode` in the message and 1.5 is the tolerance. For fly the 3D distance
   counts. For walk and run the horizontal distance counts, and vertically you
   may rise at most 10 m/s and fall at most 60 m/s (no tolerance).
@@ -1654,7 +1653,7 @@ Materials (the client decides the look): `MATERIAL_MATTE`, `MATERIAL_GLOSSY`,
 | `maxObjects` | 10000 | Objects per world. |
 | `localChatRadius` | 20 | Metres. |
 | `minScale`, `maxScale` | 0.01, 64 | Metres per axis. |
-| `walkSpeed`, `runSpeed`, `flySpeed` | 4, 8, 16 | m/s. |
+| `walkSpeed`, `runSpeed`, `flySpeed` | 2, 6, 16 | m/s. |
 | `maxObserveRadius` | 100 | Metres. |
 | `maxTextChars` | 100 | Longest floating text (`ObjectSpec.text`), in characters. |
 | `maxScriptBytes` | 16384 | Largest script source, in bytes of UTF-8. |
@@ -1693,7 +1692,7 @@ Fixed by the server (not configurable per world):
 | Users | `max_users` in `world.toml`, default 16, at most 64 | `ERROR_CODE_WORLD_FULL` |
 
 Per-world (from `welcome.limits`, defaults shown): chat 500 characters, names
-64 characters, 10,000 objects, scale 0.01..64 m, local chat 20 m, speeds 4 / 8 /
+64 characters, 10,000 objects, scale 0.01..64 m, local chat 20 m, speeds 2 / 6 /
 16 m/s with a tolerance of 1.5 for reported states, observe radius 30 m by
 default and 100 m at most; world chat kept 3 hours, at most 1,000 lines.
 

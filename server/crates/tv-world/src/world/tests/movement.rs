@@ -3,6 +3,8 @@
 use super::*;
 use crate::error::WorldError;
 use crate::event::AvatarStateUpdate;
+use crate::types::Limits;
+use crate::world::movement::speed;
 
 /// Sends an AvatarState at `now` and says whether it was accepted.
 fn report(w: &mut World, id: EntityId, position: Vec3, mode: MoveMode, now: i64) -> bool {
@@ -33,14 +35,36 @@ fn moving(w: &mut World, id: EntityId, target: Vec3, mode: MoveMode) {
     only_ack(&events, id);
 }
 
-// Speed-check arithmetic used below, with the default limits:
-// * the main budget accrues at speed * 1.5: walk 6, run 12, fly 24 m/s;
+// Speed-check arithmetic used below, derived from the default limits so the
+// tests follow when the speeds are tuned. With walk 2, run 6, fly 16 m/s:
+// * the main budget accrues at speed * 1.5: walk 3, run 9, fly 24 m/s;
 // * falling accrues 60 m/s and rising 10 m/s;
-// * a new avatar starts with 0.25 s worth (walk 1.5 m, down 15 m, up 2.5 m);
-// * every budget is capped at 2 s worth (walk 12 m, down 120 m, up 20 m).
+// * a new avatar starts with 0.25 s worth of walking (0.75 m, down 15 m, up
+//   2.5 m), whatever mode it switches to afterwards;
+// * every budget is capped at 2 s worth (walk 6 m, down 120 m, up 20 m).
+
+/// The default speed of `mode`, in m/s.
+fn speed_of(mode: MoveMode) -> f32 {
+    speed(&Limits::default(), mode)
+}
+
+/// The rate at which the main budget accrues in `mode`, in m/s.
+fn rate(mode: MoveMode) -> f32 {
+    speed_of(mode) * Limits::default().speed_tolerance
+}
+
+/// What a new avatar's main budget holds: 0.25 s of walking.
+fn start() -> f32 {
+    rate(MoveMode::Walk) * 0.25
+}
+
+/// The most the main budget can hold in `mode`: 2 s worth.
+fn cap(mode: MoveMode) -> f32 {
+    rate(mode) * 2.0
+}
 
 /// A fresh avatar that has just switched to `mode` with a stationary report
-/// at T0, so its main budget is 1.5 m and accrues at `mode`'s rate from now on.
+/// at T0, so its main budget is [`start`] and accrues at `mode`'s rate from now on.
 fn fresh_in(mode: MoveMode, spawn_y: f32) -> (World, EntityId) {
     let (mut w, id) = high_world(spawn_y);
     assert!(report(&mut w, id, Vec3::new(0.0, spawn_y, 0.0), mode, T0));
@@ -77,10 +101,10 @@ fn sustained(
 
 #[test]
 fn legal_walk_run_and_fly_are_accepted() {
-    // After one second: 1.5 m to start with plus 6, 12 or 24 m accrued.
-    for (mode, ok, too_far) in
-        [(MoveMode::Walk, 7.4, 7.6), (MoveMode::Run, 13.4, 13.6), (MoveMode::Fly, 25.4, 25.6)]
-    {
+    // After one second: the start budget plus a second at the mode's rate.
+    for mode in [MoveMode::Walk, MoveMode::Run, MoveMode::Fly] {
+        let budget = start() + rate(mode);
+        let (ok, too_far) = (budget - 0.1, budget + 0.1);
         let (mut w, id) = fresh_in(mode, 0.0);
         assert!(report(&mut w, id, Vec3::new(ok, 0.0, 0.0), mode, T0 + 1000), "{mode:?}");
         assert_eq!(w.avatar(id).unwrap().transform.position.x, ok);
@@ -92,65 +116,75 @@ fn legal_walk_run_and_fly_are_accepted() {
 
 #[test]
 fn uneven_reports_at_walking_speed_are_never_corrected() {
-    // The logged case: a ~10 fps client walking at 4.1 m/s, 0.41 m per report,
-    // with jitter delivering reports alternately 60 ms and 140 ms apart.
+    // The logged case: a ~10 fps client walking a little over walk speed (it
+    // was 4.1 m/s against 4), with jitter delivering reports alternately 60 ms
+    // and 140 ms apart.
+    let step = speed_of(MoveMode::Walk) * 1.025 / 10.0;
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
     let (mut x, mut now) = (0.0, T0);
     for i in 0..100 {
         now += if i % 2 == 0 { 60 } else { 140 };
-        x += 0.41;
+        x += step;
         assert!(report(&mut w, id, Vec3::new(x, 0.0, 0.0), MoveMode::Walk, now), "report {i}");
     }
-    assert!(approx(w.avatar(id).unwrap().transform.position.x, 41.0));
+    assert!(approx(w.avatar(id).unwrap().transform.position.x, x));
+    assert!(approx(x, 100.0 * step));
     assert_eq!(now, T0 + 10_000);
 }
 
 #[test]
 fn a_burst_after_a_stall_is_accepted_when_it_covers_legal_distance() {
+    // Walking at walk speed, a step per 100 ms.
+    let step = speed_of(MoveMode::Walk) / 10.0;
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    assert!(report(&mut w, id, Vec3::new(0.4, 0.0, 0.0), MoveMode::Walk, T0 + 100));
+    assert!(report(&mut w, id, Vec3::new(step, 0.0, 0.0), MoveMode::Walk, T0 + 100));
     // 500 ms of silence, then five reports within one millisecond covering
-    // the 2 m walked meanwhile.
-    let mut x = 0.4;
+    // the distance walked meanwhile.
+    let mut x = step;
     for i in 0..5 {
-        x += 0.4;
+        x += step;
         assert!(report(&mut w, id, Vec3::new(x, 0.0, 0.0), MoveMode::Walk, T0 + 600 + i / 4));
     }
-    // 1.5 + 0.6 - 0.4 + 3.0 - 2.0 = 2.7 m are left: 3 m more is too much.
-    assert!(!report(&mut w, id, Vec3::new(x + 3.0, 0.0, 0.0), MoveMode::Walk, T0 + 601));
+    // What is left is the start plus 0.6 s accrued, less six steps walked.
+    let left = start() + 0.6 * rate(MoveMode::Walk) - 6.0 * step;
+    assert!(!report(&mut w, id, Vec3::new(x + left + 0.1, 0.0, 0.0), MoveMode::Walk, T0 + 601));
 }
 
 #[test]
 fn time_that_does_not_move_forward_accrues_nothing() {
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    // 1.5 m to start with; going back in time adds nothing.
-    assert!(report(&mut w, id, Vec3::new(1.0, 0.0, 0.0), MoveMode::Walk, T0 - 5000));
-    assert!(!report(&mut w, id, Vec3::new(2.0, 0.0, 0.0), MoveMode::Walk, T0));
-    assert!(report(&mut w, id, Vec3::new(1.5, 0.0, 0.0), MoveMode::Walk, T0));
-    assert!(!report(&mut w, id, Vec3::new(1.6, 0.0, 0.0), MoveMode::Walk, T0));
+    // The start budget to begin with; going back in time adds nothing.
+    let s = start();
+    assert!(report(&mut w, id, Vec3::new(0.5 * s, 0.0, 0.0), MoveMode::Walk, T0 - 5000));
+    assert!(!report(&mut w, id, Vec3::new(1.2 * s, 0.0, 0.0), MoveMode::Walk, T0));
+    assert!(report(&mut w, id, Vec3::new(s, 0.0, 0.0), MoveMode::Walk, T0));
+    assert!(!report(&mut w, id, Vec3::new(s + 0.1, 0.0, 0.0), MoveMode::Walk, T0));
     // Time moving on again refills.
-    assert!(report(&mut w, id, Vec3::new(2.0, 0.0, 0.0), MoveMode::Walk, T0 + 100));
+    let further = s + 0.05 * rate(MoveMode::Walk);
+    assert!(report(&mut w, id, Vec3::new(further, 0.0, 0.0), MoveMode::Walk, T0 + 100));
 }
 
 #[test]
 fn sustained_speeding_is_corrected_within_two_seconds_and_stays_corrected() {
-    // Twice walking speed (8 m/s against 6 m/s tolerated) from a fresh avatar.
+    // Twice walking speed (4 m/s against 3 m/s tolerated) from a fresh avatar.
+    let walk = speed_of(MoveMode::Walk);
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    let corrected = sustained(&mut w, id, 8.0, 100, T0, 10_000);
+    let corrected = sustained(&mut w, id, 2.0 * walk, 100, T0, 10_000);
     assert!(corrected[0] <= 2000, "first correction at {} ms", corrected[0]);
     // A client that ignores the corrections gets nowhere: every later report
-    // is corrected and its accepted position stays put.
+    // is corrected and its accepted position stays put, where the budget ran
+    // out: after 0.75 s, 1.5 s worth of walking from the start.
     assert_eq!(corrected.len(), 100 - corrected[0] as usize / 100 + 1);
-    assert!(w.avatar(id).unwrap().transform.position.x < 7.0);
+    assert!(w.avatar(id).unwrap().transform.position.x < 1.75 * walk);
 
     // From a full allowance after a long idle gap, twice the tolerated speed.
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    let corrected = sustained(&mut w, id, 12.0, 100, T0 + 60_000, 10_000);
+    let corrected = sustained(&mut w, id, 2.0 * rate(MoveMode::Walk), 100, T0 + 60_000, 10_000);
     assert!(corrected[0] <= 2000, "first correction at {} ms", corrected[0]);
     assert!(corrected.len() > 80);
 }
@@ -168,21 +202,23 @@ fn a_teleport_is_corrected_at_once_even_after_a_long_idle_gap() {
 
 #[test]
 fn a_long_idle_gap_allows_at_most_two_seconds_of_travel() {
-    // 2 s * 6 m/s = 12 m, however long the avatar stood still.
+    // 2 s * 3 m/s = 6 m, however long the avatar stood still.
     let later = T0 + 60_000;
+    let cap = cap(MoveMode::Walk);
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    assert!(report(&mut w, id, Vec3::new(11.9, 0.0, 0.0), MoveMode::Walk, later));
+    assert!(report(&mut w, id, Vec3::new(cap - 0.1, 0.0, 0.0), MoveMode::Walk, later));
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    assert!(!report(&mut w, id, Vec3::new(12.5, 0.0, 0.0), MoveMode::Walk, later));
+    assert!(!report(&mut w, id, Vec3::new(cap + 0.5, 0.0, 0.0), MoveMode::Walk, later));
 }
 
 #[test]
 fn switching_from_fly_to_walk_does_not_carry_the_allowance() {
     // Two idle seconds in Fly mode, confirmed by a stationary Fly report,
-    // fill 48 m; walking from there may keep only 12 m.
-    for (x, accepted) in [(12.5, false), (11.9, true)] {
+    // fill 48 m; walking from there may keep only 6 m.
+    let cap = cap(MoveMode::Walk);
+    for (x, accepted) in [(cap + 0.5, false), (cap - 0.1, true)] {
         let (mut w, id) = fresh_in(MoveMode::Fly, 0.0);
         assert!(report(&mut w, id, Vec3::ZERO, MoveMode::Fly, T0 + 2000));
         let walked = report(&mut w, id, Vec3::new(x, 0.0, 0.0), MoveMode::Walk, T0 + 2000);
@@ -190,24 +226,29 @@ fn switching_from_fly_to_walk_does_not_carry_the_allowance() {
     }
 
     // The interval in which the mode changed accrues at the slower rate: one
-    // second of Walk then a switch to Fly earns 1.5 + 6 m, not 1.5 + 24 m.
+    // second of Walk then a switch to Fly earns 0.75 + 3 m, not 0.75 + 24 m.
+    let walked = start() + rate(MoveMode::Walk);
     let (mut w, id) = fresh_in(MoveMode::Walk, 0.0);
-    assert!(!report(&mut w, id, Vec3::new(8.0, 0.0, 0.0), MoveMode::Fly, T0 + 1000));
+    assert!(!report(&mut w, id, Vec3::new(walked + 0.5, 0.0, 0.0), MoveMode::Fly, T0 + 1000));
     let (mut w, id) = fresh_in(MoveMode::Walk, 0.0);
-    assert!(report(&mut w, id, Vec3::new(7.4, 0.0, 0.0), MoveMode::Fly, T0 + 1000));
+    let x = walked - 0.1;
+    assert!(report(&mut w, id, Vec3::new(x, 0.0, 0.0), MoveMode::Fly, T0 + 1000));
     // From then on Fly accrues at its own rate.
-    assert!(report(&mut w, id, Vec3::new(7.4 + 23.9, 0.0, 0.0), MoveMode::Fly, T0 + 2000));
+    let x = x + rate(MoveMode::Fly) - 0.1;
+    assert!(report(&mut w, id, Vec3::new(x, 0.0, 0.0), MoveMode::Fly, T0 + 2000));
 }
 
 #[test]
 fn a_correction_caps_the_allowance_at_a_quarter_second() {
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    // 7.5 m available after a second, but 9 m is too far ...
-    assert!(!report(&mut w, id, Vec3::new(9.0, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
-    // ... and the correction leaves 1.5 m, not the 7.5 m that were saved up.
-    assert!(!report(&mut w, id, Vec3::new(1.6, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
-    assert!(report(&mut w, id, Vec3::new(1.4, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
+    // 3.75 m available after a second, but a metre more is too far ...
+    let saved = start() + rate(MoveMode::Walk);
+    assert!(!report(&mut w, id, Vec3::new(saved + 1.0, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
+    // ... and the correction leaves the start budget, not what was saved up.
+    let s = start();
+    assert!(!report(&mut w, id, Vec3::new(s + 0.1, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
+    assert!(report(&mut w, id, Vec3::new(s - 0.1, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
 }
 
 #[test]
@@ -269,7 +310,9 @@ fn jumps_are_accepted_but_fast_rises_are_not() {
 
 #[test]
 fn horizontal_limits_are_unchanged_while_falling() {
-    for (mode, ok, too_far) in [(MoveMode::Walk, 7.4, 7.6), (MoveMode::Run, 13.4, 13.6)] {
+    for mode in [MoveMode::Walk, MoveMode::Run] {
+        let budget = start() + rate(mode);
+        let (ok, too_far) = (budget - 0.1, budget + 0.1);
         let (mut w, id) = fresh_in(mode, 100.0);
         // Falling 50 m in the same second does not use up any horizontal budget ...
         assert!(report(&mut w, id, Vec3::new(ok, 50.0, 0.0), mode, T0 + 1000));
@@ -282,13 +325,14 @@ fn horizontal_limits_are_unchanged_while_falling() {
 #[test]
 fn a_long_gap_caps_each_component_at_two_seconds() {
     let later = T0 + 60_000;
+    let cap = cap(MoveMode::Walk);
     let cases = [
         // Falling: 2 s * 60 m/s = 120 m.
         (200.0, Vec3::new(0.0, 81.0, 0.0), Vec3::new(0.0, 79.0, 0.0)),
         // Rising: 2 s * 10 m/s = 20 m.
         (0.0, Vec3::new(0.0, 19.0, 0.0), Vec3::new(0.0, 21.0, 0.0)),
-        // Horizontal: 2 s * 6 m/s = 12 m, even combined with a fall.
-        (200.0, Vec3::new(11.9, 150.0, 0.0), Vec3::new(12.5, 150.0, 0.0)),
+        // Horizontal: 2 s * 3 m/s = 6 m, even combined with a fall.
+        (200.0, Vec3::new(cap - 0.1, 150.0, 0.0), Vec3::new(cap + 0.5, 150.0, 0.0)),
     ];
     for (spawn_y, ok, too_far) in cases {
         let (mut w, id) = high_world(spawn_y);
@@ -300,24 +344,31 @@ fn a_long_gap_caps_each_component_at_two_seconds() {
 
 #[test]
 fn flying_is_still_judged_in_three_dimensions() {
-    // fly 16 m/s * 1.5 = 24 m per second along any direction, plus 1.5 m.
-    let diagonal = |d: f32| Vec3::new(d, 100.0 + d, d);
+    // fly 16 m/s * 1.5 = 24 m per second along any direction, plus the start.
+    let budget = start() + rate(MoveMode::Fly);
+    let diagonal = |length: f32| {
+        let d = length / 3f32.sqrt();
+        Vec3::new(d, 100.0 + d, d)
+    };
     let (mut w, id) = fresh_in(MoveMode::Fly, 100.0);
-    assert!(!report(&mut w, id, diagonal(14.8), MoveMode::Fly, T0 + 1000), "25.6 m");
+    assert!(!report(&mut w, id, diagonal(budget + 0.2), MoveMode::Fly, T0 + 1000));
     let (mut w, id) = fresh_in(MoveMode::Fly, 100.0);
-    assert!(report(&mut w, id, diagonal(14.6), MoveMode::Fly, T0 + 1000), "25.3 m");
+    assert!(report(&mut w, id, diagonal(budget - 0.2), MoveMode::Fly, T0 + 1000));
     // No free-fall allowance: dropping 30 m in a second while flying is too fast ...
     let (mut w, id) = fresh_in(MoveMode::Fly, 100.0);
     assert!(!report(&mut w, id, Vec3::new(0.0, 70.0, 0.0), MoveMode::Fly, T0 + 1000));
-    // ... but climbing 25.4 m is fine, beyond the walking rise limit.
+    // ... but climbing the whole budget is fine, beyond the walking rise limit.
     let (mut w, id) = fresh_in(MoveMode::Fly, 100.0);
-    assert!(report(&mut w, id, Vec3::new(0.0, 125.4, 0.0), MoveMode::Fly, T0 + 1000));
-    // 4 m along each axis is 6.93 m in 3D: more than the 1.5 m a fresh flyer
-    // has, but fine for a walker after one second (5.66 m across, 4 m up).
+    let up = Vec3::new(0.0, 100.0 + budget - 0.1, 0.0);
+    assert!(report(&mut w, id, up, MoveMode::Fly, T0 + 1000));
+    // `d` along each axis is 1.04 times a walker's one-second budget in 3D:
+    // more than the start a fresh flyer has, but fine for a walker after one
+    // second (0.85 of the budget across, and well within the rise limit).
+    let d = 0.6 * (start() + rate(MoveMode::Walk));
     let (mut w, id) = fresh_in(MoveMode::Fly, 0.0);
-    assert!(!report(&mut w, id, Vec3::splat(4.0), MoveMode::Fly, T0));
+    assert!(!report(&mut w, id, Vec3::splat(d), MoveMode::Fly, T0));
     let (mut w, id) = fresh_in(MoveMode::Walk, 0.0);
-    assert!(report(&mut w, id, Vec3::splat(4.0), MoveMode::Walk, T0 + 1000));
+    assert!(report(&mut w, id, Vec3::splat(d), MoveMode::Walk, T0 + 1000));
 }
 
 #[test]
@@ -348,28 +399,32 @@ fn too_fast_is_corrected_to_the_last_accepted_state() {
 
 #[test]
 fn a_server_driven_move_restarts_the_allowance() {
-    // Standing still for a long time fills 12 m; a MoveTo step replaces that
-    // with a fresh 1.5 m.
+    // Standing still for a long time fills the cap; a MoveTo step replaces
+    // that with a fresh start budget.
+    let s = start();
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
     moving(&mut w, id, Vec3::new(10.0, 0.0, 0.0), MoveMode::Walk);
     w.tick(0.05, T0 + 60_000);
     let x = w.avatar(id).unwrap().transform.position.x;
-    assert!(!report(&mut w, id, Vec3::new(x + 1.6, 0.0, 0.0), MoveMode::Walk, T0 + 60_000));
+    assert!(!report(&mut w, id, Vec3::new(x + s + 0.1, 0.0, 0.0), MoveMode::Walk, T0 + 60_000));
     // So does Stop.
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
     moving(&mut w, id, Vec3::new(10.0, 0.0, 0.0), MoveMode::Walk);
     only_ack(&w.apply(id, Command::Stop, T0 + 60_000).unwrap(), id);
-    assert!(!report(&mut w, id, Vec3::new(1.6, 0.0, 0.0), MoveMode::Walk, T0 + 60_000));
-    assert!(report(&mut w, id, Vec3::new(1.4, 0.0, 0.0), MoveMode::Walk, T0 + 60_000));
+    assert!(!report(&mut w, id, Vec3::new(s + 0.1, 0.0, 0.0), MoveMode::Walk, T0 + 60_000));
+    assert!(report(&mut w, id, Vec3::new(s - 0.1, 0.0, 0.0), MoveMode::Walk, T0 + 60_000));
 }
 #[test]
 fn out_of_bounds_is_corrected() {
+    // Within half the start budget of the edge, which is all a correction
+    // leaves.
+    let spawn_x = 10.0 - 0.5 * start();
     let mut w = world_with(|c| {
         c.bounds_min = Vec3::new(-10.0, -1.0, -10.0);
         c.bounds_max = Vec3::new(10.0, 10.0, 10.0);
-        c.spawn_point = Vec3::new(9.0, 0.0, 0.0);
+        c.spawn_point = Vec3::new(spawn_x, 0.0, 0.0);
     });
     let id = join(&mut w, "a", Role::Visitor);
     let events = w
@@ -382,7 +437,7 @@ fn out_of_bounds_is_corrected() {
     assert!(matches!(
         &events[..],
         [Event { audience: Audience::Only(to), kind: EventKind::AvatarCorrection { reason, transform } }]
-            if *to == id && reason == "out of bounds" && transform.position.x == 9.0
+            if *to == id && reason == "out of bounds" && transform.position.x == spawn_x
     ));
     // The boundary itself is inside.
     assert!(report(&mut w, id, Vec3::new(10.0, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
@@ -416,7 +471,7 @@ fn accepted_state_is_reported_once_on_the_next_tick_as_client_driven() {
     let other = join(&mut w, "b", Role::Visitor);
     assert!(w.tick(0.05, T0).is_empty(), "joining is not a transform change");
 
-    let mut t = transform(Vec3::new(1.0, 0.0, 2.0), MoveMode::Run);
+    let mut t = transform(Vec3::new(1.0, 0.0, 1.0), MoveMode::Run);
     t.yaw = 45.0;
     t.velocity = Vec3::new(3.0, 0.0, 3.0);
     t.animation = "x".repeat(40);
@@ -481,29 +536,30 @@ fn move_to_validates_target() {
 
 #[test]
 fn walking_move_to_advances_at_walk_speed_on_the_ground_and_arrives() {
+    let walk = speed_of(MoveMode::Walk);
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
-    // target.y is ignored for walking, even far out of bounds.
-    moving(&mut w, id, Vec3::new(10.0, 9999.0, 0.0), MoveMode::Walk);
+    // 2.5 s away; target.y is ignored for walking, even far out of bounds.
+    moving(&mut w, id, Vec3::new(2.5 * walk, 9999.0, 0.0), MoveMode::Walk);
 
     let updates = states(&w.tick(0.5, T0 + 500));
     assert_eq!(updates.len(), 1);
     let u = &updates[0];
     assert!(u.server_driven);
-    assert!(approx_vec(u.transform.position, Vec3::new(2.0, 0.0, 0.0)));
-    assert!(approx_vec(u.transform.velocity, Vec3::new(4.0, 0.0, 0.0)));
+    assert!(approx_vec(u.transform.position, Vec3::new(0.5 * walk, 0.0, 0.0)));
+    assert!(approx_vec(u.transform.velocity, Vec3::new(walk, 0.0, 0.0)));
     assert!(approx(u.transform.yaw, 90.0), "facing +X is yaw 90");
     assert_eq!(u.transform.animation, "walk");
     assert_eq!(u.transform.move_mode, MoveMode::Walk);
 
     for i in 1..=3 {
         let p = states(&w.tick(0.5, T0 + 500 + i * 500))[0].transform.position;
-        assert!(approx(p.x, 2.0 + 2.0 * i as f32));
+        assert!(approx(p.x, 0.5 * walk * (1 + i) as f32));
     }
-    // 8 m done, 2 m left; a 1 s tick would overshoot, so it lands exactly.
+    // 2 s done, 0.5 s left; a 1 s tick would overshoot, so it lands exactly.
     let last = states(&w.tick(1.0, T0 + 3000));
     let t = &last[0].transform;
-    assert_eq!(t.position, Vec3::new(10.0, 0.0, 0.0));
+    assert_eq!(t.position, Vec3::new(2.5 * walk, 0.0, 0.0));
     assert_eq!(t.velocity, Vec3::ZERO);
     assert_eq!(t.animation, "idle");
     assert!(last[0].server_driven);
@@ -513,46 +569,51 @@ fn walking_move_to_advances_at_walk_speed_on_the_ground_and_arrives() {
 
 #[test]
 fn running_and_flying_move_to() {
+    let run = speed_of(MoveMode::Run);
+    let fly = speed_of(MoveMode::Fly);
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
     moving(&mut w, id, Vec3::new(0.0, 0.0, -20.0), MoveMode::Run);
     let t = states(&w.tick(1.0, T0 + 1000))[0].transform.clone();
-    assert!(approx_vec(t.position, Vec3::new(0.0, 0.0, -8.0)));
+    assert!(approx_vec(t.position, Vec3::new(0.0, 0.0, -run)));
     assert!(approx(t.yaw, 180.0));
     assert_eq!(t.animation, "run");
     assert_eq!(t.move_mode, MoveMode::Run);
 
     // Fly in 3D: straight up keeps the heading.
-    moving(&mut w, id, Vec3::new(0.0, 40.0, -8.0), MoveMode::Fly);
+    moving(&mut w, id, Vec3::new(0.0, 40.0, -run), MoveMode::Fly);
     let t = states(&w.tick(1.0, T0 + 2000))[0].transform.clone();
-    assert!(approx_vec(t.position, Vec3::new(0.0, 16.0, -8.0)));
-    assert!(approx_vec(t.velocity, Vec3::new(0.0, 16.0, 0.0)));
+    assert!(approx_vec(t.position, Vec3::new(0.0, fly, -run)));
+    assert!(approx_vec(t.velocity, Vec3::new(0.0, fly, 0.0)));
     assert!(approx(t.yaw, 180.0));
     assert_eq!(t.animation, "fly");
     assert_eq!(t.move_mode, MoveMode::Fly);
 
-    // Walking from up there comes down to the ground at 10 m/s.
-    moving(&mut w, id, Vec3::new(-3.0, 0.0, -8.0), MoveMode::Walk);
+    // Walking from up there comes down to the ground at 10 m/s, here to a
+    // point less than a second's walk away.
+    let x = -0.75 * speed_of(MoveMode::Walk);
+    moving(&mut w, id, Vec3::new(x, 0.0, -run), MoveMode::Walk);
     let t = states(&w.tick(1.0, T0 + 3000))[0].transform.clone();
-    assert_eq!(t.position, Vec3::new(-3.0, 6.0, -8.0));
+    assert!(approx_vec(t.position, Vec3::new(x, fly - 10.0, -run)));
     assert!(approx(t.yaw, 270.0), "facing -X is yaw 270");
     let t = states(&w.tick(1.0, T0 + 4000))[0].transform.clone();
-    assert_eq!(t.position, Vec3::new(-3.0, 0.0, -8.0));
+    assert_eq!(t.position, Vec3::new(x, 0.0, -run));
     assert_eq!(t.animation, "idle");
 }
 
 #[test]
 fn walking_move_to_from_the_air_reaches_the_ground() {
+    let walk = speed_of(MoveMode::Walk);
     let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 5.0, 0.0));
     let id = join(&mut w, "a", Role::Visitor);
-    // target.y is ignored; ground level is used instead.
-    moving(&mut w, id, Vec3::new(8.0, 5.0, 0.0), MoveMode::Walk);
+    // 2 s away; target.y is ignored; ground level is used instead.
+    moving(&mut w, id, Vec3::new(2.0 * walk, 5.0, 0.0), MoveMode::Walk);
 
-    // 0.1 s: 0.4 m forward, 1 m down; still well above ground, so "fall".
+    // 0.1 s: 0.1 s forward, 1 m down; still well above ground, so "fall".
     let u = states(&w.tick(0.1, T0 + 100))[0].clone();
     assert!(u.server_driven);
-    assert!(approx_vec(u.transform.position, Vec3::new(0.4, 4.0, 0.0)));
-    assert!(approx_vec(u.transform.velocity, Vec3::new(4.0, -10.0, 0.0)));
+    assert!(approx_vec(u.transform.position, Vec3::new(0.1 * walk, 4.0, 0.0)));
+    assert!(approx_vec(u.transform.velocity, Vec3::new(walk, -10.0, 0.0)));
     assert_eq!(u.transform.animation, "fall");
     assert!(approx(u.transform.yaw, 90.0));
 
@@ -564,11 +625,11 @@ fn walking_move_to_from_the_air_reaches_the_ground() {
     // On the ground the vertical velocity is gone; walking continues.
     let t = states(&w.tick(0.1, T0 + 550))[0].transform.clone();
     assert_eq!(t.position.y, 0.0);
-    assert!(approx_vec(t.velocity, Vec3::new(4.0, 0.0, 0.0)));
+    assert!(approx_vec(t.velocity, Vec3::new(walk, 0.0, 0.0)));
     assert_eq!(t.animation, "walk");
 
     let t = states(&w.tick(2.0, T0 + 2550))[0].transform.clone();
-    assert_eq!(t.position, Vec3::new(8.0, 0.0, 0.0));
+    assert_eq!(t.position, Vec3::new(2.0 * walk, 0.0, 0.0));
     assert_eq!(t.velocity, Vec3::ZERO);
     assert_eq!(t.animation, "idle");
     assert!(w.avatars.get(&id).unwrap().move_to.is_none());
@@ -601,18 +662,20 @@ fn a_short_hop_from_high_up_keeps_descending_before_arriving() {
 
 #[test]
 fn walking_move_to_from_below_ground_rises_to_it() {
+    let walk = speed_of(MoveMode::Walk);
     let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, -2.0, 0.0));
     let id = join(&mut w, "a", Role::Visitor);
-    moving(&mut w, id, Vec3::new(4.0, -2.0, 0.0), MoveMode::Walk);
+    // A second's walk away.
+    moving(&mut w, id, Vec3::new(walk, -2.0, 0.0), MoveMode::Walk);
     let t = states(&w.tick(0.1, T0 + 100))[0].transform.clone();
-    assert!(approx_vec(t.position, Vec3::new(0.4, -1.0, 0.0)));
-    assert!(approx_vec(t.velocity, Vec3::new(4.0, 10.0, 0.0)));
+    assert!(approx_vec(t.position, Vec3::new(0.1 * walk, -1.0, 0.0)));
+    assert!(approx_vec(t.velocity, Vec3::new(walk, 10.0, 0.0)));
     assert_eq!(t.animation, "walk", "below ground is not falling");
     let t = states(&w.tick(0.1, T0 + 200))[0].transform.clone();
-    assert!(approx_vec(t.position, Vec3::new(0.8, 0.0, 0.0)));
-    assert!(approx_vec(t.velocity, Vec3::new(4.0, 0.0, 0.0)));
+    assert!(approx_vec(t.position, Vec3::new(0.2 * walk, 0.0, 0.0)));
+    assert!(approx_vec(t.velocity, Vec3::new(walk, 0.0, 0.0)));
     let t = states(&w.tick(1.0, T0 + 1200))[0].transform.clone();
-    assert_eq!(t.position, Vec3::new(4.0, 0.0, 0.0));
+    assert_eq!(t.position, Vec3::new(walk, 0.0, 0.0));
     assert_eq!(t.animation, "idle");
 }
 
@@ -676,11 +739,11 @@ fn a_flight_that_ends_in_the_air_hovers_and_one_that_lands_stands() {
 fn stop_during_the_descent_leaves_the_avatar_in_the_air() {
     let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 30.0, 0.0));
     let id = join(&mut w, "a", Role::Visitor);
-    moving(&mut w, id, Vec3::new(2.0, 0.0, 0.0), MoveMode::Walk);
+    moving(&mut w, id, Vec3::new(1.0, 0.0, 0.0), MoveMode::Walk);
     w.tick(1.0, T0 + 1000);
     only_ack(&w.apply(id, Command::Stop, T0 + 1000).unwrap(), id);
     let t = states(&w.tick(1.0, T0 + 2000))[0].transform.clone();
-    assert_eq!(t.position, Vec3::new(2.0, 20.0, 0.0));
+    assert_eq!(t.position, Vec3::new(1.0, 20.0, 0.0));
     assert_eq!(t.velocity, Vec3::ZERO);
     assert_eq!(t.animation, "idle");
     assert!(w.tick(1.0, T0 + 3000).is_empty());
@@ -698,6 +761,7 @@ fn move_to_the_current_position_arrives_at_once() {
 
 #[test]
 fn stop_halts_where_the_avatar_is() {
+    let walk = speed_of(MoveMode::Walk);
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
     moving(&mut w, id, Vec3::new(10.0, 0.0, 0.0), MoveMode::Walk);
@@ -706,7 +770,7 @@ fn stop_halts_where_the_avatar_is() {
     let updates = states(&w.tick(0.5, T0 + 1000));
     let t = &updates[0].transform;
     assert!(updates[0].server_driven);
-    assert!(approx_vec(t.position, Vec3::new(2.0, 0.0, 0.0)));
+    assert!(approx_vec(t.position, Vec3::new(0.5 * walk, 0.0, 0.0)));
     assert_eq!(t.velocity, Vec3::ZERO);
     assert_eq!(t.animation, "idle");
     assert!(w.tick(0.5, T0 + 1500).is_empty());
@@ -718,13 +782,15 @@ fn stop_halts_where_the_avatar_is() {
 
 #[test]
 fn a_new_move_to_replaces_the_old_one() {
+    let half = 0.5 * speed_of(MoveMode::Walk);
     let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
     moving(&mut w, id, Vec3::new(10.0, 0.0, 0.0), MoveMode::Walk);
     w.tick(0.5, T0 + 500);
-    moving(&mut w, id, Vec3::new(2.0, 0.0, 4.0), MoveMode::Walk);
+    // Now at x = half; turn to walk along +Z.
+    moving(&mut w, id, Vec3::new(half, 0.0, 10.0), MoveMode::Walk);
     let t = states(&w.tick(0.5, T0 + 1000))[0].transform.clone();
-    assert!(approx_vec(t.position, Vec3::new(2.0, 0.0, 2.0)));
+    assert!(approx_vec(t.position, Vec3::new(half, 0.0, half)));
     assert!(approx(t.yaw, 0.0));
 }
 
@@ -734,15 +800,20 @@ fn avatar_state_cancels_move_to_and_is_checked_from_the_moved_position() {
     let id = join(&mut w, "a", Role::Visitor);
     moving(&mut w, id, Vec3::new(20.0, 0.0, 0.0), MoveMode::Walk);
     w.tick(1.0, T0 + 1000);
-    // At x = 4 now. The server-driven move left a fresh 0.25 s allowance
-    // (1.5 m) at T0 + 1000; 0.1 s later 2.1 m is allowed.
-    assert!(!report(&mut w, id, Vec3::new(6.5, 0.0, 0.0), MoveMode::Walk, T0 + 1100));
+    // A second's walk along now. The server-driven move left a fresh start
+    // budget at T0 + 1000; 0.1 s later that plus 0.1 s accrued is allowed.
+    let x = w.avatar(id).unwrap().transform.position.x;
+    assert!(approx(x, speed_of(MoveMode::Walk)));
+    let allowed = start() + 0.1 * rate(MoveMode::Walk);
+    let too_far = Vec3::new(x + allowed + 0.4, 0.0, 0.0);
+    assert!(!report(&mut w, id, too_far, MoveMode::Walk, T0 + 1100));
     // A rejected report leaves the MoveTo running.
     assert!(w.avatars.get(&id).unwrap().move_to.is_some());
-    assert!(report(&mut w, id, Vec3::new(4.5, 0.0, 0.0), MoveMode::Walk, T0 + 1100));
+    let accepted = Vec3::new(x + 0.5 * start(), 0.0, 0.0);
+    assert!(report(&mut w, id, accepted, MoveMode::Walk, T0 + 1100));
     assert!(w.avatars.get(&id).unwrap().move_to.is_none());
     let updates = states(&w.tick(1.0, T0 + 2000));
-    assert_eq!(updates[0].transform.position, Vec3::new(4.5, 0.0, 0.0));
+    assert_eq!(updates[0].transform.position, accepted);
     assert!(!updates[0].server_driven);
 }
 
