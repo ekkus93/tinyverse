@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -133,6 +134,98 @@ namespace Tinyverse.Avatars.Editor
             Debug.Log("[AvatarGallery] wrote " + outDir);
         }
 
+        /// <summary>
+        /// Finds, for every body of both styles, how far to turn the arms in (<see cref="HumanFigure.IdleArmInFor"/>)
+        /// so that in the standing idle the hands and forearms hang <see cref="ArmGap"/> clear of the hips and thighs at
+        /// their closest over the loop, and logs the values to put in HumanFigure.
+        /// <code>Unity -batchmode -nographics -quit -projectPath client -executeMethod Tinyverse.Avatars.Editor.AvatarGallery.MeasureIdleArms</code>
+        /// </summary>
+        public static void MeasureIdleArms()
+        {
+            var log = new System.Text.StringBuilder("[AvatarGallery] idle arms turned in (degrees) for a gap of " + ArmGap + " m:\n");
+            var scratch = new Mesh();
+            var before = HumanCatalog.Style;
+            try
+            {
+                foreach (var preset in HumanCatalog.ModernPresets.Concat(HumanCatalog.ClassicPresets))
+                {
+                    float now = IdleArmGap(preset, HumanFigure.IdleArmInFor(preset), scratch);
+                    float lo = -10f, hi = 25f;
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float mid = 0.5f * (lo + hi);
+                        if (IdleArmGap(preset, mid, scratch) > ArmGap) lo = mid;
+                        else hi = mid;
+                    }
+                    float angle = 0.5f * (lo + hi);
+                    log.AppendLine($"{preset.Style} {preset.Id}: now {HumanFigure.IdleArmInFor(preset):0.0} deg, gap {now * 100f:0.0} cm; " +
+                                   $"wanted {angle:0.0} deg, gap {IdleArmGap(preset, angle, scratch) * 100f:0.0} cm, untouched {IdleArmGap(preset, 0f, scratch) * 100f:0.0} cm");
+                }
+            }
+            finally
+            {
+                HumanFigure.IdleArmInOverride = null;
+                HumanCatalog.Style = before;
+                Object.DestroyImmediate(scratch);
+            }
+            Debug.Log(log.ToString());
+        }
+
+        /// <summary>How far the hanging hands and forearms stay from the hips and thighs at their closest, metres.</summary>
+        public const float ArmGap = 0.015f;
+
+        /// <summary>
+        /// The least sideways gap between the left hand or forearm and the body beside it (at the same height and
+        /// depth) over the idle loop, with the arms turned in by <paramref name="armIn"/> degrees. Negative: inside.
+        /// </summary>
+        public static float IdleArmGap(BodyPreset preset, float armIn, Mesh scratch)
+        {
+            HumanCatalog.Style = preset.Style;
+            HumanFigure.IdleArmInOverride = armIn;
+            var root = new GameObject("Measure");
+            try
+            {
+                var f = HumanFigure.Create(root.transform, preset);
+                var look = AvatarLook.Default;
+                look.BodyPreset = preset.Id;
+                f.ApplyLook(look);
+                var pose = new AvatarPose(Vector3.zero, 0f);
+                var an = f.Animator;
+                var rs = new List<SkinnedMeshRenderer>();
+                foreach (var r in f.Renderers) if (r is SkinnedMeshRenderer smr) rs.Add(smr);
+                var lHand = an.GetBoneTransform(HumanBodyBones.LeftHand);
+                var lFore = an.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                var lArm = an.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                var rArm = an.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                float worst = float.MaxValue;
+                for (int k = 0; k < 8; k++)
+                {
+                    for (int i = 0; i < 60; i++) f.Animate(pose, 1f / 60f);
+                    var arm = SeatedMeasure.Vertices(rs, b => SeatedMeasure.IsUnder(b, lHand) || b == lFore, scratch);
+                    float top = float.MinValue, bottom = float.MaxValue;
+                    foreach (var v in arm) { top = Mathf.Max(top, v.y); bottom = Mathf.Min(bottom, v.y); }
+                    var body = SeatedMeasure.Vertices(rs, b => !SeatedMeasure.IsUnder(b, lArm) && !SeatedMeasure.IsUnder(b, rArm), scratch)
+                        .FindAll(c => c.x < 0f && c.y > bottom - 0.03f && c.y < top + 0.03f);
+                    foreach (var v in arm)
+                    {
+                        float outer = float.NaN;
+                        foreach (var c in body)
+                        {
+                            if (Mathf.Abs(c.y - v.y) > 0.02f || Mathf.Abs(c.z - v.z) > 0.03f) continue;
+                            outer = float.IsNaN(outer) ? c.x : Mathf.Min(outer, c.x);
+                        }
+                        if (!float.IsNaN(outer)) worst = Mathf.Min(worst, outer - v.x);
+                    }
+                }
+                return worst;
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                HumanFigure.IdleArmInOverride = null;
+            }
+        }
+
         /// <summary>A box seat: its top at <paramref name="height"/>, centred on <paramref name="centre"/> (x, z), with a back if asked.</summary>
         private static void Seat(Vector3 centre, float height, float width, float depth, float yaw, bool back, Color color)
         {
@@ -151,6 +244,7 @@ namespace Tinyverse.Avatars.Editor
             }
             Part(new Vector3(0f, height * 0.5f, 0f), new Vector3(width, height, depth));
             if (back) Part(new Vector3(0f, height + 0.4f, -depth * 0.5f - 0.03f), new Vector3(width, 0.8f, 0.06f));
+            Physics.SyncTransforms(); // a seated figure looks for the floor under its feet
         }
 
         /// <summary>A figure seated on the seat point <paramref name="seatTop"/> (the middle of a seat's top), facing <paramref name="yaw"/>.</summary>
@@ -216,7 +310,7 @@ namespace Tinyverse.Avatars.Editor
 
             // 4. Seat heights: a low 0.3 m seat, the chair, a 0.75 m stool.
             var heights = new[] { 0.3f, 0.45f, 0.75f };
-            foreach (var (style, preset) in new[] { (AvatarStyle.Modern, HumanCatalog.Masculine), (AvatarStyle.Modern, HumanCatalog.FeminineSlim) })
+            foreach (var (style, preset) in everyone)
             {
                 for (int i = 0; i < heights.Length; i++)
                 {
@@ -242,6 +336,19 @@ namespace Tinyverse.Avatars.Editor
                 Shoot($"sit-hair-{style}-{preset}", new Vector3(0f, 1.3f, -3.6f), new Vector3(0f, 0.8f, 0f), 50f);
                 Shoot($"sit-hair-back-{style}-{preset}", new Vector3(0f, 1.6f, 3.0f), new Vector3(0f, 0.9f, 0f), 50f);
                 Clear();
+            }
+
+            // 6. Long hair against a chair back, from the side, the chair back cut away to its edge.
+            foreach (var (style, preset) in new[] { (AvatarStyle.Modern, HumanCatalog.Feminine), (AvatarStyle.Modern, HumanCatalog.FeminineSlim), (AvatarStyle.Classic, HumanCatalog.Feminine) })
+            {
+                foreach (var hair in HumanCatalog.HairStyles)
+                {
+                    if (hair.Id != "long") continue;
+                    Seat(Vector3.zero, 0.45f, 0.45f, 0.45f, 90f, true, wood);
+                    Seated(style, preset, Vector3.up * 0.45f, 90f, 1.5f, hair.Id, Hex("#6e4a2e"));
+                    Shoot($"sit-hair-side-{style}-{preset}", new Vector3(0f, 0.95f, -2.2f), new Vector3(-0.1f, 0.85f, 0f), 45f, 900, 900);
+                    Clear();
+                }
             }
             Debug.Log(measures.ToString());
         }

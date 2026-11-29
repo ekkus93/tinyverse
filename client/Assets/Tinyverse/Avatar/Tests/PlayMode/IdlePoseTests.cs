@@ -185,6 +185,62 @@ namespace Tinyverse.Avatars.Tests
             Assert.That(problems, Is.Empty);
         }
 
+        [UnityTest]
+        public IEnumerator HandsHangCloseBesideTheLegs()
+        {
+            var mesh = new Mesh();
+            var problems = new List<string>();
+            try
+            {
+                foreach (var preset in AllPresets())
+                {
+                    var (visual, f) = Stand(preset);
+                    float closest = float.MaxValue;
+                    OverTheLoop(visual, 1f, t => closest = Mathf.Min(closest, SideGap(f, mesh)));
+                    Debug.Log($"[IdlePoseTests] {preset.Style} {preset.Id}: the left hand and forearm {closest * 100f:0.0} cm from the body at their closest");
+                    // Close beside the hips and thighs, not held out from them, and not in them.
+                    if (closest < 0.002f || closest > 0.035f) problems.Add($"{preset.Style} {preset.Id}: hand {closest * 100f:0.0} cm from the body at its closest");
+                    Object.Destroy(visual.transform.root.gameObject);
+                    yield return null;
+                }
+            }
+            finally
+            {
+                Object.Destroy(mesh);
+            }
+            Assert.That(problems, Is.Empty);
+        }
+
+        /// <summary>
+        /// The least sideways gap, metres, between the left hand or forearm and the outside of the body beside it (at
+        /// the same height and depth), in the figure's space (its left is -X). Negative: the arm is inside.
+        /// </summary>
+        private static float SideGap(HumanFigure f, Mesh scratch)
+        {
+            var rs = f.Renderers.OfType<SkinnedMeshRenderer>().ToList();
+            var hand = Bone(f, HumanBodyBones.LeftHand);
+            var fore = Bone(f, HumanBodyBones.LeftLowerArm);
+            var lArm = Bone(f, HumanBodyBones.LeftUpperArm);
+            var rArm = Bone(f, HumanBodyBones.RightUpperArm);
+            var toFigure = f.transform.parent.worldToLocalMatrix;
+            var arm = SeatedMeasure.Vertices(rs, b => SeatedMeasure.IsUnder(b, hand) || b == fore, scratch).Select(v => toFigure.MultiplyPoint3x4(v)).ToList();
+            float top = arm.Max(v => v.y), bottom = arm.Min(v => v.y);
+            var body = SeatedMeasure.Vertices(rs, b => !SeatedMeasure.IsUnder(b, lArm) && !SeatedMeasure.IsUnder(b, rArm), scratch)
+                .Select(v => toFigure.MultiplyPoint3x4(v)).Where(c => c.x < 0f && c.y > bottom - 0.03f && c.y < top + 0.03f).ToList();
+            float worst = float.MaxValue;
+            foreach (var v in arm)
+            {
+                float outer = float.NaN;
+                foreach (var c in body)
+                {
+                    if (Mathf.Abs(c.y - v.y) > 0.02f || Mathf.Abs(c.z - v.z) > 0.03f) continue;
+                    outer = float.IsNaN(outer) ? c.x : Mathf.Min(outer, c.x);
+                }
+                if (!float.IsNaN(outer)) worst = Mathf.Min(worst, outer - v.x);
+            }
+            return worst;
+        }
+
         /// <summary>
         /// Counts the hand vertices that lie inside the body: for a hand vertex at (x, y, z) in the figure's space,
         /// a vertex of the torso or legs at about the same height and depth but farther from the middle on that side
