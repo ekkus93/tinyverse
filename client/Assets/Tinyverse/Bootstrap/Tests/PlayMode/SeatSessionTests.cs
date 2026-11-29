@@ -98,8 +98,8 @@ namespace Tinyverse.Bootstrap.Tests
         /// <summary>Does what the server does on a Sit: Ack, then the seated state to everyone.</summary>
         IEnumerator SitOn(ulong id)
         {
+            int n = h.Server.Of(Kind.Sit).Count + 1;
             yield return ClickOn(id);
-            int n = h.Server.Of(Kind.Sit).Count;
             P.ClientMessage sit = null;
             yield return h.WaitFor(Kind.Sit, n, m => sit = m);
             Assert.AreEqual(id, sit.Sit.ObjectId);
@@ -271,7 +271,7 @@ namespace Tinyverse.Bootstrap.Tests
                 },
             });
             yield return Wait.For(() => S.RemoteAvatars.ContainsKey(30), 5f, "Sue");
-            yield return FakeSessionHarness.Frames(30);
+            yield return Wait.Seconds(1f);
             var sue = S.RemoteAvatars[30];
             Assert.AreEqual(Bench, sue.CurrentPose.SeatedOn);
             Assert.IsTrue(sue.CurrentPose.IsSeated);
@@ -280,7 +280,7 @@ namespace Tinyverse.Bootstrap.Tests
 
             // She gets up.
             h.Server.Send(State(30, SeatPoint(Bench) + new Vector3(0f, -0.45f, -0.6f), 180f, 0, "walk"));
-            yield return FakeSessionHarness.Frames(60);
+            yield return Wait.Seconds(1.5f);
             Assert.AreEqual(0ul, sue.CurrentPose.SeatedOn);
             Assert.Less(figure.SitShare, 0.05f);
         }
@@ -303,13 +303,13 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.IsTrue(update.ObjectUpdate.HasSeat);
             Assert.IsTrue(update.ObjectUpdate.Seat);
             Assert.IsFalse(update.ObjectUpdate.HasSolid, "only the seat flag changed");
-            Assert.IsTrue(toggle.value);
 
             // The server applies it and tells everyone; then undo.
             var info = h.Server.Objects.First(o => o.Id == Box).Clone();
             info.Spec.Seat = true;
             h.Server.Send(new P.ServerMessage { ReplyTo = update.Seq, ObjectUpdated = new P.ObjectUpdated { Object = info, ByAvatarId = Own } });
             yield return Wait.For(() => S.Objects.TryGet(Box, out var b) && b.Seat, 5f, "the echo");
+            Assert.IsTrue(toggle.value, "the box shows the server's value");
             S.Build.Undo();
             yield return h.WaitFor(Kind.ObjectUpdate, 2, m => update = m);
             Assert.IsTrue(update.ObjectUpdate.HasSeat);

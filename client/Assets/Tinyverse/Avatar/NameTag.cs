@@ -84,8 +84,10 @@ namespace Tinyverse.Avatars
             get => anchorHeight;
             set
             {
+                // Set every frame by the visual. While the layout lifts the tag, LateUpdate places it (anchor first,
+                // then the lift), so the lift is not lost between this frame's Update and LateUpdate.
                 anchorHeight = value;
-                transform.localPosition = new Vector3(0f, value, 0f);
+                if (layoutPixels < 0.01f) transform.localPosition = new Vector3(0f, value, 0f);
             }
         }
 

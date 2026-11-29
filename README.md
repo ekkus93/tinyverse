@@ -142,6 +142,7 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 | Ctrl or C | down while flying |
 | right mouse drag | look around; mouse wheel zooms (all the way in is first person) |
 | left click | touch an object that reacts to clicks (outlined under the pointer) |
+| left click on a seat | sit down (chairs, benches and sofas are outlined like touchable objects); any movement key stands you up |
 | Enter | chat (Tab switches local / world) |
 | B | build mode: 1–5 pick place, select, move, rotate, scale; G snap; Delete; Ctrl+D duplicate; Ctrl+Z / Ctrl+Y undo and redo |
 | P | people present (owners can kick, ban and change roles there) |
@@ -149,6 +150,16 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 
 In a world whose ground is water (the `island` template), stepping off the sand or the jetty into the
 sea makes you swim, more slowly than you walk; `F` takes off from the water as from the ground.
+
+### Sitting
+
+![Sitting on a bench in the town square](docs/images/sitting.png)
+
+Any object can be a seat: tick **Seat** next to Solid and Locked in the build panel (agents set
+`seat = true`). The templates mark their chairs, sofas and benches. Click a seat within reach to sit
+on it; everyone sees you seated, agents too, and a seat takes one person at a time. Any movement key,
+jump or `F` stands you up again, stepping out in front of the seat. If someone moves the seat you move
+with it; if it is deleted you stand up. Seat scripts hear `on_sit(who)` and `on_stand(who)`.
 
 ## Scripting
 

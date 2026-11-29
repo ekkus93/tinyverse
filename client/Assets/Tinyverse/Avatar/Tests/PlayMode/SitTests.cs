@@ -45,7 +45,7 @@ namespace Tinyverse.Avatars.Tests
         private static IEnumerable<BodyPreset> AllPresets() => HumanCatalog.ModernPresets.Concat(HumanCatalog.ClassicPresets);
 
         /// <summary>A figure of <paramref name="preset"/> on its own root, animated seated for a second and a half.</summary>
-        private HumanFigure SeatedFigure(BodyPreset preset, Vector3 seatTop, float yaw)
+        private HumanFigure SeatedFigure(BodyPreset preset, Vector3 seatTop, float yaw, float seconds = 1.5f)
         {
             HumanCatalog.Style = preset.Style;
             var root = new GameObject("Seated " + preset);
@@ -57,7 +57,8 @@ namespace Tinyverse.Avatars.Tests
             look.BodyPreset = preset.Id;
             f.ApplyLook(look);
             var pose = SeatPose(seatTop, yaw);
-            for (int i = 0; i < 90; i++) f.Animate(pose, 1f / 60f);
+            int frames = Mathf.RoundToInt(seconds * 60f);
+            for (int i = 0; i < frames; i++) f.Animate(pose, 1f / 60f);
             return f;
         }
 
@@ -83,7 +84,6 @@ namespace Tinyverse.Avatars.Tests
                     Assert.That(hips.x, Is.EqualTo(0f).Within(0.005f), who);
                     // What rests on the seat: the flesh under the hips, neither sunk in nor floating.
                     float contact = SeatedMeasure.SeatContact(f.Animator, Skins(f), scratch) - seatHeight;
-                    Debug.Log($"[SitTests] {who}: hips {hips:F3}, contact {contact:F4}, hands {SeatedMeasure.HandOnThigh(f.Animator, Skins(f), true, scratch):F4} / {SeatedMeasure.HandOnThigh(f.Animator, Skins(f), false, scratch):F4}, renderers {Skins(f).Count}");
                     Assert.That(contact, Is.InRange(-0.012f, 0.012f), $"{who}: the buttocks on the seat");
                     // The torso is above the seat, upright.
                     var chest = f.Animator.GetBoneTransform(HumanBodyBones.Chest).position;
@@ -105,10 +105,11 @@ namespace Tinyverse.Avatars.Tests
             try
             {
                 foreach (var preset in AllPresets())
+                foreach (var seconds in new[] { 1.5f, 4.5f, 7.5f, 10.5f }) // across the loop: hands stay put while it breathes
                 {
                     var seat = new Vector3(0f, 0.45f, 0f);
-                    var f = SeatedFigure(preset, seat, 90f); // facing +X
-                    string who = $"{preset.Style} {preset.Id}";
+                    var f = SeatedFigure(preset, seat, 90f, seconds); // facing +X
+                    string who = $"{preset.Style} {preset.Id} at {seconds} s";
                     var a = f.Animator;
                     foreach (var left in new[] { true, false })
                     {
@@ -123,9 +124,10 @@ namespace Tinyverse.Avatars.Tests
                         Assert.That(toes.x - ankle.x, Is.GreaterThan(0.05f), $"{who}: toes point forward (feet not twisted)");
                         float rest = SeatedMeasure.HandOnThigh(a, Skins(f), left, scratch);
                         Assert.That(float.IsNaN(rest), Is.False, $"{who}: the {(left ? "left" : "right")} hand is over its thigh");
+                        Debug.Log($"[SitTests] {who} {(left ? "left" : "right")} hand {rest * 100f:0.0} cm over the thigh");
                         Assert.That(rest, Is.InRange(-0.015f, 0.02f), $"{who}: the {(left ? "left" : "right")} hand rests on the thigh, not in it");
                     }
-                    Object.Destroy(f.transform.parent.gameObject);
+                    Object.DestroyImmediate(f.transform.parent.gameObject);
                 }
             }
             finally

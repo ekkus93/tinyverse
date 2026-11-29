@@ -276,8 +276,10 @@ namespace Tinyverse.Avatars
             for (int i = 0; i < c.Length; i++)
             {
                 playables[i] = AnimationClipPlayable.Create(graph, c[i]);
-                // The sitting clip is a pure muscle pose: its feet hang where the legs put them on every body.
-                playables[i].SetApplyFootIK(i != (int)HumanClip.Sit);
+                // Foot IK on every clip, the sitting one too: the mixer applies IK whenever any input asks for it,
+                // so leaving it off for one clip would pose a seated body differently depending on what it did
+                // before. The sitting clip's goals are where its own pose puts the feet.
+                playables[i].SetApplyFootIK(true);
                 playables[i].SetSpeed(0); // times are set by hand each frame
                 graph.Connect(playables[i], 0, mixer, i);
             }
