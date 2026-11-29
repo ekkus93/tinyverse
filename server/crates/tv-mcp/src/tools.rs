@@ -56,7 +56,11 @@ const OBJECT_FIELDS: &[&str] = &[
     "solid",
     "locked",
     "text",
+    "seat",
 ];
+
+/// After sitting down, how long to collect what the seat's script says.
+const SIT_SETTLE: Duration = Duration::from_millis(600);
 
 /// After a touch, how long to wait for the script's first visible effect.
 const TOUCH_WAIT: Duration = Duration::from_millis(1500);
@@ -161,6 +165,17 @@ fn object_properties() -> serde_json::Map<String, Value> {
                 characters, line breaks allowed. Default none."
         }),
     );
+    p.insert(
+        "seat".into(),
+        json!({
+            "type": "boolean",
+            "description": "Avatars can sit on it with sit_on, one at a time. A seated avatar \
+                sits on the middle of the object's top, facing the way the object faces (its \
+                yaw: rotation_euler_deg.y; 0 faces +z). For a chair made of several objects, \
+                make only the seat board or cushion a seat, and turn it to face the way \
+                people should look. Default false."
+        }),
+    );
     p
 }
 
@@ -179,6 +194,15 @@ pub fn definitions() -> Vec<Value> {
         name.insert(
             "description".into(),
             json!("New label, at most 64 characters; an empty string removes the label."),
+        );
+    }
+    if let Some(Value::Object(seat)) = edit_props.get_mut("seat") {
+        seat.insert(
+            "description".into(),
+            json!(
+                "Make it a seat (true) or not (false). Making it not a seat stands up whoever \
+                 sits on it; moving or turning a seat carries its occupant along."
+            ),
         );
     }
     if let Some(Value::Object(text)) = edit_props.get_mut("text") {
@@ -368,6 +392,32 @@ pub fn definitions() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "sit_on",
+            "title": "Sit down on a seat",
+            "description": "Sit your avatar on a seat: an object that look and list_objects \
+                describe as \"a free seat\" (chairs, benches, sofas...). You must be within \
+                the touch radius of it (10 m unless world_info says otherwise): move_to it \
+                first. Anyone may sit, visitors too; one avatar per seat. The server places \
+                you on the seat, facing the way it faces, and everyone sees you sitting. You \
+                stay seated until you call stand_up or move_to (which stand you up first), \
+                sit_on another seat, or the seat is moved away, deleted or stops being a \
+                seat. Returns where you sit and anything the seat's script said.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"id": id_schema("Id of the seat to sit on.")},
+                "required": ["id"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "stand_up",
+            "title": "Stand up",
+            "description": "Get up from the seat you are sitting on; you stand where you sat. \
+                move_to also stands you up, so you only need this to stand without going \
+                anywhere. Does nothing if you are not sitting.",
+            "inputSchema": empty.clone()
+        }),
+        json!({
             "name": "set_script",
             "title": "Give an object a Lua script",
             "description": "Give an object a Lua 5.4 script, replacing the one it had, so it \
@@ -484,8 +534,10 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
             "solid",
             "locked",
             "text",
+            "seat",
         ],
-        "delete_object" | "touch_object" | "get_script" | "remove_script" => &["id"],
+        "delete_object" | "touch_object" | "sit_on" | "get_script" | "remove_script" => &["id"],
+        "stand_up" => &[],
         "set_script" => &["id", "source"],
         "script_help" => &[],
         "list_objects" => &["radius", "owner", "limit"],
@@ -518,6 +570,8 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
             args.id("id").and_then(|id| id.ok_or_else(|| args.missing("id"))).map(Call::Delete)
         }
         "touch_object" => required_id(&args).map(Call::Touch),
+        "sit_on" => required_id(&args).map(Call::Sit),
+        "stand_up" => Ok(Call::Stand),
         "get_script" => required_id(&args).map(Call::GetScript),
         "remove_script" => required_id(&args).map(Call::RemoveScript),
         "set_script" => script_args(&args).map(|(id, source)| Call::SetScript(id, source)),
@@ -546,6 +600,8 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
         Call::Edit(e) => edit(bridge, e).await,
         Call::Delete(id) => delete(bridge, id).await,
         Call::Touch(id) => touch(bridge, id).await,
+        Call::Sit(id) => sit_on(bridge, id).await,
+        Call::Stand => stand_up(bridge).await,
         Call::GetScript(id) => get_script(bridge, id).await,
         Call::SetScript(id, source) => set_script(bridge, id, source).await,
         Call::RemoveScript(id) => remove_script(bridge, id).await,
@@ -574,6 +630,8 @@ enum Call {
     Edit(EditArgs),
     Delete(u64),
     Touch(u64),
+    Sit(u64),
+    Stand,
     GetScript(u64),
     SetScript(u64, String),
     RemoveScript(u64),
@@ -654,6 +712,8 @@ async fn look(bridge: &Bridge, radius: Option<f32>) -> Outcome {
     let session = st.session.as_ref();
     let owner =
         |id: &str| session.and_then(|s| s.name_of_user(id)).unwrap_or_else(|| short_user(id));
+    let occupant = |seat: u64| session.and_then(|s| s.occupant(seat));
+    let seat_of = |seat: u64| session.map_or(format!("object {seat}"), |s| s.seat_label(seat));
     let mut out = String::new();
     if !obs.summary.trim().is_empty() {
         out.push_str(obs.summary.trim());
@@ -662,11 +722,16 @@ async fn look(bridge: &Bridge, radius: Option<f32>) -> Outcome {
     if let Some(me) = &obs.self_ {
         let t = me.transform.clone().unwrap_or_default();
         out.push_str(&format!(
-            "You: {} (avatar {}) at {}, facing {}°.\n",
+            "You: {} (avatar {}) at {}, facing {}°{}.\n",
             me.name,
             me.id,
             vec3(t.position.as_ref()),
-            num(t.yaw)
+            num(t.yaw),
+            if t.seated_on == 0 {
+                String::new()
+            } else {
+                format!(", sitting on {} (stand_up or move_to to get up)", seat_of(t.seated_on))
+            }
         ));
     }
     out.push_str(&format!("Avatars within {} m ({}):\n", num(obs.radius), obs.avatars.len()));
@@ -675,14 +740,16 @@ async fn look(bridge: &Bridge, radius: Option<f32>) -> Outcome {
     }
     for seen in &obs.avatars {
         let a = seen.avatar.clone().unwrap_or_default();
+        let seat = a.transform.as_ref().map_or(0, |t| t.seated_on);
         out.push_str(&format!(
-            "- {} ({}, {}), avatar {}: {}, at {}\n",
+            "- {} ({}, {}), avatar {}: {}, at {}{}\n",
             a.name,
             format::kind_name(a.kind),
             format::role_name(a.role),
             a.id,
             format::where_is(seen.distance, seen.bearing),
-            vec3(a.transform.as_ref().and_then(|t| t.position.as_ref()))
+            vec3(a.transform.as_ref().and_then(|t| t.position.as_ref())),
+            if seat == 0 { String::new() } else { format!(", sitting on {}", seat_of(seat)) }
         ));
     }
     out.push_str(&format!("Objects within {} m ({}):\n", num(obs.radius), obs.objects.len()));
@@ -693,7 +760,7 @@ async fn look(bridge: &Bridge, radius: Option<f32>) -> Outcome {
         let o = seen.object.clone().unwrap_or_default();
         out.push_str(&format!(
             "- {} — {}\n",
-            describe_object(&o, &owner),
+            describe_object(&o, &owner, &occupant),
             format::where_is(seen.distance, seen.bearing)
         ));
     }
@@ -707,7 +774,13 @@ fn short_user(id: &str) -> String {
     if id.is_empty() { "unknown".into() } else { format!("user {}", &id[..id.len().min(8)]) }
 }
 
-fn describe_object(o: &ObjectInfo, owner: &dyn Fn(&str) -> String) -> String {
+/// One line about an object. `owner` names a user id; `occupant` names who
+/// sits on a seat, if anyone.
+fn describe_object(
+    o: &ObjectInfo,
+    owner: &dyn Fn(&str) -> String,
+    occupant: &dyn Fn(u64) -> Option<String>,
+) -> String {
     let s = o.spec.clone().unwrap_or_default();
     let mut parts = vec![format!(
         "object {}{}: {} at {}, size {}",
@@ -734,6 +807,12 @@ fn describe_object(o: &ObjectInfo, owner: &dyn Fn(&str) -> String) -> String {
         parts.push("scripted, reacts to touch (touch_object)".into());
     } else if o.scripted {
         parts.push("scripted, does not react to touch".into());
+    }
+    if s.seat {
+        parts.push(match occupant(o.id) {
+            Some(who) => format!("a seat taken by {who}"),
+            None => "a free seat (sit_on)".into(),
+        });
     }
     parts.push(format!("owner {}", owner(&o.owner_id)));
     parts.join(", ")
@@ -1074,25 +1153,31 @@ fn who(s: &Session) -> Outcome {
         })
         .collect();
     others.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.id.cmp(&b.1.id)));
+    let sitting = |t: Option<&tv_proto::v1::AvatarTransform>| match t.map_or(0, |t| t.seated_on) {
+        0 => String::new(),
+        seat => format!(", sitting on {}", s.seat_label(seat)),
+    };
     let mut out = format!("{} present, including you:\n", others.len() + 1);
     out.push_str(&format!(
-        "- you: {} ({}, {}), avatar {}, at {}, facing {}°\n",
+        "- you: {} ({}, {}), avatar {}, at {}, facing {}°{}\n",
         s.me.name,
         format::kind_name(s.me.kind),
         format::role_name(s.role),
         s.avatar_id,
         vec3(Some(&here)),
-        num(me.yaw)
+        num(me.yaw),
+        sitting(Some(&me))
     ));
     for (d, a, p) in others {
         out.push_str(&format!(
-            "- {} ({}, {}), avatar {}: {}, at {}\n",
+            "- {} ({}, {}), avatar {}: {}, at {}{}\n",
             a.name,
             format::kind_name(a.kind),
             format::role_name(a.role),
             a.id,
             format::where_is(d, format::bearing(&here, me.yaw, &p)),
-            vec3(Some(&p))
+            vec3(Some(&p)),
+            sitting(a.transform.as_ref())
         ));
     }
     Ok(out.trim_end().to_string())
@@ -1205,6 +1290,7 @@ fn list_objects(s: &Session, a: &ListArgs) -> Outcome {
         return Ok(format!("No objects {whose}found{range}."));
     }
     let owner = |id: &str| s.name_of_user(id).unwrap_or_else(|| short_user(id));
+    let occupant = |seat: u64| s.occupant(seat);
     let mut out = format!("{total} object(s) {whose}found{range}");
     if total > a.limit {
         out.push_str(&format!(", showing the nearest {}", a.limit));
@@ -1214,7 +1300,7 @@ fn list_objects(s: &Session, a: &ListArgs) -> Outcome {
         let p = o.spec.as_ref().and_then(|x| x.position).unwrap_or_default();
         out.push_str(&format!(
             "- {} — {}\n",
-            describe_object(o, &owner),
+            describe_object(o, &owner, &occupant),
             format::where_is(d, format::bearing(&here, yaw, &p))
         ));
     }
@@ -1257,6 +1343,7 @@ struct SpecArgs {
     solid: Option<bool>,
     locked: Option<bool>,
     text: Option<String>,
+    seat: Option<bool>,
 }
 
 impl SpecArgs {
@@ -1271,6 +1358,7 @@ impl SpecArgs {
             && self.solid.is_none()
             && self.locked.is_none()
             && self.text.is_none()
+            && self.seat.is_none()
     }
 }
 
@@ -1310,6 +1398,7 @@ fn spec_args(a: &Args, create: bool) -> Result<SpecArgs, String> {
         solid: a.bool("solid")?,
         locked: a.bool("locked")?,
         text: a.string("text")?.map(|t| t.trim().to_string()),
+        seat: a.bool("seat")?,
     };
     if create {
         if spec.shape.is_none() {
@@ -1383,7 +1472,7 @@ async fn create(bridge: &Bridge, spec: SpecArgs) -> Outcome {
         solid: spec.solid.unwrap_or(true),
         locked: spec.locked.unwrap_or(false),
         text: spec.text.unwrap_or_default(),
-        seat: false,
+        seat: spec.seat.unwrap_or(false),
     };
     let msg =
         bridge.request(C::ObjectCreate(tv_proto::v1::ObjectCreate { spec: Some(full) })).await?;
@@ -1403,9 +1492,11 @@ async fn create(bridge: &Bridge, spec: SpecArgs) -> Outcome {
 fn render_own(bridge: &Bridge, o: &ObjectInfo) -> String {
     let st = bridge.lock();
     let s = st.session.as_ref();
-    describe_object(o, &|id: &str| {
-        s.and_then(|s| s.name_of_user(id)).unwrap_or_else(|| short_user(id))
-    })
+    describe_object(
+        o,
+        &|id: &str| s.and_then(|s| s.name_of_user(id)).unwrap_or_else(|| short_user(id)),
+        &|seat: u64| s.and_then(|s| s.occupant(seat)),
+    )
 }
 
 struct EditArgs {
@@ -1419,7 +1510,7 @@ fn edit_args(a: &Args) -> Result<EditArgs, String> {
     if spec.is_empty() {
         return Err(a.err(
             "nothing to change; give at least one of shape, position, scale, \
-             rotation_euler_deg, color, material, name, solid, locked, text",
+             rotation_euler_deg, color, material, name, solid, locked, text, seat",
         ));
     }
     Ok(EditArgs { id, spec })
@@ -1440,7 +1531,7 @@ async fn edit(bridge: &Bridge, e: EditArgs) -> Outcome {
         solid: spec.solid,
         locked: spec.locked,
         text: spec.text,
-        seat: None,
+        seat: spec.seat,
     };
     let msg = bridge.request(C::ObjectUpdate(update)).await?;
     if let Some(err) = refused(&msg, &format!("change object {}", e.id)) {
@@ -1548,6 +1639,100 @@ async fn touch(bridge: &Bridge, id: u64) -> Outcome {
         out.push_str(&format!("\nIt said: {line}"));
     }
     Ok(out)
+}
+
+// ---------------------------------------------------------------- sitting
+
+/// Waits until the own transform satisfies `done` (the server reports it at
+/// its next tick), up to the reply timeout. `None` if it never did.
+async fn own_state(
+    bridge: &Bridge,
+    done: impl Fn(&tv_proto::v1::AvatarTransform) -> bool,
+) -> Result<Option<tv_proto::v1::AvatarTransform>, String> {
+    let mut changed = bridge.subscribe();
+    let deadline = Instant::now() + bridge.config().reply_timeout;
+    loop {
+        let t = bridge.lock().session.as_ref().map(|s| s.my_transform());
+        match t {
+            None => return Err(not_connected()),
+            Some(t) if done(&t) => return Ok(Some(t)),
+            Some(_) => {}
+        }
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        tokio::select! {
+            r = changed.changed() => if r.is_err() { return Err(not_connected()) },
+            _ = tokio::time::sleep_until(deadline) => {}
+        }
+    }
+}
+
+async fn sit_on(bridge: &Bridge, id: u64) -> Outcome {
+    let (mark, radius) = {
+        let st = bridge.lock();
+        let s = st.session.as_ref().ok_or_else(not_connected)?;
+        let r = if s.limits.touch_radius > 0.0 { s.limits.touch_radius } else { 10.0 };
+        (st.log.latest(), r)
+    };
+    let msg = bridge.request(C::Sit(tv_proto::v1::Sit { object_id: id })).await?;
+    if let Some(mut e) = refused(&msg, &format!("let you sit on object {id}")) {
+        if e.contains("too far") {
+            e.push_str(&format!(" Use move_to to get within {} m of it first.", num(radius)));
+        } else if e.contains("not a seat") {
+            e.push_str(
+                " Only objects marked as seats can be sat on; look and list_objects call them \
+                 \"a free seat\" (whoever may edit an object can make it one with edit_object \
+                 seat=true).",
+            );
+        } else if e.contains("taken") {
+            e.push_str(" Pick another seat, or wait until they get up.");
+        }
+        return Err(e);
+    }
+    let Some(seated) = own_state(bridge, |t| t.seated_on == id).await? else {
+        return Err(format!(
+            "The world accepted sitting on object {id} but did not place you on it within {} s.",
+            num(bridge.config().reply_timeout.as_secs_f32())
+        ));
+    };
+    // Give the seat's script a moment to react (on_sit).
+    tokio::time::sleep(SIT_SETTLE).await;
+    let mut out = format!(
+        "You are sitting on object {id}{} at {}, facing {}°. You stay seated until you \
+         stand_up or move_to.",
+        label_of(bridge, id),
+        vec3(seated.position.as_ref()),
+        num(seated.yaw)
+    );
+    for line in object_lines(bridge, id, mark) {
+        out.push_str(&format!("\nIt said: {line}"));
+    }
+    Ok(out)
+}
+
+async fn stand_up(bridge: &Bridge) -> Outcome {
+    let seat = {
+        let st = bridge.lock();
+        st.session.as_ref().ok_or_else(not_connected)?.my_transform().seated_on
+    };
+    let mut pending = bridge.send(C::Stand(tv_proto::v1::Stand {}))?;
+    confirm(bridge, &mut pending, "let you stand up").await?;
+    if seat == 0 {
+        return with_session(bridge, |s| {
+            Ok(format!("You were not sitting; you stand at {}.", vec3(Some(&s.my_position()))))
+        });
+    }
+    match own_state(bridge, |t| t.seated_on == 0).await? {
+        Some(t) => Ok(format!(
+            "You stood up from object {seat}{} and stand at {}.",
+            label_of(bridge, seat),
+            vec3(t.position.as_ref())
+        )),
+        None => Ok("The world accepted standing up but has not reported you standing yet; look \
+                    shows where you are."
+            .into()),
+    }
 }
 
 /// The line of `source` an error points at, quoted, if there is one.
