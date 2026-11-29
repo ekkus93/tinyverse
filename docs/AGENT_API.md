@@ -799,12 +799,17 @@ precisely.
 
 The server compares the new position with your last accepted one:
 
-- **Speed rule.** With `elapsed` = time since the last accepted state, clamped
-  to 0.05..2.0 s, the move is allowed if its length is at most
-  `speed × 1.5 × elapsed + 0.001 m`, where `speed` is 2, 6 or 16 m/s for the
-  `moveMode` in the message and 1.5 is the tolerance. For fly the 3D distance
-  counts. For walk and run the horizontal distance counts, and vertically you
-  may rise at most 10 m/s and fall at most 60 m/s (no tolerance).
+- **Speed rule.** You hold an allowance of distance that fills at
+  `speed × 1.5` metres per second, where `speed` is 2, 6 or 16 m/s for the
+  `moveMode` in the message and 1.5 is the tolerance. It starts with 0.25 s
+  worth and never holds more than 2 s worth. A move is allowed if its length
+  is at most what the allowance holds (plus 0.001 m), and an accepted move
+  spends its length. So reports may arrive unevenly, but travel that stays
+  above the limit is refused within two seconds, and no single move can
+  cover more than 2 s of travel. For fly the 3D distance counts. For walk and
+  run the horizontal distance counts; rising and falling have allowances of
+  their own, at 10 m/s and 60 m/s (no tolerance). A correction cuts every
+  allowance back to 0.25 s worth.
 - **Bounds.** The position must be inside the world bounds.
 - Accepted: no reply. The new state is broadcast to the others in the next
   `avatarStates` (not to you). A `moveTo` in progress is cancelled.
