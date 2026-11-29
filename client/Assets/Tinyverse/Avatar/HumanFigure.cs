@@ -262,13 +262,119 @@ namespace Tinyverse.Avatars
         public void Animate(in AvatarPose pose, float dt)
         {
             if (player == null) return;
-            bool water = pose.Animation != AvatarAnimations.Fly && AvatarWater.IsOpenWater(pose.Position);
-            player.Update(HumanAnimationLogic.Choose(pose.Animation, pose.Velocity, water), dt);
-            transform.localPosition = new Vector3(0f, player.SwimDrop * animator.humanScale, 0f);
+            bool seated = pose.IsSeated;
+            bool water = !seated && pose.Animation != AvatarAnimations.Fly && AvatarWater.IsOpenWater(pose.Position);
+            player.Update(HumanAnimationLogic.Choose(pose.Animation, pose.Velocity, water, seated), dt);
+            var offset = new Vector3(0f, player.SwimDrop * animator.humanScale, 0f);
+            // Seated, the hips go onto the seat point whatever the body's proportions: the pose is measured as
+            // drawn (in the figure's own space, so its offset does not count) and moved to put the hip joints
+            // SeatClearance above the seat and SeatBack behind its middle. Blending in or out, by the clip's share.
+            float sit = player.SitShare;
+            if (sit > 1e-4f && TryHipJoints(out var hips))
+            {
+                offset.y += sit * (SeatClearance - hips.y);
+                offset.z += sit * (-SeatBack - hips.z);
+                offset.x += sit * -hips.x;
+            }
+            transform.localPosition = offset;
+            if (sit > 1e-4f) LowerHands(sit * SeatFitFor(Preset).handDrop);
         }
 
         /// <summary>The share of the swimming clips in the pose, 0..1.</summary>
         public float SwimShare => player != null ? player.SwimShare : 0f;
+
+        /// <summary>The share of the sitting clip in the pose, 0..1.</summary>
+        public float SitShare => player != null ? player.SitShare : 0f;
+
+        /// <summary>
+        /// How far the hip joints are above the seat point when sitting, metres: the flesh under them (buttocks and
+        /// thighs), so that rests on the seat. Measured per body (see <see cref="SeatFitFor"/>).
+        /// </summary>
+        public float SeatClearance => SeatFitFor(Preset).clearance;
+
+        /// <summary>How far behind the middle of the seat the hip joints are when sitting, metres.</summary>
+        public const float SeatBack = 0.08f;
+
+        /// <summary>
+        /// How a body sits: <c>clearance</c>, the flesh under its hip joints (metres), and <c>handDrop</c>, how far
+        /// its wrists are lowered from where the sitting clip puts them so the palms rest on its thighs (the clip is
+        /// fitted to the modern masculine body; slimmer thighs leave the hands in the air). Measured on each body with
+        /// SeatedMeasure (AvatarGallery.RenderSit logs it; SitPoseTests checks it).
+        /// </summary>
+        public static (float clearance, float handDrop) SeatFitFor(BodyPreset preset)
+        {
+            if (preset == null) return (0.09f, 0f);
+            bool classic = preset.Style == AvatarStyle.Classic;
+            switch (preset.Id)
+            {
+                case HumanCatalog.Masculine: return classic ? (0.094f, 0.036f) : (0.096f, 0.006f);
+                case HumanCatalog.Feminine: return classic ? (0.077f, 0.044f) : (0.078f, 0.033f);
+                case HumanCatalog.MasculineHeavy: return (0.095f, 0.010f);
+                case HumanCatalog.FeminineSlim: return (0.076f, 0.040f);
+                default: return (0.09f, 0f);
+            }
+        }
+
+        /// <summary>
+        /// Lowers both wrists by <paramref name="drop"/> metres with a two-bone solve on the arm (shoulder and elbow
+        /// turn, the hand keeps its orientation). Applied after the clip has posed the skeleton.
+        /// </summary>
+        private void LowerHands(float drop)
+        {
+            if (drop <= 1e-5f || animator == null || !animator.isHuman) return;
+            ReachDown(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, drop);
+            ReachDown(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, drop);
+        }
+
+        private void ReachDown(HumanBodyBones upperBone, HumanBodyBones lowerBone, HumanBodyBones handBone, float drop)
+        {
+            var upper = animator.GetBoneTransform(upperBone);
+            var lower = animator.GetBoneTransform(lowerBone);
+            var hand = animator.GetBoneTransform(handBone);
+            if (upper == null || lower == null || hand == null) return;
+            TwoBoneReach(upper, lower, hand, hand.position + Vector3.down * drop);
+        }
+
+        /// <summary>
+        /// Turns <paramref name="upper"/> and <paramref name="lower"/> so <paramref name="end"/> reaches
+        /// <paramref name="target"/> (as near as the limb's length allows), keeping the limb's bend plane and the end's
+        /// world rotation.
+        /// </summary>
+        internal static void TwoBoneReach(Transform upper, Transform lower, Transform end, Vector3 target)
+        {
+            var endRotation = end.rotation;
+            Vector3 s = upper.position, e = lower.position, w = end.position;
+            float a = Vector3.Distance(s, e), b = Vector3.Distance(e, w);
+            var axis = Vector3.Cross(e - s, w - e);
+            if (a < 1e-4f || b < 1e-4f || axis.sqrMagnitude < 1e-10f) return;
+            axis.Normalize();
+            float c = Mathf.Clamp(Vector3.Distance(s, target), Mathf.Abs(a - b) + 1e-4f, a + b - 1e-4f);
+            float want = Mathf.Acos(Mathf.Clamp((a * a + b * b - c * c) / (2f * a * b), -1f, 1f)) * Mathf.Rad2Deg;
+            float now = Vector3.Angle(s - e, w - e);
+            // Open or close the elbow about the bend axis; try one way and turn back if that went the wrong way.
+            var before = lower.rotation;
+            lower.rotation = Quaternion.AngleAxis(now - want, axis) * before;
+            if (Mathf.Abs(Vector3.Angle(s - lower.position, end.position - lower.position) - want) > 0.5f)
+                lower.rotation = Quaternion.AngleAxis(want - now, axis) * before;
+            // Then swing the whole arm from the shoulder so the end points at the target.
+            upper.rotation = Quaternion.FromToRotation(end.position - s, target - s) * upper.rotation;
+            end.rotation = endRotation;
+        }
+
+        /// <summary>Middle of the two hip joints as posed now, in the figure's own space (without its offset).</summary>
+        private bool TryHipJoints(out Vector3 hips)
+        {
+            hips = default;
+            if (animator == null || !animator.isHuman) return false;
+            var l = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            var r = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            if (l == null || r == null) return false;
+            hips = transform.InverseTransformPoint(0.5f * (l.position + r.position));
+            return true;
+        }
+
+        /// <summary>Middle of the two hip joints as drawn now, metres above (and ahead of) the avatar's position.</summary>
+        public Vector3 CurrentHipJoints => TryHipJoints(out var h) ? transform.localPosition + transform.localRotation * h : transform.localPosition;
 
         /// <summary>The colour a part is drawn with (for tests and tools).</summary>
         public Color ColorOf(HumanPart part) =>

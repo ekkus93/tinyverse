@@ -37,7 +37,7 @@ namespace Tinyverse.UI
         readonly TextField _name;
         readonly TextField _text;
         int _maxTextLength = DefaultMaxFloatingTextLength;
-        readonly Toggle _solid, _locked;
+        readonly Toggle _solid, _locked, _seat;
         readonly Label _owner, _id;
 
         public ColorPicker ColorPicker { get; }
@@ -65,6 +65,8 @@ namespace Tinyverse.UI
         public event Action<Vector3> ScaleChanged;
         public event Action<bool> SolidChanged;
         public event Action<bool> LockedChanged;
+        /// <summary>The Seat checkbox changed: avatars can (true) or cannot sit on the object.</summary>
+        public event Action<bool> SeatChanged;
         public event Action DuplicateRequested;
         public event Action DeleteRequested;
         public event Action UndoRequested;
@@ -197,8 +199,10 @@ namespace Tinyverse.UI
 
             _solid = Q<Toggle>("inspectorSolid");
             _locked = Q<Toggle>("inspectorLocked");
+            _seat = Q<Toggle>("inspectorSeat");
             _solid.RegisterValueChangedCallback(e => { var s = Selection; s.Solid = e.newValue; Selection = s; SolidChanged?.Invoke(e.newValue); });
             _locked.RegisterValueChangedCallback(e => { var s = Selection; s.Locked = e.newValue; Selection = s; LockedChanged?.Invoke(e.newValue); });
+            _seat.RegisterValueChangedCallback(e => { var s = Selection; s.Seat = e.newValue; Selection = s; SeatChanged?.Invoke(e.newValue); });
             _owner = Q<Label>("inspectorOwner");
             _owner.enableRichText = false;
             _id = Q<Label>("inspectorId");
@@ -306,6 +310,7 @@ namespace Tinyverse.UI
             ScaleFields.SetValue(info.Scale);
             _solid.SetValueWithoutNotify(info.Solid);
             _locked.SetValueWithoutNotify(info.Locked);
+            _seat.SetValueWithoutNotify(info.Seat);
             _owner.text = string.IsNullOrEmpty(info.OwnerName) ? "unknown" : info.OwnerName;
             _id.text = "#" + info.Id.ToString(CultureInfo.InvariantCulture);
             SetShape(info.Shape);
@@ -355,6 +360,7 @@ namespace Tinyverse.UI
             ScaleFields.SetReadOnly(readOnly);
             _solid.SetEnabled(!readOnly);
             _locked.SetEnabled(!readOnly);
+            _seat.SetEnabled(!readOnly);
             _delete.SetEnabled(!readOnly);
             UIUtil.SetShown(_readOnlyNote, readOnly && HasSelection);
         }
@@ -413,6 +419,7 @@ namespace Tinyverse.UI
         internal TextField FloatingTextField => _text;
         internal Toggle SolidToggle => _solid;
         internal Toggle LockedToggle => _locked;
+        internal Toggle SeatToggle => _seat;
         internal string OwnerText => _owner.text;
         internal string IdText => _id.text;
         internal bool NothingSelectedShown => UIUtil.IsShown(_nothing);

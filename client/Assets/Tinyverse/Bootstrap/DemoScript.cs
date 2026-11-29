@@ -22,6 +22,9 @@ namespace Tinyverse.Bootstrap
         /// <summary>A moment worth a screenshot: its label. The Bootstrap takes it when screenshots are on.</summary>
         public static event Action<string> ShotWanted;
 
+        /// <summary>Asks for a screenshot labelled <paramref name="label"/> (for the other demos too).</summary>
+        internal static void RaiseShot(string label) => ShotWanted?.Invoke(label);
+
         public readonly ScriptedTouchInput Input = new ScriptedTouchInput { HasPointer = false };
         public readonly ScriptedAvatarInput AvatarInput = new ScriptedAvatarInput();
 

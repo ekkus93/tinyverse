@@ -24,8 +24,17 @@ namespace Tinyverse.Avatars
 
         public MoveKind Mode;
 
-        /// <summary>"idle", "walk", "run", "fly", "fall" or "swim". May be null or empty (treated as idle).</summary>
+        /// <summary>"idle", "walk", "run", "fly", "fall", "swim" or "sit". May be null or empty (treated as idle).</summary>
         public string Animation;
+
+        /// <summary>
+        /// The seat (an object id) the avatar sits on, 0 when standing. Set by the server; the position is then the
+        /// middle of the seat's top and the yaw the seat's.
+        /// </summary>
+        public ulong SeatedOn;
+
+        /// <summary>Drawn sitting: on a seat, or with the "sit" hint (an agent that reports sitting).</summary>
+        public bool IsSeated => SeatedOn != 0 || Animation == AvatarAnimations.Sit;
 
         public AvatarPose(Vector3 position, float yaw, Vector3 velocity = default, MoveKind mode = MoveKind.Walk, string animation = AvatarAnimations.Idle)
         {
@@ -34,9 +43,10 @@ namespace Tinyverse.Avatars
             Velocity = velocity;
             Mode = mode;
             Animation = animation;
+            SeatedOn = 0;
         }
 
-        public override string ToString() => $"pos {Position} yaw {Yaw:0.0} vel {Velocity} {Mode} {Animation}";
+        public override string ToString() => $"pos {Position} yaw {Yaw:0.0} vel {Velocity} {Mode} {Animation}" + (SeatedOn != 0 ? $" on {SeatedOn}" : "");
     }
 
     /// <summary>The animation hints used by this module.</summary>
@@ -49,6 +59,8 @@ namespace Tinyverse.Avatars
         public const string Fall = "fall";
         /// <summary>Swimming (or treading water) in open water; see <see cref="AvatarWater"/>.</summary>
         public const string Swim = "swim";
+        /// <summary>Sitting on a seat (set by the server with <see cref="AvatarPose.SeatedOn"/>).</summary>
+        public const string Sit = "sit";
     }
 
     /// <summary>How an avatar looks. The placeholder visual draws only <see cref="BodyColor"/>.</summary>

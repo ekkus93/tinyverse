@@ -28,6 +28,8 @@ namespace Tinyverse.Bootstrap
         public ITouchInput TouchInput;
         /// <summary>Open the house's door and show its script (<c>--demo-script</c>).</summary>
         public bool DemoScript;
+        /// <summary>Walk to the nearest seat, sit on it, stand up again (<c>--demo-sit</c>).</summary>
+        public bool DemoSit;
     }
 
     /// <summary>
@@ -49,6 +51,7 @@ namespace Tinyverse.Bootstrap
         readonly DemoWalk demo;
         readonly DemoBuild demoBuild;
         readonly DemoScript demoScript;
+        readonly DemoSit demoSit;
         Func<Vector3, bool> waterTest;
 
         GameObject root;
@@ -104,6 +107,11 @@ namespace Tinyverse.Bootstrap
                 demoScript = new DemoScript(this);
                 this.options.TouchInput = demoScript.Input;
             }
+            else if (this.options.DemoSit && !this.options.DemoBuild && demo == null)
+            {
+                demoSit = new DemoSit(this);
+                this.options.TouchInput = demoSit.Input;
+            }
 
             root = new GameObject("World");
             avatarsRoot = new GameObject("Avatars").transform;
@@ -117,10 +125,14 @@ namespace Tinyverse.Bootstrap
             if (ui != null) WireUI();
             else WireBuild();
             WireScripts();
+            WireSeats();
         }
 
         /// <summary>The <c>--demo-script</c> sequence, or null.</summary>
         public DemoScript DemoScript => demoScript;
+
+        /// <summary>The <c>--demo-sit</c> sequence, or null.</summary>
+        public DemoSit DemoSit => demoSit;
 
         // ---------------------------------------------------------------- events
 
@@ -176,6 +188,7 @@ namespace Tinyverse.Bootstrap
             if (w.Avatar != null) people[w.Avatar.Id] = w.Avatar;
 
             ScriptsWelcomed(w);
+            SeatsWelcomed();
             HudWelcomed(w, reconnect);
             Debug.Log($"[Session] welcomed to '{w.World?.Name}' as avatar {w.AvatarId} ({w.Role}){(reconnect ? " after reconnecting" : "")}");
         }
@@ -194,11 +207,15 @@ namespace Tinyverse.Bootstrap
             {
                 LocalAvatar = LocalAvatar.Create(name, look, limits, pose);
                 LocalAvatar.transform.SetParent(avatarsRoot, true);
-                ILocalAvatarInput inner = demo != null ? demo.Input : demoScript != null && options.Input == null ? demoScript.AvatarInput : options.Input;
+                ILocalAvatarInput inner = demo != null ? demo.Input
+                    : demoScript != null && options.Input == null ? demoScript.AvatarInput
+                    : demoSit != null && options.Input == null ? demoSit.AvatarInput
+                    : options.Input;
                 if (inner == null) inner = ownedKeyboard = new KeyboardAvatarInput();
                 // Build chords (Ctrl+D, Ctrl+Z) must not also strafe or descend.
                 LocalAvatar.InputSource = new ChordMaskedInput(inner, () => build != null && build.IsChordModifierHeld);
                 LocalAvatar.Teleported += _ => sender.Reset();
+                LocalAvatar.StandRequested += OnStandRequested;
             }
             else
             {
@@ -276,8 +293,8 @@ namespace Tinyverse.Bootstrap
             {
                 if (e.AvatarId == OwnAvatarId)
                 {
-                    // Only while the server moves us (MoveTo), which this client never asks for.
-                    if (LocalAvatar != null && e.Transform != null) LocalAvatar.Teleport(ProtoConvert.ToPose(e.Transform));
+                    // Server-driven only: seating us (and moving us with the seat), standing us up, a MoveTo.
+                    OwnStateFromServer(e.Transform);
                     continue;
                 }
                 if (remotes.TryGetValue(e.AvatarId, out var remote) && remote != null && e.Transform != null)
@@ -328,6 +345,7 @@ namespace Tinyverse.Bootstrap
                 remote.SetLook(ProtoConvert.ToLook(a.Appearance, a.UserId));
                 remote.SetAgent(ProtoConvert.IsAgent(a.Kind));
             }
+            SeatFromInfo(a);
             if (old != null && old.Name != a.Name) AddSystem($"{old.Name} is now called {a.Name}.");
             RefreshPeople();
         }
@@ -347,12 +365,14 @@ namespace Tinyverse.Bootstrap
             // Smooth edits made by others; our own land where we put them.
             Objects.Upsert(ProtoConvert.ToPrim(m.Object), smooth: m.ByAvatarId != OwnAvatarId);
             BuildObjectChanged(m.Object.Id);
+            SeatObjectChanged(m.Object.Id);
         }
 
         void OnObjectDeleted(P.ObjectDeleted m, uint replyTo)
         {
             Objects.Remove(m.Id);
             BuildObjectRemoved(m.Id);
+            SeatObjectChanged(m.Id);
         }
 
         // ---------------------------------------------------------------- per frame
@@ -382,7 +402,9 @@ namespace Tinyverse.Bootstrap
             Objects.Tick(dt);
             BuildTick(dt);
             ScriptsTick();
+            SeatsTick();
             demoScript?.Tick(dt);
+            demoSit?.Tick(dt);
             HudTick(dt);
         }
 
@@ -426,6 +448,7 @@ namespace Tinyverse.Bootstrap
             }
             unsubscribe.Clear();
             conn.Dispose();
+            SeatsDispose();
             ScriptsDispose();
             BuildDispose();
             HudDispose();

@@ -214,14 +214,14 @@ namespace Tinyverse.Avatars.Editor
 
         // ---------------------------------------------------------------- pose
 
-        private static int Muscle(string name)
+        internal static int Muscle(string name)
         {
             int i = Array.IndexOf(HumanTrait.MuscleName, name);
             if (i < 0) throw new ArgumentException("no muscle " + name);
             return i;
         }
 
-        private static IEnumerable<string> Sides(string muscle) =>
+        internal static IEnumerable<string> Sides(string muscle) =>
             muscle.StartsWith("Both ") ? new[] { "Left " + muscle.Substring(5), "Right " + muscle.Substring(5) } : new[] { muscle };
 
         private static float[] RestMuscles()
@@ -254,28 +254,28 @@ namespace Tinyverse.Avatars.Editor
         }
 
         /// <summary>The goal of a foot in its world (reference body) pose: position and rotation.</summary>
-        private static (Vector3, Quaternion) GoalOf(Transform foot, Quaternion goalRot, Vector3 goalOffset)
+        internal static (Vector3, Quaternion) GoalOf(Transform foot, Quaternion goalRot, Vector3 goalOffset)
         {
             var q = foot.rotation * goalRot;
             return (foot.position + q * goalOffset, q);
         }
 
         /// <summary>A goal as stored in a humanoid clip: normalised and relative to the body.</summary>
-        private static (Vector3, Quaternion) StoredGoal((Vector3 pos, Quaternion rot) goal, Vector3 body, Quaternion bodyRot, float scale)
+        internal static (Vector3, Quaternion) StoredGoal((Vector3 pos, Quaternion rot) goal, Vector3 body, Quaternion bodyRot, float scale)
         {
             var inv = Quaternion.Inverse(bodyRot);
             return (inv * (goal.pos / scale - body), inv * goal.rot);
         }
 
         /// <summary>Clip property name of a muscle: finger muscles are written "LeftHand.Index.1 Stretched".</summary>
-        private static string ClipName(string muscle)
+        internal static string ClipName(string muscle)
         {
             var m = Regex.Match(muscle, @"^(Left|Right) (Thumb|Index|Middle|Ring|Little) (.+)$");
             return m.Success ? $"{m.Groups[1].Value}Hand.{m.Groups[2].Value}.{m.Groups[3].Value}" : muscle;
         }
 
         /// <summary>Bisection for the root of a monotonic function on [lo, hi].</summary>
-        private static float Solve(float lo, float hi, Func<float, float> f)
+        internal static float Solve(float lo, float hi, Func<float, float> f)
         {
             float flo = f(lo);
             for (int i = 0; i < 40; i++)
@@ -297,7 +297,7 @@ namespace Tinyverse.Avatars.Editor
         /// with foot IK (so the foot sits on its goal) and compares the foot bone with the goal. Returns the goal's
         /// rotation relative to the foot bone and the goal's offset from the bone in the goal's frame (metres).
         /// </summary>
-        private static (Quaternion, Vector3) Calibrate(Animator animator)
+        internal static (Quaternion, Vector3) Calibrate(Animator animator)
         {
             var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(CalibrationClip);
             float C(string a, float t) => AnimationUtility.GetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Animator), a)).Evaluate(t);

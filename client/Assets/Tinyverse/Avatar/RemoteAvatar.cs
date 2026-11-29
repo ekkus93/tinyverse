@@ -152,7 +152,12 @@ namespace Tinyverse.Avatars
 
         private void Update()
         {
-            if (Buffer.Count == 0) return;
+            if (Buffer.Count == 0)
+            {
+                // Nothing new (just snapped, or standing still): keep the pose alive (breathing, sitting down).
+                if (hasPose) Visual.UpdatePose(CurrentPose, Time.deltaTime);
+                return;
+            }
             double renderTime = EstimatedServerTime - InterpolationDelay;
             if (double.IsNaN(renderTime)) return;
             if (Buffer.TrySample(renderTime, out var pose)) Show(pose, Time.deltaTime);

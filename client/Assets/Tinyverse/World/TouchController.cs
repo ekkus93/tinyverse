@@ -5,11 +5,13 @@ using UnityEngine;
 namespace Tinyverse.World
 {
     /// <summary>
-    /// Touching scripted objects outside build mode. Each frame it casts a ray from the camera through the
-    /// pointer; when the nearest thing hit is a <see cref="PrimData.Touchable"/> prim within
-    /// <see cref="TouchDistance"/> of <see cref="ReferencePosition"/>, that prim gets the hover outline and the
-    /// cursor becomes a hand, and a left click raises <see cref="Touched"/> with its id. Never talks to the
-    /// network: the glue sends the touch. Disable the component (build mode) to switch it all off; the
+    /// Clicking objects outside build mode: touching scripted objects and sitting on seats. Each frame it casts a
+    /// ray from the camera through the pointer; when the nearest thing hit is a <see cref="PrimData.Touchable"/>
+    /// or <see cref="PrimData.Seat"/> prim within <see cref="TouchDistance"/> of <see cref="ReferencePosition"/>,
+    /// that prim gets the hover outline and the cursor becomes a hand. A left click raises <see cref="SitRequested"/>
+    /// for a seat (also when it is touchable too) and <see cref="Touched"/> otherwise. The seat the own avatar sits
+    /// on (<see cref="CurrentSeat"/>) is not offered, unless it is touchable, when a click touches it. Never talks to
+    /// the network: the glue sends the touch or sit. Disable the component (build mode) to switch it all off; the
     /// highlight and cursor are restored at once.
     /// </summary>
     public sealed class TouchController : MonoBehaviour
@@ -32,8 +34,11 @@ namespace Tinyverse.World
 
         // ------------------------------------------------------------------ events
 
-        /// <summary>A left click on the highlighted touchable prim: its id. Raised once per click.</summary>
+        /// <summary>A left click on the highlighted touchable prim (not a seat): its id. Raised once per click.</summary>
         public event Action<ulong> Touched;
+
+        /// <summary>A left click on the highlighted seat (touchable or not): its id. Raised once per click.</summary>
+        public event Action<ulong> SitRequested;
 
         /// <summary>The highlighted prim changed; null when none is.</summary>
         public event Action<ulong?> HoverChanged;
@@ -50,6 +55,12 @@ namespace Tinyverse.World
 
         /// <summary>Most distance (see <see cref="DistanceTo"/>) at which a prim can be touched, metres.</summary>
         public float TouchDistance { get; set; } = DefaultTouchDistance;
+
+        /// <summary>
+        /// The seat the own avatar sits on, 0 when standing. That seat gets no highlight and a click on it does
+        /// nothing (it touches if the seat is touchable too). Null means never seated.
+        /// </summary>
+        public Func<ulong> CurrentSeat { get; set; }
 
         /// <summary>True while the pointer is over UI (or otherwise must not touch the world). Null means never.</summary>
         public Func<bool> IsPointerBlocked { get; set; }
@@ -130,9 +141,21 @@ namespace Tinyverse.World
         }
 
         /// <summary>Whether a prim is touchable and within <see cref="TouchDistance"/> of the reference position.</summary>
-        public bool CanTouch(in PrimData prim)
+        public bool CanTouch(in PrimData prim) => prim.Touchable && InReach(prim);
+
+        /// <summary>
+        /// Whether a prim is a seat the own avatar could sit on from here: a seat within <see cref="TouchDistance"/>,
+        /// not the one it sits on now. Whether someone else sits there is the server's to say.
+        /// </summary>
+        public bool CanSit(in PrimData prim) => prim.Seat && prim.Id != SeatNow && InReach(prim);
+
+        /// <summary>Whether a click on the prim does something: <see cref="CanSit"/> or <see cref="CanTouch"/>.</summary>
+        public bool CanClick(in PrimData prim) => CanSit(prim) || CanTouch(prim);
+
+        ulong SeatNow => CurrentSeat != null ? CurrentSeat() : 0;
+
+        bool InReach(in PrimData prim)
         {
-            if (!prim.Touchable) return false;
             Vector3 from;
             if (ReferencePosition != null) from = ReferencePosition();
             else
@@ -165,12 +188,14 @@ namespace Tinyverse.World
             // The click that switched build mode off (or one queued meanwhile) does not also touch.
             bool click = f.PrimaryPressed && !ignoreNextClick;
             ignoreNextClick = false;
-            if (target.HasValue && click) Touched?.Invoke(target.Value);
+            if (!target.HasValue || !click) return;
+            if (registry.TryGet(target.Value, out var d) && CanSit(d)) SitRequested?.Invoke(target.Value);
+            else Touched?.Invoke(target.Value);
         }
 
         /// <summary>
-        /// The touchable prim the ray would touch, or null: the nearest prim or blocking collider along the ray
-        /// decides, so a nearer non-touchable prim hides a touchable one behind it.
+        /// The touchable prim or seat the ray would click, or null: the nearest prim or blocking collider along the
+        /// ray decides, so a nearer plain prim hides a touchable one behind it.
         /// </summary>
         public ulong? Pick(Ray ray)
         {
@@ -181,7 +206,7 @@ namespace Tinyverse.World
             {
                 var c = hitBuffer[i].collider;
                 if (registry.TryGetId(c, out var id))
-                    return registry.TryGet(id, out var d) && CanTouch(d) ? id : (ulong?)null;
+                    return registry.TryGet(id, out var d) && CanClick(d) ? id : (ulong?)null;
                 if (IsBlockingCollider(c)) return null;
             }
             return null;
@@ -243,7 +268,7 @@ namespace Tinyverse.World
 
         void OnChanged(PrimData d)
         {
-            if (hovered == d.Id && !CanTouch(d)) ClearHover();
+            if (hovered == d.Id && !CanClick(d)) ClearHover();
         }
 
         void OnRemoved(ulong id)

@@ -154,6 +154,7 @@ namespace Tinyverse.Avatars
                 Velocity = Vector3.Lerp(a.Velocity, b.Velocity, t),
                 Mode = late ? b.Mode : a.Mode,
                 Animation = late ? b.Animation : a.Animation,
+                SeatedOn = late ? b.SeatedOn : a.SeatedOn,
             };
         }
 
