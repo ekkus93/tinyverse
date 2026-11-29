@@ -220,6 +220,19 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheStatusBarSaysSit_WhileSeated()
+        {
+            yield return Wait.For(() => h.UI.StatusBar.ModeText == "Walk", 5f, "Walk before sitting");
+            yield return SitOn(Chair);
+            yield return Wait.For(() => h.UI.StatusBar.MoveMode == UI.MoveMode.Sit, 5f, "Sit while seated");
+            Assert.AreEqual("Sit", h.UI.StatusBar.ModeText);
+            h.Input.Move = new Vector2(0f, 1f);
+            yield return h.WaitFor(Kind.Stand, 1, _ => { });
+            h.Input.Move = Vector2.zero;
+            yield return Wait.For(() => h.UI.StatusBar.MoveMode == UI.MoveMode.Walk, 5f, "Walk again after standing up");
+        }
+
+        [UnityTest]
         public IEnumerator TheSeatMoving_CarriesUs_AndItGoingStandsUs()
         {
             yield return SitOn(Chair);
@@ -314,6 +327,62 @@ namespace Tinyverse.Bootstrap.Tests
             yield return h.WaitFor(Kind.ObjectUpdate, 2, m => update = m);
             Assert.IsTrue(update.ObjectUpdate.HasSeat);
             Assert.IsFalse(update.ObjectUpdate.Seat, "undo clears it again");
+        }
+
+        [UnityTest]
+        public IEnumerator TheFlagCheckboxes_HoldTheirValue_UntilTheServerAnswers()
+        {
+            S.SetBuildMode(true);
+            S.Build.Select(Box);
+            yield return FakeSessionHarness.Frames(2);
+            var seat = h.UI.RootElement.Q<Toggle>("inspectorSeat");
+            var solid = h.UI.RootElement.Q<Toggle>("inspectorSolid");
+            var locked = h.UI.RootElement.Q<Toggle>("inspectorLocked");
+            Assert.IsFalse(seat.value);
+            Assert.IsTrue(solid.value);
+
+            // Tick Seat; no echo yet: the tick stays (it used to snap back until the echo came).
+            seat.value = true;
+            P.ClientMessage first = null;
+            yield return h.WaitFor(Kind.ObjectUpdate, 1, m => first = m);
+            yield return FakeSessionHarness.Frames(10);
+            Assert.IsTrue(seat.value, "Seat holds while the server has not answered");
+
+            // Untick Solid at once: Seat stays ticked, and the second request keeps it.
+            solid.value = false;
+            P.ClientMessage second = null;
+            yield return h.WaitFor(Kind.ObjectUpdate, 2, m => second = m);
+            Assert.IsTrue(second.ObjectUpdate.HasSolid);
+            Assert.IsFalse(second.ObjectUpdate.Solid);
+            Assert.IsTrue(!second.ObjectUpdate.HasSeat || second.ObjectUpdate.Seat, "the second edit does not undo the first");
+            yield return FakeSessionHarness.Frames(5);
+            Assert.IsTrue(seat.value);
+            Assert.IsFalse(solid.value, "Solid holds too");
+
+            // The first echo (Seat on, Solid still on): neither box flickers back.
+            var info = h.Server.Objects.First(o => o.Id == Box).Clone();
+            info.Spec.Seat = true;
+            h.Server.Send(new P.ServerMessage { ReplyTo = first.Seq, ObjectUpdated = new P.ObjectUpdated { Object = info, ByAvatarId = Own } });
+            yield return Wait.For(() => S.Objects.TryGet(Box, out var b) && b.Seat, 5f, "the first echo");
+            Assert.IsTrue(seat.value);
+            Assert.IsFalse(solid.value, "the older echo does not tick Solid again");
+
+            // The second echo: everything agrees.
+            info = info.Clone();
+            info.Spec.Solid = false;
+            h.Server.Send(new P.ServerMessage { ReplyTo = second.Seq, ObjectUpdated = new P.ObjectUpdated { Object = info, ByAvatarId = Own } });
+            yield return Wait.For(() => S.Objects.TryGet(Box, out var b) && !b.Solid, 5f, "the second echo");
+            Assert.IsTrue(seat.value);
+            Assert.IsFalse(solid.value);
+            Assert.IsFalse(S.Build.HasUnconfirmedEdit(Box));
+
+            // Locked, refused by the server: back to unticked at once.
+            locked.value = true;
+            P.ClientMessage third = null;
+            yield return h.WaitFor(Kind.ObjectUpdate, 3, m => third = m);
+            Assert.IsTrue(locked.value);
+            h.Server.Send(new P.ServerMessage { ReplyTo = third.Seq, Error = new P.Error { Code = P.ErrorCode.PermissionDenied, Message = "no" } });
+            yield return Wait.For(() => !locked.value, 5f, "the refusal unticks it");
         }
     }
 }

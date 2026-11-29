@@ -181,9 +181,13 @@ namespace Tinyverse.Bootstrap
             if (LocalAvatar != null)
             {
                 ui.StatusBar.SetPosition(LocalAvatar.transform.position);
-                ui.StatusBar.SetMoveMode(ProtoConvert.ToUI(LocalAvatar.CurrentPose.Mode));
+                ui.StatusBar.SetMoveMode(StatusMoveMode(LocalAvatar.IsSeated, LocalAvatar.CurrentPose.Mode));
             }
         }
+
+        /// <summary>What the status bar shows for the own avatar: Sit while seated, else its move mode.</summary>
+        public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode) =>
+            seated ? Tinyverse.UI.MoveMode.Sit : ProtoConvert.ToUI(mode);
 
         void HudDispose()
         {

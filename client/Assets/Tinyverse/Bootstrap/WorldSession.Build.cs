@@ -50,6 +50,9 @@ namespace Tinyverse.Bootstrap
             build.UpdateRequested += OnBuildUpdate;
             build.DeleteRequested += OnBuildDelete;
             build.Refused += msg => Toast(msg, ToastKind.Warning);
+            // Undoing the deletion of a scripted object gives the script back (its stored data is lost).
+            build.ScriptSource = KnownScriptSource;
+            build.ScriptRestoreRequested += RestoreScript;
 
             if (ui == null) return;
             var panel = ui.Build;
@@ -112,7 +115,8 @@ namespace Tinyverse.Bootstrap
 
         void EditSelected(Action<RefBox> change)
         {
-            if (build == null || !build.SelectedId.HasValue || !Objects.TryGet(build.SelectedId.Value, out var d)) return;
+            // From the shown state, so a change made while an earlier one awaits its echo keeps the earlier one.
+            if (build == null || !build.SelectedId.HasValue || !build.TryGetShownData(build.SelectedId.Value, out var d)) return;
             var box = new RefBox { Data = d };
             change(box);
             build.SetSelectedData(box.Data);
@@ -163,7 +167,8 @@ namespace Tinyverse.Bootstrap
         void ShowSelection()
         {
             if (ui == null || build == null) return;
-            if (!build.SelectedId.HasValue || !Objects.TryGet(build.SelectedId.Value, out var d))
+            // The shown state: an edit waiting for the server's echo stays shown instead of snapping back.
+            if (!build.SelectedId.HasValue || !build.TryGetShownData(build.SelectedId.Value, out var d))
             {
                 ui.Build.ClearSelection();
                 return;
@@ -183,7 +188,8 @@ namespace Tinyverse.Bootstrap
                 Seat = d.Seat,
                 OwnerName = OwnerName(d.OwnerId),
                 Text = d.Text ?? "",
-            }, Permissions.CanEdit(Role, UserId, d.OwnerId, d.Locked));
+                Scripted = d.Scripted,
+            }, build.SelectionEditable);
         }
 
         /// <summary>A person's name for a user id: you, someone present, or a short id.</summary>
@@ -227,6 +233,7 @@ namespace Tinyverse.Bootstrap
 
         void OnBuildDelete(ulong id)
         {
+            BeforeObjectDelete(id);
             Request(new P.ClientMessage { ObjectDelete = new P.ObjectDelete { Id = id } }, null, error =>
             {
                 build?.NotifyRefused(id, error);

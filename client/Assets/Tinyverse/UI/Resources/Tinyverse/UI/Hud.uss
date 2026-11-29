@@ -92,6 +92,11 @@
     background-color: var(--tv-accent-soft);
 }
 
+.tv-mode--sit {
+    color: var(--tv-system);
+    background-color: var(--tv-raised);
+}
+
 .tv-status__buttons {
     padding: 0 var(--tv-space-1);
 }

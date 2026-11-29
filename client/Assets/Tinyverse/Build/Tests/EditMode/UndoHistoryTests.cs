@@ -67,6 +67,42 @@ namespace Tinyverse.Building.Tests
         };
 
         [Test]
+        public void RecreatingAScriptedPrimAsksForItsScriptBack()
+        {
+            var w = new FakeWorld();
+            var h = new UndoHistory();
+            var known = new Dictionary<ulong, string>();
+            var restores = new List<(ulong, string)>();
+            h.ScriptOf = id => known.TryGetValue(id, out var s) ? s : null;
+            h.ScriptRestoreRequested += (id, s) => restores.Add((id, s));
+
+            ulong id = w.Add(Box(Vector3.zero));
+            known[id] = "say('hi')";
+            h.RecordDelete(w.Prims[id]);
+            w.Prims.Remove(id);
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(restores, Is.Empty, "not before the server has created it");
+            ulong id2 = w.CompleteCreates(h)[0];
+            Assert.That(restores, Is.EqualTo(new[] { (id2, "say('hi')") }));
+
+            // Redo removes it, undo brings it back with the script remembered by the step.
+            Assert.That(h.Redo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            ulong id3 = w.CompleteCreates(h)[0];
+            Assert.That(restores.Count, Is.EqualTo(2));
+            Assert.That(restores[1], Is.EqualTo((id3, "say('hi')")));
+
+            // A prim whose script is not known comes back without one.
+            ulong plain = w.Add(Box(Vector3.one));
+            h.RecordDelete(w.Prims[plain]);
+            w.Prims.Remove(plain);
+            h.Undo(w);
+            w.CompleteCreates(h);
+            Assert.That(restores.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void FloatingTextChangeUndoesAndRedoes()
         {
             var w = new FakeWorld();

@@ -343,15 +343,43 @@ namespace Tinyverse.World.Tests
         public void HoverOutlineMaterialsLoadFromResources()
         {
             var mats = PrimMaterials.GetHoverOutlineMaterials();
-            Assert.That(mats.Length, Is.EqualTo(3));
+            Assert.That(mats.Length, Is.EqualTo(4), "mask, rim, band, inner line");
             var sel = PrimMaterials.GetOutlineMaterials();
             Assert.That(mats[0], Is.SameAs(sel[(int)PrimMaterials.OutlineLayer.Mask]));
-            Assert.That(mats[2], Is.SameAs(sel[(int)PrimMaterials.OutlineLayer.Inner]));
-            Assert.That(mats[1], Is.SameAs(Resources.Load<Material>(PrimMaterials.HoverOutlineResourcePath)), "a real asset");
-            Assert.That(mats[1].shader.name, Is.EqualTo(PrimMaterials.OutlineShaderName));
-            Assert.That(mats[1].renderQueue, Is.GreaterThan(mats[0].renderQueue).And.LessThan(mats[2].renderQueue));
-            Assert.That(mats[1].GetFloat("_Grow"), Is.LessThan(sel[(int)PrimMaterials.OutlineLayer.Outer].GetFloat("_Grow")), "softer than selection");
-            Assert.That(mats[1].GetColor("_OutlineColor").grayscale, Is.GreaterThan(0.8f), "a pale band");
+            foreach (PrimMaterials.HoverLayer layer in System.Enum.GetValues(typeof(PrimMaterials.HoverLayer)))
+            {
+                var m = mats[(int)layer + 1];
+                Assert.That(m, Is.SameAs(Resources.Load<Material>(PrimMaterials.HoverOutlineLayerPath(layer))), "a real asset: " + layer);
+                Assert.That(m.shader.name, Is.EqualTo(PrimMaterials.OutlineShaderName));
+            }
+            for (int i = 1; i < mats.Length; i++)
+                Assert.That(mats[i].renderQueue, Is.GreaterThan(mats[i - 1].renderQueue), "drawn in order");
+
+            var rim = mats[1 + (int)PrimMaterials.HoverLayer.Rim];
+            var band = mats[1 + (int)PrimMaterials.HoverLayer.Band];
+            var inner = mats[1 + (int)PrimMaterials.HoverLayer.Inner];
+            // Clearly visible: a band wider than the selection's, framed by dark lines on both sides.
+            Assert.That(band.GetFloat("_Grow"), Is.GreaterThan(sel[(int)PrimMaterials.OutlineLayer.Outer].GetFloat("_Grow")));
+            Assert.That(rim.GetFloat("_Grow"), Is.GreaterThan(band.GetFloat("_Grow")));
+            Assert.That(inner.GetFloat("_Grow"), Is.LessThan(band.GetFloat("_Grow") * 0.5f));
+            Assert.That(band.GetColor("_OutlineColor").grayscale, Is.GreaterThan(0.6f), "a light band");
+            Assert.That(rim.GetColor("_OutlineColor").grayscale, Is.LessThan(0.1f), "a dark rim");
+            Assert.That(rim.GetColor("_OutlineColor").a, Is.InRange(0.3f, 0.9f), "a translucent rim");
+            Assert.That(rim.GetFloat("_SrcBlend"), Is.EqualTo((float)UnityEngine.Rendering.BlendMode.SrcAlpha));
+            Assert.That(inner.GetColor("_OutlineColor").grayscale, Is.LessThan(0.1f), "a dark inner line");
+            Assert.That(band.GetFloat("_SrcBlend"), Is.EqualTo((float)UnityEngine.Rendering.BlendMode.One), "the band is opaque");
+            Assert.That(band.GetFloat("_DstBlend"), Is.EqualTo((float)UnityEngine.Rendering.BlendMode.Zero));
+            // The assets match what the code would build.
+            foreach (PrimMaterials.HoverLayer layer in System.Enum.GetValues(typeof(PrimMaterials.HoverLayer)))
+            {
+                var built = new Material(Shader.Find(PrimMaterials.OutlineShaderName));
+                PrimMaterials.ConfigureHoverOutline(built, layer);
+                var asset = mats[(int)layer + 1];
+                foreach (var prop in new[] { "_Grow", "_MinWidth", "_SrcBlend", "_DstBlend", "_StencilComp", "_PulseAmount" })
+                    Assert.That(asset.GetFloat(prop), Is.EqualTo(built.GetFloat(prop)).Within(1e-4f), layer + " " + prop);
+                Assert.That(asset.renderQueue, Is.EqualTo(built.renderQueue), layer + " queue");
+                Object.DestroyImmediate(built);
+            }
         }
 
         [Test]

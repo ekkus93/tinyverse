@@ -23,9 +23,24 @@ namespace Tinyverse.World.Tests
             reg.TextSettings.Camera = cam;
         }
 
+        RenderTexture screen;
+
+        // A fixed 1280x720 screen, so on-screen sizes do not depend on the test runner's window.
+        void UseScreen()
+        {
+            screen = new RenderTexture(1280, 720, 16);
+            cam.targetTexture = screen;
+        }
+
         [TearDown]
         public void TearDown()
         {
+            if (screen != null)
+            {
+                cam.targetTexture = null;
+                Object.DestroyImmediate(screen);
+                screen = null;
+            }
             reg.Clear();
             Object.DestroyImmediate(root);
             Object.DestroyImmediate(camGo);
@@ -301,6 +316,189 @@ namespace Tinyverse.World.Tests
                     reg.RefreshFloatingText(cam);
                 }
             }, Is.Not.AllocatingGCMemory());
+        }
+
+        // ------------------------------------------------------------------ legibility and overlap
+
+        [Test]
+        public void TextSitsOnADarkPlateFromARealMaterial()
+        {
+            reg.Upsert(Prim(1, "Plate"));
+            reg.RefreshFloatingText(cam);
+            var l = Label(1);
+            Assert.That(l.Backing, Is.Not.Null);
+            Assert.That(l.Backing.enabled, Is.True);
+            var mat = Resources.Load<Material>(FloatingTextLayer.BackingResourcePath);
+            Assert.That(mat, Is.Not.Null, "a real asset, so the player keeps its shader");
+            Assert.That(l.Backing.sharedMaterial, Is.SameAs(mat));
+            Assert.That(mat.shader.name, Is.EqualTo("Tinyverse/World/TextBacking"));
+            Assert.That(mat.renderQueue, Is.LessThan(l.TextMesh.GetComponent<MeshRenderer>().sharedMaterial.renderQueue), "drawn before the text");
+            var mesh = l.Backing.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(mesh.vertexCount, Is.EqualTo(4));
+            Assert.That(mesh.bounds.size.x, Is.GreaterThan(0.1f));
+            Assert.That(mesh.bounds.min.y, Is.GreaterThanOrEqualTo(-1e-4f), "the plate starts at the label's foot, above the object");
+            Assert.That(mesh.colors32[0].a, Is.InRange(60, 200), "translucent");
+            Assert.That(mesh.colors32[0].r, Is.LessThan(40), "dark");
+        }
+
+        [Test]
+        public void FarTextKeepsAReadableSizeUntilItFades()
+        {
+            reg.Upsert(Prim(1, "Far but readable"));
+            var s = reg.TextSettings;
+            var l = Label(1);
+            foreach (float z in new[] { 10f, 16f, 22f })
+            {
+                camGo.transform.SetPositionAndRotation(new Vector3(0, 1.6f, -z), Quaternion.identity);
+                reg.RefreshFloatingText(cam);
+                Assert.That(l.IsShown, Is.True);
+                float line = l.Transform.localScale.y * FloatingTextLayer.BaseLineHeight;
+                float viewHeight = 2f * z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                Assert.That(line / viewHeight, Is.GreaterThanOrEqualTo(s.MinScreenFraction - 1e-3f), "at " + z + " m");
+                Assert.That(l.Alpha, Is.EqualTo(1f), "not fading yet at " + z + " m");
+            }
+            Assert.That(s.MinScreenFraction, Is.GreaterThanOrEqualTo(0.022f), "about 16 pixels at 720p");
+            Assert.That(s.FadeStart, Is.GreaterThanOrEqualTo(22f));
+        }
+
+        [Test]
+        public void SmallTextIsRasterisedSmall()
+        {
+            UseScreen();
+            Assert.That(FloatingTextLayer.FontSizeFor(17f, 0), Is.EqualTo(24), "a little above the size on screen");
+            Assert.That(FloatingTextLayer.FontSizeFor(38f, 0), Is.EqualTo(48));
+            Assert.That(FloatingTextLayer.FontSizeFor(80f, 0), Is.EqualTo(64), "capped");
+            Assert.That(FloatingTextLayer.FontSizeFor(5f, 0), Is.EqualTo(16), "floor");
+            // Hysteresis: a size in use is kept while it is not too far off.
+            Assert.That(FloatingTextLayer.FontSizeFor(21f, 24), Is.EqualTo(24));
+            Assert.That(FloatingTextLayer.FontSizeFor(12f, 24), Is.EqualTo(24));
+            Assert.That(FloatingTextLayer.FontSizeFor(24f, 24), Is.EqualTo(32), "too small for the line now");
+            Assert.That(FloatingTextLayer.FontSizeFor(8f, 24), Is.EqualTo(16), "far too large");
+
+            reg.Upsert(Prim(1, "Crisp"));
+            camGo.transform.SetPositionAndRotation(new Vector3(0, 1.6f, -20f), Quaternion.identity);
+            reg.RefreshFloatingText(cam);
+            var l = Label(1);
+            float px = l.Transform.localScale.y * FloatingTextLayer.BaseLineHeight / (2f * 20f * Mathf.Tan(30f * Mathf.Deg2Rad)) * cam.pixelHeight;
+            Assert.That(l.FontSize, Is.GreaterThanOrEqualTo(px).And.LessThanOrEqualTo(Mathf.Max(16f, px * 2.6f)));
+            Assert.That(l.FontSize * l.TextMesh.characterSize, Is.EqualTo(64 * 0.035f).Within(1e-4f), "same world size");
+            foreach (var t in l.Transform.GetComponentsInChildren<TextMesh>()) Assert.That(t.fontSize, Is.EqualTo(l.FontSize), "outline too");
+        }
+
+        static Rect R(float x, float y, float w = 100f, float h = 20f) => new Rect(x, y, w, h);
+
+        [Test]
+        public void DeclutterLeavesSeparateLabelsAlone()
+        {
+            var (shifts, hidden) = FloatingTextDeclutter.Resolve(new[] { R(0, 0), R(200, 0), R(0, 100) }, 0.75f);
+            Assert.That(shifts, Is.EqualTo(new[] { 0f, 0f, 0f }));
+            Assert.That(hidden, Is.EqualTo(new[] { false, false, false }));
+        }
+
+        [Test]
+        public void DeclutterNudgesASlightlyOverlappingFartherLabelUp()
+        {
+            // The second (farther) overlaps the top 5 px of the first: lifted clear, the nearest stays.
+            var (shifts, hidden) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(30, 115) }, 0.75f);
+            Assert.That(shifts[0], Is.EqualTo(0f));
+            Assert.That(hidden[1], Is.False);
+            Assert.That(shifts[1], Is.EqualTo(120f + FloatingTextDeclutter.GapPixels - 115f).Within(1e-4f));
+        }
+
+        [Test]
+        public void DeclutterHidesAFartherLabelThatWouldNeedABigNudge()
+        {
+            // Nearly on top of each other: lifting by a whole height is more than allowed, so the farther one hides.
+            var (shifts, hidden) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(10, 98), R(400, 100) }, 0.75f);
+            Assert.That(hidden, Is.EqualTo(new[] { false, true, false }));
+            Assert.That(shifts[1], Is.EqualTo(0f));
+            // A hidden label does not push others: a third one at the same place as the hidden one hides too only
+            // because of the first.
+            var (_, hidden2) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(10, 98), R(150, 98) }, 0.75f);
+            Assert.That(hidden2, Is.EqualTo(new[] { false, true, false }), "only the visible ones block");
+            // With no nudging allowed every overlap hides.
+            var (_, hidden3) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(30, 115) }, 0f);
+            Assert.That(hidden3[1], Is.True);
+        }
+
+        [Test]
+        public void DeclutterNeedsAMarginToShowAHiddenLabelAgain()
+        {
+            // Just clear (3 px gap) of the nearer label: shown if it was shown, kept hidden if it was hidden.
+            var rects = new[] { R(0, 100), R(103, 100) };
+            var (_, wasShown) = FloatingTextDeclutter.Resolve(rects, 0f, new[] { false, false });
+            Assert.That(wasShown[1], Is.False);
+            var (_, wasHidden) = FloatingTextDeclutter.Resolve(rects, 0f, new[] { false, true });
+            Assert.That(wasHidden[1], Is.True, "no flicker at the edge");
+            var (_, farEnough) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(110, 100) }, 0f, new[] { false, true });
+            Assert.That(farEnough[1], Is.False);
+        }
+
+        [Test]
+        public void OverlappingLabelsTheNearerWins()
+        {
+            UseScreen();
+            // Two objects one behind the other: their labels land on the same spot on screen.
+            var near = Prim(1, "Move one place on!");
+            near.Position = new Vector3(0, 1, 0);
+            var far = Prim(2, "Day of the month: the 31st");
+            far.Position = new Vector3(0.05f, 1, 1.5f);
+            var aside = Prim(3, "Far to the side");
+            aside.Position = new Vector3(6, 1, 0);
+            reg.Upsert(near);
+            reg.Upsert(far);
+            reg.Upsert(aside);
+            camGo.transform.SetPositionAndRotation(new Vector3(0, 1.6f, -6), Quaternion.identity);
+            reg.RefreshFloatingText(cam);
+
+            var a = Label(1);
+            var b = Label(2);
+            Assert.That(a.IsShown && a.Alpha == 1f, Is.True, "the nearer label stays");
+            Assert.That(a.NudgePixels, Is.EqualTo(0f));
+            Assert.That(Label(3).Alpha, Is.EqualTo(1f), "a label elsewhere is untouched");
+            Assert.That(b.IsShown, Is.False, "the farther one makes way");
+            Assert.That(b.DeclutterAlpha, Is.EqualTo(0f));
+
+            // Move the far object up a little: now a small nudge is enough and both show, one above the other.
+            far.Position = new Vector3(0.05f, 1.26f, 1.5f);
+            reg.Upsert(far);
+            reg.RefreshFloatingText(cam);
+            Assert.That(b.IsShown, Is.True);
+            Assert.That(b.NudgePixels, Is.GreaterThan(0f));
+            var ra = a.ScreenRectangle;
+            var rb = b.ScreenRectangle;
+            rb.y += b.NudgePixels;
+            Assert.That(rb.yMin, Is.GreaterThanOrEqualTo(ra.yMax), "no longer overlapping");
+
+            // And far apart again: no nudge.
+            far.Position = new Vector3(4f, 1f, 1.5f);
+            reg.Upsert(far);
+            reg.RefreshFloatingText(cam);
+            Assert.That(b.IsShown, Is.True);
+            Assert.That(b.NudgePixels, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void DeclutterChangesEaseInPlay()
+        {
+            UseScreen();
+            var near = Prim(1, "Near");
+            var far = Prim(2, "Far label");
+            far.Position = new Vector3(0.05f, 1, 1.5f);
+            reg.Upsert(near);
+            reg.Upsert(far);
+            camGo.transform.SetPositionAndRotation(new Vector3(0, 1.6f, -6), Quaternion.identity);
+            var layer = reg.FloatingText;
+            layer.Refresh(cam, 1f / 60f);
+            var b = Label(2);
+            Assert.That(b.DeclutterAlpha, Is.EqualTo(0f), "a label that just appeared takes its state at once");
+            // Moved clear: it fades in over a few frames rather than popping.
+            far.Position = new Vector3(5f, 1, 1.5f);
+            reg.Upsert(far);
+            layer.Refresh(cam, 1f / 60f);
+            Assert.That(b.DeclutterAlpha, Is.GreaterThan(0f).And.LessThan(0.5f));
+            for (int i = 0; i < 60; i++) layer.Refresh(cam, 1f / 60f);
+            Assert.That(b.DeclutterAlpha, Is.EqualTo(1f));
         }
 
         static System.Collections.Generic.IEqualityComparer<Vector3> Vector3EqualityComparerWithin(float eps) =>

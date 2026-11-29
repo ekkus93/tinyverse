@@ -63,6 +63,8 @@ namespace Tinyverse.UI
         public event Action<ulong> RemoveRequested;
         /// <summary>The wide layout was switched on or off (the panel widens to give the code room).</summary>
         public event Action<bool> WideChanged;
+        /// <summary><see cref="Status"/> may have changed (the build panel's selection bar follows it).</summary>
+        public event Action<ScriptEditorStatus> StatusChanged;
 
         /// <summary>The object whose script is shown, or null.</summary>
         public ulong? ObjectId => _objectId;
@@ -108,6 +110,7 @@ namespace Tinyverse.UI
                 _scriptingEnabled = value;
                 if (_hasResult && Status != ScriptEditorStatus.Saving && Status != ScriptEditorStatus.Removing) Status = StatusFromState();
                 Refresh();
+                StatusChanged?.Invoke(Status);
             }
         }
 
@@ -393,6 +396,12 @@ namespace Tinyverse.UI
             _code.Field.schedule.Execute(() => _code.Field.SelectRange(0, 0));
         }
 
+        /// <summary>Puts the caret in the code, if there is code to edit.</summary>
+        public void FocusCode()
+        {
+            if (_objectId.HasValue && _editable && !_code.IsReadOnly) _code.Focus();
+        }
+
         public void SetHelpOpen(bool open)
         {
             UIUtil.SetShown(_help, open);
@@ -426,6 +435,7 @@ namespace Tinyverse.UI
         {
             Status = status;
             Refresh();
+            StatusChanged?.Invoke(status);
         }
 
         void Refresh()
