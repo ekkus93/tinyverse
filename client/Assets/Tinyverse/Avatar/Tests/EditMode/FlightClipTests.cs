@@ -23,7 +23,7 @@ namespace Tinyverse.Avatars.Tests
         {
             // A negative offset raises the body, in units of the body's human scale (about a metre).
             Assert.That(Settings(HumanClip.Hover).level, Is.InRange(-1.7f, -1.2f), "hovering: lifted out of the treading-water depth");
-            Assert.That(Settings(HumanClip.FlyForward).level, Is.InRange(-1.3f, -0.6f), "flying forward: lifted to the middle of the capsule");
+            Assert.That(Settings(HumanClip.FlyForward).level, Is.InRange(-0.8f, -0.4f), "flying forward: lifted just clear of the position, skimming it");
         }
 
         [Test]

@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -80,6 +81,33 @@ namespace Tinyverse.Avatars.Tests
             }
             foreach (var p in HumanCatalog.ClassicPresets)
                 Assert.That(HumanFigure.SeatFitFor(p).clearance, Is.InRange(0.06f, 0.13f), "classic " + p.Id);
+        }
+
+        [Test]
+        public void SeatedFeetReachAFloorNearbyAndHangOverOneFarBelow()
+        {
+            Assert.That(HumanFigure.LegShift(0f), Is.EqualTo(0f));
+            Assert.That(HumanFigure.LegShift(0.05f), Is.EqualTo(0.05f).Within(1e-6f), "a few centimetres: down to the floor");
+            Assert.That(HumanFigure.LegShift(-0.12f), Is.EqualTo(-0.12f).Within(1e-6f), "through the floor: raised onto it");
+            Assert.That(HumanFigure.LegShift(HumanFigure.FootReach), Is.EqualTo(HumanFigure.FootReach).Within(1e-6f));
+            Assert.That(HumanFigure.LegShift(HumanFigure.FootReachLimit), Is.EqualTo(0f), "too far: the feet hang");
+            Assert.That(HumanFigure.LegShift(0.5f), Is.EqualTo(0f), "a bar stool");
+            // Between reach and the limit the reach fades out, without a jump at either end.
+            float last = HumanFigure.FootReach;
+            for (float g = HumanFigure.FootReach; g <= HumanFigure.FootReachLimit; g += 0.005f)
+            {
+                float v = HumanFigure.LegShift(g);
+                Assert.That(v, Is.LessThanOrEqualTo(last + 1e-6f), $"at {g}");
+                Assert.That(last - v, Is.LessThan(0.01f), $"at {g}");
+                last = v;
+            }
+        }
+
+        [Test]
+        public void IdleArmsAreTurnedInLittleForEveryPreset()
+        {
+            foreach (var p in HumanCatalog.ModernPresets.Concat(HumanCatalog.ClassicPresets))
+                Assert.That(HumanFigure.IdleArmInFor(p), Is.InRange(-8f, 8f), $"{p.Style} {p.Id}");
         }
     }
 }

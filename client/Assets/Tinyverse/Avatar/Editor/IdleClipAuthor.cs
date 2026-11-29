@@ -46,13 +46,15 @@ namespace Tinyverse.Avatars.Editor
             ("Both Toes Up-Down", 0f),
             ("Both Shoulder Down-Up", -0.12f), ("Both Shoulder Front-Back", 0.06f),
             ("Both Arm Down-Up", -0.57f), ("Both Arm Front-Back", 0.24f), ("Both Arm Twist In-Out", -0.1f),
-            ("Both Forearm Stretch", 0.95f), ("Both Forearm Twist In-Out", -0.25f),
+            ("Both Forearm Stretch", 0.85f), ("Both Forearm Twist In-Out", -0.25f),
             ("Both Hand Down-Up", 0.0f), ("Both Hand In-Out", 0.05f),
-            ("Both Thumb 1 Stretched", 0.1f), ("Both Thumb Spread", -0.3f), ("Both Thumb 2 Stretched", 0.3f), ("Both Thumb 3 Stretched", 0.3f),
-            ("Both Index 1 Stretched", 0.25f), ("Both Index Spread", -0.15f), ("Both Index 2 Stretched", 0.25f), ("Both Index 3 Stretched", 0.45f),
-            ("Both Middle 1 Stretched", 0.2f), ("Both Middle Spread", -0.15f), ("Both Middle 2 Stretched", 0.2f), ("Both Middle 3 Stretched", 0.4f),
-            ("Both Ring 1 Stretched", 0.15f), ("Both Ring Spread", -0.15f), ("Both Ring 2 Stretched", 0.15f), ("Both Ring 3 Stretched", 0.35f),
-            ("Both Little 1 Stretched", 0.1f), ("Both Little Spread", -0.2f), ("Both Little 2 Stretched", 0.1f), ("Both Little 3 Stretched", 0.3f),
+            // Fingers relaxed: each joint only a little bent (a muscle value of 0 bends a joint about 40 degrees, 0.5
+            // about 15, 0.75 nearly straight), a little more toward the little finger, held nearly parallel (the spreads undo the model's fanned rest pose).
+            ("Both Thumb 1 Stretched", 0.2f), ("Both Thumb Spread", -0.3f), ("Both Thumb 2 Stretched", 0.45f), ("Both Thumb 3 Stretched", 0.5f),
+            ("Both Index 1 Stretched", 0.55f), ("Both Index Spread", -0.5f), ("Both Index 2 Stretched", 0.45f), ("Both Index 3 Stretched", 0.6f),
+            ("Both Middle 1 Stretched", 0.5f), ("Both Middle Spread", -0.1f), ("Both Middle 2 Stretched", 0.4f), ("Both Middle 3 Stretched", 0.55f),
+            ("Both Ring 1 Stretched", 0.45f), ("Both Ring Spread", -0.85f), ("Both Ring 2 Stretched", 0.35f), ("Both Ring 3 Stretched", 0.5f),
+            ("Both Little 1 Stretched", 0.4f), ("Both Little Spread", -0.35f), ("Both Little 2 Stretched", 0.3f), ("Both Little 3 Stretched", 0.45f),
         };
 
         /// <summary>
@@ -77,6 +79,9 @@ namespace Tinyverse.Avatars.Editor
 
         /// <summary>How far the body is raised above the pose whose feet define the goals, metres (straighter knees).</summary>
         private const float BodyLift = 0.008f;
+
+        /// <summary>How far the knuckle line of a hanging hand is turned from front-back, degrees (index side in).</summary>
+        private const float PalmTurn = 25f;
 
         /// <summary>Feet apart, centre to centre, as a multiple of the distance between the hip joints.</summary>
         private const float StanceWidth = 1.12f;
@@ -128,6 +133,24 @@ namespace Tinyverse.Avatars.Editor
                     Apply();
                     return (lFoot.position.y - lToes.position.y) - (soleDrop - ToeAboveSole);
                 });
+                // Palms toward the thighs, turned a little back (the knuckle line PalmTurn degrees off the
+                // front-back line), so the hands hang edge-on beside the legs rather than showing their backs.
+                var lIndex = animator.GetBoneTransform(HumanBodyBones.LeftIndexProximal);
+                var lLittle = animator.GetBoneTransform(HumanBodyBones.LeftLittleProximal);
+                int twistL = Muscle("Left Forearm Twist In-Out"), twistR = Muscle("Right Forearm Twist In-Out");
+                float KnuckleAngle()
+                {
+                    var d = lIndex.position - lLittle.position;
+                    return Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                }
+                float twist = Solve(-1f, 1f, v =>
+                {
+                    pose.muscles[twistL] = pose.muscles[twistR] = v;
+                    Apply();
+                    return KnuckleAngle() - PalmTurn;
+                });
+                report.AppendLine($"forearm twist {twist:0.000}: knuckle line {KnuckleAngle():0.0} degrees off front-back");
+
                 // Height: soles on the ground.
                 Apply();
                 float sole = Mathf.Min(lFoot.position.y, rFoot.position.y) - soleDrop;

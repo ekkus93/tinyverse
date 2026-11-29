@@ -81,9 +81,12 @@ looked odd on people in everyday clothes. `Editor/IdleClipAuthor.cs` writes the 
 clip: an upright, relaxed pose (feet about hip-width apart, knees straight, arms hanging at the sides) with slow
 breathing and a slight shift of weight, 8 s long, its feet held in place by IK goals
 (`-executeMethod Tinyverse.Avatars.Editor.IdleClipAuthor.Author`; it measures the pose on the modern
-`Body_masculine` model and learns that body's IK goal frame from `Walk.anim`).
+`Body_masculine` model and learns that body's IK goal frame from `Walk.anim`). Palms face the thighs and the
+fingers are only slightly bent; how far each body turns its arms in toward its sides is set per body at run time
+(`HumanFigure.IdleArmInFor`, measured by `AvatarGallery.MeasureIdleArms`).
 
 `Animations/Sit.anim` is ours too, under the project's own licence: the animation library's clips in the project
 have no sitting pose (its source pack is not kept in the repository). `Editor/SitClipAuthor.cs` writes it as a
 humanoid muscle clip solved on the modern masculine body: thighs level, lower legs down, soles flat, hands resting
-palms-down on the thighs, with breathing and a slow look around, 12 s long.
+palms-down on the thighs, fingers nearly flat, with breathing and a slow look around, 12 s long. At run time the
+legs are fitted to the floor in front of the seat when it is within reach (`HumanFigure.FitLegsToFloor`).

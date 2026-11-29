@@ -262,10 +262,10 @@ Any object can be a seat; click it to sit, move to stand (SPEC 15).
 Small flaws seen while playing. No contract changes; a task that needs one stops and reports.
 
 - [x] **M7.0** (coordinator) — a flying `MoveTo` that ends in the air hovers; `--host <dir> --template <name>` gives a new world the template's name.
-- [ ] **M7.A Avatar poses** — C#, owns `client/Assets/Tinyverse/Avatar/` only. Done when EditMode and PlayMode tests pass and gallery screenshots show each fix on several body types.
-  - [ ] Flying forward low over the ground shows a gap of about half a metre under the body
-  - [ ] Idle pose: arms hang slightly away from the body and the fingers look curled
-  - [ ] Sitting: fingers look clawed; feet hang above the ground or go through it when the seat height does not suit the body
+- [x] **M7.A Avatar poses** — C#, owns `client/Assets/Tinyverse/Avatar/` only. Done when EditMode and PlayMode tests pass and gallery screenshots show each fix on several body types.
+  - [x] Flying forward low over the ground shows a gap of about half a metre under the body
+  - [x] Idle pose: arms hang slightly away from the body and the fingers look curled
+  - [x] Sitting: fingers look clawed; feet hang above the ground or go through it when the seat height does not suit the body
   - [ ] Sitting: long hair hangs into the back of a chair (only if there is a cheap fix)
 - [ ] **M7.B Touch, text and panels** — C#, owns `client/Assets/Tinyverse/{World,UI,Build,Bootstrap}/`. Done when EditMode and PlayMode tests pass and screenshots show each visible fix.
   - [ ] The hover outline of touchable objects and seats is faint

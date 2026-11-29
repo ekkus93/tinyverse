@@ -136,6 +136,46 @@ namespace Tinyverse.Avatars.Tests
             }
         }
 
+        [Test]
+        public void FeetRestOnTheFloorWithinReachAndHangFromAHighSeat([Values(0.3f, 0.4f, 0.45f, 0.5f, 0.75f)] float seatHeight)
+        {
+            scene.Ground();
+            var scratch = new Mesh();
+            try
+            {
+                foreach (var preset in AllPresets())
+                {
+                    var seat = new Vector3(2f, seatHeight, -1f);
+                    scene.Box(new Vector3(seat.x, seatHeight * 0.5f, seat.z), new Vector3(0.45f, seatHeight, 0.45f), "Seat");
+                    var f = SeatedFigure(preset, seat, 0f);
+                    string who = $"{preset.Style} {preset.Id} on {seatHeight} m";
+                    // The lowest point of a seated figure is its feet: on the floor, or well above it from a stool.
+                    float feet = f.LowestPoint(scratch) + seatHeight;
+                    Debug.Log($"[SitTests] {who}: feet {feet * 100f:0.0} cm above the floor");
+                    if (seatHeight < 0.7f)
+                        Assert.That(feet, Is.InRange(-0.025f, 0.02f), $"{who}: the feet on the floor, not above it or through it");
+                    else
+                        Assert.That(feet, Is.GreaterThan(0.1f), $"{who}: the feet hang from a high seat");
+                    // Still sitting on the seat, hands resting on the thighs, knees forward.
+                    float contact = SeatedMeasure.SeatContact(f.Animator, Skins(f), scratch) - seatHeight;
+                    Assert.That(contact, Is.GreaterThan(-0.03f), $"{who}: the thighs not sunk into the seat");
+                    foreach (var left in new[] { true, false })
+                    {
+                        float rest = SeatedMeasure.HandOnThigh(f.Animator, Skins(f), left, scratch);
+                        Assert.That(rest, Is.InRange(-0.015f, 0.025f), $"{who}: the {(left ? "left" : "right")} hand rests on the thigh");
+                        var hip = f.Animator.GetBoneTransform(left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg).position;
+                        var knee = f.Animator.GetBoneTransform(left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg).position;
+                        Assert.That(knee.z - hip.z, Is.GreaterThan(0.25f), $"{who}: thigh forward");
+                    }
+                    Object.Destroy(f.transform.parent.gameObject);
+                }
+            }
+            finally
+            {
+                Object.Destroy(scratch);
+            }
+        }
+
         [UnityTest]
         public IEnumerator RemoteAvatarsSitOnTheirSeatWithTheTagOverTheSeatedHead()
         {

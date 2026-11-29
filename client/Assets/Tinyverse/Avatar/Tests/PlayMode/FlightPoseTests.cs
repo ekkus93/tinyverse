@@ -9,7 +9,7 @@ namespace Tinyverse.Avatars.Tests
 {
     /// <summary>
     /// Where the drawn body is, relative to the avatar's position (its feet), in every clip of every body of both
-    /// styles: hovering floats just above it, flying forward keeps every limb above it, the ground clips keep the
+    /// styles: hovering floats just above it, flying forward skims it with every limb above it, the ground clips keep the
     /// feet on it, and taking off, flying and landing move the body without dipping or popping. The flying clips are
     /// the library's swimming clips, lifted by Editor/FlightClipLevels.cs; without that the hovering figure was
     /// drawn waist-deep in the ground.
@@ -122,8 +122,9 @@ namespace Tinyverse.Avatars.Tests
                     float centre = f.Animator.bodyPosition.y - visual.transform.position.y;
                     Debug.Log($"[FlightPoseTests] {what} flying: lowest point {min:0.000} .. {max:0.000} m, centre of mass {centre:0.000} m");
                     if (min < 0.03f) problems.Add($"{what}: lowest point {min:0.000} m, at or below the avatar's position");
-                    // Lying in the middle of the avatar's 1.8 m capsule, not above it.
-                    if (centre < 0.6f || centre > 1.2f) problems.Add($"{what}: centre of mass {centre:0.000} m above the position");
+                    // Skimming the position: the lowest limb comes within a few centimetres of it, the body low.
+                    if (min > 0.12f) problems.Add($"{what}: lowest point never below {min:0.000} m, flying high above the position");
+                    if (centre < 0.1f || centre > 0.5f) problems.Add($"{what}: centre of mass {centre:0.000} m above the position");
                     var lean = Bone(f, HumanBodyBones.Head).position - Bone(f, HumanBodyBones.Hips).position;
                     if (Vector3.Angle(lean, Vector3.up) < 50f) problems.Add($"{what}: not lying forward ({Vector3.Angle(lean, Vector3.up):0} degrees from upright)");
                     Object.Destroy(visual.transform.root.gameObject);

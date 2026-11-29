@@ -69,11 +69,13 @@ namespace Tinyverse.Avatars.Editor
             ("Both Toes Up-Down", 0f),
             ("Both Shoulder Down-Up", -0.15f), ("Both Shoulder Front-Back", 0.1f),
             ("Both Arm Twist In-Out", 0f), ("Both Hand In-Out", 0.0f),
-            ("Both Thumb 1 Stretched", 0.2f), ("Both Thumb Spread", -0.2f), ("Both Thumb 2 Stretched", 0.3f), ("Both Thumb 3 Stretched", 0.3f),
-            ("Both Index 1 Stretched", 0.55f), ("Both Index Spread", -0.35f), ("Both Index 2 Stretched", 0.5f), ("Both Index 3 Stretched", 0.6f),
-            ("Both Middle 1 Stretched", 0.5f), ("Both Middle Spread", -0.3f), ("Both Middle 2 Stretched", 0.45f), ("Both Middle 3 Stretched", 0.6f),
-            ("Both Ring 1 Stretched", 0.45f), ("Both Ring Spread", -0.3f), ("Both Ring 2 Stretched", 0.4f), ("Both Ring 3 Stretched", 0.55f),
-            ("Both Little 1 Stretched", 0.4f), ("Both Little Spread", -0.35f), ("Both Little 2 Stretched", 0.35f), ("Both Little 3 Stretched", 0.5f),
+            // Fingers lying nearly flat on the thigh (see IdleClipAuthor for the scale), nearly parallel (the spreads undo the model's fanned rest pose): the
+            // hand rests, it does not grip.
+            ("Both Thumb 1 Stretched", 0.3f), ("Both Thumb Spread", -0.2f), ("Both Thumb 2 Stretched", 0.5f), ("Both Thumb 3 Stretched", 0.55f),
+            ("Both Index 1 Stretched", 0.65f), ("Both Index Spread", -0.5f), ("Both Index 2 Stretched", 0.65f), ("Both Index 3 Stretched", 0.75f),
+            ("Both Middle 1 Stretched", 0.6f), ("Both Middle Spread", -0.1f), ("Both Middle 2 Stretched", 0.6f), ("Both Middle 3 Stretched", 0.7f),
+            ("Both Ring 1 Stretched", 0.55f), ("Both Ring Spread", -0.85f), ("Both Ring 2 Stretched", 0.55f), ("Both Ring 3 Stretched", 0.65f),
+            ("Both Little 1 Stretched", 0.5f), ("Both Little Spread", -0.35f), ("Both Little 2 Stretched", 0.5f), ("Both Little 3 Stretched", 0.6f),
         };
 
         /// <summary>
