@@ -11,9 +11,9 @@ import httpx2 as httpx  # the HTTP library the anthropic SDK uses
 import pytest
 
 from greeter.brains import ClaudeBrain, Trigger
-from greeter.policy import Memory
+from tvagent.policy import Memory
 from greeter.tools import ToolError
-from greeter.world import WorldState
+from tvagent.world import WorldState
 
 
 def response(content, stop_reason):

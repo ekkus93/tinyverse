@@ -9,7 +9,7 @@ import os
 import sys
 
 from .agent import Greeter, Options
-from .connection import split_pin
+from tvagent.connection import split_pin
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

@@ -25,6 +25,7 @@ SERVER_BODIES = (
     "objectCreated",
     "objectUpdated",
     "objectDeleted",
+    "scriptInfo",
     "observation",
     "error",
     "kicked",
@@ -67,7 +68,7 @@ def body_of(msg: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def hello(name: str = "", token: str = "", password: str = "",
-          client_name: str = "tinyverse-greeter/0.1",
+          client_name: str = "tinyverse-agent/0.1",
           body_color: tuple[float, float, float] | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "protocolVersion": PROTOCOL_VERSION,

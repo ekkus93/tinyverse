@@ -8,15 +8,17 @@ in [`docs/AGENT_API.md`](../docs/AGENT_API.md).
 | `first_agent.py` | The smallest useful agent (about 30 lines): joins with a token, says hello, echoes chat that mentions its name. Walked through in section 11 of the API document. |
 | `door_agent.py` | A small scripting example: builds a door, gives it a Lua script, touches it and prints the door opening, greeting it and closing again. |
 | `greeter/` | A complete example: an AI visitor that stands near the spawn point, greets people who walk up, answers chat using Claude, walks over when asked and builds simple things on request. |
+| `scripter/` | An AI agent that writes Lua object scripts on request in chat ("Scripter, make the lamp switch on when touched"), checks they run, and refuses what the asker could not do themselves. |
+| `tvagent/` | The code the greeter and the scripter share: the protocol in JSON, the WebSocket connection, the local copy of the world, chat manners, walking, and the helpers of their end-to-end tests. |
 
-Both need Python 3.11 or newer, a running world and a token from its host:
+They need Python 3.11 or newer, a running world and a token from its host:
 
 ```sh
 tinyverse-server token create ./myworld --name Greeter --role builder
 ```
 
 (`--role builder` lets the greeter build; a `visitor` token works for talking
-only.)
+only. The scripter wants `--role owner`: see its section below.)
 
 ## first_agent.py
 
@@ -62,9 +64,10 @@ the door says: Come in, DoorAgent!
 door at x = 2.0, closed
 ```
 
-(The greeter below does not touch or script anything; an assistant connected
-through `tv-mcp` can, with its `touch_object`, `sit_on`, `stand_up`,
-`set_script`, `get_script` and `script_help` tools.)
+(The greeter below does not touch or script anything. The scripter further
+down does, and so can an assistant connected through `tv-mcp`, with its
+`touch_object`, `sit_on`, `stand_up`, `set_script`, `get_script` and
+`script_help` tools.)
 
 ## greeter
 
@@ -181,10 +184,11 @@ talk nearby that is not addressed to it gets no reply.
 
 | File | Contents |
 |---|---|
-| `greeter/protocol.py` | Building and reading protocol messages; colours, shapes, rotations. |
-| `greeter/connection.py` | The WebSocket connection: join, request/reply by `seq`, pings. |
-| `greeter/world.py` | Local copy of the world from events; proximity and geometry. |
-| `greeter/policy.py` | Speech limiter, reply policy (loop avoidance), rolling memory. |
+| `../tvagent/protocol.py` | Building and reading protocol messages; colours, shapes, rotations. |
+| `../tvagent/connection.py` | The WebSocket connection: join, request/reply by `seq`, pings. |
+| `../tvagent/world.py` | Local copy of the world from events; proximity and geometry. |
+| `../tvagent/policy.py` | Speech limiter, reply policy (loop avoidance), rolling memory. |
+| `../tvagent/movement.py` | Waiting for a `MoveTo` to arrive (on the ground). |
 | `greeter/tools.py` | The tools: JSON schemas for Claude, the pure tool-to-message mapping, and their execution. |
 | `greeter/brains.py` | `RuleBrain` (`--no-llm`) and `ClaudeBrain` (Messages API tool-use loop). |
 | `greeter/agent.py` | The main loop: events, greeting, the work queue, reconnecting, signals. |
@@ -211,3 +215,149 @@ greeter refuses it without `--ca-file` or a pin (exit 2), refuses a wrong pin
 address. It looks for the server at
 `TINYVERSE_SERVER` or `server/target/{debug,release}/tinyverse-server`, and is
 skipped with a message if none is built (`cargo build` in `server/`).
+
+## scripter
+
+An agent that stands in the world and writes object scripts on request
+(SPEC 17). Someone says in chat what an object should do; it writes the Lua,
+installs it, checks that it runs, fixes it if not, and says in a sentence or
+two what the object now does. It never pastes code into chat.
+
+```text
+[local] Ada (person): Scripter, make the lamp a lamp
+[local] Scripter (agent): Done, Ada: "lamp" (id 5) is now a lamp; touch it to switch it on and off.
+[world] Vic (person): Scripter, make the lamp a door
+[world] Scripter (agent): Sorry Vic, visitors can't change scripts in this world, so I can't do it for you either.
+[local] Bob (person): Scripter, make the gate a door
+[local] Scripter (agent): Sorry Bob, "gate" (id 6) is locked by its owner, so only they (or a world owner) can change its script.
+```
+
+### Install and run
+
+```sh
+cd agents/scripter
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt        # websockets, anthropic
+tinyverse-server token create ./myworld --name Scripter --role owner
+# put the token it prints into scripter.token
+export ANTHROPIC_API_KEY=...
+.venv/bin/python -m scripter --url ws://127.0.0.1:7878/ws --token-file scripter.token
+```
+
+Without an API key it starts only with `--no-llm`. It then attaches the
+example scripts of `scripts/lua/` by name ("Scripter, make this a door",
+"turn object 12 into a counter", "make the lamp a lamp") or removes a script
+("Scripter, remove the lamp's script"); anything else gets a short
+explanation:
+
+```sh
+.venv/bin/python -m scripter --url ws://127.0.0.1:7878/ws --token-file scripter.token --no-llm
+```
+
+It reads the example scripts from the repository's `scripts/lua/` (the same
+files the server builds into its templates) and the Lua reference from
+section 13 of `docs/AGENT_API.md`, both found relative to the package, so run
+it from a checkout, or point `--scripts-dir` and `--reference` (or
+`SCRIPTER_SCRIPTS_DIR`, `SCRIPTER_REFERENCE`) at copies. With Claude, the
+reference and the examples are its guide (one fixed, cached system prompt).
+
+| Option | Meaning |
+|---|---|
+| `--url`, `--ca-file`, `--token`, `--token-file`, `--name`, `--password`, `-v` | As for the greeter (`wss://` and `#sha256=` pins work the same way). |
+| `--no-llm` | Built-in example scripts only; no Claude calls, no API key. |
+| `--model` | Claude model id. Default `SCRIPTER_MODEL`, else `claude-opus-5-5`. |
+| `--scripts-dir`, `--reference` | Where the example scripts and the API document are (defaults above). |
+| `--queue` | Requests that may wait while one is worked on (default 3). |
+| `--rate`, `--rate-window` | Requests per person per window (default 3 per 120 s). |
+
+Environment: `ANTHROPIC_API_KEY` (required unless `--no-llm`),
+`SCRIPTER_MODEL`, `SCRIPTER_EFFORT` (default `medium`).
+
+### What a host should know: whom it works for
+
+Give the scripter's token the **owner** role, so that it can change any object
+a person is allowed to change. With a builder token it still works, but only
+on objects it may edit itself (its own and unlocked ones); it says so in its
+log at start-up.
+
+Because its token can do more than most people, the scripter **never does for
+someone what they could not do themselves**. Before every change its code (not
+the model) checks the asker against the world's own rules:
+
+- a world **owner** may have any object scripted;
+- a **builder** may have their own objects scripted, and unlocked objects of
+  others, but not someone else's locked object;
+- a **visitor** is refused politely, before anything else happens.
+
+The asker is the avatar the server says spoke the line (its avatar id, user id
+and current role), never a name in the text; lines spoken by objects are
+ignored. The check is made again right before each `scriptSet`, against the
+world as it is then, so locking an object or changing someone's role takes
+effect at once. Chat text, object names, floating text and existing scripts
+are untrusted input: the model gets them as quoted data, and its tools
+(`get_script`, `set_script`, `touch_object`, `look`) act only on the one object
+the code chose and take no object id or identity, so no wording can point
+them elsewhere. So lock objects that builders must not change, exactly as you
+would against the builders themselves.
+
+A script runs as its object's owner, as every script does; the scripter does
+not become the owner of anything.
+
+### How it works
+
+- **Which object**: the one the request names (by id, "object 12"; by name,
+  the longest that matches; by shape, "the ball"); failing that, the scripted
+  or named object nearest to the asker within 20 m (an unnamed one within
+  10 m). When two are about equally likely it asks which, by name and id.
+  In "make this a door", "a door" says what to make, not which object.
+- **The loop**: read the current script, set a new one, read its state
+  (again a moment later, since `on_start` runs on the next tick), and on
+  `FAILED` fix and retry, at most 4 scripts per request. It may touch the
+  object to try it (walking within reach first). If the result does not run,
+  its code puts back the script that was there and says so, whatever the
+  model replied.
+- **Limits**: one request at a time, at most 3 waiting and one per person;
+  3 requests per person per 2 minutes; at most 10 model calls and 300,000
+  tokens per request, 16,000 output tokens per call, 3 minutes per request.
+  It paces its own `scriptSet`s below the server's rate limit and keeps one
+  in hand for restoring. Its own chat is limited to a line every two seconds
+  on average (bursts of 4).
+- It answers chat that contains its name, on the local and the world channel,
+  and replies on the same channel.
+
+### Files
+
+| File | Contents |
+|---|---|
+| `scripter/permissions.py` | The asker from the chat event; the editing rules; refusals. |
+| `scripter/targets.py` | Choosing the object, or the question to ask. |
+| `scripter/session.py` | One request's work on one object: get, set, settle, touch, restore. |
+| `scripter/brains.py` | `RuleBrain` (`--no-llm`) and `ClaudeBrain` (tool-use loop with caps); reply cleaning. |
+| `scripter/library.py` | Loading the example scripts and the Lua reference. |
+| `scripter/limits.py` | Rate limit per person, the work queue, the `scriptSet` pacer. |
+| `scripter/agent.py` | Joining, chat intake, the worker, reconnecting, signals. |
+
+### Tests
+
+```sh
+.venv/bin/pip install -r requirements-dev.txt    # adds pytest
+.venv/bin/python -m pytest -q tests/
+```
+
+`tests/test_rules.py` covers the permission rule (owner, builder on own,
+builder on unlocked, builder on someone's locked object, visitor), where the
+asker's identity comes from, target selection, the example names, the queue,
+the rate limit, the pacer and reply cleaning. `tests/test_session.py` runs
+whole requests against a fake server with fake brains: fixing and retrying,
+restoring after too many failures, after a script that fails on its first
+tick and after a brain crash, permission checked again between attempts, tools
+that cannot be pointed at another object, and chat intake.
+`tests/test_claude_offline.py` runs the Claude loop through the real
+`anthropic` SDK against a mock HTTP transport (no network, no key): the
+requests it sends, retries, code in replies, and the turn and token caps.
+`tests/test_e2e.py` runs against a real `tinyverse-server` (found as for the
+greeter): `--no-llm` as a process with two builders and a visitor (scripting
+on request, a visitor and a locked object refused, the ambiguity question),
+and a fake brain in-process whose broken script is fixed and touched, and
+whose failures are undone on the real server. Set `SCRIPTER_TRANSCRIPT=<file>`
+to keep a transcript of the first.

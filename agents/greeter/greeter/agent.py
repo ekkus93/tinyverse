@@ -14,12 +14,12 @@ from typing import Any
 
 import websockets
 
-from . import protocol
+from tvagent import protocol
 from .brains import ClaudeBrain, RuleBrain, Trigger
-from .connection import FATAL_CODES, CertificateMismatch, Connection, ServerError
-from .policy import Heard, Memory, ReplyPolicy, SpeechLimiter, fit_chat
+from tvagent.connection import FATAL_CODES, CertificateMismatch, Connection, ServerError
+from tvagent.policy import Heard, Memory, ReplyPolicy, SpeechLimiter, fit_chat
 from .tools import ToolBox, ToolError
-from .world import Proximity, WorldState, horizontal_distance
+from tvagent.world import Proximity, WorldState, horizontal_distance
 
 log = logging.getLogger("greeter")
 
@@ -194,6 +194,7 @@ class Greeter:
         # so we come back as the same user.
         token = self.opts.token or self.session_token
         hello = protocol.hello(name=self.opts.name, token=token, password=self.opts.password,
+                               client_name="tinyverse-greeter/0.1",
                                body_color=(0.95, 0.75, 0.2))
         try:
             welcome = await conn.join(hello)
