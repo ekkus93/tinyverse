@@ -194,14 +194,29 @@ namespace Tinyverse.Avatars.Tests
             var figure = ((HumanAvatarVisual)avatar.Visual).Figure;
             Assert.That(figure.SwimShare, Is.EqualTo(1f));
 
-            // Swimming is slower than walking, even with the run key.
+            // Swimming is slower than running on land: the swimming speeds, capped by the limits. Faster than the walk
+            // limit it reports Run, so the server checks it against the run limit (it allows 1.5 times the limit of
+            // the reported mode; 3 m/s as Walk would be right at the edge of 1.5 x 2).
             input.Move = Vector2.left;
             input.Run = true;
             for (int i = 0; i < 60; i++) yield return null;
-            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.EqualTo(AvatarWater.SwimRunSpeed).Within(0.05f));
+            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.EqualTo(Mathf.Min(AvatarWater.SwimRunSpeed, avatar.Limits.RunSpeed)).Within(0.05f));
+            Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Run), "swimming fast reports Run");
             Assert.That(avatar.CurrentPose.Animation, Is.EqualTo(AvatarAnimations.Swim));
             input.Run = false;
             for (int i = 0; i < 30; i++) yield return null;
+            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.EqualTo(Mathf.Min(AvatarWater.SwimSpeed, avatar.Limits.WalkSpeed)).Within(0.05f));
+            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.LessThanOrEqualTo(avatar.Limits.WalkSpeed + 1e-3f), "plain swimming within the walk limit");
+            Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Walk));
+            // The run lock swims fast as well, as Shift does.
+            input.ToggleRunLock();
+            for (int i = 0; i < 30; i++) yield return null;
+            Assert.That(avatar.RunLocked, Is.True);
+            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.EqualTo(AvatarWater.SwimRunSpeed).Within(0.05f));
+            Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Run));
+            input.ToggleRunLock();
+            for (int i = 0; i < 30; i++) yield return null;
+            Assert.That(avatar.RunLocked, Is.False);
             Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.EqualTo(AvatarWater.SwimSpeed).Within(0.05f));
             input.Reset();
             for (int i = 0; i < 30; i++) yield return null;

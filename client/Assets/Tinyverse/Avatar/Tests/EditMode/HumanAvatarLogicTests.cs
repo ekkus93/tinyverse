@@ -144,7 +144,9 @@ namespace Tinyverse.Avatars.Tests
         [TestCase("", 0f, HumanClip.Idle)]
         [TestCase(null, 0f, HumanClip.Idle)]
         [TestCase("walk", 1.2f, HumanClip.Walk)]
+        [TestCase("walk", 2f, HumanClip.Walk)] // the default walk speed
         [TestCase("walk", 4f, HumanClip.Jog)]
+        [TestCase("run", 6f, HumanClip.Jog)] // the default run speed: the jog clip, played as a run
         [TestCase("run", 8f, HumanClip.Sprint)]
         [TestCase("fly", 0f, HumanClip.Hover)]
         [TestCase("fly", 0.5f, HumanClip.Hover)]
@@ -196,8 +198,48 @@ namespace Tinyverse.Avatars.Tests
             Assert.That(jog.JogRate, Is.EqualTo(4f / HumanAnimationLogic.JogClipSpeed).Within(1e-3f));
             var sprint = HumanAnimationLogic.Choose("run", new Vector3(0f, 0f, 8f));
             Assert.That(sprint.SprintRate, Is.EqualTo(8f / HumanAnimationLogic.SprintClipSpeed).Within(1e-3f));
+            var big = HumanAnimationLogic.Choose("run", new Vector3(0f, 0f, 6f), bodyScale: 1.05f);
+            var small = HumanAnimationLogic.Choose("run", new Vector3(0f, 0f, 6f), bodyScale: 0.92f);
+            Assert.That(big.JogRate, Is.EqualTo(6f / (HumanAnimationLogic.JogClipSpeed * 1.05f)).Within(1e-3f), "longer legs, slower steps");
+            Assert.That(small.JogRate, Is.GreaterThan(big.JogRate));
             var fast = HumanAnimationLogic.Choose("run", new Vector3(0f, 0f, 40f));
             Assert.That(fast.SprintRate, Is.LessThanOrEqualTo(1.35f), "capped");
+        }
+
+        /// <summary>
+        /// SPEC 16: the default walk (2 m/s) plays the walk cycle alone, with longer steps at a natural cadence; the
+        /// default run (6 m/s) plays the jog clip alone near its authored pace (a run), not the sprint slowed down.
+        /// </summary>
+        [TestCase(0.92f)]
+        [TestCase(1f)]
+        [TestCase(1.06f)]
+        public void DefaultWalkAndRunSpeedsPlayAWalkAndARun(float scale)
+        {
+            var walk = HumanAnimationLogic.Choose("walk", new Vector3(0f, 0f, 2f), bodyScale: scale);
+            Assert.That(walk.Walk, Is.EqualTo(1f), walk.ToString());
+            Assert.That(walk.WalkStride, Is.EqualTo(HumanAnimationLogic.MaxStride).Within(1e-4f), "brisk: longer steps");
+            float walkSpeed = walk.WalkRate * HumanAnimationLogic.WalkClipSpeed * scale * (1f + HumanAnimationLogic.StrideEffect * (walk.WalkStride - 1f));
+            Assert.That(walkSpeed, Is.EqualTo(2f).Within(1e-3f), "the planted foot keeps pace with the ground");
+            // Cadence: two steps per cycle of the clip; a brisk walk is about 2 to 2.7 steps a second.
+            float stepsPerSecond = 2f * walk.WalkRate / HumanAnimationPlayer.WalkClipLength;
+            Assert.That(stepsPerSecond, Is.InRange(1.9f, 2.8f), walk.ToString());
+
+            var run = HumanAnimationLogic.Choose("run", new Vector3(0f, 0f, 6f), bodyScale: scale);
+            Assert.That(run.Jog, Is.EqualTo(1f), run.ToString());
+            Assert.That(run.Sprint, Is.EqualTo(0f));
+            Assert.That(run.JogRate * HumanAnimationLogic.JogClipSpeed * scale, Is.EqualTo(6f).Within(1e-3f));
+            Assert.That(run.JogRate, Is.InRange(0.9f, 1.25f), "near the clip's own pace");
+        }
+
+        [Test]
+        public void WalkStepsLengthenWithSpeed()
+        {
+            Assert.That(HumanAnimationLogic.WalkStrideAt(1.2f), Is.EqualTo(1f), "a stroll as authored");
+            Assert.That(HumanAnimationLogic.WalkStrideAt(0.5f), Is.EqualTo(1f));
+            Assert.That(HumanAnimationLogic.WalkStrideAt(1.6f), Is.InRange(1.01f, HumanAnimationLogic.MaxStride - 0.01f));
+            Assert.That(HumanAnimationLogic.WalkStrideAt(2f), Is.EqualTo(HumanAnimationLogic.MaxStride).Within(1e-4f));
+            Assert.That(HumanAnimationLogic.WalkStrideAt(3f), Is.EqualTo(HumanAnimationLogic.MaxStride).Within(1e-4f));
+            Assert.That(HumanAnimationTargets.Only(HumanClip.Walk).WalkStride, Is.EqualTo(1f));
         }
 
         [Test]
