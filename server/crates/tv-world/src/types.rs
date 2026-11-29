@@ -150,6 +150,10 @@ pub struct AvatarTransform {
     pub move_mode: MoveMode,
     /// Free-form animation hint such as "idle" or "walk".
     pub animation: String,
+    /// The seat (an object with [`ObjectSpec::seat`]) the avatar is sitting
+    /// on, or `None` when it is standing. Set by the world only: the value in
+    /// a [`crate::Command::AvatarState`] is ignored.
+    pub seated_on: Option<EntityId>,
 }
 
 /// An avatar that is present in the world.
@@ -183,6 +187,8 @@ pub struct ObjectSpec {
     /// Floating text drawn above the object, at most
     /// [`Limits::max_text_chars`] characters. Empty means none.
     pub text: String,
+    /// Avatars can sit on it ([`crate::Command::Sit`]), one at a time.
+    pub seat: bool,
 }
 
 impl Default for ObjectSpec {
@@ -198,6 +204,7 @@ impl Default for ObjectSpec {
             solid: true,
             locked: false,
             text: String::new(),
+            seat: false,
         }
     }
 }
@@ -240,6 +247,7 @@ pub struct ObjectPatch {
     pub locked: Option<bool>,
     /// `Some("")` removes the floating text.
     pub text: Option<String>,
+    pub seat: Option<bool>,
 }
 
 /// One line of chat.

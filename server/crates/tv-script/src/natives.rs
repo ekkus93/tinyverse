@@ -215,6 +215,9 @@ pub(crate) fn apply_patch(spec: &mut ObjectSpec, patch: &ObjectPatch) {
     if let Some(v) = &patch.text {
         spec.text = v.clone();
     }
+    if let Some(v) = patch.seat {
+        spec.seat = v;
+    }
 }
 
 /// Records an object change: the view, the overlay and the action.
@@ -249,11 +252,12 @@ fn get(lua: &Lua, shared: &Shared, args: &MultiValue) -> mlua::Result<LuaValue> 
         b"color" => LuaValue::String(lua.create_string(convert::color_hex(spec.color))?),
         b"material" => LuaValue::String(lua.create_string(convert::material_name(spec.material))?),
         b"solid" => LuaValue::Boolean(spec.solid),
+        b"seat" => LuaValue::Boolean(spec.seat),
         _ => LuaValue::Nil,
     })
 }
 
-const SETTABLE: &str = "position, rotation, scale, color, material, solid, name";
+const SETTABLE: &str = "position, rotation, scale, color, material, solid, seat, name";
 
 /// `self:set{ ... }`.
 fn set(lua: &Lua, shared: &Shared, args: &MultiValue) -> Out {
@@ -320,6 +324,10 @@ fn set(lua: &Lua, shared: &Shared, args: &MultiValue) -> Out {
             "solid" => match value {
                 LuaValue::Boolean(b) => patch.solid = Some(b),
                 _ => return Err(misuse("self:set: solid must be true or false")),
+            },
+            "seat" => match value {
+                LuaValue::Boolean(b) => patch.seat = Some(b),
+                _ => return Err(misuse("self:set: seat must be true or false")),
             },
             "name" => {
                 let name =

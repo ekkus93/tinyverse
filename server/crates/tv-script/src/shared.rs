@@ -31,6 +31,8 @@ pub(crate) struct Who {
     pub name: String,
     pub kind: ClientKind,
     pub position: Vec3,
+    /// The seat the avatar sits on, if any.
+    pub seated_on: Option<EntityId>,
 }
 
 impl Who {
@@ -40,6 +42,7 @@ impl Who {
             name: avatar.name.clone(),
             kind: avatar.kind,
             position: avatar.transform.position,
+            seated_on: avatar.transform.seated_on,
         }
     }
 

@@ -24,6 +24,11 @@ pub struct JoinRequest {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// The client's own simulated state. Cancels a `MoveTo` in progress.
+    /// `seated_on` is ignored. A seated avatar stays seated, unchanged, if
+    /// the position is within 0.1 m of its seat point (or of the point it
+    /// had before the seat point last changed, until it reports the new
+    /// one); otherwise it stands up at the seat point and the state is
+    /// checked from there, as below.
     /// Checked against the speed limit of its move mode and the world bounds;
     /// on a violation the avatar keeps its last accepted state and the actor
     /// receives [`crate::EventKind::AvatarCorrection`]. This is not an error.
@@ -71,6 +76,38 @@ pub enum Command {
     ObjectTouch {
         id: EntityId,
     },
+    /// Sit on a seat (an object with [`crate::ObjectSpec::seat`]). Any role.
+    /// The actor receives `Ack`; at the next [`crate::World::tick`] the
+    /// avatar's new transform goes to everyone, the sitter included, as a
+    /// server-driven entry of [`crate::EventKind::AvatarStates`]: its position
+    /// is the seat point (the middle of the object's top: its centre raised
+    /// by half its y scale, or for a tilted object the point of its box
+    /// straight above the centre), its
+    /// yaw the object's yaw, its velocity zero, its move mode `Walk`, its
+    /// animation `"sit"` and `seated_on` the seat. The host receives
+    /// [`crate::EventKind::AvatarSat`]. A `MoveTo` in progress is cancelled.
+    /// Sitting on another seat while seated moves the avatar there (the old
+    /// seat's script hears [`crate::EventKind::AvatarStood`] first); sitting
+    /// again on the seat the avatar is on is a no-op answered by `Ack`.
+    ///
+    /// The avatar stands up again on [`Command::Stand`], on a `MoveTo`, on an
+    /// `AvatarState` more than 0.1 m from the seat point, when the seat stops
+    /// being a seat or is deleted, and when it leaves the world. While seated,
+    /// an `AvatarState` at the seat point changes nothing.
+    ///
+    /// Errors: `NotFound`; `InvalidArgument` if the object is not a seat, is
+    /// taken by another avatar, or is too far away (measured as for
+    /// `ObjectTouch`, within [`crate::Limits::touch_radius`]); `OutOfBounds`
+    /// if the seat point lies outside the world.
+    Sit {
+        id: EntityId,
+    },
+    /// Stand up from a seat, where the avatar sat. The actor receives `Ack`;
+    /// at the next tick the standing transform (animation `"idle"`,
+    /// `seated_on` `None`) goes to everyone as a server-driven entry, and the
+    /// host receives [`crate::EventKind::AvatarStood`]. A no-op answered by
+    /// `Ack` when the avatar is not seated.
+    Stand,
     /// Ask to read the script of an object. Allowed for whoever may edit the
     /// object (the rule of `ObjectUpdate`). The world holds no script source:
     /// on success the only event is [`crate::EventKind::ScriptRequested`] for

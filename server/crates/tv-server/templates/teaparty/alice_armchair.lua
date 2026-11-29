@@ -1,4 +1,4 @@
--- Alice's armchair: touch it to take the empty place at the end of the table.
+-- Alice's armchair: sit in it, or touch it, to take the empty place at the end of the table.
 local i = 0
 local lines = {
   '"There\'s PLENTY of room!" said Alice indignantly, and she sat down in a large arm-chair at one end of the table.',
@@ -8,4 +8,8 @@ local lines = {
 function on_touch(who)
   i = i % #lines + 1
   say(lines[i])
+end
+
+function on_sit(who)
+  say('"No room! No room!" cried the Hatter and the March Hare, but ' .. who.name .. ' sat down in the large arm-chair anyway.')
 end

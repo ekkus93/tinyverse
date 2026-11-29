@@ -96,12 +96,19 @@ impl World {
             solid: patch.solid.unwrap_or(old.solid),
             locked: patch.locked.unwrap_or(old.locked),
             text: patch.text.unwrap_or_else(|| old.text.clone()),
+            seat: patch.seat.unwrap_or(old.seat),
         };
         let spec = validate::object_spec(&self.config, merged)?;
 
         let object = self.objects.get_mut(&id).ok_or_else(|| not_found(id))?;
         object.spec = spec;
-        Ok(vec![Event::new(Audience::All, EventKind::ObjectUpdated { object: object.clone(), by })])
+        let mut events = vec![Event::new(
+            Audience::All,
+            EventKind::ObjectUpdated { object: object.clone(), by },
+        )];
+        // Whoever sits on it moves with it, or stands up.
+        events.extend(self.seat_changed(id));
+        Ok(events)
     }
 
     pub(super) fn object_delete(
@@ -113,6 +120,10 @@ impl World {
         let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
         may_edit(editor, object)?;
         self.objects.remove(&id);
-        Ok(vec![Event::new(Audience::All, EventKind::ObjectDeleted { id, by: actor })])
+        let mut events =
+            vec![Event::new(Audience::All, EventKind::ObjectDeleted { id, by: actor })];
+        // Whoever sat on it stands up where it was.
+        events.extend(self.seat_changed(id));
+        Ok(events)
     }
 }

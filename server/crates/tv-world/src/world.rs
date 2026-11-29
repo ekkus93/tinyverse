@@ -1,6 +1,6 @@
 //! The world itself. Signatures are frozen; the rules live in the private
-//! submodules: `movement`, `chat`, `objects`, `observe`, `admin` and
-//! `scripting`.
+//! submodules: `movement`, `chat`, `objects`, `observe`, `admin`,
+//! `scripting` and `sitting`.
 
 mod admin;
 mod allowance;
@@ -9,6 +9,7 @@ mod movement;
 mod objects;
 mod observe;
 mod scripting;
+mod sitting;
 mod validate;
 
 #[cfg(test)]
@@ -46,6 +47,12 @@ struct Presence {
     move_to: Option<MoveTarget>,
     /// `Some(server_driven)` if the transform changed since the last tick.
     changed: Option<bool>,
+    /// While seated: where the avatar was before its seat point last changed
+    /// (where it stood before sitting down, or where the seat was before it
+    /// moved). A client report there was sent before the client heard of the
+    /// change, so it keeps the avatar seated too, until the client reports
+    /// the current seat point.
+    seat_previous: Option<glam::Vec3>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -136,16 +143,22 @@ impl World {
                 velocity: glam::Vec3::ZERO,
                 move_mode: MoveMode::Walk,
                 animation: "idle".to_owned(),
+                seated_on: None,
             },
         };
         events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarJoined(avatar.clone())));
         let allowance = Allowance::fresh(&self.config.limits, avatar.transform.move_mode, now_ms);
-        self.avatars.insert(id, Presence { avatar, allowance, move_to: None, changed: None });
+        self.avatars.insert(
+            id,
+            Presence { avatar, allowance, move_to: None, changed: None, seat_previous: None },
+        );
         Ok((id, events))
     }
 
     /// Removes an avatar. Returns `AvatarLeft` for everyone else, or nothing
-    /// if the avatar is not present (for example because it was kicked).
+    /// if the avatar is not present (for example because it was kicked). A
+    /// seated avatar frees its seat, and the host also receives
+    /// [`crate::EventKind::AvatarStood`].
     pub fn leave(&mut self, avatar: EntityId, now_ms: i64) -> Vec<Event> {
         let _ = now_ms;
         self.remove_avatar(avatar, None)
@@ -186,6 +199,8 @@ impl World {
             Command::ObjectUpdate { id, patch } => self.object_update(actor, id, patch),
             Command::ObjectDelete { id } => self.object_delete(actor, id),
             Command::ObjectTouch { id } => self.object_touch(actor, id),
+            Command::Sit { id } => self.sit(actor, id),
+            Command::Stand => Ok(self.stand(actor)),
             Command::ScriptGet { id } => self.script_get(actor, id),
             Command::ScriptSet { id, source } => self.script_set(actor, id, source),
             Command::Observe { radius } => self.observe(actor, radius),
@@ -287,6 +302,14 @@ impl World {
         self.avatars.values().map(|presence| &presence.avatar).collect()
     }
 
+    /// The avatar sitting on `seat`, if any.
+    pub fn occupant(&self, seat: EntityId) -> Option<&Avatar> {
+        self.avatars
+            .values()
+            .map(|presence| &presence.avatar)
+            .find(|avatar| avatar.transform.seated_on == Some(seat))
+    }
+
     /// The object with this id, if it exists.
     pub fn object(&self, id: EntityId) -> Option<&Object> {
         self.objects.get(&id)
@@ -331,6 +354,7 @@ impl World {
     /// Removes an avatar if present. With a reason, the avatar itself is told
     /// it was kicked; everyone else always hears `AvatarLeft`.
     fn remove_avatar(&mut self, id: EntityId, kicked: Option<String>) -> Vec<Event> {
+        let stood = self.unseat(id);
         if self.avatars.remove(&id).is_none() {
             return Vec::new();
         }
@@ -339,6 +363,7 @@ impl World {
             events.push(Event::new(Audience::Only(id), EventKind::Kicked { reason }));
         }
         events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarLeft { id }));
+        events.extend(stood);
         events
     }
 }

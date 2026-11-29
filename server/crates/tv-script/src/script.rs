@@ -23,6 +23,8 @@ pub(crate) enum Event {
     Message { from: EntityId, name: String, text: String },
     Enter(Who),
     Leave(Who),
+    Sit(Who),
+    Stand(Who),
 }
 
 impl Event {
@@ -35,6 +37,8 @@ impl Event {
             Event::Message { .. } => "on_message",
             Event::Enter(_) => "on_enter",
             Event::Leave(_) => "on_leave",
+            Event::Sit(_) => "on_sit",
+            Event::Stand(_) => "on_stand",
         }
     }
 
@@ -47,6 +51,8 @@ impl Event {
             Event::Message { .. } => handlers.message,
             Event::Enter(_) => handlers.enter,
             Event::Leave(_) => handlers.leave,
+            Event::Sit(_) => handlers.sit,
+            Event::Stand(_) => handlers.stand,
         }
     }
 
@@ -55,7 +61,11 @@ impl Event {
         let who = |w: &Who| who_table(lua, w).map(LuaValue::Table);
         let values = match self {
             Event::Start => vec![],
-            Event::Touch(w) | Event::Enter(w) | Event::Leave(w) => vec![who(w)?],
+            Event::Touch(w)
+            | Event::Enter(w)
+            | Event::Leave(w)
+            | Event::Sit(w)
+            | Event::Stand(w) => vec![who(w)?],
             Event::Chat(w, text) => vec![who(w)?, string(text)?],
             Event::Timer(name) => vec![string(name)?],
             Event::Message { from, name, text } => {
@@ -229,6 +239,8 @@ impl Script {
             message: has("on_message"),
             enter: has("on_enter"),
             leave: has("on_leave"),
+            sit: has("on_sit"),
+            stand: has("on_stand"),
         }
     }
 
