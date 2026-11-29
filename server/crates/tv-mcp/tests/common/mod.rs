@@ -39,6 +39,7 @@ pub fn transform(p: Vec3, velocity: Vec3) -> AvatarTransform {
         velocity: Some(velocity),
         move_mode: 1,
         animation: String::new(),
+        seated_on: 0,
     }
 }
 
@@ -72,6 +73,7 @@ pub fn object(id: u64, owner: &str, name: &str, p: Vec3) -> ObjectInfo {
             solid: true,
             locked: false,
             text: String::new(),
+            seat: false,
         }),
     }
 }

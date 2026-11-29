@@ -168,6 +168,9 @@ message AvatarTransform {
   MoveMode move_mode = 4;
   // Free-form animation hint such as "idle", "walk", "run", "fly". May be empty.
   string animation = 5;
+  // The seat (an object with ObjectSpec.seat) the avatar is sitting on, or 0
+  // when it is standing. Set by the server only; ignored in AvatarState.
+  uint64 seated_on = 6;
 }
 
 // Everything about one avatar that is present in the world.
@@ -203,6 +206,8 @@ message ObjectSpec {
   // Floating text drawn above the object, at most Limits.max_text_chars
   // characters. Empty means none.
   string text = 10;
+  // Avatars can sit on it (see Sit). One avatar at a time.
+  bool seat = 11;
 }
 
 // An object that exists in the world.

@@ -627,3 +627,66 @@ function on_timer(name)
 end
 ```
 
+
+## 15. Sitting
+
+Status: approved on 2026-11-28; built as milestone M6 in `docs/TODO.md`.
+
+### 15.1 What it is
+
+Any object can be marked as a seat. Clicking a seat sits the avatar on it;
+moving stands it up again. Everyone sees who is seated where. Seats need no
+script, and a script can react to someone sitting down or getting up.
+
+### 15.2 Rules
+
+- A seat is an object with the new property `seat` set. Whoever may edit the
+  object may set it, in the build panel or through the agent tools. A chair
+  made of several objects marks one of them, usually the cushion.
+- `Sit { object_id }`: any role. The object must be a seat, within
+  `Limits.touch_radius` (measured as for a touch), and not taken. One avatar
+  per seat. Sitting on another seat while seated moves the avatar there.
+- A seated avatar is placed by the server: its position is the middle of the
+  top of the seat (the object's centre raised by half its height) and it
+  faces the way the seat faces (the object's yaw; 0 = +Z). Its animation hint
+  is `sit`, its velocity zero. `AvatarTransform.seated_on` carries the seat's
+  object id, 0 when standing.
+- Standing up: `Stand {}`, a `MoveTo`, or an `AvatarState` that reports a
+  position more than 0.1 m from the seat point. The avatar stands where it
+  sat and moves on from there. An `AvatarState` at the seat point keeps the
+  avatar seated, so a client that goes on reporting its idle state stays put.
+- If the seat moves (someone edits it, or its script moves it), the avatar
+  moves with it. If the seat is deleted or stops being a seat, the avatar
+  stands.
+- Leaving the world frees the seat.
+
+### 15.3 Protocol additions
+
+- `ObjectSpec.seat` and `ObjectUpdate.seat`.
+- `AvatarTransform.seated_on`.
+- Client messages `Sit { object_id }` and `Stand {}`, answered by `Ack` or
+  `Error`. The new state reaches everyone, the sitter included, in
+  `AvatarStates` as a server-driven entry.
+
+### 15.4 Scripts
+
+Two more events: `on_sit(who)` and `on_stand(who)` on the seat's script.
+`self.seat` reads the property and `self:set{ seat = ... }` changes it.
+`who.seated_on` in every `who` table is the id of the seat the avatar is on,
+or nil.
+
+### 15.5 Client and agents
+
+- Unity client: seats show the same hover outline as touchable objects; a
+  left click sits (a click on an object that is both a seat and touchable
+  sits). Any movement key stands the avatar up. Seated avatars are drawn in a
+  sitting pose with the hips on the seat. The build panel has a Seat checkbox.
+- Agents: `tv-cli sit <id>` and `stand`, `tv-mcp` tools `sit_on` and
+  `stand_up`; observations say which objects are seats and who is sitting on
+  what.
+- Templates mark their chairs, sofas and benches as seats (`seat = true`).
+
+### 15.6 Storage
+
+The `objects` table gains a `seat` column through a third migration. Who is
+seated is not stored.

@@ -249,6 +249,15 @@ parallel; integration is serial.
 - [x] **M5.I Integration** — glue in `Bootstrap/`; scripts added to the templates (door in the house, lamp in the room, campfire on the island, clock in the town); README section with a picture; play-test on the desktop. Done when a person can open the house's door by clicking it, edit its script in the build panel, break it, see the error, and fix it.
   - Play-tested on the desktop on 2026-11-28: the house door opens on a click and its script was edited by hand in the build panel. Noted for later: the hover outline is faint, the Script section sits at the bottom of the build panel, floating text is hard to read from far away, and writing Lua by hand is a hurdle (an assistant that writes the script from a description would help).
 
+## Milestone M6: sitting (approved 2026-11-28)
+
+Any object can be a seat; click it to sit, move to stand (SPEC 15).
+
+- [x] **M6.0 Contracts** (coordinator) — proto: `ObjectSpec.seat`, `ObjectUpdate.seat`, `AvatarTransform.seated_on`, `Sit`, `Stand`; regenerate C#; connection methods in `Net/`. Done when the workspace compiles, `scripts/check.sh` passes and Unity compiles.
+- [ ] **M6.A Server side** — Rust, owns `server/` (all crates) and `docs/AGENT_API.md`, `agents/`. World rules of SPEC 15.2 in `tv-world`; the `seat` column in `tv-store`; `on_sit` / `on_stand`, `self.seat` and `who.seated_on` in `tv-script`; wiring, rate limits and `seat = true` in templates in `tv-server` (chairs, sofas and benches of every template, the tea party's chairs included); `tv-cli sit` / `stand`, `tv-mcp` `sit_on` / `stand_up`, smoke checks, docs. Done when unit and integration tests cover every rule and `scripts/check.sh` passes.
+- [ ] **M6.B Client side** — C#, owns `client/`. A sitting pose for both avatar styles with the hips on the seat; seats hover and click like touchable objects; movement stands up; the Seat checkbox in the build panel with undo; glue in `Bootstrap/`; README. Done when EditMode and PlayMode tests pass and screenshots show an avatar seated on a chair and on a bench.
+- [ ] **M6.C Integration** (coordinator) — merge both, run all checks, rebuild the player, play-test at the tea party.
+
 ## Decisions
 
 - [x] Avatar style: realistic people (SPEC 5.2)

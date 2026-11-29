@@ -31,6 +31,8 @@ message ClientMessage {
     ObjectTouch object_touch = 23;
     ScriptSet script_set = 24;
     ScriptGet script_get = 25;
+    Sit sit = 26;
+    Stand stand = 27;
   }
 }
 
@@ -108,6 +110,7 @@ message ObjectUpdate {
   optional bool locked = 10;
   // An empty string removes the floating text.
   optional string text = 11;
+  optional bool seat = 12;
 }
 
 // Remove an object. Answered by ObjectDeleted (to everyone) or Error.
@@ -138,6 +141,19 @@ message ScriptSet {
 message ScriptGet {
   uint64 object_id = 1;
 }
+
+// Sit on a seat (an object with ObjectSpec.seat). Any role. The avatar must
+// be within Limits.touch_radius of it, measured as for ObjectTouch, and the
+// seat must be free. Answered by Ack or Error. The server then places the
+// avatar on the seat and reports it to everyone, the sitter included, in
+// AvatarStates with AvatarTransform.seated_on set. Moving (an AvatarState
+// away from the seat, or a MoveTo) stands the avatar up again.
+message Sit {
+  uint64 object_id = 1;
+}
+
+// Stand up from a seat. Answered by Ack; a no-op when not seated.
+message Stand {}
 
 // Ask what is nearby. Answered by Observation.
 message Observe {

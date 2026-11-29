@@ -58,5 +58,7 @@ namespace Tinyverse.World
         public bool Scripted;
         /// <summary>Its script is running and reacts to a touch (a click outside build mode).</summary>
         public bool Touchable;
+        /// <summary>Avatars can sit on it (a click outside build mode); one at a time.</summary>
+        public bool Seat;
     }
 }
