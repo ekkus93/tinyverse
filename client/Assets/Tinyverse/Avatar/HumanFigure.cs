@@ -277,7 +277,149 @@ namespace Tinyverse.Avatars
                 offset.x += sit * -hips.x;
             }
             transform.localPosition = offset;
-            if (sit > 1e-4f) LowerHands(sit * SeatFitFor(Preset).handDrop);
+            if (sit > 1e-4f) SitAdjust(sit);
+            float idle = player.Weights[(int)HumanClip.Idle];
+            if (idle > 1e-4f) ArmsIn(idle * (IdleArmInOverride ?? IdleArmInFor(Preset)));
+        }
+
+        /// <summary>
+        /// How far the arms are turned in toward the sides in the standing idle, degrees, per body: the idle clip is
+        /// shared, and bodies differ in how wide their hips and thighs are, so each hangs its hands about a
+        /// centimetre or two clear of its own (measured with AvatarGallery.MeasureIdleArms; IdlePoseTests checks it).
+        /// </summary>
+        public static float IdleArmInFor(BodyPreset preset)
+        {
+            if (preset == null) return 0f;
+            bool classic = preset.Style == AvatarStyle.Classic;
+            switch (preset.Id)
+            {
+                case HumanCatalog.Masculine: return classic ? IdleArmIn.ClassicMasculine : IdleArmIn.Masculine;
+                case HumanCatalog.Feminine: return classic ? IdleArmIn.ClassicFeminine : IdleArmIn.Feminine;
+                case HumanCatalog.MasculineHeavy: return IdleArmIn.MasculineHeavy;
+                case HumanCatalog.FeminineSlim: return IdleArmIn.FeminineSlim;
+                default: return 0f;
+            }
+        }
+
+        private static class IdleArmIn
+        {
+            public const float Masculine = 4.4f, Feminine = 2.0f, MasculineHeavy = 3.4f, FeminineSlim = 3.0f, ClassicMasculine = 6.3f, ClassicFeminine = -7.2f;
+        }
+
+        /// <summary>For measuring: replaces <see cref="IdleArmInFor"/> for every figure while set.</summary>
+        public static float? IdleArmInOverride;
+
+        /// <summary>Turns both upper arms <paramref name="degrees"/> toward the body's middle (negative: away), from the shoulder.</summary>
+        private void ArmsIn(float degrees)
+        {
+            if (Mathf.Abs(degrees) < 1e-3f || animator == null || !animator.isHuman) return;
+            TurnArm(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftHand, transform.right, degrees);
+            TurnArm(HumanBodyBones.RightUpperArm, HumanBodyBones.RightHand, -transform.right, degrees);
+        }
+
+        private void TurnArm(HumanBodyBones upperBone, HumanBodyBones handBone, Vector3 inward, float degrees)
+        {
+            var upper = animator.GetBoneTransform(upperBone);
+            var hand = animator.GetBoneTransform(handBone);
+            if (upper == null || hand == null) return;
+            var dir = hand.position - upper.position;
+            var turned = Vector3.RotateTowards(dir, inward, degrees * Mathf.Deg2Rad, 0f);
+            upper.rotation = Quaternion.FromToRotation(dir, turned) * upper.rotation;
+        }
+
+        /// <summary>The most a seated figure lowers a foot to reach the floor, metres; beyond it the feet hang.</summary>
+        public const float FootReach = 0.12f;
+
+        /// <summary>A floor this far below the soles (and more) is out of reach: the feet hang as the clip has them.</summary>
+        public const float FootReachLimit = 0.2f;
+
+        private static readonly RaycastHit[] floorHits = new RaycastHit[8];
+
+        /// <summary>
+        /// Seated, puts each foot on the floor in front of the seat when the floor is within reach: a foot that hangs a
+        /// little above it (a seat a bit high for the body) points its toes down to it and, beyond
+        /// <see cref="ToeReach"/>, a two-bone solve on the leg lowers it (the thigh slopes down a little); one that
+        /// would go through it (a low seat) is raised by the same solve (the knee comes up). A floor far below
+        /// (a bar stool, a wall) is left alone and the feet hang. The floor is found by a ray down from the knee;
+        /// a surface near the seat's own height (the seat itself, under the feet) leaves the legs as they are.
+        /// </summary>
+        private void FitLegsToFloor(float sit)
+        {
+            if (transform.parent == null) return;
+            float seatTop = transform.parent.position.y;
+            FitLeg(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes, animator.leftFeetBottomHeight, seatTop, sit);
+            FitLeg(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes, animator.rightFeetBottomHeight, seatTop, sit);
+        }
+
+        /// <summary>
+        /// A foot that hangs a little above the floor first points its toes down to it, up to this far (metres), so
+        /// the thigh does not have to tilt off the seat; the rest is reached with the leg.
+        /// </summary>
+        public const float ToeReach = 0.05f;
+
+        private void FitLeg(HumanBodyBones hipBone, HumanBodyBones kneeBone, HumanBodyBones footBone, HumanBodyBones toesBone, float soleDrop, float seatTop, float sit)
+        {
+            var hip = animator.GetBoneTransform(hipBone);
+            var knee = animator.GetBoneTransform(kneeBone);
+            var foot = animator.GetBoneTransform(footBone);
+            if (hip == null || knee == null || foot == null) return;
+            var toes = animator.GetBoneTransform(toesBone);
+            var ankle = foot.position;
+            float sole = ankle.y - soleDrop;
+            if (!FloorUnder(new Vector3(ankle.x, Mathf.Max(knee.position.y, seatTop + 0.05f), ankle.z), seatTop, sole - FootReachLimit, out float floor)) return;
+            float move = LegShift(sole - floor) * sit;
+            float point = toes != null && move > 0f ? Mathf.Min(move, ToeReach) : 0f;
+            float leg = move - point;
+            if (Mathf.Abs(leg) > 1e-4f) TwoBoneReach(hip, knee, foot, ankle + Vector3.down * leg);
+            if (point > 1e-4f) PointToes(foot, toes, point);
+        }
+
+        /// <summary>How far the tip of the shoe is from the ankle, as a multiple of the toe joint's distance.</summary>
+        private const float ToeTip = 1.4f;
+
+        /// <summary>Turns <paramref name="foot"/> about the ankle so the tip of its toes goes <paramref name="drop"/> metres lower.</summary>
+        private static void PointToes(Transform foot, Transform toes, float drop)
+        {
+            var v = (toes.position - foot.position) * ToeTip;
+            float length = v.magnitude;
+            var flat = new Vector3(v.x, 0f, v.z);
+            if (length < 1e-4f || flat.sqrMagnitude < 1e-8f) return;
+            float y = Mathf.Max(v.y - drop, -length * 0.95f);
+            var turned = flat.normalized * Mathf.Sqrt(length * length - y * y) + Vector3.up * y;
+            foot.rotation = Quaternion.FromToRotation(v, turned) * foot.rotation;
+        }
+
+        /// <summary>
+        /// How far to lower a seated foot (negative: raise it) whose sole is <paramref name="gap"/> metres above the
+        /// floor (negative: below it): all the way within <see cref="FootReach"/>, fading to nothing at
+        /// <see cref="FootReachLimit"/>.
+        /// </summary>
+        public static float LegShift(float gap)
+        {
+            if (gap <= FootReach) return gap;
+            if (gap >= FootReachLimit) return 0f;
+            return FootReach * (FootReachLimit - gap) / (FootReachLimit - FootReach);
+        }
+
+        /// <summary>
+        /// The first solid surface straight below <paramref name="from"/>, down to <paramref name="lowest"/>: false
+        /// when there is none, or when it is within 5 cm of the seat's top (the seat itself).
+        /// </summary>
+        private bool FloorUnder(Vector3 from, float seatTop, float lowest, out float floor)
+        {
+            floor = 0f;
+            float length = from.y - lowest;
+            if (length <= 0f) return false;
+            int n = Physics.RaycastNonAlloc(from, Vector3.down, floorHits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                var c = floorHits[i].collider;
+                if (c == null || c is CharacterController || floorHits[i].distance <= 0f) continue;
+                if (transform.IsChildOf(c.transform)) continue; // the avatar's own collider
+                if (floorHits[i].distance < best) { best = floorHits[i].distance; floor = floorHits[i].point.y; }
+            }
+            return !float.IsPositiveInfinity(best) && floor < seatTop - 0.05f;
         }
 
         /// <summary>The share of the swimming clips in the pose, 0..1.</summary>
@@ -316,23 +458,35 @@ namespace Tinyverse.Avatars
         }
 
         /// <summary>
-        /// Lowers both wrists by <paramref name="drop"/> metres with a two-bone solve on the arm (shoulder and elbow
-        /// turn, the hand keeps its orientation). Applied after the clip has posed the skeleton.
+        /// Fits the seated pose to this body and this seat, after the clip has posed the skeleton: the feet onto the
+        /// floor when it is within reach (<see cref="FitLegsToFloor"/>), then each wrist lowered by the body's
+        /// <c>handDrop</c> and moved with its thigh, so the hands stay resting on the thighs, with a two-bone solve on
+        /// the arm (shoulder and elbow turn, the hand keeps its orientation). <paramref name="sit"/>: the clip's share.
         /// </summary>
-        private void LowerHands(float drop)
+        private void SitAdjust(float sit)
         {
-            if (drop <= 1e-5f || animator == null || !animator.isHuman) return;
-            ReachDown(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, drop);
-            ReachDown(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, drop);
+            if (animator == null || !animator.isHuman) return;
+            var lThigh = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            var rThigh = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            var lHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            var rHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            if (lThigh == null || rThigh == null || lHand == null || rHand == null) return;
+            // Where each hand is relative to its thigh, so it can go where the thigh goes.
+            Vector3 lAnchor = lThigh.InverseTransformPoint(lHand.position), rAnchor = rThigh.InverseTransformPoint(rHand.position);
+            Quaternion lTurn = Quaternion.Inverse(lThigh.rotation) * lHand.rotation, rTurn = Quaternion.Inverse(rThigh.rotation) * rHand.rotation;
+            FitLegsToFloor(sit);
+            var drop = Vector3.down * (sit * SeatFitFor(Preset).handDrop);
+            ReachTo(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, lHand, lThigh.TransformPoint(lAnchor) + drop, lThigh.rotation * lTurn);
+            ReachTo(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, rHand, rThigh.TransformPoint(rAnchor) + drop, rThigh.rotation * rTurn);
         }
 
-        private void ReachDown(HumanBodyBones upperBone, HumanBodyBones lowerBone, HumanBodyBones handBone, float drop)
+        private void ReachTo(HumanBodyBones upperBone, HumanBodyBones lowerBone, Transform hand, Vector3 target, Quaternion rotation)
         {
             var upper = animator.GetBoneTransform(upperBone);
             var lower = animator.GetBoneTransform(lowerBone);
-            var hand = animator.GetBoneTransform(handBone);
-            if (upper == null || lower == null || hand == null) return;
-            TwoBoneReach(upper, lower, hand, hand.position + Vector3.down * drop);
+            if (upper == null || lower == null) return;
+            if ((target - hand.position).sqrMagnitude > 1e-10f) TwoBoneReach(upper, lower, hand, target);
+            hand.rotation = rotation;
         }
 
         /// <summary>

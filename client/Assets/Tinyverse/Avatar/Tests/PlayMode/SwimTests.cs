@@ -151,11 +151,14 @@ namespace Tinyverse.Avatars.Tests
                 var (visual, f) = Remote(preset, At(1.5f, "walk", 1.5f));
                 string what = $"{preset.Style} {preset.Id}";
                 float fastest = 0f, x = 1.5f;
-                var body = f.Animator.bodyPosition;
+                // The body as drawn: the hip joints (the animator's body position does not include the figure's offset,
+                // which lowers the swimming body).
+                Vector3 Body() => 0.5f * (f.Animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg).position + f.Animator.GetBoneTransform(HumanBodyBones.RightUpperLeg).position);
+                var body = Body();
                 void Step(AvatarPose pose, string phase)
                 {
                     visual.UpdatePose(pose, AvatarTestScene.Dt);
-                    var b = f.Animator.bodyPosition; // the avatar's root stays put; only the pose's position (the water test) moves
+                    var b = Body(); // the avatar's root stays put; only the pose's position (the water test) moves
                     float d = Vector3.Distance(b, body);
                     fastest = Mathf.Max(fastest, d);
                     if (d > 0.06f) problems.Add($"{what} {phase}: the body jumps {d:0.000} m in a frame");
