@@ -104,6 +104,20 @@ owner and are locked, so visitors cannot take the place apart, but you can chang
 ![The island template: a sandy island with palms and a hut, seen from the end of the jetty](docs/images/template-island.jpg)
 ![The teaparty template: a long table laid with teapots and cups, with the March Hare, the Dormouse and the Hatter seated behind it and their floating labels](docs/images/template-teaparty.jpg)
 
+### The Mad Tea-Party
+
+The `teaparty` template was built in a running world by an AI (a Claude session) through the agent
+tools in `tv-mcp`. It has 281 objects, 37 of them scripted, and nine seats.
+
+![A clip at the tea party: walking up the path past the signposts to the long table, an AI guest sitting down in Alice's armchair, sitting down at the table, the Hatter's watch, the teapot, the bell, the hat and the Dormouse answering clicks in the chat, the camera turning to the seated avatar, and standing up again](docs/images/teaparty.gif)
+
+The same clip as a video: [`docs/images/teaparty.mp4`](docs/images/teaparty.mp4).
+
+![The whole table from the Hatter's end: the March Hare's house behind, the tree, the chairs, the Drink Me table, and the labels "In this Style 10/6" and "Day of the month"](docs/images/teaparty-table.jpg)
+![Close to the table: the March Hare, the sleeping Dormouse ("Zzz...") and the Hatter with the red teapot, the bell and the labels](docs/images/teaparty-hatter.jpg)
+![Seated at the table on a teal stool, with the AI guest Alice in the red armchair at the far end and the objects' lines in the chat](docs/images/teaparty-seated.jpg)
+![The March Hare's house, with its name above the door](docs/images/teaparty-house.jpg)
+
 ## Join a world
 
 Start the client, type the host's address (for example `192.168.1.20` or `myhost:7878`), a display
