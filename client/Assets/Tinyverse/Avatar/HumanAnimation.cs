@@ -196,7 +196,9 @@ namespace Tinyverse.Avatars
     /// Plays the human clips on a humanoid <see cref="Animator"/> through a manually evaluated playable graph:
     /// weights ease toward the targets, the stride clips share one phase so blended feet stay in step. Going into
     /// and out of the water is blended more slowly and evenly (<see cref="SwimBlendRate"/>), since the swimming
-    /// body is drawn much lower (<see cref="SwimDrop"/>).
+    /// body is drawn much lower (<see cref="SwimDrop"/>). Flying forward is drawn low, skimming the avatar's
+    /// position, so the change between it and the upright clips is blended evenly too (<see cref="FlyBlendRate"/>):
+    /// the body glides down and up instead of dropping half a metre at once.
     /// </summary>
     public sealed class HumanAnimationPlayer : IDisposable
     {
@@ -205,10 +207,13 @@ namespace Tinyverse.Avatars
         /// level, written by Editor/FlightClipLevels.cs, checked against the clips by FlightClipTests), in the
         /// humanoid's normalised units: a negative offset raises the body by that many human scales.
         /// </summary>
-        public const float HoverClipLevel = -1.4423474f, FlyForwardClipLevel = -1.0301324f;
+        public const float HoverClipLevel = -1.4423474f, FlyForwardClipLevel = -0.5854251f;
 
         /// <summary>How fast the share of the swimming clips changes, per second (a change takes 1 / this).</summary>
         public const float SwimBlendRate = 1.6f;
+
+        /// <summary>How fast the share of the flying-forward clip changes, per second (a change takes 1 / this).</summary>
+        public const float FlyBlendRate = 2.5f;
 
         private static AnimationClip[] clips;
 
@@ -220,6 +225,7 @@ namespace Tinyverse.Avatars
         private readonly float[] times = new float[HumanAnimationTargets.ClipCount];
         private float stridePhase;
         private float swimShare;
+        private float flyShare;
         private bool first = true;
 
         /// <summary>The mixer weights applied last frame (summing to 1), by <see cref="HumanClip"/>.</summary>
@@ -300,20 +306,26 @@ namespace Tinyverse.Avatars
             // the water) the clips ease as usual.
             float swimTarget = Mathf.Clamp01(targets.Swim);
             swimShare = first ? swimTarget : Mathf.MoveTowards(swimShare, swimTarget, SwimBlendRate * dt);
+            // Out of the water, flying forward's share moves at an even rate as well; the other clips ease as usual
+            // and share the rest.
+            float flyTarget = swimTarget < 1f - 1e-6f ? Mathf.Clamp01(targets.FlyForward / (1f - swimTarget)) : 0f;
+            flyShare = first ? flyTarget : Mathf.MoveTowards(flyShare, flyTarget, FlyBlendRate * dt);
             first = false;
             float land = 0f, water = 0f;
             for (int i = 0; i < eased.Length; i++)
             {
                 eased[i] = Mathf.Lerp(eased[i], targets[(HumanClip)i], k);
                 if (IsSwim(i)) water += eased[i];
-                else land += eased[i];
+                else if (i != (int)HumanClip.FlyForward) land += eased[i];
             }
             for (int i = 0; i < weights.Length; i++)
             {
                 if (IsSwim(i))
                     weights[i] = swimShare * (water > 1e-6f ? eased[i] / water : i == (int)HumanClip.SwimIdle ? 1f : 0f);
+                else if (i == (int)HumanClip.FlyForward)
+                    weights[i] = (1f - swimShare) * flyShare;
                 else
-                    weights[i] = (1f - swimShare) * (land > 1e-6f ? eased[i] / land : i == (int)HumanClip.Idle ? 1f : 0f);
+                    weights[i] = (1f - swimShare) * (1f - flyShare) * (land > 1e-6f ? eased[i] / land : i == (int)HumanClip.Hover ? 1f : 0f);
                 mixer.SetInputWeight(i, weights[i]);
             }
 

@@ -16,11 +16,11 @@ namespace Tinyverse.Avatars.Editor
     /// Offset, <see cref="AnimationClipSettings.level"/>) is set from the clips themselves. Hovering: measured on
     /// every body of both styles over the whole loop, the lowest skinned vertex stays
     /// <see cref="HoverClearance"/> (to 5 mm, for the body that comes closest) above the avatar's position. Flying
-    /// forward: the body's centre of mass, on average, at <see cref="FlyCentre"/>, the middle of the avatar's
-    /// capsule, so the flying body lies where the avatar collides and starting or stopping lowers or lifts it only
-    /// a little; should that bring a limb within <see cref="FlyClearance"/> of the position, the clip is lifted
-    /// until none is. The offset is in the humanoid's normalised units, so it scales with each body, and the mixer blends it
-    /// with the clip weights, so going from standing to hovering lifts the figure smoothly.
+    /// forward: likewise, the lowest limb over the loop <see cref="FlyClearance"/> above the position, so a body
+    /// flying low skims the ground (it used to lie in the middle of the avatar's capsule, half a metre up; the
+    /// player blends between this and the upright clips at an even rate, so the body glides down and up). The
+    /// offset is in the humanoid's normalised units, so it scales with each body, and the mixer blends it with the
+    /// clip weights, so going from standing to hovering lifts the figure smoothly.
     /// <see cref="AvatarAssetTool.ExtractClips"/> runs this after extracting the clips; by hand:
     /// <code>Unity -batchmode -nographics -quit -projectPath client -executeMethod Tinyverse.Avatars.Editor.FlightClipLevels.Apply</code>
     /// </summary>
@@ -55,16 +55,7 @@ namespace Tinyverse.Avatars.Editor
                 var fly = Load(HumanClip.FlyForward);
                 Fit(hover, HumanClip.Hover, HoverClearance, scratch, log);
 
-                // Flying forward: the body's centre of mass, on average over the loop, at the middle of the
-                // avatar's capsule (the drawn root height is (RootT.y − offset) × human scale).
-                var settings = AnimationUtility.GetAnimationClipSettings(fly);
-                float scale = AllPresets().Average(p => HumanScale(p));
-                settings.level = MeanRootHeight(fly) - FlyCentre / scale;
-                AnimationUtility.SetAnimationClipSettings(fly, settings);
-                EditorUtility.SetDirty(fly);
-                var sweeps = Sweeps(HumanClip.FlyForward, scratch, log, settings.level);
-                // Should a body reach below its clearance that way, lift the clip until none does.
-                if (sweeps.Any(x => x.s.min < FlyClearance)) Fit(fly, HumanClip.FlyForward, FlyClearance, scratch, log);
+                Fit(fly, HumanClip.FlyForward, FlyClearance, scratch, log);
                 AssetDatabase.SaveAssets();
                 // Swimming draws the same clips at their authored depth by undoing these offsets at run time.
                 float h = AnimationUtility.GetAnimationClipSettings(hover).level, v = AnimationUtility.GetAnimationClipSettings(fly).level;
@@ -76,37 +67,6 @@ namespace Tinyverse.Avatars.Editor
                 Object.DestroyImmediate(scratch);
             }
             Debug.Log(log.ToString());
-        }
-
-        /// <summary>Height of the flying body's centre of mass above the avatar's position: the middle of its capsule, metres.</summary>
-        public const float FlyCentre = LocalAvatar.ControllerHeight * 0.5f;
-
-        private static float HumanScale(BodyPreset preset)
-        {
-            var before = HumanCatalog.Style;
-            HumanCatalog.Style = preset.Style;
-            var root = new GameObject("Measure");
-            try
-            {
-                var f = HumanFigure.Create(root.transform, preset);
-                return f.Animator.humanScale;
-            }
-            finally
-            {
-                Object.DestroyImmediate(root);
-                HumanCatalog.Style = before;
-            }
-        }
-
-        /// <summary>The mean of a humanoid clip's root (centre of mass) height curve over its loop, normalised units.</summary>
-        private static float MeanRootHeight(AnimationClip clip)
-        {
-            var binding = AnimationUtility.GetCurveBindings(clip).First(b => b.propertyName == "RootT.y");
-            var curve = AnimationUtility.GetEditorCurve(clip, binding);
-            const int n = 400;
-            float sum = 0f;
-            for (int i = 0; i < n; i++) sum += curve.Evaluate(clip.length * i / n);
-            return sum / n;
         }
 
         private static List<(BodyPreset p, (float min, float max, float scale) s)> Sweeps(HumanClip id, Mesh scratch, StringBuilder log, float level)
