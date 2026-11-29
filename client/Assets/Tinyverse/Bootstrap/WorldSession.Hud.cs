@@ -181,13 +181,20 @@ namespace Tinyverse.Bootstrap
             if (LocalAvatar != null)
             {
                 ui.StatusBar.SetPosition(LocalAvatar.transform.position);
-                ui.StatusBar.SetMoveMode(StatusMoveMode(LocalAvatar.IsSeated, LocalAvatar.CurrentPose.Mode));
+                ui.StatusBar.SetMoveMode(StatusMoveMode(LocalAvatar.IsSeated, LocalAvatar.CurrentPose.Mode, LocalAvatar.IsRunning));
             }
         }
 
-        /// <summary>What the status bar shows for the own avatar: Sit while seated, else its move mode.</summary>
-        public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode) =>
-            seated ? Tinyverse.UI.MoveMode.Sit : ProtoConvert.ToUI(mode);
+        /// <summary>
+        /// What the status bar shows for the own avatar: Sit while seated; Fly while flying; Run while running is on
+        /// (<paramref name="running"/>: Shift held or the Caps Lock run lock, even standing still, so the lock's state
+        /// is always visible); else its move mode (Run while still slowing down from a run).
+        /// </summary>
+        public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode, bool running = false) =>
+            seated ? Tinyverse.UI.MoveMode.Sit
+            : mode == Avatars.MoveKind.Fly ? Tinyverse.UI.MoveMode.Fly
+            : running ? Tinyverse.UI.MoveMode.Run
+            : ProtoConvert.ToUI(mode);
 
         void HudDispose()
         {

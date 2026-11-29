@@ -74,25 +74,26 @@ namespace Tinyverse.Avatars.Tests
             var start = avatar.transform.position;
             input.Move = Vector2.up;
             yield return RunChecked(avatar, 120, avatar.Limits.WalkSpeed, true);
+            float walk = avatar.Limits.WalkSpeed, run = avatar.Limits.RunSpeed;
             float walked = Vector3.Distance(start, avatar.transform.position);
-            Assert.That(walked, Is.InRange(7.4f, 8.0f), "2 s at 4 m/s minus the acceleration ramp");
+            Assert.That(walked, Is.InRange(2f * walk - 0.6f, 2f * walk), "2 s at the walk speed minus the acceleration ramp");
             Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Walk));
             Assert.That(avatar.CurrentPose.Animation, Is.EqualTo("walk"));
             Assert.That(Mathf.Abs(Mathf.DeltaAngle(avatar.CurrentPose.Yaw, 0f)), Is.LessThan(1f));
-            Assert.That(avatar.transform.position.z, Is.GreaterThan(start.z + 7f), "forward is +Z with view yaw 0");
+            Assert.That(avatar.transform.position.z, Is.GreaterThan(start.z + 2f * walk - 0.6f), "forward is +Z with view yaw 0");
 
             start = avatar.transform.position;
             input.Run = true;
             yield return RunChecked(avatar, 120, avatar.Limits.RunSpeed, true);
             float ran = Vector3.Distance(start, avatar.transform.position);
-            Assert.That(ran, Is.InRange(15.0f, 16.0f), "2 s at 8 m/s minus the ramp from 4 m/s");
+            Assert.That(ran, Is.InRange(2f * run - 1f, 2f * run), "2 s at the run speed minus the ramp from the walk speed");
             Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Run));
             Assert.That(avatar.CurrentPose.Animation, Is.EqualTo("run"));
 
             // Diagonal is not faster.
             input.Move = new Vector2(1f, 1f);
             yield return RunChecked(avatar, 60, avatar.Limits.RunSpeed, true);
-            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.EqualTo(8f).Within(0.05f));
+            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.EqualTo(run).Within(0.05f));
             Assert.That(Mathf.Abs(Mathf.DeltaAngle(avatar.CurrentPose.Yaw, 45f)), Is.LessThan(2f), "turned smoothly to face travel");
 
             input.Reset();
@@ -111,7 +112,7 @@ namespace Tinyverse.Avatars.Tests
             input.Move = Vector2.up;
             yield return Frames(60);
             var p = avatar.transform.position;
-            Assert.That(p.x, Is.GreaterThan(3f));
+            Assert.That(p.x, Is.GreaterThan(0.8f * avatar.Limits.WalkSpeed), "1 s of walking along +X");
             Assert.That(Mathf.Abs(p.z), Is.LessThan(0.05f));
             Assert.That(Mathf.Abs(Mathf.DeltaAngle(avatar.CurrentPose.Yaw, 90f)), Is.LessThan(1f), "faces away from the camera");
         }
@@ -194,7 +195,7 @@ namespace Tinyverse.Avatars.Tests
             Assert.That(avatar.transform.position.y, Is.EqualTo(0f).Within(0.06f));
 
             input.Move = Vector2.up;
-            yield return Frames(90);
+            yield return Frames(120);
             var p = avatar.transform.position;
             Assert.That(p.z, Is.GreaterThan(3f), "walked onto the box");
             Assert.That(p.y, Is.EqualTo(0.3f).Within(0.06f), "standing on the 0.3 m box");
@@ -297,7 +298,7 @@ namespace Tinyverse.Avatars.Tests
             input.Move = Vector2.up;
             input.Run = true;
             yield return Frames(60);
-            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.GreaterThan(7f));
+            Assert.That(avatar.CurrentPose.Velocity.magnitude, Is.GreaterThan(avatar.Limits.RunSpeed - 0.5f), "running");
 
             AvatarPose? teleported = null;
             avatar.Teleported += p => teleported = p;
@@ -401,7 +402,7 @@ namespace Tinyverse.Avatars.Tests
             var (avatar, input) = scene.Local(new Vector3(0f, 0.05f, 0f));
             yield return Settle(avatar);
             input.Move = Vector2.up;
-            yield return Frames(90);
+            yield return Frames(150);
             Assert.That(avatar.transform.position.z, Is.GreaterThan(4f));
         }
 
@@ -423,7 +424,7 @@ namespace Tinyverse.Avatars.Tests
             cam.Orbit(new Vector2(90f, 0f));
             input.Move = Vector2.up;
             yield return Frames(60);
-            Assert.That(avatar.transform.position.x, Is.GreaterThan(2f), "forward follows the camera heading");
+            Assert.That(avatar.transform.position.x, Is.GreaterThan(1.5f), "forward follows the camera heading");
             Assert.That(Mathf.Abs(Mathf.DeltaAngle(avatar.CurrentPose.Yaw, cam.Yaw)), Is.LessThan(1f), "faces away from the camera");
             input.Reset();
             yield return Frames(30);
@@ -445,5 +446,106 @@ namespace Tinyverse.Avatars.Tests
             for (int i = 0; i < 30; i++) cam.Zoom(-1f);
             Assert.That(cam.Distance, Is.EqualTo(cam.MaxDistance));
         }
-    }
+    
+        // ---------------------------------------------------------------- the run lock (Caps Lock, SPEC 16)
+
+        private static float Horizontal(LocalAvatar a) => new Vector2(a.CurrentPose.Velocity.x, a.CurrentPose.Velocity.z).magnitude;
+
+        [UnityTest]
+        public IEnumerator CapsLockRunsAsIfShiftWereHeld()
+        {
+            scene.Ground();
+            var (avatar, input) = scene.Local(new Vector3(0f, 0.05f, 0f));
+            yield return Settle(avatar);
+            float walk = avatar.Limits.WalkSpeed, run = avatar.Limits.RunSpeed;
+            Assert.That(avatar.RunLocked, Is.False, "off at the start");
+            Assert.That(avatar.IsRunning, Is.False);
+
+            // Standing still, the lock turns running on (the status bar shows it) without moving the avatar.
+            input.ToggleRunLock();
+            yield return Frames(2);
+            Assert.That(avatar.RunLocked, Is.True);
+            Assert.That(avatar.IsRunning, Is.True, "running is on while standing");
+            Assert.That(Horizontal(avatar), Is.LessThan(0.01f), "the lock alone does not move");
+
+            // The direction keys alone now run.
+            input.Move = Vector2.up;
+            yield return RunChecked(avatar, 60, run, true);
+            Assert.That(Horizontal(avatar), Is.EqualTo(run).Within(0.05f), "runs without Shift");
+            Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Run));
+            Assert.That(avatar.CurrentPose.Animation, Is.EqualTo(AvatarAnimations.Run));
+
+            // Shift changes nothing while the lock is on.
+            input.Run = true;
+            yield return RunChecked(avatar, 30, run, true);
+            Assert.That(Horizontal(avatar), Is.EqualTo(run).Within(0.05f), "Shift and the lock: still running");
+            input.Run = false;
+            yield return RunChecked(avatar, 30, run, true);
+            Assert.That(Horizontal(avatar), Is.EqualTo(run).Within(0.05f), "letting go of Shift: still running");
+
+            // Another press walks again; Shift then runs as before.
+            input.ToggleRunLock();
+            yield return RunChecked(avatar, 60, run, true);
+            Assert.That(avatar.RunLocked, Is.False);
+            Assert.That(avatar.IsRunning, Is.False);
+            Assert.That(Horizontal(avatar), Is.EqualTo(walk).Within(0.05f), "walking again");
+            Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Walk));
+            input.Run = true;
+            yield return RunChecked(avatar, 60, run, true);
+            Assert.That(avatar.IsRunning, Is.True);
+            Assert.That(Horizontal(avatar), Is.EqualTo(run).Within(0.05f), "Shift runs without the lock");
+        }
+
+        [UnityTest]
+        public IEnumerator CapsLockIsIgnoredWhileTyping()
+        {
+            scene.Ground();
+            var (avatar, input) = scene.Local(new Vector3(0f, 0.05f, 0f));
+            yield return Settle(avatar);
+            avatar.InputEnabled = false; // what the session does while a text field has focus
+            input.ToggleRunLock();
+            yield return Frames(3);
+            Assert.That(avatar.RunLocked, Is.False, "typing Caps Lock does not flip the lock");
+            input.Run = true; // Shift for a capital letter
+            yield return Frames(3);
+            Assert.That(avatar.IsRunning, Is.False, "Shift while typing is not running");
+            input.Run = false;
+
+            // A press made while typing is not remembered for later.
+            avatar.InputEnabled = true;
+            yield return Frames(3);
+            Assert.That(avatar.RunLocked, Is.False);
+
+            // The lock set before typing stays on through it.
+            input.ToggleRunLock();
+            yield return Frames(2);
+            Assert.That(avatar.RunLocked, Is.True);
+            avatar.InputEnabled = false;
+            input.ToggleRunLock();
+            yield return Frames(3);
+            Assert.That(avatar.RunLocked, Is.True, "still on: the press while typing was ignored");
+            Assert.That(avatar.IsRunning, Is.True, "and still shown as running");
+            avatar.InputEnabled = true;
+            input.Move = Vector2.up;
+            yield return RunChecked(avatar, 60, avatar.Limits.RunSpeed, true);
+            Assert.That(Horizontal(avatar), Is.EqualTo(avatar.Limits.RunSpeed).Within(0.05f), "runs on after typing");
+        }
+
+        [UnityTest]
+        public IEnumerator CapsLockFliesAtFullSpeedLikeShift()
+        {
+            scene.Ground();
+            var (avatar, input) = scene.Local(new Vector3(0f, 0.05f, 0f));
+            yield return Settle(avatar);
+            input.ToggleFly();
+            input.Move = Vector2.up;
+            yield return RunChecked(avatar, 90, avatar.Limits.FlySpeed, false);
+            Assert.That(avatar.IsFlying, Is.True);
+            Assert.That(Horizontal(avatar), Is.EqualTo(avatar.Limits.FlySpeed * avatar.FlySlowFactor).Within(0.05f), "slow flight without either");
+            input.ToggleRunLock();
+            yield return RunChecked(avatar, 90, avatar.Limits.FlySpeed, false);
+            Assert.That(Horizontal(avatar), Is.EqualTo(avatar.Limits.FlySpeed).Within(0.05f), "full speed with the lock, as with Shift");
+            Assert.That(avatar.CurrentPose.Mode, Is.EqualTo(MoveKind.Fly));
+        }
+}
 }

@@ -138,7 +138,7 @@ namespace Tinyverse.Avatars.Tests
         public IEnumerator GroundClipsKeepTheFeetOnTheGround()
         {
             var problems = new List<string>();
-            var clips = new[] { ("idle", 0f, HumanClip.Idle), ("walk", 1.2f, HumanClip.Walk), ("walk", 4f, HumanClip.Jog), ("run", 8f, HumanClip.Sprint) };
+            var clips = new[] { ("idle", 0f, HumanClip.Idle), ("walk", 1.2f, HumanClip.Walk), ("walk", 2f, HumanClip.Walk), ("walk", 4f, HumanClip.Jog), ("run", 6f, HumanClip.Jog), ("run", 8f, HumanClip.Sprint) };
             foreach (var preset in AllPresets())
             {
                 foreach (var (hint, speed, clip) in clips)
