@@ -692,3 +692,41 @@ or nil.
 
 The `objects` table gains a `seat` column through a third migration. Who is
 seated is not stored.
+
+## 16. Walking and running
+
+Status: approved in outline on 2026-11-29, not built (milestone M8 in
+`docs/TODO.md`).
+
+### 16.1 Why
+
+Walking is already the default and Shift already runs, but the walk speed of
+4 m/s is a jogging pace, so the avatar plays a jog and seems to run all the
+time. Holding Shift gives 8 m/s, a sprint.
+
+### 16.2 Rules
+
+- Default speeds change: walk 2 m/s (was 4), run 6 m/s (was 8). Fly stays at
+  16 m/s. These are first values, to be tuned by play-testing; they remain
+  server limits that a world can override, and the client keeps taking them
+  from `Welcome.limits`.
+- At the walk speed the avatar plays its walk cycle, at the run speed a run.
+- Holding Shift runs, as before.
+- Caps Lock toggles "always run": one press keeps the avatar running without
+  Shift, another returns to walking. While it is on, holding Shift walks. The
+  client tracks the toggle itself and does not read the keyboard's lock
+  state, so the key's light can disagree with the game if the lock was on at
+  launch; the status bar shows "Run" whenever running is on, so the game's
+  state is always visible. The toggle starts off in each session.
+- Swimming keeps its own speeds (2 m/s, 3 m/s with run), capped by the new
+  walk and run speeds.
+- Agents: `MoveTo` with WALK or RUN uses the same limits, so walking agents
+  slow down too. No protocol change.
+
+### 16.3 What changes where
+
+- Server: the default limits in `tv-world`; tests and agent docs that quote
+  the speeds; SPEC 5 and 8 where they quote them.
+- Client: the fallback limits and the animation thresholds in `Avatar/`, the
+  Caps Lock toggle in the avatar input, the status bar and the controls list
+  in Settings.
