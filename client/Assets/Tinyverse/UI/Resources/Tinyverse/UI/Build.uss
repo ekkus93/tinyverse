@@ -24,8 +24,10 @@
 /* The selected object, always in view above the scrolling body: its name, and buttons that bring its
    properties and its script into view. */
 
+/* Two lines: the name on its own, so a narrow panel does not cut it short, then the buttons. */
 .tv-build__selbar {
     flex-shrink: 0;
+    flex-wrap: wrap;
     align-items: center;
     background-color: var(--tv-accent-soft);
     border-radius: var(--tv-radius);
@@ -40,7 +42,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     padding: 0;
-    margin-right: var(--tv-space-3);
+    width: 100%;
+    margin-bottom: var(--tv-space-2);
 }
 
 .tv-root .tv-build__selbar-button {
@@ -449,10 +452,11 @@
 
 .tv-inspector__flags {
     margin-top: 0;
+    flex-wrap: wrap;
 }
 
 .tv-inspector__flag {
-    margin-right: var(--tv-space-5);
+    margin-right: var(--tv-space-3);
 }
 
 .tv-inspector__meta-key {

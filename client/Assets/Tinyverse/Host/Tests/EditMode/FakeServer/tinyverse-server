@@ -124,7 +124,6 @@ case "$cmd" in
     fi
     # Like the real server: the pin of the certificate comes before the ready line.
     [ "$scheme" = wss ] && echo "tls certificate sha256=$(sha256sum "$dir/cert.pem" | cut -c1-64)"
-    echo $$ > "$dir/run.pid"
     if [ "${TINYVERSE_PASSWORD+set}" = set ]; then echo set > "$dir/run.env"; else echo unset > "$dir/run.env"; fi
     rm -f "$dir/shutdown.marker"
 
@@ -136,6 +135,8 @@ case "$cmd" in
     }
     trap shutdown TERM INT
     [ "${FAKE_MODE:-}" = ignore_term ] && trap '' TERM
+    # After the traps: a test that signals as soon as this file appears must find the handler in place.
+    echo $$ > "$dir/run.pid"
 
     log "loading world from $dir"
     if [ "${FAKE_LEAK:-}" = 1 ] && [ -f "$dir/owner.token" ]; then

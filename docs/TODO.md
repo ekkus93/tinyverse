@@ -274,7 +274,7 @@ Small flaws seen while playing. No contract changes; a task that needs one stops
   - [x] The Seat checkbox snaps back for a moment after it is ticked
   - [x] The status bar says "Walk" while seated
   - [x] Undoing the deletion of a scripted object brings it back without its script
-- [ ] **M7.C Integration** (coordinator) — merge both, run all checks, rebuild the player.
+- [x] **M7.C Integration** (coordinator) — merge both, run all checks, rebuild the player. Also: the Seat checkbox and the selection bar's name were cut off in the narrow build panel; a race in the Host tests' fake server (pid file written before its signal handler was set) made `OrphanGuardTests.ParentDeathSignal…` fail now and then.
 
 ## Milestone M8: walking and running (approved in outline 2026-11-29)
 
