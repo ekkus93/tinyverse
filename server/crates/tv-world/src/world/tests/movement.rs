@@ -647,6 +647,32 @@ fn walking_target_bounds_use_ground_level() {
 }
 
 #[test]
+fn a_flight_that_ends_in_the_air_hovers_and_one_that_lands_stands() {
+    let mut w = world();
+    let id = join(&mut w, "a", Role::Visitor);
+    // Arriving above the ground: the hint stays "fly", so clients draw a hover.
+    moving(&mut w, id, Vec3::new(0.0, 8.0, 0.0), MoveMode::Fly);
+    let t = states(&w.tick(1.0, T0 + 1000))[0].transform.clone();
+    assert_eq!(t.position, Vec3::new(0.0, 8.0, 0.0));
+    assert_eq!(t.velocity, Vec3::ZERO);
+    assert_eq!(t.animation, "fly");
+
+    // Stopped half way up: the same.
+    moving(&mut w, id, Vec3::new(0.0, 40.0, 0.0), MoveMode::Fly);
+    w.tick(0.5, T0 + 1500);
+    only_ack(&w.apply(id, Command::Stop, T0 + 1500).unwrap(), id);
+    let t = states(&w.tick(0.5, T0 + 2000))[0].transform.clone();
+    assert_eq!(t.velocity, Vec3::ZERO);
+    assert_eq!(t.animation, "fly");
+
+    // Flying down to the ground: standing.
+    moving(&mut w, id, Vec3::new(0.0, 0.0, 0.0), MoveMode::Fly);
+    let t = states(&w.tick(5.0, T0 + 7000))[0].transform.clone();
+    assert_eq!(t.position, Vec3::new(0.0, 0.0, 0.0));
+    assert_eq!(t.animation, "idle");
+}
+
+#[test]
 fn stop_during_the_descent_leaves_the_avatar_in_the_air() {
     let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 30.0, 0.0));
     let id = join(&mut w, "a", Role::Visitor);

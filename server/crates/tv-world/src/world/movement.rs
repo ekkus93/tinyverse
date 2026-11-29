@@ -67,6 +67,12 @@ pub(super) fn speed(limits: &Limits, mode: MoveMode) -> f32 {
     }
 }
 
+/// The animation of an avatar a `MoveTo` has left at rest: one that flew and
+/// stopped above the ground hovers, any other stands.
+fn resting_animation(mode: MoveMode, y: f32, ground_y: f32) -> &'static str {
+    if mode == MoveMode::Fly && y > ground_y + 0.05 { "fly" } else { "idle" }
+}
+
 fn moving_animation(mode: MoveMode) -> &'static str {
     match mode {
         MoveMode::Walk => "walk",
@@ -171,6 +177,7 @@ impl World {
     }
 
     pub(super) fn stop(&mut self, actor: EntityId, now_ms: i64) -> Vec<Event> {
+        let ground_y = self.ground_y();
         let limits = &self.config.limits;
         if let Some(presence) = self.avatars.get_mut(&actor)
             && presence.move_to.take().is_some()
@@ -178,7 +185,8 @@ impl World {
             let transform = &mut presence.avatar.transform;
             let before = transform.clone();
             transform.velocity = Vec3::ZERO;
-            transform.animation = "idle".to_owned();
+            transform.animation =
+                resting_animation(transform.move_mode, transform.position.y, ground_y).to_owned();
             presence.allowance = Allowance::fresh(limits, transform.move_mode, now_ms);
             if *transform != before {
                 presence.changed = Some(true);
@@ -197,6 +205,7 @@ impl World {
     /// Moves every avatar that follows a `MoveTo` by `dt` seconds.
     pub(super) fn advance_moves(&mut self, dt: f32, now_ms: i64) {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        let ground_y = self.ground_y();
         let limits = &self.config.limits;
         for presence in self.avatars.values_mut() {
             let Some(MoveTarget { target, mode }) = presence.move_to else {
@@ -219,7 +228,7 @@ impl World {
                 None => {
                     transform.position = target;
                     transform.velocity = Vec3::ZERO;
-                    transform.animation = "idle".to_owned();
+                    transform.animation = resting_animation(mode, target.y, ground_y).to_owned();
                     presence.move_to = None;
                 }
                 Some((position, velocity)) => {
