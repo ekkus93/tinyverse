@@ -6,83 +6,30 @@ or TINYVERSE_SERVER points at one.
 
 import asyncio
 import contextlib
-import json
 import os
 import signal
-import socket
-import ssl
 import subprocess
 import sys
-import time
-import urllib.request
 from pathlib import Path
 
 import pytest
-import websockets
+
+from tvagent.testing import SKIP_REASON, Client, find_server
+from tvagent.testing import serve_world as _serve_world
 
 HERE = Path(__file__).resolve().parent
 GREETER_DIR = HERE.parent
-REPO = GREETER_DIR.parents[1]
-
-
-def find_server() -> Path | None:
-    env = os.environ.get("TINYVERSE_SERVER")
-    candidates = [Path(env)] if env else []
-    candidates += [REPO / "server/target/debug/tinyverse-server", REPO / "server/target/release/tinyverse-server"]
-    return next((c for c in candidates if c.is_file() and os.access(c, os.X_OK)), None)
-
 
 SERVER = find_server()
-pytestmark = pytest.mark.skipif(
-    SERVER is None,
-    reason="tinyverse-server is not built; run `cargo build` in server/ or set TINYVERSE_SERVER",
-)
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+pytestmark = pytest.mark.skipif(SERVER is None, reason=SKIP_REASON)
 
 
 @contextlib.contextmanager
 def serve_world(tmp_path, tls=False):
     """A fresh world served on a free port; yields (url, greeter token,
     path of the self-signed cert.pem or None)."""
-    wdir = tmp_path / "world"
-    subprocess.run([SERVER, "init", wdir], check=True, capture_output=True)
-    out = subprocess.run([SERVER, "token", "create", wdir, "--name", "Greeter", "--role", "builder"],
-                         check=True, capture_output=True, text=True).stdout
-    token = next(line.split()[-1] for line in out.splitlines() if line.startswith("token:"))
-    cert = None
-    if tls:
-        subprocess.run([SERVER, "tls", "self-signed", wdir], check=True, capture_output=True)
-        cert = wdir / "cert.pem"
-    port = free_port()
-    log = open(tmp_path / "server.log", "w")
-    proc = subprocess.Popen([SERVER, "run", wdir, "--port", str(port), "--bind", "127.0.0.1"],
-                            stdout=log, stderr=subprocess.STDOUT)
-    scheme = "https" if tls else "http"
-    context = ssl.create_default_context(cafile=cert) if tls else None
-    deadline = time.time() + 10
-    while True:
-        try:
-            urllib.request.urlopen(f"{scheme}://127.0.0.1:{port}/health", timeout=1, context=context)
-            break
-        except OSError:
-            if time.time() > deadline or proc.poll() is not None:
-                proc.kill()
-                pytest.fail("the server did not start")
-            time.sleep(0.1)
-    try:
-        yield f"{'wss' if tls else 'ws'}://127.0.0.1:{port}/ws", token, cert
-    finally:
-        proc.send_signal(signal.SIGTERM)
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        log.close()
+    with _serve_world(tmp_path, {"Greeter": ("builder", "agent")}, tls=tls, server=SERVER) as (url, tokens, cert):
+        yield url, tokens["Greeter"], cert
 
 
 @pytest.fixture
@@ -95,56 +42,6 @@ def world(tmp_path):
 def tls_world(tmp_path):
     with serve_world(tmp_path, tls=True) as served:
         yield served
-
-
-class Client:
-    """A minimal participant: records everything it receives."""
-
-    def __init__(self, ws, welcome):
-        self.ws = ws
-        self.welcome = welcome
-        self.inbox: list[dict] = []
-        self.seq = 1
-        self.task = asyncio.create_task(self._read())
-
-    @classmethod
-    async def join(cls, url, name, kind="CLIENT_KIND_HUMAN", ca_file=None):
-        ctx = ssl.create_default_context(cafile=ca_file) if url.startswith("wss://") else None
-        ws = await websockets.connect(url, ssl=ctx)
-        await ws.send(json.dumps({"seq": 1, "hello": {"protocolVersion": 1, "kind": kind, "name": name}}))
-        welcome = json.loads(await ws.recv())["welcome"]
-        return cls(ws, welcome)
-
-    async def _read(self):
-        try:
-            async for raw in self.ws:
-                self.inbox.append(json.loads(raw))
-        except websockets.ConnectionClosed:
-            pass
-
-    async def send(self, body, payload):
-        self.seq += 1
-        await self.ws.send(json.dumps({"seq": self.seq, body: payload}))
-
-    async def say(self, text, channel="CHAT_CHANNEL_LOCAL"):
-        await self.send("chat", {"channel": channel, "text": text})
-
-    def chats_from(self, name):
-        return [m["chatMessage"]["entry"]["text"] for m in self.inbox
-                if "chatMessage" in m and m["chatMessage"]["entry"]["senderName"] == name]
-
-    async def wait_for(self, pred, timeout=10.0):
-        deadline = asyncio.get_running_loop().time() + timeout
-        while asyncio.get_running_loop().time() < deadline:
-            for m in self.inbox:
-                if pred(m):
-                    return m
-            await asyncio.sleep(0.05)
-        raise AssertionError(f"timed out; last messages: {self.inbox[-5:]}")
-
-    async def close(self):
-        await self.ws.close()
-        self.task.cancel()
 
 
 def greeter_avatar_id(client):

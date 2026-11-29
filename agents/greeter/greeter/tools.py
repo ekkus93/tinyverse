@@ -7,9 +7,10 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Awaitable, Callable
 
-from . import protocol
-from .connection import Connection, ServerError
-from .world import WorldState, horizontal_distance, point_near
+from tvagent import protocol
+from tvagent.connection import Connection, ServerError
+from tvagent.movement import has_arrived, wait_for_arrival
+from tvagent.world import WorldState, point_near
 
 MAX_OBJECTS_PER_REQUEST = 25
 
@@ -34,7 +35,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "person": {"type": "string", "description": "Display name of someone present."},
                 "x": {"type": "number"},
                 "z": {"type": "number"},
-                "run": {"type": "boolean", "description": "Run (8 m/s) instead of walk (4 m/s)."},
+                "run": {"type": "boolean", "description": "Run (about three times as fast) instead of walking."},
             },
             "additionalProperties": False,
         },
@@ -294,43 +295,3 @@ class ToolBox:
         p = self.state.me.position if self.state.me else target
         where = f"({p[0]:.1f}, {p[2]:.1f})"
         return f"arrived at {where}" if arrived else f"stopped at {where} before arriving"
-
-
-#: How fast a walking or running MoveTo brings the avatar down to (or up
-#: to) the ground, in metres per second.
-GROUND_SETTLE_SPEED = 10.0
-
-
-def has_arrived(position: tuple[float, float, float], target: tuple[float, float, float],
-                tolerance: float = 0.05) -> bool:
-    """True once the avatar is at the target horizontally *and* at its
-    height. A walking MoveTo can reach the horizontal target while still
-    coming down from the air ("fall"), so the horizontal check alone is not
-    enough."""
-    return horizontal_distance(position, target) <= tolerance and abs(position[1] - target[1]) <= tolerance
-
-
-def arrival_timeout(position: tuple[float, float, float], target: tuple[float, float, float],
-                    speed: float, slack: float = 3.0) -> float:
-    """Seconds to wait for a walk or run: the slower of the horizontal travel
-    and the vertical settling, plus some slack."""
-    return max(horizontal_distance(position, target) / speed,
-               abs(position[1] - target[1]) / GROUND_SETTLE_SPEED) + slack
-
-
-async def wait_for_arrival(state: WorldState, target: tuple[float, float, float],
-                           run: bool = False, tolerance: float = 0.05) -> bool:
-    """Waits until our avatar stands at `target`. The server sends our own
-    position in AvatarStates while it moves us; on arrival the last entry has
-    the target position (on the ground), zero velocity and animation "idle"."""
-    if state.me is None:
-        return False
-    speed = float(state.limits.get("runSpeed" if run else "walkSpeed", 4.0) or 4.0)
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + arrival_timeout(state.me.position, target, speed)
-    while loop.time() < deadline:
-        me = state.me
-        if me is not None and has_arrived(me.position, target, tolerance):
-            return True
-        await asyncio.sleep(0.1)
-    return False

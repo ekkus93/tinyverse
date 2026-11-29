@@ -4,9 +4,9 @@ import math
 
 import pytest
 
-from greeter import protocol
+from tvagent import protocol
 from greeter.brains import Trigger, parse_build_request
-from greeter.policy import Heard, Memory, ReplyPolicy, SpeechLimiter, fit_chat, is_addressed
+from tvagent.policy import Heard, Memory, ReplyPolicy, SpeechLimiter, fit_chat, is_addressed
 from greeter.tools import (
     ToolError,
     build_create_object,
@@ -16,7 +16,7 @@ from greeter.tools import (
     build_move_to,
     build_say,
 )
-from greeter.world import Avatar, Proximity, WorldState, heading_from, point_near
+from tvagent.world import Avatar, Proximity, WorldState, heading_from, point_near
 
 ME = "user-me"
 
@@ -28,7 +28,7 @@ def state_with(*others: Avatar) -> WorldState:
                    "transform": {"position": {"x": 0, "y": 0, "z": 0}}},
         "world": {"name": "W", "spawnPoint": {"x": 0, "y": 0, "z": 0},
                   "boundsMin": {"x": -10, "y": -1, "z": -10}, "boundsMax": {"x": 10, "y": 10, "z": 10}},
-        "limits": {"walkSpeed": 4.0, "runSpeed": 8.0},
+        "limits": {"walkSpeed": 2.0, "runSpeed": 6.0},
     })
     for a in others:
         s.avatars[a.id] = a
@@ -245,15 +245,15 @@ def test_rule_brain_understands_build_requests():
 # ------------------------------------------------- arrival and connection
 
 def test_walking_arrives_only_on_the_ground():
-    from greeter.tools import arrival_timeout, has_arrived
+    from tvagent.movement import arrival_timeout, has_arrived
 
     target = (1.0, 0.0, 0.0)
     assert not has_arrived((1.0, 3.49, 0.0), target)  # horizontal target reached, still falling
     assert not has_arrived((0.8, 0.0, 0.0), target)
     assert has_arrived((1.0, 0.0002, 0.0), target)
-    # 1 m at 4 m/s, but 6 m down at 10 m/s: the descent decides.
-    assert arrival_timeout((0, 6, 0), target, speed=4.0, slack=0) == pytest.approx(0.6)
-    assert arrival_timeout((-7, 0, 0), target, speed=4.0, slack=0) == pytest.approx(2.0)
+    # 1 m at 2 m/s, but 6 m down at 10 m/s: the descent decides.
+    assert arrival_timeout((0, 6, 0), target, speed=2.0, slack=0) == pytest.approx(0.6)
+    assert arrival_timeout((-7, 0, 0), target, speed=2.0, slack=0) == pytest.approx(4.0)
 
 
 def test_move_to_targets_ground_level_even_from_the_air():
@@ -269,7 +269,7 @@ def test_move_to_targets_ground_level_even_from_the_air():
 def test_tls_context_only_for_wss():
     import ssl
 
-    from greeter.connection import tls_context
+    from tvagent.connection import tls_context
 
     assert tls_context("ws://127.0.0.1:7878/ws") is None
     with pytest.raises(ValueError):
@@ -282,7 +282,7 @@ PIN = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"  # sha2
 
 
 def test_pins_split_from_the_url():
-    from greeter.connection import split_pin
+    from tvagent.connection import split_pin
 
     assert split_pin("wss://h:1/ws") == ("wss://h:1/ws", None)
     assert split_pin(f"wss://10.0.0.2:7878/ws#sha256={PIN}") == ("wss://10.0.0.2:7878/ws", PIN)
@@ -298,7 +298,7 @@ def test_a_pinned_url_leaves_the_check_to_the_pin():
     import ssl
     from types import SimpleNamespace
 
-    from greeter.connection import CertificateMismatch, check_pin, tls_context
+    from tvagent.connection import CertificateMismatch, check_pin, tls_context
 
     ctx = tls_context(f"wss://192.168.1.20:7878/ws#sha256={PIN}", ca_file="ignored.pem")
     assert ctx.verify_mode == ssl.CERT_NONE and not ctx.check_hostname

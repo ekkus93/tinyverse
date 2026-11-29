@@ -10,10 +10,10 @@ import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-from . import protocol
-from .policy import Memory
+from tvagent import protocol
+from tvagent.policy import Memory
 from .tools import TOOL_SCHEMAS, ToolBox, ToolError
-from .world import WorldState
+from tvagent.world import WorldState
 
 log = logging.getLogger(__name__)
 

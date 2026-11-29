@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 #: replyTo resolves the request.
 REPLY_BODIES = {
     "error", "ack", "pong", "observation", "chatMessage", "chatHistory",
-    "objectCreated", "objectUpdated", "objectDeleted", "avatarUpdated",
+    "objectCreated", "objectUpdated", "objectDeleted", "avatarUpdated", "scriptInfo",
 }
 
 #: Handshake refusals that retrying cannot fix.
