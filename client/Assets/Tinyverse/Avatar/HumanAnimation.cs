@@ -22,14 +22,16 @@ namespace Tinyverse.Avatars
         Fall,
         SwimIdle,
         SwimForward,
+        /// <summary>Sitting on a seat: our own clip (Editor/SitClipAuthor.cs), hips at the seat point.</summary>
+        Sit,
     }
 
     /// <summary>What a human figure should be doing: a weight per clip (summing to 1) and the playback rates.</summary>
     public struct HumanAnimationTargets
     {
-        public const int ClipCount = 9;
+        public const int ClipCount = 10;
 
-        public float Idle, Walk, Jog, Sprint, Hover, FlyForward, Fall, SwimIdle, SwimForward;
+        public float Idle, Walk, Jog, Sprint, Hover, FlyForward, Fall, SwimIdle, SwimForward, Sit;
 
         /// <summary>Playback rate of each stride clip (1 = as authored), so feet roughly match the ground speed.</summary>
         public float WalkRate, JogRate, SprintRate, FlyRate, SwimRate;
@@ -48,6 +50,7 @@ namespace Tinyverse.Avatars
                     case HumanClip.FlyForward: return FlyForward;
                     case HumanClip.SwimIdle: return SwimIdle;
                     case HumanClip.SwimForward: return SwimForward;
+                    case HumanClip.Sit: return Sit;
                     default: return Fall;
                 }
             }
@@ -70,6 +73,7 @@ namespace Tinyverse.Avatars
                 case HumanClip.FlyForward: t.FlyForward = 1f; break;
                 case HumanClip.SwimIdle: t.SwimIdle = 1f; break;
                 case HumanClip.SwimForward: t.SwimForward = 1f; break;
+                case HumanClip.Sit: t.Sit = 1f; break;
                 default: t.Fall = 1f; break;
             }
             return t;
@@ -93,7 +97,7 @@ namespace Tinyverse.Avatars
 
         public override string ToString() =>
             $"idle {Idle:0.00} walk {Walk:0.00}@{WalkRate:0.00} jog {Jog:0.00}@{JogRate:0.00} sprint {Sprint:0.00}@{SprintRate:0.00} " +
-            $"hover {Hover:0.00} fly {FlyForward:0.00} fall {Fall:0.00} swim {SwimIdle:0.00}/{SwimForward:0.00}@{SwimRate:0.00}";
+            $"hover {Hover:0.00} fly {FlyForward:0.00} fall {Fall:0.00} swim {SwimIdle:0.00}/{SwimForward:0.00}@{SwimRate:0.00} sit {Sit:0.00}";
     }
 
     /// <summary>
@@ -101,8 +105,9 @@ namespace Tinyverse.Avatars
     /// horizontal speed, each clip played at a rate that keeps the feet near the ground speed. With the server's
     /// limits, walking (4 m/s) is mostly a light jog and running (8 m/s) a sprint; slower movement walks. Flying
     /// blends hovering and flying forward by speed; falling has its own clip; in open water (see
-    /// <see cref="AvatarWater"/>) an avatar that is not flying treads water or swims forward by speed. Works the
-    /// same for the local avatar and for remote ones (from their replicated velocity and hint).
+    /// <see cref="AvatarWater"/>) an avatar that is not flying treads water or swims forward by speed. A seated
+    /// avatar (on a seat, or with the hint "sit") sits, whatever else it reports. Works the same for the local
+    /// avatar and for remote ones (from their replicated velocity, hint and seat).
     /// </summary>
     public static class HumanAnimationLogic
     {
@@ -118,10 +123,16 @@ namespace Tinyverse.Avatars
         /// <summary>
         /// The animation for <paramref name="hint"/> and <paramref name="velocity"/>. <paramref name="inWater"/>: the
         /// avatar is in open water, so unless it flies it swims (the hint "swim" means the same).
+        /// <paramref name="seated"/>: it sits on a seat (the hint "sit" means the same), which wins over everything.
         /// </summary>
-        public static HumanAnimationTargets Choose(string hint, Vector3 velocity, bool inWater = false)
+        public static HumanAnimationTargets Choose(string hint, Vector3 velocity, bool inWater = false, bool seated = false)
         {
             var t = new HumanAnimationTargets { WalkRate = 1f, JogRate = 1f, SprintRate = 1f, FlyRate = 1f, SwimRate = 1f };
+            if (seated || hint == AvatarAnimations.Sit)
+            {
+                t.Sit = 1f;
+                return t;
+            }
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             if (float.IsNaN(speed) || float.IsInfinity(speed)) speed = 0f;
             hint = string.IsNullOrEmpty(hint) ? AvatarAnimations.Idle : hint;
@@ -217,6 +228,9 @@ namespace Tinyverse.Avatars
         /// <summary>The share of the swimming clips last frame, 0..1.</summary>
         public float SwimShare => swimShare;
 
+        /// <summary>The weight of the sitting clip last frame, 0..1.</summary>
+        public float SitShare => weights[(int)HumanClip.Sit];
+
         /// <summary>
         /// How far the figure must be moved up (negative: down) so the swimming clips are drawn at the depth they
         /// were authored at, in human scales: undoes the lift of the flying clips they share assets with.
@@ -262,7 +276,8 @@ namespace Tinyverse.Avatars
             for (int i = 0; i < c.Length; i++)
             {
                 playables[i] = AnimationClipPlayable.Create(graph, c[i]);
-                playables[i].SetApplyFootIK(true);
+                // The sitting clip is a pure muscle pose: its feet hang where the legs put them on every body.
+                playables[i].SetApplyFootIK(i != (int)HumanClip.Sit);
                 playables[i].SetSpeed(0); // times are set by hand each frame
                 graph.Connect(playables[i], 0, mixer, i);
             }
@@ -315,6 +330,7 @@ namespace Tinyverse.Avatars
             Advance(HumanClip.Fall, dt);
             Advance(HumanClip.SwimIdle, dt);
             Advance(HumanClip.SwimForward, dt * targets.SwimRate);
+            Advance(HumanClip.Sit, dt);
             for (var s = HumanClip.Walk; s <= HumanClip.Sprint; s++)
                 times[(int)s] = stridePhase * clips[(int)s].length;
             for (int i = 0; i < playables.Length; i++) playables[i].SetTime(times[i]);

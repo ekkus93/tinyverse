@@ -87,6 +87,7 @@
                         <ui:Label class="tv-inspector__key" />
                         <ui:Toggle name="inspectorSolid" text="Solid" class="tv-inspector__flag" />
                         <ui:Toggle name="inspectorLocked" text="Locked" class="tv-inspector__flag" />
+                        <ui:Toggle name="inspectorSeat" text="Seat" tooltip="Avatars can sit on it: a click outside build mode sits." class="tv-inspector__flag" />
                     </ui:VisualElement>
                     <ui:VisualElement class="tv-row tv-inspector__actions">
                         <ui:Button name="inspectorDuplicate" class="tv-inspector__action">

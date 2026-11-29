@@ -165,6 +165,7 @@ namespace Tinyverse.UI.Tests
             Assert.That(B.ScaleFields.Field(2).value, Is.EqualTo("0.1"));
             Assert.That(B.SolidToggle.value, Is.True);
             Assert.That(B.LockedToggle.value, Is.False);
+            Assert.That(B.SeatToggle.value, Is.False);
             Assert.That(B.OwnerText, Is.EqualTo("Ada"));
             Assert.That(B.IdText, Is.EqualTo("#4242"));
             Assert.That(B.Shape, Is.EqualTo(ShapeKind.Wedge));
@@ -228,6 +229,34 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void TheSeatCheckboxSitsNextToSolidAndLocked()
+        {
+            var seated = Sample;
+            seated.Seat = true;
+            B.SetSelection(seated);
+            Assert.That(B.SeatToggle.value, Is.True, "shows the selected object's flag");
+            Assert.That(B.SeatToggle.text, Is.EqualTo("Seat"));
+            Assert.That(B.SeatToggle.parent, Is.SameAs(B.SolidToggle.parent), "in the row with Solid and Locked");
+            Assert.That(B.SeatToggle.enabledSelf, Is.True);
+
+            var seat = new List<bool>();
+            var solid = new List<bool>();
+            B.SeatChanged += seat.Add;
+            B.SolidChanged += solid.Add;
+            Change(B.SeatToggle, false);
+            Assert.That(seat, Is.EqualTo(new[] { false }));
+            Assert.That(solid, Is.Empty);
+            Assert.That(B.Selection.Seat, Is.False);
+            Change(B.SeatToggle, true);
+            Assert.That(seat, Is.EqualTo(new[] { false, true }));
+
+            // Showing another object sets the box without raising anything.
+            B.SetSelection(Sample);
+            Assert.That(B.SeatToggle.value, Is.False);
+            Assert.That(seat.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void BadNumbersRevertWithoutEvents()
         {
             B.SetSelection(Sample);
@@ -250,6 +279,7 @@ namespace Tinyverse.UI.Tests
             Assert.That(B.PositionFields.Field(0).isReadOnly, Is.True);
             Assert.That(B.ScaleFields.IsReadOnly, Is.True);
             Assert.That(B.SolidToggle.enabledSelf, Is.False);
+            Assert.That(B.SeatToggle.enabledSelf, Is.False);
             Assert.That(B.DeleteButton.enabledSelf, Is.False);
             Assert.That(Shown(B.Root.Q("inspectorReadOnly")), Is.True);
 

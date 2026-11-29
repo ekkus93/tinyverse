@@ -177,10 +177,12 @@ namespace Tinyverse.Bootstrap
                 Yaw = t.Yaw,
                 Velocity = ToVector3(t.Velocity),
                 Mode = ToMoveKind(t.MoveMode),
-                Animation = string.IsNullOrEmpty(t.Animation) ? AvatarAnimations.Idle : t.Animation,
+                Animation = string.IsNullOrEmpty(t.Animation) ? (t.SeatedOn != 0 ? AvatarAnimations.Sit : AvatarAnimations.Idle) : t.Animation,
+                SeatedOn = t.SeatedOn,
             };
         }
 
+        /// <summary>The own avatar's report. <see cref="AvatarPose.SeatedOn"/> is left out: the server sets it, and ignores it in AvatarState.</summary>
         public static P.AvatarTransform ToProto(AvatarPose p) => new P.AvatarTransform
         {
             Position = ToProto(p.Position),
@@ -308,6 +310,7 @@ namespace Tinyverse.Bootstrap
                 Color = s.Color == null ? Color.white : ToColor(s.Color),
                 Solid = s.Solid,
                 Locked = s.Locked,
+                Seat = s.Seat,
                 Text = s.Text ?? "",
                 Scripted = o.Scripted,
                 Touchable = o.Touchable,
@@ -329,6 +332,7 @@ namespace Tinyverse.Bootstrap
             Material = ToProto(d.Material),
             Solid = d.Solid,
             Locked = d.Locked,
+            Seat = d.Seat,
             Text = d.Text ?? "",
         };
 
@@ -345,6 +349,7 @@ namespace Tinyverse.Bootstrap
             if (current.Material != next.Material) u.Material = ToProto(next.Material);
             if (current.Solid != next.Solid) u.Solid = next.Solid;
             if (current.Locked != next.Locked) u.Locked = next.Locked;
+            if (current.Seat != next.Seat) u.Seat = next.Seat;
             if ((current.Text ?? "") != (next.Text ?? "")) u.Text = next.Text ?? "";
             return u;
         }
@@ -362,6 +367,7 @@ namespace Tinyverse.Bootstrap
             Material = ToProto(d.Material),
             Solid = d.Solid,
             Locked = d.Locked,
+            Seat = d.Seat,
             Text = d.Text ?? "",
         };
 

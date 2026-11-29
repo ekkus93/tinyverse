@@ -107,6 +107,161 @@ namespace Tinyverse.Avatars.Editor
             Debug.Log("[AvatarGallery] wrote " + outDir);
         }
 
+        /// <summary>
+        /// Review images of sitting: every figure seated on a chair-height box (0.45 m) from the front and the side,
+        /// two on a bench side by side, seats of other heights (0.3 m and a 0.75 m stool), close-ups of the hands and
+        /// hips, and every hair style seated.
+        /// <code>Unity -batchmode -projectPath client -executeMethod Tinyverse.Avatars.Editor.AvatarGallery.RenderSit -galleryOut DIR</code>
+        /// </summary>
+        public static void RenderSit()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-galleryOut");
+            outDir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Logs/sit-review";
+            Directory.CreateDirectory(outDir);
+            var before = HumanCatalog.Style;
+            try
+            {
+                SetUpScene();
+                SitShots();
+            }
+            finally
+            {
+                HumanCatalog.Style = before;
+                Clear();
+            }
+            Debug.Log("[AvatarGallery] wrote " + outDir);
+        }
+
+        /// <summary>A box seat: its top at <paramref name="height"/>, centred on <paramref name="centre"/> (x, z), with a back if asked.</summary>
+        private static void Seat(Vector3 centre, float height, float width, float depth, float yaw, bool back, Color color)
+        {
+            var root = new GameObject("Seat");
+            root.transform.SetPositionAndRotation(new Vector3(centre.x, 0f, centre.z), Quaternion.Euler(0f, yaw, 0f));
+            spawned.Add(root);
+            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            mat.SetColor("_BaseColor", color);
+            void Part(Vector3 c, Vector3 size)
+            {
+                var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                b.transform.SetParent(root.transform, false);
+                b.transform.localPosition = c;
+                b.transform.localScale = size;
+                b.GetComponent<Renderer>().sharedMaterial = mat;
+            }
+            Part(new Vector3(0f, height * 0.5f, 0f), new Vector3(width, height, depth));
+            if (back) Part(new Vector3(0f, height + 0.4f, -depth * 0.5f - 0.03f), new Vector3(width, 0.8f, 0.06f));
+        }
+
+        /// <summary>A figure seated on the seat point <paramref name="seatTop"/> (the middle of a seat's top), facing <paramref name="yaw"/>.</summary>
+        private static HumanFigure Seated(AvatarStyle style, string preset, Vector3 seatTop, float yaw, float seconds = 1.5f, string hair = "", Color? hairColor = null)
+        {
+            var f = Figure(style, preset, seatTop, yaw, null, hair, hairColor);
+            var pose = new AvatarPose(seatTop, yaw, Vector3.zero, MoveKind.Walk, AvatarAnimations.Sit) { SeatedOn = 1 };
+            int frames = Mathf.Max(1, Mathf.RoundToInt(seconds * 60f));
+            for (int k = 0; k < frames; k++) f.Animate(pose, 1f / 60f);
+            return f;
+        }
+
+        private static void SitShots()
+        {
+            var wood = new Color(0.55f, 0.38f, 0.24f);
+            var everyone = new List<(AvatarStyle, string)>(Everyone());
+            var measures = new System.Text.StringBuilder("[AvatarGallery] seated measurements (seat top 0.45 m):\n");
+
+            // 1. Line-up on chairs, front and side.
+            for (int i = 0; i < everyone.Count; i++)
+            {
+                var c = new Vector3((i - (everyone.Count - 1) * 0.5f) * 1.0f, 0f, 0f);
+                Seat(c, 0.45f, 0.45f, 0.45f, 180f, true, wood);
+                Seated(everyone[i].Item1, everyone[i].Item2, c + Vector3.up * 0.45f, 180f, 1.5f + 0.7f * i);
+            }
+            Shoot("sit-lineup-front", new Vector3(0f, 1.0f, -6.0f), new Vector3(0f, 0.7f, 0f), 40f);
+            Shoot("sit-lineup-front-low", new Vector3(0f, 0.45f, -5.0f), new Vector3(0f, 0.6f, 0f), 45f);
+            Clear();
+            for (int i = 0; i < everyone.Count; i++)
+            {
+                var c = new Vector3((i - (everyone.Count - 1) * 0.5f) * 1.25f, 0f, 0f);
+                Seat(c, 0.45f, 0.45f, 0.45f, 90f, true, wood);
+                Seated(everyone[i].Item1, everyone[i].Item2, c + Vector3.up * 0.45f, 90f, 1.5f + 0.7f * i);
+            }
+            Shoot("sit-lineup-side", new Vector3(0f, 0.8f, -7.5f), new Vector3(0f, 0.7f, 0f), 45f);
+            Clear();
+
+            // 2. Each figure alone, front, side, three-quarter and the hands, close.
+            foreach (var (style, preset) in everyone)
+            {
+                Seat(Vector3.zero, 0.45f, 0.45f, 0.45f, 180f, true, wood);
+                var fig = Seated(style, preset, Vector3.up * 0.45f, 180f);
+                Measure(fig, $"{style} {preset}", 0.45f, measures);
+                Shoot($"sit-{style}-{preset}-front", new Vector3(0f, 0.9f, -2.4f), new Vector3(0f, 0.7f, 0f), 45f, 900, 900);
+                Shoot($"sit-{style}-{preset}-side", new Vector3(-2.4f, 0.8f, 0f), new Vector3(0f, 0.7f, -0.1f), 45f, 900, 900);
+                Shoot($"sit-{style}-{preset}-34", new Vector3(-1.4f, 1.3f, -1.6f), new Vector3(0f, 0.65f, -0.1f), 45f, 900, 900);
+                Shoot($"sit-{style}-{preset}-hands", new Vector3(-0.5f, 1.25f, -0.9f), new Vector3(0f, 0.55f, -0.15f), 40f, 900, 900);
+                Clear();
+            }
+
+            // 3. A bench with two people, front and side.
+            foreach (var (a, b) in new[] { ((AvatarStyle.Modern, HumanCatalog.Masculine), (AvatarStyle.Modern, HumanCatalog.Feminine)),
+                                           ((AvatarStyle.Modern, HumanCatalog.MasculineHeavy), (AvatarStyle.Modern, HumanCatalog.FeminineSlim)),
+                                           ((AvatarStyle.Classic, HumanCatalog.Masculine), (AvatarStyle.Classic, HumanCatalog.Feminine)) })
+            {
+                Seat(Vector3.zero, 0.45f, 1.6f, 0.45f, 180f, false, wood);
+                Seated(a.Item1, a.Item2, new Vector3(-0.35f, 0.45f, 0f), 180f, 1.5f);
+                Seated(b.Item1, b.Item2, new Vector3(0.35f, 0.45f, 0f), 180f, 4.1f);
+                Shoot($"bench-{a.Item1}-{a.Item2}-{b.Item2}-front", new Vector3(0.3f, 1.0f, -3.2f), new Vector3(0f, 0.7f, 0f), 45f);
+                Shoot($"bench-{a.Item1}-{a.Item2}-{b.Item2}-side", new Vector3(-3.2f, 0.9f, -0.4f), new Vector3(0f, 0.7f, 0f), 45f);
+                Clear();
+            }
+
+            // 4. Seat heights: a low 0.3 m seat, the chair, a 0.75 m stool.
+            var heights = new[] { 0.3f, 0.45f, 0.75f };
+            foreach (var (style, preset) in new[] { (AvatarStyle.Modern, HumanCatalog.Masculine), (AvatarStyle.Modern, HumanCatalog.FeminineSlim) })
+            {
+                for (int i = 0; i < heights.Length; i++)
+                {
+                    var c = new Vector3((i - 1) * 1.4f, 0f, 0f);
+                    Seat(c, heights[i], 0.42f, 0.42f, 90f, false, wood);
+                    Seated(style, preset, c + Vector3.up * heights[i], 90f);
+                }
+                Shoot($"heights-{style}-{preset}", new Vector3(0f, 0.9f, -5f), new Vector3(0f, 0.7f, 0f), 45f);
+                Clear();
+            }
+
+            // 5. Every hair style seated, both modern genders and classic.
+            foreach (var (style, preset) in new[] { (AvatarStyle.Modern, HumanCatalog.Masculine), (AvatarStyle.Modern, HumanCatalog.Feminine), (AvatarStyle.Classic, HumanCatalog.Feminine) })
+            {
+                var hairs = HumanCatalog.HairStyles;
+                var colors = new[] { Hex("#2c1f17"), Hex("#6e4a2e"), Hex("#c9a36a"), Hex("#151210"), Hex("#8f3c1e"), Hex("#4a3122") };
+                for (int i = 0; i < hairs.Count; i++)
+                {
+                    var c = new Vector3((i - (hairs.Count - 1) * 0.5f) * 0.8f, 0f, 0f);
+                    Seat(c, 0.45f, 0.45f, 0.45f, 160f, true, wood);
+                    Seated(style, preset, c + Vector3.up * 0.45f, 160f, 1.5f, hairs[i].Id, colors[i % colors.Length]);
+                }
+                Shoot($"sit-hair-{style}-{preset}", new Vector3(0f, 1.3f, -3.6f), new Vector3(0f, 0.8f, 0f), 50f);
+                Shoot($"sit-hair-back-{style}-{preset}", new Vector3(0f, 1.6f, 3.0f), new Vector3(0f, 0.9f, 0f), 50f);
+                Clear();
+            }
+            Debug.Log(measures.ToString());
+        }
+
+        /// <summary>Logs where a seated figure's flesh meets the seat and how its hands rest on its thighs.</summary>
+        private static void Measure(HumanFigure f, string label, float seatTop, System.Text.StringBuilder log)
+        {
+            var scratch = new Mesh();
+            var rs = new List<SkinnedMeshRenderer>();
+            foreach (var r in f.Renderers) if (r is SkinnedMeshRenderer smr) rs.Add(smr);
+            foreach (var smr in rs) smr.forceMatrixRecalculationPerRender = true;
+            float contact = SeatedMeasure.SeatContact(f.Animator, rs, scratch) - seatTop;
+            float l = SeatedMeasure.HandOnThigh(f.Animator, rs, true, scratch);
+            float r2 = SeatedMeasure.HandOnThigh(f.Animator, rs, false, scratch);
+            var hips = f.CurrentHipJoints;
+            log.AppendLine($"{label}: flesh under the hips {contact * 100f:0.0} cm from the seat (clearance {f.SeatClearance:0.000}), " +
+                           $"hands over thighs {l * 100f:0.0} / {r2 * 100f:0.0} cm, hip joints {hips:F3}, lowest {f.LowestPoint(scratch):0.000}");
+            Object.DestroyImmediate(scratch);
+        }
+
         private static void FlightShots()
         {
             // Each figure, side view from low down so any gap under the body (or limbs through the ground) shows.

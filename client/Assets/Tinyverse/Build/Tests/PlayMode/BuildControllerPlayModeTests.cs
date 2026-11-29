@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Tinyverse.World;
 using UnityEngine;
@@ -822,6 +823,51 @@ namespace Tinyverse.Building.Tests
             c.Redo();
             reg.TryGet(1, out now);
             Assert.That(now.Name, Is.EqualTo("gate"));
+        }
+
+        [UnityTest]
+        public IEnumerator TheSeatFlagIsAnEditThatUndoesRedoesAndIsDuplicated()
+        {
+            reg.Upsert(Box(1, new Vector3(0, 0.5f, 0)));
+            c.Select(1);
+            reg.TryGet(1, out var d);
+            var e = d;
+            e.Seat = true;
+            c.SetSelectedData(e);
+            Assert.That(server.Updates.Count, Is.EqualTo(1), "the Seat checkbox is an edit like Solid");
+            Assert.That(server.Updates[0].data.Seat, Is.True);
+            reg.TryGet(1, out var now);
+            Assert.That(now.Seat, Is.True);
+            Assert.That(c.CanUndo, Is.True);
+
+            c.SetSelectedData(now);
+            Assert.That(server.Updates.Count, Is.EqualTo(1), "setting the same value again sends nothing");
+
+            c.Undo();
+            yield return null;
+            reg.TryGet(1, out now);
+            Assert.That(now.Seat, Is.False, "undo");
+            Assert.That(server.Updates.Last().data.Seat, Is.False);
+            c.Redo();
+            yield return null;
+            reg.TryGet(1, out now);
+            Assert.That(now.Seat, Is.True, "redo");
+
+            // A copy of a seat is a seat.
+            input.Ctrl = true;
+            input.Tap(BuildKeys.D);
+            yield return null;
+            input.Ctrl = false;
+            Assert.That(server.Creates.Count, Is.EqualTo(1));
+            Assert.That(server.Creates[0].data.Seat, Is.True);
+
+            // Deleting a seat and undoing it brings back a seat.
+            c.Select(1);
+            c.DeleteSelection();
+            Assert.That(reg.Contains(1), Is.False);
+            c.Undo();
+            yield return null;
+            Assert.That(server.Creates.Last().data.Seat, Is.True, "recreated as a seat");
         }
 
         [UnityTest]

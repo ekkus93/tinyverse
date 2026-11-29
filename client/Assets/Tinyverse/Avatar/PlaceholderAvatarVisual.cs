@@ -27,12 +27,21 @@ namespace Tinyverse.Avatars
         private Material bodyMaterial, legMaterial, skinMaterial, hairMaterial, eyeMaterial;
         private Renderer[] renderers;
         private NameTag nameTag;
-        private float phase, lean, armSwing, legSwing, bob, armSpread, legSpread, legTrail;
+        private float phase, lean, armSwing, legSwing, bob, armSpread, legSpread, legTrail, sit;
         private bool visible = true;
 
         public Transform Root => transform;
         public float Height => TotalHeight;
         public NameTag NameTag => nameTag;
+
+        /// <summary>How far into the sitting pose the figure is, 0..1.</summary>
+        public float SitShare => sit;
+
+        /// <summary>Height of the hip pivots above the avatar's position as drawn now, metres.</summary>
+        public float CurrentHipHeight => body.localPosition.y + HipHeight;
+
+        /// <summary>Hip pivots this far above the seat point when sitting, metres (half a leg's thickness).</summary>
+        public const float SeatClearance = 0.08f;
 
         /// <summary>Builds the placeholder as a child of the avatar root.</summary>
         public static IAvatarVisual Create(Transform avatarRoot) => Build(avatarRoot, "Visual", withNameTag: true);
@@ -177,6 +186,8 @@ namespace Tinyverse.Avatars
             }
 
             float k = dt > 0f ? 1f - Mathf.Exp(-8f * dt) : 1f;
+            sit = Mathf.Lerp(sit, pose.IsSeated ? 1f : 0f, k);
+            if (pose.IsSeated) { tLean = 0f; tArm = 0f; tLeg = 0f; tBob = 0.004f; tArmSpread = 4f; tLegSpread = 4f; tTrail = 0f; }
             lean = Mathf.Lerp(lean, tLean, k);
             armSwing = Mathf.Lerp(armSwing, tArm, k);
             legSwing = Mathf.Lerp(legSwing, tLeg, k);
@@ -193,15 +204,20 @@ namespace Tinyverse.Avatars
             // One stride cycle = phase 0…2π; s > 0 puts the left leg forward and the right arm forward.
             float s = Mathf.Sin(phase);
             float lift = striding ? Mathf.Abs(Mathf.Cos(phase)) * bob : (Mathf.Sin(phase * 2f) * 0.5f + 0.5f) * bob;
-            body.localPosition = new Vector3(0f, lift, 0f);
+            // Sitting: the hips come down onto the seat point, the legs point forward, the hands rest on the thighs.
+            body.localPosition = new Vector3(0f, lift - sit * (HipHeight - SeatClearance), -0.08f * sit);
             body.localRotation = Quaternion.Euler(lean, 0f, 0f);
             // About X, a negative angle swings a hanging limb forward.
-            leftLeg.localRotation = Quaternion.Euler(-s * legSwing + legTrail, 0f, -legSpread);
-            rightLeg.localRotation = Quaternion.Euler(s * legSwing + legTrail, 0f, legSpread);
-            leftArm.localRotation = Quaternion.Euler(s * armSwing, 0f, -armSpread);
-            rightArm.localRotation = Quaternion.Euler(-s * armSwing, 0f, armSpread);
+            leftLeg.localRotation = Quaternion.Euler(-s * legSwing + legTrail - 88f * sit, 0f, -legSpread);
+            rightLeg.localRotation = Quaternion.Euler(s * legSwing + legTrail - 88f * sit, 0f, legSpread);
+            leftArm.localRotation = Quaternion.Euler(s * armSwing - 38f * sit, 0f, -armSpread);
+            rightArm.localRotation = Quaternion.Euler(-s * armSwing - 38f * sit, 0f, armSpread);
             head.localRotation = Quaternion.Euler(-lean * 0.6f, 0f, 0f);
+            if (nameTag != null) nameTag.AnchorHeight = TotalHeight + 0.2f - SitDrop;
         }
+
+        /// <summary>How far the head is lowered by sitting, metres.</summary>
+        public float SitDrop => sit * (HipHeight - SeatClearance);
 
         public void Destroy()
         {

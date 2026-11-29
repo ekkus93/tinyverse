@@ -19,6 +19,18 @@ namespace Tinyverse.Avatars
         /// <summary>Height of the orbit pivot above the target, metres (about the eyes).</summary>
         public float PivotHeight { get; set; } = 1.6f;
 
+        /// <summary>How much lower the pivot is while the followed avatar sits, metres (about the seated eyes).</summary>
+        public float SeatedPivotDrop { get; set; } = 0.5f;
+
+        /// <summary>
+        /// While the followed avatar sits, obstacles this close behind the pivot do not pull the camera in, metres: the
+        /// back of the chair it sits on would otherwise put the view in first person.
+        /// </summary>
+        public float SeatedIgnoreNear { get; set; } = 0.6f;
+
+        /// <summary>The pivot height in use now: <see cref="PivotHeight"/>, lowered while the followed avatar sits.</summary>
+        public float CurrentPivotHeight => PivotHeight - (followed != null && followed.IsSeated ? SeatedPivotDrop : 0f);
+
         /// <summary>Heading of the camera, degrees, clockwise seen from above.</summary>
         public float Yaw { get; set; }
 
@@ -125,7 +137,7 @@ namespace Tinyverse.Avatars
         public void SnapToTarget()
         {
             if (Target == null) return;
-            pivot = Target.position + Vector3.up * PivotHeight;
+            pivot = Target.position + Vector3.up * CurrentPivotHeight;
             pivotVelocity = Vector3.zero;
             zoomDistance = Distance;
             initialised = true;
@@ -227,7 +239,7 @@ namespace Tinyverse.Avatars
         private void Apply(bool snap)
         {
             float dt = Time.deltaTime;
-            var pivotTarget = Target.position + Vector3.up * PivotHeight;
+            var pivotTarget = Target.position + Vector3.up * CurrentPivotHeight;
             if (snap || (pivotTarget - pivot).sqrMagnitude > 100f)
             {
                 pivot = pivotTarget;
@@ -265,10 +277,12 @@ namespace Tinyverse.Avatars
             if (distance <= 0.01f) return distance;
             int n = Physics.SphereCastNonAlloc(from, CollisionRadius, direction, hits, distance, CollisionMask, QueryTriggerInteraction.Ignore);
             float best = distance;
+            float ignoreNear = followed != null && followed.IsSeated ? SeatedIgnoreNear : 0f;
             for (int i = 0; i < n; i++)
             {
                 var h = hits[i];
                 if (h.collider == null) continue;
+                if (h.distance < ignoreNear) continue;
                 if (Target != null && h.collider.transform.IsChildOf(Target)) continue;
                 if (h.distance <= 0f && h.point == Vector3.zero) continue; // started inside: ignore
                 if (h.distance < best) best = h.distance;

@@ -20,6 +20,7 @@ namespace Tinyverse.Bootstrap
     /// --demo-swim                                           from the shore: swim, fly low over the water, hover, land
     /// --demo-build                                          place a row of prims and show the build tools
     /// --demo-script                                         (house template) open the front door, then show and break its script
+    /// --demo-sit                                            walk to the nearest seat, sit on it, stand up again
     /// --token-file &lt;file&gt;                                  with --connect: join with the token in that file (an owner.token)
     /// --fresh-profile &lt;dir&gt;                                use this instead of persistentDataPath
     /// </code>
@@ -42,6 +43,7 @@ namespace Tinyverse.Bootstrap
         public bool DemoSwim;
         public bool DemoBuild;
         public bool DemoScript;
+        public bool DemoSit;
         public string TokenFile;
         public string ProfileDirectory;
 
@@ -97,6 +99,7 @@ namespace Tinyverse.Bootstrap
                     case "--demo-swim": c.DemoSwim = true; break;
                     case "--demo-build": c.DemoBuild = true; break;
                     case "--demo-script": c.DemoScript = true; break;
+                    case "--demo-sit": c.DemoSit = true; break;
                     case "--token-file": c.TokenFile = Next(); break;
                     case "--fresh-profile": c.ProfileDirectory = Next(); break;
                 }

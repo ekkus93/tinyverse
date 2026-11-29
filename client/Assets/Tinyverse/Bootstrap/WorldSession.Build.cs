@@ -94,6 +94,7 @@ namespace Tinyverse.Bootstrap
             UIOn<Action<Vector3>>(h => panel.ScaleChanged += h, h => panel.ScaleChanged -= h, v => EditSelected(d => d.Scale = v));
             UIOn<Action<bool>>(h => panel.SolidChanged += h, h => panel.SolidChanged -= h, v => EditSelected(d => d.Solid = v));
             UIOn<Action<bool>>(h => panel.LockedChanged += h, h => panel.LockedChanged -= h, v => EditSelected(d => d.Locked = v));
+            UIOn<Action<bool>>(h => panel.SeatChanged += h, h => panel.SeatChanged -= h, v => EditSelected(d => d.Seat = v));
             UIOn<Action>(h => panel.DuplicateRequested += h, h => panel.DuplicateRequested -= h, () => build.DuplicateSelection());
             UIOn<Action>(h => panel.DeleteRequested += h, h => panel.DeleteRequested -= h, () => build.DeleteSelection());
             UIOn<Action>(h => panel.UndoRequested += h, h => panel.UndoRequested -= h, () => build.Undo());
@@ -127,6 +128,7 @@ namespace Tinyverse.Bootstrap
             public Vector3 Scale { set => Data.Scale = value; }
             public bool Solid { set => Data.Solid = value; }
             public bool Locked { set => Data.Locked = value; }
+            public bool Seat { set => Data.Seat = value; }
         }
 
         void BuildWelcomed(P.Welcome w)
@@ -178,6 +180,7 @@ namespace Tinyverse.Bootstrap
                 Material = ProtoConvert.ToUI(d.Material),
                 Solid = d.Solid,
                 Locked = d.Locked,
+                Seat = d.Seat,
                 OwnerName = OwnerName(d.OwnerId),
                 Text = d.Text ?? "",
             }, Permissions.CanEdit(Role, UserId, d.OwnerId, d.Locked));

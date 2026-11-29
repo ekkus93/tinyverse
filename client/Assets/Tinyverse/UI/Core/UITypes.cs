@@ -159,6 +159,8 @@ namespace Tinyverse.UI
         public MaterialKind Material;
         public bool Solid;
         public bool Locked;
+        /// <summary>Avatars can sit on it.</summary>
+        public bool Seat;
         public string OwnerName;
         /// <summary>Floating text drawn above the object; null or empty for none.</summary>
         public string Text;
