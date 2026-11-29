@@ -109,48 +109,95 @@ namespace Tinyverse.World
 
         // -------------------------------------------------------------- hover outline
 
-        /// <summary>Soft band of the hover outline (sRGB): a pale blue-white, distinct from the selection's amber.</summary>
-        public static readonly Color HoverOutlineColor = new Color(0.78f, 0.93f, 1f, 1f);
+        /// <summary>
+        /// The hover outline's band (sRGB): a light sky blue, distinct from the selection's amber, bright enough to
+        /// stand out on dark objects; the dark lines on both sides of it carry it on light ones.
+        /// </summary>
+        public static readonly Color HoverOutlineColor = new Color(0.45f, 0.86f, 1f, 1f);
+
+        /// <summary>The translucent dark rim outside the hover band.</summary>
+        public static readonly Color HoverOutlineRimColor = new Color(0.02f, 0.04f, 0.08f, 0.6f);
+
+        /// <summary>The hover outline's layers, in draw order. The mask is the selection's.</summary>
+        public enum HoverLayer { Rim, Band, Inner }
+
+        /// <summary>Widths of the hover layers, in units of the screen-relative outline width (the selection's band is 1).</summary>
+        public const float HoverRimGrow = 2.1f, HoverBandGrow = 1.7f, HoverInnerGrow = 0.45f;
 
         /// <summary>Resource path of the hover outline's band material.</summary>
         public const string HoverOutlineResourcePath = ResourceFolder + "PrimOutlineHover";
 
+        /// <summary>Resource path of one hover layer's material.</summary>
+        public static string HoverOutlineLayerPath(HoverLayer layer) =>
+            layer == HoverLayer.Band ? HoverOutlineResourcePath : HoverOutlineResourcePath + layer;
+
         static Material[] hoverOutline;
 
         /// <summary>
-        /// The shared materials of the hover outline renderer, in draw order: the selection's mask, a softer and
-        /// narrower pale band, and the selection's dark inner line. Never modify or destroy them.
+        /// The shared materials of the hover outline renderer, in draw order: the selection's mask, a translucent
+        /// dark rim, the light band and a dark inner line, so a hovered object reads on light and dark surroundings.
+        /// Never modify or destroy them.
         /// </summary>
         public static Material[] GetHoverOutlineMaterials()
         {
-            if (hoverOutline != null && hoverOutline[1] != null && hoverOutline[0] != null) return hoverOutline;
+            if (hoverOutline != null && System.Array.TrueForAll(hoverOutline, m => m != null)) return hoverOutline;
             var sel = GetOutlineMaterials();
-            var band = Resources.Load<Material>(HoverOutlineResourcePath);
-            if (band == null)
+            var layers = (HoverLayer[])System.Enum.GetValues(typeof(HoverLayer));
+            hoverOutline = new Material[layers.Length + 1];
+            hoverOutline[0] = sel[(int)OutlineLayer.Mask];
+            foreach (var layer in layers)
             {
-                Debug.LogError($"[World] material {HoverOutlineResourcePath} missing from Resources; building one at runtime");
-                var shader = Shader.Find(OutlineShaderName);
-                band = new Material(shader != null ? shader : Shader.Find("Universal Render Pipeline/Unlit")) { name = "PrimOutlineHover (runtime)" };
-                ConfigureHoverOutline(band);
+                string path = HoverOutlineLayerPath(layer);
+                var m = Resources.Load<Material>(path);
+                if (m == null)
+                {
+                    Debug.LogError($"[World] material {path} missing from Resources; building one at runtime");
+                    var shader = Shader.Find(OutlineShaderName);
+                    m = new Material(shader != null ? shader : Shader.Find("Universal Render Pipeline/Unlit")) { name = "PrimOutlineHover" + layer + " (runtime)" };
+                    ConfigureHoverOutline(m, layer);
+                }
+                hoverOutline[(int)layer + 1] = m;
             }
-            hoverOutline = new[] { sel[(int)OutlineLayer.Mask], band, sel[(int)OutlineLayer.Inner] };
             return hoverOutline;
         }
 
-        /// <summary>Sets a material up as the hover outline's band (asset authoring and fallback).</summary>
-        public static void ConfigureHoverOutline(Material m)
+        /// <summary>Sets a material up as one layer of the hover outline (asset authoring and fallback).</summary>
+        public static void ConfigureHoverOutline(Material m, HoverLayer layer)
         {
             ConfigureOutline(m, OutlineLayer.Outer);
-            m.SetFloat("_Grow", 0.8f);
-            m.SetColor("_OutlineColor", HoverOutlineColor);
-            m.SetColor("_PulseColor", Color.white);
-            m.SetFloat("_PulseAmount", 0.25f);
+            m.SetFloat("_MinWidth", 0.01f);
+            switch (layer)
+            {
+                case HoverLayer.Rim:
+                    m.SetFloat("_Grow", HoverRimGrow);
+                    m.SetColor("_OutlineColor", HoverOutlineRimColor);
+                    m.SetFloat("_PulseAmount", 0f);
+                    m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                    m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                    m.renderQueue = (int)RenderQueue.Transparent + 11;
+                    break;
+                case HoverLayer.Band:
+                    m.SetFloat("_Grow", HoverBandGrow);
+                    m.SetColor("_OutlineColor", HoverOutlineColor);
+                    m.SetColor("_PulseColor", new Color(0.85f, 0.97f, 1f, 1f));
+                    m.SetFloat("_PulseAmount", 0.5f);
+                    m.renderQueue = (int)RenderQueue.Transparent + 12;
+                    break;
+                case HoverLayer.Inner:
+                    m.SetFloat("_Grow", HoverInnerGrow);
+                    m.SetColor("_OutlineColor", OutlineInnerColor);
+                    m.SetFloat("_PulseAmount", 0f);
+                    m.renderQueue = (int)RenderQueue.Transparent + 13;
+                    break;
+            }
         }
 
         /// <summary>Sets a material up as one layer of the selection outline (asset authoring and fallback).</summary>
         public static void ConfigureOutline(Material m, OutlineLayer layer)
         {
             m.enableInstancing = true;
+            m.SetFloat("_SrcBlend", (float)BlendMode.One);
+            m.SetFloat("_DstBlend", (float)BlendMode.Zero);
             m.SetColor("_PulseColor", new Color(1f, 0.95f, 0.6f, 1f));
             m.SetFloat("_WidthPerMetre", 0.006f);
             m.SetFloat("_MinWidth", 0.015f);

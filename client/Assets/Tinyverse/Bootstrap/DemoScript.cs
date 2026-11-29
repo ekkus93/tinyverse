@@ -11,7 +11,8 @@ namespace Tinyverse.Bootstrap
     /// <summary>
     /// <c>--demo-script</c>, for a world made from the <c>house</c> template: walks up the garden path, points at the
     /// front door (hover outline), clicks it (the door's script slides it open), waits for it to close, then opens
-    /// build mode with the door selected so its script shows in the editor, breaks the script (an error and its
+    /// build mode with the door selected (the selection bar shows its script is running), opens its script from the
+    /// bar so it shows in the editor, breaks the script (an error and its
     /// line), and fixes it again. It needs edit rights on the door (join as the owner) for the editor steps.
     /// Raises <see cref="ShotWanted"/> at each moment worth a screenshot.
     /// </summary>
@@ -126,7 +127,27 @@ namespace Tinyverse.Bootstrap
                         session.SetBuildMode(true);
                         session.UI?.Build.ChooseTool(Tinyverse.UI.BuildTool.Select);
                         session.Build?.Select(door);
-                        editor?.SetWide(true);
+                        Next("selected");
+                    }
+                    break;
+
+                case "selected":
+                    // The panel as it first opens: the selection bar says the door has a running script.
+                    if (editor == null || session.Build == null) { Next("done"); return; }
+                    if (editor.Status == ScriptEditorStatus.Loading && InPhase < 10f) return;
+                    if (InPhase > 2.5f)
+                    {
+                        Shot("door-selected");
+                        Next("open-script");
+                    }
+                    break;
+
+                case "open-script":
+                    // After the shot has been taken: what clicking the bar's script button does.
+                    if (InPhase > 0.5f)
+                    {
+                        session.UI.Build.ShowScriptEditor();
+                        editor.SetWide(true);
                         Next("loading");
                     }
                     break;

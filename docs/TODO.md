@@ -267,13 +267,13 @@ Small flaws seen while playing. No contract changes; a task that needs one stops
   - [ ] Idle pose: arms hang slightly away from the body and the fingers look curled
   - [ ] Sitting: fingers look clawed; feet hang above the ground or go through it when the seat height does not suit the body
   - [ ] Sitting: long hair hangs into the back of a chair (only if there is a cheap fix)
-- [ ] **M7.B Touch, text and panels** — C#, owns `client/Assets/Tinyverse/{World,UI,Build,Bootstrap}/`. Done when EditMode and PlayMode tests pass and screenshots show each visible fix.
-  - [ ] The hover outline of touchable objects and seats is faint
-  - [ ] Floating text is hard to read from far away, and labels close together overlap
-  - [ ] The Script section sits at the very bottom of the build panel
-  - [ ] The Seat checkbox snaps back for a moment after it is ticked
-  - [ ] The status bar says "Walk" while seated
-  - [ ] Undoing the deletion of a scripted object brings it back without its script
+- [x] **M7.B Touch, text and panels** — C#, owns `client/Assets/Tinyverse/{World,UI,Build,Bootstrap}/`. Done when EditMode and PlayMode tests pass and screenshots show each visible fix.
+  - [x] The hover outline of touchable objects and seats is faint
+  - [x] Floating text is hard to read from far away, and labels close together overlap
+  - [x] The Script section sits at the very bottom of the build panel
+  - [x] The Seat checkbox snaps back for a moment after it is ticked
+  - [x] The status bar says "Walk" while seated
+  - [x] Undoing the deletion of a scripted object brings it back without its script
 - [ ] **M7.C Integration** (coordinator) — merge both, run all checks, rebuild the player.
 
 ## Decisions

@@ -22,6 +22,12 @@ namespace Tinyverse.Building
         /// <summary>How long after a drag the prim stays under local control waiting for the server's echo.</summary>
         public const float ReleaseTimeout = 0.75f;
 
+        /// <summary>
+        /// How long an edit is shown as made (see <see cref="TryGetShownData"/>) while the server's echo has not arrived.
+        /// The echo normally comes after one round trip; past this the server's state is shown again.
+        /// </summary>
+        public const float OptimisticTimeout = 3f;
+
         /// <summary>Distance in front of the camera the preview floats at when no surface is under the pointer.</summary>
         public const float FloatDistance = 5f;
 
@@ -56,6 +62,26 @@ namespace Tinyverse.Building
         public event Action<bool, bool> UndoStateChanged;
         /// <summary>A local check refused an action; the message is for the user.</summary>
         public event Action<string> Refused;
+
+        /// <summary>
+        /// An undo or redo recreated a scripted prim: (new id, script source) to set on it. Only the source can come
+        /// back; the script's stored data (<c>store.get/set</c>) was deleted with the object.
+        /// </summary>
+        public event Action<ulong, string> ScriptRestoreRequested
+        {
+            add => history.ScriptRestoreRequested += value;
+            remove => history.ScriptRestoreRequested -= value;
+        }
+
+        /// <summary>
+        /// The script source of a prim by id as the glue last fetched it (null: none or unknown), for undoing the
+        /// deletion of a scripted prim. The glue fetches the source before it sends a delete of a scripted prim.
+        /// </summary>
+        public Func<ulong, string> ScriptSource
+        {
+            get => history.ScriptOf;
+            set => history.ScriptOf = value;
+        }
 
         // ------------------------------------------------------------------ state set by the glue
 
@@ -152,6 +178,31 @@ namespace Tinyverse.Building
         /// <summary>True if something is selected and the user may edit it.</summary>
         public bool SelectionEditable => selected.HasValue && registry.TryGet(selected.Value, out var d) && Editable(d);
         public bool IsDragging => dragging;
+
+        /// <summary>
+        /// The state to show for a prim: the latest edit this user requested while the server has not yet echoed it
+        /// (so a ticked checkbox stays ticked), else the registry's. False if the prim is unknown.
+        /// </summary>
+        public bool TryGetShownData(ulong id, out PrimData data)
+        {
+            if (!registry.TryGet(id, out data)) return false;
+            if (optimistic.TryGetValue(id, out var o) && now < o.Deadline)
+            {
+                var stored = data;
+                data = o.Data;
+                // The server's own flags are never guessed.
+                data.OwnerId = stored.OwnerId;
+                data.Scripted = stored.Scripted;
+                data.Touchable = stored.Touchable;
+            }
+            return true;
+        }
+
+        /// <summary>The shown state of the selected prim (see <see cref="TryGetShownData"/>), or null.</summary>
+        public PrimData? SelectedData => selected.HasValue && TryGetShownData(selected.Value, out var d) ? d : (PrimData?)null;
+
+        /// <summary>True while an edit of this prim waits for the server's echo.</summary>
+        public bool HasUnconfirmedEdit(ulong id) => optimistic.TryGetValue(id, out var o) && now < o.Deadline;
         public BuildHandle ActiveHandle => dragging ? dragHandle : BuildHandle.None;
         public BuildHandle HoveredHandle => hovered;
         public bool CanUndo => history.CanUndo;
@@ -207,6 +258,15 @@ namespace Tinyverse.Building
 
         readonly List<PendingRelease> pendingReleases = new List<PendingRelease>();
         float now;
+
+        /// <summary>Edits requested and not yet echoed by the server: what the inspector shows meanwhile.</summary>
+        struct Optimistic
+        {
+            public PrimData Data;
+            public float Deadline;
+        }
+
+        readonly Dictionary<ulong, Optimistic> optimistic = new Dictionary<ulong, Optimistic>();
 
         // Drag state.
         bool dragging;
@@ -676,6 +736,10 @@ namespace Tinyverse.Building
         {
             if (lastRequested.TryGetValue(d.Id, out var lr) && BuildMath.SameState(lr, d))
                 lastRequested.Remove(d.Id);
+            // The echo of the latest edit: the registry shows it now. An echo of an older edit (two quick ticks)
+            // leaves the newer one shown.
+            if (optimistic.TryGetValue(d.Id, out var o) && BuildMath.SameState(o.Data, d))
+                optimistic.Remove(d.Id);
 
             for (int i = pendingReleases.Count - 1; i >= 0; i--)
             {
@@ -685,8 +749,8 @@ namespace Tinyverse.Building
                 registry.SetLocallyControlled(d.Id, false);
             }
 
-            if (selected == d.Id && !(dragging && dragId == d.Id))
-                SelectedDataChanged?.Invoke(d);
+            if (selected == d.Id && !(dragging && dragId == d.Id) && TryGetShownData(d.Id, out var shown))
+                SelectedDataChanged?.Invoke(shown);
         }
 
         void OnRemoved(ulong id)
@@ -695,6 +759,7 @@ namespace Tinyverse.Building
             for (int i = pendingReleases.Count - 1; i >= 0; i--)
                 if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
             lastRequested.Remove(id);
+            optimistic.Remove(id);
             if (pendingSelect == id) pendingSelect = null;
             if (selected == id)
             {
@@ -864,6 +929,7 @@ namespace Tinyverse.Building
                 pendingReleases.Add(new PendingRelease { Id = dragId, Target = dragLive, Deadline = now + ReleaseTimeout });
                 if (changed) history.RecordModify(dragId, dragStart, dragLive);
                 lastRequested[dragId] = dragLive;
+                Expect(dragId, dragLive);
                 UpdateRequested?.Invoke(dragId, dragLive);
             }
             else
@@ -883,6 +949,7 @@ namespace Tinyverse.Building
                 // The server already has intermediate states: ask it for the original back.
                 pendingReleases.Add(new PendingRelease { Id = dragId, Target = dragStart, Deadline = now + ReleaseTimeout });
                 lastRequested[dragId] = dragStart;
+                Expect(dragId, dragStart);
                 UpdateRequested?.Invoke(dragId, dragStart);
             }
             else
@@ -910,6 +977,24 @@ namespace Tinyverse.Building
                 pendingReleases.RemoveAt(i);
                 if (!(dragging && dragId == p.Id)) registry.SetLocallyControlled(p.Id, false);
             }
+            if (optimistic.Count == 0) return;
+            List<ulong> expired = null;
+            foreach (var kv in optimistic)
+                if (now >= kv.Value.Deadline) (expired ??= new List<ulong>()).Add(kv.Key);
+            if (expired == null) return;
+            foreach (var id in expired)
+            {
+                // No echo in time (refused silently, or changed by the server): show the server's state again.
+                optimistic.Remove(id);
+                if (selected == id && !(dragging && dragId == id) && registry.TryGet(id, out var d)) SelectedDataChanged?.Invoke(d);
+            }
+        }
+
+        /// <summary>Shows <paramref name="data"/> for the prim until the server echoes it (or the timeout).</summary>
+        void Expect(ulong id, PrimData data)
+        {
+            data.Id = id;
+            optimistic[id] = new Optimistic { Data = data, Deadline = now + OptimisticTimeout };
         }
 
         /// <summary>True while the prim is held locally after an edit, waiting for the server's echo.</summary>
@@ -941,6 +1026,7 @@ namespace Tinyverse.Building
                 pendingReleases.Add(new PendingRelease { Id = id, Target = data, Deadline = now + ReleaseTimeout });
             }
             lastRequested[id] = data;
+            Expect(id, data);
             if (selected == id) SelectedDataChanged?.Invoke(data);
             UpdateRequested?.Invoke(id, data);
         }
@@ -948,12 +1034,14 @@ namespace Tinyverse.Building
         bool TryEditableSelection(out PrimData data)
         {
             data = default;
-            if (!selected.HasValue || !registry.TryGet(selected.Value, out data)) return false;
-            if (!Editable(data))
+            if (!selected.HasValue || !registry.TryGet(selected.Value, out var stored)) return false;
+            if (!Editable(stored))
             {
                 Refuse("You can't edit this object.");
                 return false;
             }
+            // Edits build on the edits still waiting for their echo, so a second quick change keeps the first.
+            TryGetShownData(selected.Value, out data);
             return true;
         }
 
@@ -1020,7 +1108,7 @@ namespace Tinyverse.Building
         /// <summary>Sets the selected prim's floating text (undoable, like a name change). Empty removes it.</summary>
         public void SetSelectedText(string text)
         {
-            if (!selected.HasValue || !registry.TryGet(selected.Value, out var d)) return;
+            if (!selected.HasValue || !TryGetShownData(selected.Value, out var d)) return;
             d.Text = text ?? "";
             SetSelectedData(d);
         }
@@ -1031,7 +1119,7 @@ namespace Tinyverse.Building
         /// <summary>Copies the selected prim, offset by one move-snap step along +X; the copy is selected when created.</summary>
         public void DuplicateSelection()
         {
-            if (!selected.HasValue || !registry.TryGet(selected.Value, out var d)) return;
+            if (!selected.HasValue || !TryGetShownData(selected.Value, out var d)) return;
             if (!CanBuild)
             {
                 Refuse("You don't have permission to build here.");
@@ -1112,6 +1200,7 @@ namespace Tinyverse.Building
                 if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
             registry.SetLocallyControlled(id, false);
             lastRequested.Remove(id);
+            optimistic.Remove(id);
             history.DropLatest(id);
             if (selected == id && registry.TryGet(id, out var d)) SelectedDataChanged?.Invoke(d);
         }

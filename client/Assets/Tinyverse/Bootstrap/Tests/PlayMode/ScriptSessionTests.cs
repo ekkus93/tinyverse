@@ -195,6 +195,98 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(0, S.PendingScriptRequests);
         }
 
+        /// <summary>Deletes the selected object as the server would: answers the delete and tells everyone.</summary>
+        IEnumerator DeleteSelected(ulong id, int deletes)
+        {
+            S.Build.DeleteSelection();
+            P.ClientMessage del = null;
+            yield return h.WaitFor(Kind.ObjectDelete, deletes, m => del = m);
+            Assert.AreEqual(id, del.ObjectDelete.Id);
+            h.Server.Send(new P.ServerMessage { ReplyTo = del.Seq, ObjectDeleted = new P.ObjectDeleted { Id = id, ByAvatarId = 7 } });
+            yield return Wait.For(() => !S.Objects.Contains(id), 5f, "deleted");
+        }
+
+        /// <summary>Answers the n-th ObjectCreate with a new object of that spec under <paramref name="newId"/>.</summary>
+        IEnumerator CreateFromRequest(int n, ulong newId)
+        {
+            P.ClientMessage create = null;
+            yield return h.WaitFor(Kind.ObjectCreate, n, m => create = m);
+            var info = new P.ObjectInfo { Id = newId, OwnerId = "owner-1", Spec = create.ObjectCreate.Spec.Clone() };
+            h.Server.Send(new P.ServerMessage { ReplyTo = create.Seq, ObjectCreated = new P.ObjectCreated { Object = info, ByAvatarId = 7 } });
+            yield return Wait.For(() => S.Objects.Contains(newId), 5f, "recreated");
+        }
+
+        [UnityTest]
+        public IEnumerator UndoingTheDeletionOfAScriptedObject_GivesItsScriptBack()
+        {
+            yield return Select(Door);
+            P.ClientMessage get = null;
+            yield return h.WaitFor(Kind.ScriptGet, 1, m => get = m);
+            h.Server.Send(Info(get.Seq, Door, "-- old", P.ScriptState.Running));
+            yield return Wait.For(() => h.Editor.Status == ScriptEditorStatus.Running, 5f, "the script");
+
+            // Deleting a scripted object fetches its script first (the server answers in order), then deletes.
+            S.Build.DeleteSelection();
+            P.ClientMessage fetch = null, del = null;
+            yield return h.WaitFor(Kind.ScriptGet, 2, m => fetch = m);
+            yield return h.WaitFor(Kind.ObjectDelete, 1, m => del = m);
+            Assert.AreEqual(Door, fetch.ScriptGet.ObjectId);
+            Assert.Less(fetch.Seq, del.Seq, "the fetch goes out before the delete");
+            h.Server.Send(Info(fetch.Seq, Door, "-- the door's script, saved since", P.ScriptState.Running));
+            h.Server.Send(new P.ServerMessage { ReplyTo = del.Seq, ObjectDeleted = new P.ObjectDeleted { Id = Door, ByAvatarId = 7 } });
+            yield return Wait.For(() => !S.Objects.Contains(Door), 5f, "deleted");
+            Assert.AreEqual("-- the door's script, saved since", S.KnownScriptSource(Door));
+
+            // Undo: the object comes back with a new id, and then its script is set on it.
+            S.Build.Undo();
+            yield return CreateFromRequest(1, 50);
+            P.ClientMessage set = null;
+            yield return h.WaitFor(Kind.ScriptSet, 1, m => set = m);
+            Assert.AreEqual(50UL, set.ScriptSet.ObjectId);
+            Assert.AreEqual("-- the door's script, saved since", set.ScriptSet.Source);
+            int notices = S.Notices.Count;
+            h.Server.Send(Info(set.Seq, 50, set.ScriptSet.Source, P.ScriptState.Running));
+            yield return FakeSessionHarness.Frames(5);
+            Assert.AreEqual(0, S.PendingScriptRequests);
+            Assert.AreEqual(notices, S.Notices.Count, "no notice when it works");
+
+            // Redo deletes it again (fetching first), undo brings it back once more with the script.
+            S.Build.Redo();
+            P.ClientMessage fetch2 = null, del2 = null;
+            yield return h.WaitFor(Kind.ScriptGet, 3, m => fetch2 = m);
+            yield return h.WaitFor(Kind.ObjectDelete, 2, m => del2 = m);
+            Assert.AreEqual(50UL, del2.ObjectDelete.Id);
+            // This time the fetch is refused (say, the rights changed): undo still uses what it knew.
+            h.Server.Send(Refusal(fetch2.Seq, P.ErrorCode.PermissionDenied, "not yours"));
+            h.Server.Send(new P.ServerMessage { ReplyTo = del2.Seq, ObjectDeleted = new P.ObjectDeleted { Id = 50, ByAvatarId = 7 } });
+            yield return Wait.For(() => !S.Objects.Contains(50), 5f, "deleted again");
+            Assert.AreEqual(notices, S.Notices.Count, "a refused fetch is silent");
+            S.Build.Undo();
+            yield return CreateFromRequest(2, 51);
+            yield return h.WaitFor(Kind.ScriptSet, 2, m => set = m);
+            Assert.AreEqual(51UL, set.ScriptSet.ObjectId);
+            Assert.AreEqual("-- the door's script, saved since", set.ScriptSet.Source);
+
+            // If setting it is refused, a warning says the script did not come back.
+            h.Server.Send(Refusal(set.Seq, P.ErrorCode.Script, "scripting is off"));
+            yield return Wait.For(() => S.Notices.Count > notices, 5f, "a notice");
+            StringAssert.Contains("could not be restored", S.Notices.Last());
+        }
+
+        [UnityTest]
+        public IEnumerator UndoingTheDeletionOfAPlainObject_SetsNoScript()
+        {
+            yield return Select(Box);
+            yield return h.WaitFor(Kind.ScriptGet, 1, _ => { }); // the editor's own
+            yield return DeleteSelected(Box, 1);
+            Assert.AreEqual(1, h.Server.Of(Kind.ScriptGet).Count(m => m.ScriptGet.ObjectId == Box),
+                "no fetch before deleting an object without a script");
+            S.Build.Undo();
+            yield return CreateFromRequest(1, 60);
+            yield return FakeSessionHarness.Frames(10);
+            Assert.AreEqual(0, h.Server.Of(Kind.ScriptSet).Count, "nothing to restore");
+        }
+
         [UnityTest]
         public IEnumerator Editor_FailedState_MapsErrorAndLine()
         {
