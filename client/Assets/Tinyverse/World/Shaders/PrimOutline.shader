@@ -5,6 +5,9 @@
 //   2. outer (_Grow = 1): a hull grown by a screen-relative width, drawn only outside the mask;
 //   3. inner (_Grow ~ 0.4, dark): a thinner hull over the outer one, giving a dark line against
 //      the silhouette and a bright band outside it, readable on any colour and background.
+// The hover outline (touchable objects and seats) adds a wider, translucent dark rim before its
+// band, so the band is framed by dark lines on both sides and stands out on light and dark.
+// Layers are opaque unless the material sets _SrcBlend/_DstBlend (the rim: alpha blending).
 // The prim's own colour is never touched. Glass works because the mask keeps the hull from
 // showing through the prim.
 Shader "Tinyverse/World/PrimOutline"
@@ -22,6 +25,8 @@ Shader "Tinyverse/World/PrimOutline"
         [HideInInspector] _StencilComp("__stencilcomp", Float) = 6
         [HideInInspector] _StencilPass("__stencilpass", Float) = 0
         [HideInInspector] _OffsetUnits("__offset", Float) = 0
+        [HideInInspector] _SrcBlend("__src", Float) = 1
+        [HideInInspector] _DstBlend("__dst", Float) = 0
     }
 
     SubShader
@@ -44,7 +49,7 @@ Shader "Tinyverse/World/PrimOutline"
             ZTest LEqual
             Offset [_OffsetUnits], [_OffsetUnits]
             ColorMask [_ColorMask]
-            Blend Off
+            Blend [_SrcBlend] [_DstBlend]
             Stencil
             {
                 Ref 64
@@ -105,7 +110,7 @@ Shader "Tinyverse/World/PrimOutline"
             half4 OutlineFragment(Varyings input) : SV_Target
             {
                 half pulse = 0.5 + 0.5 * sin(_TimeParameters.x * 4.0);
-                return half4(lerp(_OutlineColor.rgb, _PulseColor.rgb, pulse * _PulseAmount), 1);
+                return half4(lerp(_OutlineColor.rgb, _PulseColor.rgb, pulse * _PulseAmount), _OutlineColor.a);
             }
             ENDHLSL
         }

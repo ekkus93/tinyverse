@@ -107,7 +107,7 @@ namespace Tinyverse.UI
         public void SetMoveMode(MoveMode mode)
         {
             MoveMode = mode;
-            _mode.text = mode switch { MoveMode.Run => "Run", MoveMode.Fly => "Fly", _ => "Walk" };
+            _mode.text = mode switch { MoveMode.Run => "Run", MoveMode.Fly => "Fly", MoveMode.Sit => "Sit", _ => "Walk" };
             foreach (MoveMode m in Enum.GetValues(typeof(MoveMode)))
                 UIUtil.SetClass(_mode, "tv-mode--" + m.ToString().ToLowerInvariant(), m == mode);
         }

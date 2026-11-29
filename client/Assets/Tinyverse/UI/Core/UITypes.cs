@@ -12,7 +12,8 @@ namespace Tinyverse.UI
 
     public enum ConnectionState { Disconnected, Connecting, Connected, Reconnecting }
 
-    public enum MoveMode { Walk, Run, Fly }
+    /// <summary>How the own avatar moves, for the status bar. <see cref="Sit"/>: seated on an object.</summary>
+    public enum MoveMode { Walk, Run, Fly, Sit }
 
     public enum Role { Visitor, Builder, Owner }
 
@@ -164,6 +165,8 @@ namespace Tinyverse.UI
         public string OwnerName;
         /// <summary>Floating text drawn above the object; null or empty for none.</summary>
         public string Text;
+        /// <summary>The object has a script (the server says so).</summary>
+        public bool Scripted;
     }
 
     /// <summary>Client settings. Persistence is the glue's job.</summary>

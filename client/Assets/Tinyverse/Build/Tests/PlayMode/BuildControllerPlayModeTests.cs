@@ -871,6 +871,117 @@ namespace Tinyverse.Building.Tests
         }
 
         [UnityTest]
+        public IEnumerator TickedFlagsHoldUntilTheServerAnswers()
+        {
+            reg.Upsert(Box(1, new Vector3(0, 0.5f, 0)));
+            server.EchoUpdates = false;
+            var shownToPanel = new List<PrimData>();
+            c.SelectedDataChanged += d => shownToPanel.Add(d);
+            c.Select(1);
+
+            // Tick Seat: the registry still has the server's state, but what is shown keeps the tick.
+            Assert.That(c.TryGetShownData(1, out var d0), Is.True);
+            var e = d0;
+            e.Seat = true;
+            c.SetSelectedData(e);
+            Assert.That(server.Updates.Count, Is.EqualTo(1));
+            Assert.That(reg.TryGet(1, out var stored) && !stored.Seat, Is.True, "no echo yet");
+            Assert.That(c.TryGetShownData(1, out var shown) && shown.Seat, Is.True, "the tick holds");
+            Assert.That(c.SelectedData?.Seat, Is.True);
+            Assert.That(shownToPanel.Last().Seat, Is.True);
+            Assert.That(c.HasUnconfirmedEdit(1), Is.True);
+
+            // Untick Solid before the first echo: the second request keeps the Seat tick.
+            c.TryGetShownData(1, out shown);
+            shown.Solid = false;
+            c.SetSelectedData(shown);
+            Assert.That(server.Updates.Count, Is.EqualTo(2));
+            Assert.That(server.Updates[1].data.Seat, Is.True, "built on the unconfirmed edit");
+            Assert.That(server.Updates[1].data.Solid, Is.False);
+
+            // The echo of the first edit arrives: the second still shows.
+            reg.Upsert(server.Updates[0].data);
+            Assert.That(shownToPanel.Last().Seat && !shownToPanel.Last().Solid, Is.True, "no snap back to the older echo");
+            Assert.That(c.TryGetShownData(1, out shown) && shown.Seat && !shown.Solid, Is.True);
+
+            // The echo of the second: the registry and the shown state agree, nothing waits any more.
+            reg.Upsert(server.Updates[1].data);
+            Assert.That(c.HasUnconfirmedEdit(1), Is.False);
+            Assert.That(shownToPanel.Last().Seat && !shownToPanel.Last().Solid, Is.True);
+
+            // Undo is one step per edit, as before.
+            Assert.That(c.History.UndoCount, Is.EqualTo(2));
+
+            // A refused edit shows the server's state again at once.
+            c.TryGetShownData(1, out shown);
+            shown.Locked = true;
+            c.SetSelectedData(shown);
+            Assert.That(c.SelectedData?.Locked, Is.True);
+            c.NotifyRefused(1, "no");
+            Assert.That(c.SelectedData?.Locked, Is.False);
+            Assert.That(shownToPanel.Last().Locked, Is.False);
+
+            // An edit whose echo never comes is given up after the timeout.
+            c.TryGetShownData(1, out shown);
+            shown.Seat = false;
+            c.SetSelectedData(shown);
+            Assert.That(c.SelectedData?.Seat, Is.False);
+            c.Step(default, Time.unscaledTime + BuildController.OptimisticTimeout + 1f);
+            Assert.That(c.SelectedData?.Seat, Is.True, "the server's state after the timeout");
+            Assert.That(shownToPanel.Last().Seat, Is.True, "and the panel is told");
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator UndoingTheDeletionOfAScriptedPrimRestoresItsScript()
+        {
+            // The glue's cache of fetched sources: the source of 1 is known; restores are cached under the new id.
+            var sources = new Dictionary<ulong, string> { [1] = "function on_touch() end" };
+            var restores = new List<(ulong id, string source)>();
+            c.ScriptSource = id => sources.TryGetValue(id, out var s) ? s : null;
+            c.ScriptRestoreRequested += (id, source) =>
+            {
+                restores.Add((id, source));
+                sources[id] = source;
+            };
+
+            var d = Box(1, new Vector3(0, 0.5f, 0));
+            d.Scripted = true;
+            reg.Upsert(d);
+            c.Select(1);
+            c.DeleteSelection();
+            Assert.That(reg.Contains(1), Is.False);
+            Assert.That(restores, Is.Empty);
+
+            c.Undo();
+            yield return null;
+            ulong id2 = server.NextId - 1;
+            Assert.That(reg.Contains(id2), Is.True);
+            Assert.That(restores.Count, Is.EqualTo(1), "the script is set again on the recreated prim");
+            Assert.That(restores[0], Is.EqualTo((id2, "function on_touch() end")));
+
+            // Redo deletes the new one; undo again restores the script once more, even if the cache forgot it.
+            c.Redo();
+            yield return null;
+            Assert.That(reg.Contains(id2), Is.False);
+            sources.Clear();
+            c.Undo();
+            yield return null;
+            ulong id3 = server.NextId - 1;
+            Assert.That(restores.Count, Is.EqualTo(2));
+            Assert.That(restores[1], Is.EqualTo((id3, "function on_touch() end")));
+
+            // A prim whose source is unknown (not scripted, or not allowed to read it) comes back without one.
+            reg.Upsert(Box(5, new Vector3(3, 0.5f, 0)));
+            c.Select(5);
+            c.DeleteSelection();
+            c.Undo();
+            yield return null;
+            Assert.That(restores.Count, Is.EqualTo(2), "nothing to restore");
+            Assert.That(reg.Contains(server.NextId - 1), Is.True, "but the prim is back");
+        }
+
+        [UnityTest]
         public IEnumerator FloatingTextHasALimitAndUndoes()
         {
             reg.Upsert(Box(1, new Vector3(0, 0.5f, 0)));

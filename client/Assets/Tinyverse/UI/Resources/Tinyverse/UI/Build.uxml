@@ -9,6 +9,16 @@
             <ui:Button name="buildClose" class="tv-icon-button" />
         </ui:VisualElement>
 
+        <ui:VisualElement name="buildSelectionBar" class="tv-row tv-build__selbar">
+            <ui:Label name="selbarName" class="tv-build__selbar-name" />
+            <ui:VisualElement class="tv-spacer" />
+            <ui:Button name="selbarObject" text="Properties" class="tv-build__selbar-button" />
+            <ui:Button name="selbarScript" class="tv-build__selbar-button tv-build__selbar-script">
+                <ui:VisualElement name="selbarScriptDot" class="tv-dot tv-build__selbar-dot" picking-mode="Ignore" />
+                <ui:Label name="selbarScriptText" class="tv-build__selbar-script-text" picking-mode="Ignore" />
+            </ui:Button>
+        </ui:VisualElement>
+
         <ui:VisualElement name="buildDisabled" class="tv-build__disabled">
             <ui:Label text="Building is off" class="tv-build__disabled-title" />
             <ui:Label name="buildDisabledText" class="tv-subtitle" />
