@@ -31,6 +31,16 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void StatusBar_SaysSitWhileSeated()
+        {
+            Assert.AreEqual(UI.MoveMode.Sit, WorldSession.StatusMoveMode(true, MoveKind.Walk));
+            Assert.AreEqual(UI.MoveMode.Sit, WorldSession.StatusMoveMode(true, MoveKind.Run), "seated wins over the last move mode");
+            Assert.AreEqual(UI.MoveMode.Walk, WorldSession.StatusMoveMode(false, MoveKind.Walk));
+            Assert.AreEqual(UI.MoveMode.Run, WorldSession.StatusMoveMode(false, MoveKind.Run));
+            Assert.AreEqual(UI.MoveMode.Fly, WorldSession.StatusMoveMode(false, MoveKind.Fly));
+        }
+
+        [Test]
         public void Update_CarriesSeatOnlyWhenItChanged()
         {
             var a = Chair(false);

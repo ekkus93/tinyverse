@@ -11,18 +11,29 @@ namespace Tinyverse.Bootstrap
     // about scripts that failed while running.
     public sealed partial class WorldSession
     {
-        /// <summary>An outstanding ScriptGet or ScriptSet: the object it is about and whether it changes the script.</summary>
+        /// <summary>
+        /// An outstanding ScriptGet or ScriptSet: the object it is about, whether it changes the script, and whether
+        /// it is the glue's own (a fetch before a delete, a restore after an undo) rather than the editor's.
+        /// </summary>
         readonly struct ScriptRequest
         {
             public readonly ulong ObjectId;
             public readonly bool IsSet;
+            public readonly bool Background;
 
-            public ScriptRequest(ulong objectId, bool isSet)
+            public ScriptRequest(ulong objectId, bool isSet, bool background = false)
             {
                 ObjectId = objectId;
                 IsSet = isSet;
+                Background = background;
             }
         }
+
+        /// <summary>
+        /// Script sources by object id, as the server last answered our own requests. Kept after an object is
+        /// deleted (ids are never reused) so undoing the deletion can give the script back.
+        /// </summary>
+        readonly Dictionary<ulong, string> scriptSources = new Dictionary<ulong, string>();
 
         /// <summary>Script requests by seq. Their answer (ScriptInfo or Error) carries the seq as reply_to.</summary>
         readonly Dictionary<uint, ScriptRequest> scriptRequests = new Dictionary<uint, ScriptRequest>();
@@ -46,6 +57,9 @@ namespace Tinyverse.Bootstrap
 
         /// <summary>Failures of running scripts pushed by the server so far.</summary>
         public int ScriptFailuresPushed { get; private set; }
+
+        /// <summary>The script source of an object as last fetched or saved by this client, or null.</summary>
+        public string KnownScriptSource(ulong id) => scriptSources.TryGetValue(id, out var s) ? s : null;
 
         void WireScripts()
         {
@@ -128,17 +142,45 @@ namespace Tinyverse.Bootstrap
 
         // ---------------------------------------------------------------- scripts
 
-        void SendScriptRequest(ulong id, P.ClientMessage message, bool isSet)
+        void SendScriptRequest(ulong id, P.ClientMessage message, bool isSet, bool background = false)
         {
             uint seq = conn.Send(message);
             if (seq == 0)
             {
+                if (background) return;
                 // Not connected. A load waits for the reconnect, which starts the editor afresh; a save or
                 // remove is given back to the editor so nothing seems to have happened.
                 if (isSet) ui?.Build.Script.ShowRefusal(id, "Not connected: the script was not sent. Try again when the connection is back.");
                 return;
             }
-            scriptRequests[seq] = new ScriptRequest(id, isSet);
+            scriptRequests[seq] = new ScriptRequest(id, isSet, background);
+        }
+
+        /// <summary>
+        /// Called just before a delete of the object is sent: a scripted object's source is fetched first (the server
+        /// answers in order, so the answer comes before the deletion) and kept for undo.
+        /// </summary>
+        void BeforeObjectDelete(ulong id)
+        {
+            // Scripted, or one whose script we set ourselves (the server's flag may not have arrived yet).
+            if ((Objects.TryGet(id, out var d) && d.Scripted) || scriptSources.ContainsKey(id))
+                SendScriptRequest(id, new P.ClientMessage { ScriptGet = new P.ScriptGet { ObjectId = id } }, false, background: true);
+            else
+                scriptSources.Remove(id);
+        }
+
+        /// <summary>An undo or redo recreated a scripted object: give it its script again.</summary>
+        void RestoreScript(ulong id, string source)
+        {
+            if (string.IsNullOrEmpty(source)) return;
+            scriptSources[id] = source;
+            SendScriptRequest(id, new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = id, Source = source } }, true, background: true);
+        }
+
+        void RememberScript(ulong id, string source)
+        {
+            if (string.IsNullOrEmpty(source)) scriptSources.Remove(id);
+            else scriptSources[id] = source;
         }
 
         void OnScriptInfo(P.ScriptInfo info, uint replyTo)
@@ -150,8 +192,10 @@ namespace Tinyverse.Bootstrap
             {
                 // Only answers to our own requests of this connection; the editor ignores one for an object it
                 // no longer shows.
-                if (!scriptRequests.Remove(replyTo)) return;
-                editor?.ShowScript(info.ObjectId, info.Source, state, info.Error, (int)info.ErrorLine);
+                if (!scriptRequests.TryGetValue(replyTo, out var request)) return;
+                scriptRequests.Remove(replyTo);
+                RememberScript(info.ObjectId, info.Source);
+                if (!request.Background) editor?.ShowScript(info.ObjectId, info.Source, state, info.Error, (int)info.ErrorLine);
                 return;
             }
 
@@ -188,6 +232,13 @@ namespace Tinyverse.Bootstrap
             {
                 scriptRequests.Remove(replyTo);
                 string text = ErrorText.Describe(e.Code, e.Message);
+                if (r.Background)
+                {
+                    // A fetch before a delete may be refused (not allowed to read it): undo then brings the object
+                    // back without its script. A refused restore is worth saying.
+                    if (r.IsSet) Toast($"The script of {ObjectLabel(r.ObjectId)} could not be restored: {text}", ToastKind.Warning);
+                    return true;
+                }
                 bool shown = ui != null && ui.Build.Script.ShowRefusal(r.ObjectId, text);
                 // A refused save for an object no longer in the editor would otherwise go unnoticed.
                 if (!shown && r.IsSet) Toast($"The script of {ObjectLabel(r.ObjectId)} was not saved: {text}", ToastKind.Warning);
@@ -231,6 +282,7 @@ namespace Tinyverse.Bootstrap
             touchInput?.Dispose();
             touchInput = null;
             scriptRequests.Clear();
+            scriptSources.Clear();
             touchRequests.Clear();
         }
     }

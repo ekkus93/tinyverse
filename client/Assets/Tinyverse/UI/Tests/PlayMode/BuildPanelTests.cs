@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
 namespace Tinyverse.UI.Tests
@@ -254,6 +255,78 @@ namespace Tinyverse.UI.Tests
             B.SetSelection(Sample);
             Assert.That(B.SeatToggle.value, Is.False);
             Assert.That(seat.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TheSelectionBarSaysWhatTheScriptDoes()
+        {
+            Assert.That(B.SelectionBarShown, Is.False, "nothing selected: no bar");
+            var door = Sample;
+            door.Scripted = true;
+            B.SetSelection(door);
+            Assert.That(B.SelectionBarShown, Is.True);
+            var bar = B.SelectionBarScriptButton.parent;
+            Assert.That(bar.parent, Is.SameAs(B.Body.parent), "outside the scrolling body, always in view");
+            Assert.That(bar.parent.IndexOf(bar), Is.LessThan(bar.parent.IndexOf(B.Body)), "above it");
+            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Script"), "loading");
+            B.Script.ShowScript(door.Id, "function on_touch(who) end", ScriptState.Running);
+            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Script running"));
+            B.Script.ShowScript(door.Id, "x =", ScriptState.Failed, "oops", 1);
+            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Script error"));
+
+            // An object without a script invites one.
+            var box = Sample;
+            box.Id = 7;
+            B.SetSelection(box);
+            B.Script.ShowScript(box.Id, "", ScriptState.None);
+            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Add script"));
+            Assert.That(B.SelectionBarScriptButton.ClassListContains("tv-button--primary"), Is.True);
+
+            // Someone else's object: the bar still says whether it has a script.
+            var theirs = door;
+            theirs.Id = 8;
+            B.SetSelection(theirs, editable: false);
+            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Scripted"));
+
+            B.ClearSelection();
+            Assert.That(B.SelectionBarShown, Is.False);
+            B.SetSelection(door);
+            B.SetBuildAllowed(false);
+            Assert.That(B.SelectionBarShown, Is.False, "no bar while building is off");
+        }
+
+        [UnityTest]
+        public System.Collections.IEnumerator TheScriptButtonBringsTheScriptIntoView()
+        {
+            var door = Sample;
+            door.Scripted = true;
+            B.SetSelection(door);
+            B.Script.ShowScript(door.Id, "function on_touch(who) end", ScriptState.Running);
+            yield return null;
+            yield return null;
+            B.Body.scrollOffset = Vector2.zero;
+            yield return null;
+            var section = B.Root.Q("scriptSection");
+            Assert.That(B.ScrollOffsetFor(section), Is.GreaterThan(100f), "the script starts far down the panel");
+            Click(B.SelectionBarScriptButton);
+            yield return null;
+            yield return null;
+            float top = section.worldBound.y - B.Body.contentViewport.worldBound.y;
+            float max = B.Body.verticalScroller.highValue;
+            // At the top of the view, or as far as the panel scrolls when there is little below it.
+            Assert.That(top <= 12f || B.Body.scrollOffset.y >= max - 1f, Is.True, $"the Script section is at the top of the view (top {top}, offset {B.Body.scrollOffset.y} of {max})");
+            Assert.That(B.Body.scrollOffset.y, Is.GreaterThan(50f), "it scrolled");
+            Assert.That(top, Is.LessThan(B.Body.contentViewport.layout.height - 40f), "the script's header is in view");
+            Assert.That(B.Script.Code.Field.focusController?.focusedElement, Is.Not.Null, "and the code has the caret");
+
+            Click(B.SelectionBarPropertiesButton);
+            yield return null;
+            yield return null;
+            var header = B.Root.Q(className: "tv-inspector__header");
+            float headerTop = header.worldBound.y - B.Body.contentViewport.worldBound.y;
+            Assert.That(headerTop <= 12f || B.Body.scrollOffset.y >= B.Body.verticalScroller.highValue - 1f, Is.True,
+                "Properties brings the inspector to the top");
+            Assert.That(headerTop, Is.GreaterThanOrEqualTo(-1f), "its header in view");
         }
 
         [Test]

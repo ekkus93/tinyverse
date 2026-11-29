@@ -26,6 +26,8 @@ namespace Tinyverse.Building
         public PrimData After;
         /// <summary>Non-zero while a create raised by undo/redo awaits its server id.</summary>
         public int PendingToken;
+        /// <summary>The script source the prim had when it was last recreated by this step, or null.</summary>
+        public string Script;
     }
 
     public enum UndoResult
@@ -83,6 +85,19 @@ namespace Tinyverse.Building
 
         /// <summary>Raised whenever <see cref="CanUndo"/> or <see cref="CanRedo"/> may have changed.</summary>
         public event Action Changed;
+
+        /// <summary>
+        /// The script source of a prim by id, as far as the glue knows it (null or empty: none or unknown). Asked
+        /// when an undo or redo recreates a prim, with the id the prim had when it was deleted, so a scripted prim
+        /// comes back with its script (see <see cref="ScriptRestoreRequested"/>).
+        /// </summary>
+        public Func<ulong, string> ScriptOf { get; set; }
+
+        /// <summary>
+        /// A recreated prim had a script: (new id, source) for the glue to set again. Only the source comes back:
+        /// the script's stored data (<c>store.get/set</c>) lived with the deleted object on the server and is lost.
+        /// </summary>
+        public event Action<ulong, string> ScriptRestoreRequested;
 
         public void RecordCreate(PrimData created) =>
             Record(new UndoStep { Kind = UndoKind.Create, Id = created.Id, After = created });
@@ -181,10 +196,15 @@ namespace Tinyverse.Building
             pending.Remove(token);
             step.PendingToken = 0;
             ulong oldId = step.Id;
+            // The prim this recreates was last known under oldId; its script (if the glue knew it) comes back too.
+            string script = oldId != 0 ? ScriptOf?.Invoke(oldId) : null;
+            if (!string.IsNullOrEmpty(script)) step.Script = script;
+            else script = step.Script;
             Remap(oldId, newId);
             step.Id = newId; // also covers oldId == 0
             step.Before.Id = newId;
             step.After.Id = newId;
+            if (!string.IsNullOrEmpty(script)) ScriptRestoreRequested?.Invoke(newId, script);
             return true;
         }
 
