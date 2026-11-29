@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 /// How many [`MessageType`]s there are.
-const COUNT: usize = 15;
+const COUNT: usize = 17;
 
 /// The client message types that are rate limited. `Hello` is not: it is
 /// only valid once.
@@ -24,6 +24,8 @@ pub enum MessageType {
     SetAppearance,
     Admin,
     Ping,
+    Sit,
+    Stand,
 }
 
 impl MessageType {
@@ -43,6 +45,8 @@ impl MessageType {
         MessageType::SetAppearance,
         MessageType::Admin,
         MessageType::Ping,
+        MessageType::Sit,
+        MessageType::Stand,
     ];
 
     /// The protocol name of the message, for error texts.
@@ -63,6 +67,8 @@ impl MessageType {
             MessageType::SetAppearance => "SetAppearance",
             MessageType::Admin => "Admin",
             MessageType::Ping => "Ping",
+            MessageType::Sit => "Sit",
+            MessageType::Stand => "Stand",
         }
     }
 
@@ -101,6 +107,9 @@ impl Default for RateLimits {
         rates[MessageType::Observe.index()] = Rate::new(5.0, 5.0);
         // Clicking things: a few per second, with room for an eager burst.
         rates[MessageType::ObjectTouch.index()] = Rate::new(4.0, 10.0);
+        // Sitting down and getting up: clicks too, never many in a row.
+        rates[MessageType::Sit.index()] = Rate::new(2.0, 5.0);
+        rates[MessageType::Stand.index()] = Rate::new(2.0, 5.0);
         // Saving a script compiles and stores it: a few per ten seconds.
         rates[MessageType::ScriptSet.index()] = Rate::new(0.3, 5.0);
         // Opening the script editor, or an agent checking on its script.
@@ -229,6 +238,22 @@ mod tests {
         assert_eq!(l.get(MessageType::ObjectTouch), Rate::new(4.0, 10.0));
         assert_eq!(l.get(MessageType::ScriptSet), Rate::new(0.3, 5.0));
         assert_eq!(l.get(MessageType::ScriptGet), Rate::new(2.0, 10.0));
+        assert_eq!(l.get(MessageType::Sit), Rate::new(2.0, 5.0));
+        assert_eq!(l.get(MessageType::Stand), Rate::new(2.0, 5.0));
+    }
+
+    #[test]
+    fn sitting_has_its_own_buckets() {
+        let start = Instant::now();
+        let mut rl = RateLimiter::new(&RateLimits::default(), start);
+        for _ in 0..5 {
+            assert!(rl.allow(MessageType::Sit, start));
+            assert!(rl.allow(MessageType::Stand, start));
+        }
+        assert!(!rl.allow(MessageType::Sit, start));
+        assert!(!rl.allow(MessageType::Stand, start));
+        assert!(rl.allow(MessageType::ObjectTouch, start), "touching keeps its own budget");
+        assert!(rl.allow(MessageType::Sit, start + Duration::from_millis(500)));
     }
 
     #[test]

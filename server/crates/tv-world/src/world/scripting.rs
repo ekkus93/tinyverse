@@ -14,7 +14,7 @@ const UNNAMED_SPEAKER: &str = "Object";
 
 /// How far `position` is from the surface of `object`, roughly: the distance
 /// to its centre less half its largest scale component, never below zero.
-fn touch_distance(object: &Object, position: glam::Vec3) -> f32 {
+pub(super) fn touch_distance(object: &Object, position: glam::Vec3) -> f32 {
     let half_size = object.spec.scale.max_element() / 2.0;
     (position.distance(object.spec.position) - half_size).max(0.0)
 }

@@ -4,6 +4,7 @@
 //! Compass convention for the summary: +Z is north and +X is east, so yaw 0
 //! faces north and yaw 90 faces east.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use glam::Vec3;
@@ -87,7 +88,19 @@ impl World {
 
         let (avatars, avatars_truncated) = nearest(avatars, limits.max_observed);
         let truncated = avatars_truncated || objects_truncated;
-        let summary = summarize(&observer, &avatars, &objects, truncated, radius);
+        let seats = Seats {
+            occupants: self
+                .avatars
+                .values()
+                .filter_map(|p| p.avatar.transform.seated_on.map(|seat| (seat, p.avatar.id)))
+                .map(|(seat, id)| {
+                    let name = if id == actor { "you".to_owned() } else { self.avatar_name(id) };
+                    (seat, name)
+                })
+                .collect(),
+            names: |seat: EntityId| self.objects.get(&seat).map(|o| o.spec.name.clone()),
+        };
+        let summary = summarize(&observer, &avatars, &objects, truncated, radius, &seats);
         Ok(vec![Event::new(
             Audience::Only(actor),
             EventKind::Observation(Box::new(Observation {
@@ -102,22 +115,51 @@ impl World {
     }
 }
 
-fn summarize(
+/// Who sits where, for the summary.
+struct Seats<F: Fn(EntityId) -> Option<String>> {
+    /// The name of the avatar on each taken seat ("you" for the observer).
+    occupants: BTreeMap<EntityId, String>,
+    /// The name of an object, if it exists.
+    names: F,
+}
+
+impl<F: Fn(EntityId) -> Option<String>> Seats<F> {
+    /// "\"Chair\" (id 5)", or "id 5" for an unnamed or unknown seat.
+    fn describe(&self, seat: EntityId) -> String {
+        match (self.names)(seat).filter(|name| !name.is_empty()) {
+            Some(name) => format!("\"{}\" (id {seat})", clean(&name)),
+            None => format!("id {seat}"),
+        }
+    }
+}
+
+impl World {
+    fn avatar_name(&self, id: EntityId) -> String {
+        self.avatars.get(&id).map(|p| p.avatar.name.clone()).unwrap_or_default()
+    }
+}
+
+fn summarize<F: Fn(EntityId) -> Option<String>>(
     observer: &Avatar,
     avatars: &[Seen<Avatar>],
     objects: &[Seen<Object>],
     truncated: bool,
     radius: f32,
+    seats: &Seats<F>,
 ) -> String {
     let t = &observer.transform;
     let mut out = format!(
-        "You are {} at ({}, {}, {}), facing {}.",
+        "You are {} at ({}, {}, {}), facing {}",
         clean(&observer.name),
         one_decimal(t.position.x),
         one_decimal(t.position.y),
         one_decimal(t.position.z),
         compass(t.yaw)
     );
+    if let Some(seat) = t.seated_on {
+        let _ = write!(out, ", sitting on {}", seats.describe(seat));
+    }
+    out.push('.');
     let r = compact(radius);
 
     if avatars.is_empty() {
@@ -139,6 +181,9 @@ fn summarize(
                 one_decimal(seen.distance),
                 direction(observer, a.transform.position, seen.bearing)
             );
+            if let Some(seat) = a.transform.seated_on {
+                let _ = write!(out, ", sitting on {}", seats.describe(seat));
+            }
         }
         out.push('.');
     }
@@ -175,6 +220,14 @@ fn summarize(
             }
             if o.touchable {
                 out.push_str(", reacts to touch");
+            }
+            if s.seat {
+                match seats.occupants.get(&o.id) {
+                    Some(name) => {
+                        let _ = write!(out, ", a seat taken by {}", clean(name));
+                    }
+                    None => out.push_str(", a free seat"),
+                }
             }
         }
         out.push('.');

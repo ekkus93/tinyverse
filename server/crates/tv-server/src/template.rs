@@ -23,6 +23,7 @@
 //! solid = true                   # avatars collide (default true)
 //! locked = true                  # only the owner may edit (default true)
 //! text = "Open daily"            # floating text above it, up to 100 characters
+//! seat = true                    # avatars can sit on it (default false)
 //! script = "door"                # an example script it starts with (see below)
 //! repeat = 5                     # copies, each `step` further on (default 1)
 //! step = [2, 0, 0]
@@ -175,6 +176,8 @@ struct ObjectEntry {
     locked: bool,
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    seat: bool,
     script: Option<String>,
     #[serde(default = "single")]
     repeat: u32,
@@ -332,6 +335,7 @@ fn expand(entry: ObjectEntry, out: &mut Vec<ObjectSpec>) -> anyhow::Result<()> {
         solid: entry.solid,
         locked: entry.locked,
         text: entry.text,
+        seat: entry.seat,
     };
     let step = Vec3::from(entry.step);
     for p in positions {
@@ -588,6 +592,143 @@ mod tests {
         assert!(open.0.x >= 0.3, "{open:?}");
     }
 
+    /// Is `p` inside the box of `o`, rotation included?
+    fn inside(o: &ObjectSpec, p: Vec3) -> bool {
+        let local = o.rotation.inverse() * (p - o.position);
+        local.abs().cmplt(o.scale * 0.5).all()
+    }
+
+    /// The way an avatar faces, as a horizontal unit vector.
+    fn facing(yaw: f32) -> Vec3 {
+        let r = yaw.to_radians();
+        Vec3::new(r.sin(), 0.0, r.cos())
+    }
+
+    /// Sits an avatar on every seat of `t` and returns the seats with where
+    /// the avatar ended up: object, position and yaw.
+    fn sit_everywhere(t: &Template) -> Vec<(ObjectSpec, Vec3, f32)> {
+        let config = t.world.world_config();
+        let owner = UserId::from("owner");
+        let (objects, next) = t.seed(&config, &owner).unwrap();
+        let mut world = World::new(config, objects.clone(), next);
+        let request = JoinRequest {
+            user_id: "sitter".into(),
+            name: "sitter".into(),
+            kind: ClientKind::Human,
+            role: Role::Visitor,
+            appearance: Appearance::default(),
+        };
+        let (me, _) = world.join(request, 0).unwrap();
+        let mut out = Vec::new();
+        for o in objects.iter().filter(|o| o.spec.seat) {
+            // Fly to just above the seat, then sit.
+            let target = o.spec.position + Vec3::Y * 1.5;
+            world.apply(me, Command::MoveTo { target, mode: tv_world::MoveMode::Fly }, 0).unwrap();
+            world.tick(10_000.0, 0);
+            world
+                .apply(me, Command::Sit { id: o.id }, 0)
+                .unwrap_or_else(|e| panic!("{}: cannot sit on {:?}: {e}", t.name, o.spec.name));
+            let a = world.avatar(me).unwrap().transform.clone();
+            assert_eq!(a.seated_on, Some(o.id));
+            out.push((o.spec.clone(), a.position, a.yaw));
+            world.apply(me, Command::Stand, 0).unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn every_seat_can_be_sat_on() {
+        for t in all().unwrap() {
+            let config = t.world.world_config();
+            let seats = sit_everywhere(&t);
+            if t.name != "empty" {
+                assert!(!seats.is_empty(), "{} has no seats", t.name);
+            }
+            for (seat, point, yaw) in &seats {
+                let name = format!("{}: {:?}", t.name, seat.name);
+                // Above the ground, inside the world, on top of the seat.
+                assert!(point.y > 0.15, "{name}: seat point at height {}", point.y);
+                assert!(
+                    point.cmpge(config.bounds_min).all() && point.cmple(config.bounds_max).all(),
+                    "{name}: seat point {point} outside the world"
+                );
+                assert!(!inside(seat, *point + Vec3::Y * 0.01), "{name}: seat point inside it");
+                assert!(inside(seat, *point - Vec3::Y * 0.01), "{name}: seat point above it");
+                // Nothing solid where the sitter's body goes.
+                for rise in [0.05, 0.4, 0.8] {
+                    let body = *point + Vec3::Y * rise;
+                    for other in t.objects.iter().filter(|o| o.solid && *o != seat) {
+                        assert!(
+                            !inside(other, body),
+                            "{name}: {:?} is in the way {rise} m above the seat",
+                            other.name
+                        );
+                    }
+                }
+                // A seat with a back faces away from it.
+                let back = t
+                    .objects
+                    .iter()
+                    .filter(|o| o.name.to_lowercase().contains("back") && o.position.y > point.y)
+                    .map(|o| (o, Vec3::new(o.position.x - point.x, 0.0, o.position.z - point.z)))
+                    .filter(|(_, d)| d.length() < 0.6)
+                    .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));
+                if let Some((back, towards)) = back {
+                    assert!(
+                        facing(*yaw).dot(towards.normalize()) < -0.9,
+                        "{name} faces yaw {yaw}, not away from its back {:?}",
+                        back.name
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_tea_party_seats_face_the_table() {
+        let t = find("teaparty").unwrap();
+        let table = t.objects.iter().find(|o| o.name == "Table top").unwrap();
+        let (lo, hi) = bounds(table);
+        let seats = sit_everywhere(&t);
+        assert!(seats.len() >= 9, "{} seats", seats.len());
+        for (seat, point, yaw) in seats {
+            // Towards the nearest point of the table: z = 1 from either long
+            // side, the middle from the ends.
+            let nearest = Vec3::new(point.x.clamp(lo.x, hi.x), point.y, point.z.clamp(lo.z, hi.z));
+            let towards = (nearest - point).normalize();
+            assert!(
+                facing(yaw).dot(towards) > 0.95,
+                "{:?} at {point} faces yaw {yaw}, not the table",
+                seat.name
+            );
+        }
+    }
+
+    #[test]
+    fn the_places_mark_their_seats() {
+        let count = |name: &str| find(name).unwrap().objects.iter().filter(|o| o.seat).count();
+        assert_eq!(count("empty"), 0);
+        // Two sofa cushions, four dining and two terrace chairs.
+        assert_eq!(count("room"), 8);
+        // The sofa, two kitchen chairs and the garden bench.
+        assert_eq!(count("house"), 4);
+        assert_eq!(count("town"), 5);
+        // Two logs by the fire, the deck chair and the boat's seat.
+        assert_eq!(count("island"), 4);
+        // Every free place at the table, Alice's armchair included; the
+        // Hatter, the March Hare and the Dormouse keep theirs.
+        let party = find("teaparty").unwrap();
+        let seats: Vec<&str> =
+            party.objects.iter().filter(|o| o.seat).map(|o| o.name.as_str()).collect();
+        assert_eq!(seats.len(), 9, "{seats:?}");
+        assert!(seats.contains(&"Alice's armchair"));
+        assert!(
+            !seats
+                .iter()
+                .any(|s| s.contains("Hatter") || s.contains("Hare") || s.contains("Dormouse"))
+        );
+    }
+
     #[test]
     fn template_objects_may_carry_text_and_a_script() {
         let t = one_object(
@@ -627,7 +768,7 @@ mod tests {
         let t = one_object(
             "name = \"post\"\nshape = \"cylinder\"\nat = [[0, 0.5, 0], [4, 0.5, 0]]\n\
              repeat = 3\nstep = [0, 0, 2]\nrotation = [0, 90, 0]\nscale = [0.1, 1, 0.1]\n\
-             color = \"#ff800080\"\nmaterial = \"glass\"\nsolid = false",
+             color = \"#ff800080\"\nmaterial = \"glass\"\nsolid = false\nseat = true",
         )
         .unwrap();
         assert_eq!(t.objects.len(), 6);
@@ -636,7 +777,9 @@ mod tests {
         assert_eq!(t.objects[3].position, Vec3::new(4.0, 0.5, 0.0));
         assert_eq!(o.shape, Shape::Cylinder);
         assert_eq!(o.material, Material::Glass);
-        assert!(!o.solid && o.locked);
+        assert!(!o.solid && o.locked && o.seat);
+        let plain = one_object("shape = \"box\"\nposition = [0, 1, 0]").unwrap();
+        assert!(!plain.objects[0].seat, "not a seat unless it says so");
         assert!((o.color.r - 1.0).abs() < 1e-6 && (o.color.a - 128.0 / 255.0).abs() < 1e-6);
         // 90 degrees about y turns +z into +x.
         assert!((o.rotation * Vec3::Z - Vec3::X).length() < 1e-5);

@@ -59,6 +59,7 @@ fn awkward_objects() -> Vec<Object> {
                     solid: si % 2 == 0,
                     locked: mi % 2 == 1,
                     text: String::new(),
+                    seat: (si + mi) % 3 == 0,
                 },
             });
             id += 1;
@@ -124,6 +125,7 @@ fn upsert_replaces_and_delete_removes() {
         solid: false,
         locked: true,
         text: String::new(),
+        seat: true,
     };
     // Unknown ids (including one SQLite cannot even hold) are ignored.
     store.save_objects(&[changed.clone()], &[3, 77, u64::MAX], 4).unwrap();
@@ -516,6 +518,7 @@ fn version_1_file_written_by_hand_opens() {
                 solid: true,
                 locked: false,
                 text: String::new(),
+                seat: false,
             },
         }]
     );
@@ -1111,7 +1114,7 @@ fn version_1_file_is_migrated_with_its_data() {
     let token = version_1_file(&path);
 
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 2);
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let world = store.load_world().unwrap();
     assert_eq!(world.next_entity_id, 12);
     let hut = Object {
@@ -1130,6 +1133,7 @@ fn version_1_file_is_migrated_with_its_data() {
             solid: true,
             locked: false,
             text: String::new(),
+            seat: false,
         },
     };
     let ball = Object {
@@ -1148,6 +1152,7 @@ fn version_1_file_is_migrated_with_its_data() {
             solid: false,
             locked: true,
             text: String::new(),
+            seat: false,
         },
     };
     assert_eq!(world.objects, vec![hut.clone(), ball.clone()]);
@@ -1159,9 +1164,10 @@ fn version_1_file_is_migrated_with_its_data() {
     assert!(!users[1].has_token);
     assert!(store.load_scripts().unwrap().is_empty());
 
-    // The new column and tables work on the migrated file.
+    // The new columns and tables work on the migrated file.
     let mut signed = hut.clone();
     signed.spec.text = "Welcome 🏠".to_owned();
+    signed.spec.seat = true;
     store.save_objects(std::slice::from_ref(&signed), &[], 12).unwrap();
     store.save_script(11, "function on_touch() end").unwrap();
     store.save_script_data(11, &data(&[("n", StoredValue::Number(1.0))])).unwrap();
@@ -1208,19 +1214,20 @@ fn dump(path: &Path) -> Vec<String> {
 }
 
 #[test]
-fn version_2_file_opens_unchanged() {
+fn version_3_file_opens_unchanged() {
     let (_dir, path) = temp_db();
     {
         let mut store = Store::open(&path).unwrap();
         let mut o = object(1);
         o.spec.text = "sign".to_owned();
+        o.spec.seat = true;
         store.save_objects(&[o], &[], 2).unwrap();
         store.create_user("Ada", ClientKind::Human, Role::Owner, 1).unwrap();
         store.save_script(1, "s").unwrap();
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 2".to_owned()));
+    assert!(before.contains(&"user_version 3".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1228,6 +1235,105 @@ fn version_2_file_opens_unchanged() {
         drop(store);
         assert_eq!(dump(&path), before);
     }
+}
+
+/// Builds a file at schema version 2 by running only the first two
+/// migrations, with a sign that has floating text and a script with data.
+fn version_2_file(path: &Path) {
+    let mut conn = raw(path);
+    schema::migrate(&mut conn, &schema::MIGRATIONS[..2]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO meta VALUES ('next_entity_id', 6);
+         INSERT INTO objects VALUES (5, 'u-1', 'bench', 'box', 1.0, 0.25, 2.0,
+             0.0, 0.0, 0.0, 1.0, 2.0, 0.5, 0.5, 0.5, 0.25, 0.125, 1.0, 'matte', 1, 0, 'Rest');
+         INSERT INTO scripts VALUES (5, 'function on_touch() end');
+         INSERT INTO script_data VALUES (5, 'n', 'number', 2.5);",
+    )
+    .unwrap();
+    drop(conn);
+    assert_eq!(user_version(path), 2);
+}
+
+#[test]
+fn version_2_file_is_migrated_with_its_data() {
+    let (_dir, path) = temp_db();
+    version_2_file(&path);
+    let before = dump(&path);
+
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(user_version(&path), 3);
+    let bench = Object {
+        id: 5,
+        owner: UserId::from("u-1"),
+        scripted: false,
+        touchable: false,
+        spec: ObjectSpec {
+            name: "bench".to_owned(),
+            shape: Shape::Box,
+            position: Vec3::new(1.0, 0.25, 2.0),
+            rotation: Quat::IDENTITY,
+            scale: Vec3::new(2.0, 0.5, 0.5),
+            color: Color::new(0.5, 0.25, 0.125, 1.0),
+            material: Material::Matte,
+            solid: true,
+            locked: false,
+            text: "Rest".to_owned(),
+            seat: false,
+        },
+    };
+    let world = store.load_world().unwrap();
+    assert_eq!(world.objects, vec![bench.clone()]);
+    assert_eq!(world.next_entity_id, 6);
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(5, "function on_touch() end", data(&[("n", StoredValue::Number(2.5))]))]
+    );
+    // Only the schema changed: every old row is still there, each with a
+    // new seat column of 0.
+    let after = dump(&path);
+    let old_rows: Vec<&String> = before
+        .iter()
+        .filter(|l| {
+            !l.starts_with("table objects")
+                && !l.starts_with("objects:")
+                && !l.starts_with("user_version")
+        })
+        .collect();
+    for row in old_rows {
+        assert!(after.contains(row), "lost {row}");
+    }
+    assert!(
+        after.iter().any(|l| l.starts_with("objects: Integer(5)") && l.ends_with("Integer(0)"))
+    );
+
+    // The column can be set and survives a reopen; the CHECK holds.
+    let mut seat = bench.clone();
+    seat.spec.seat = true;
+    store.save_objects(std::slice::from_ref(&seat), &[], 6).unwrap();
+    drop(store);
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, vec![seat]);
+    assert!(store.conn.execute("UPDATE objects SET seat = 2", []).is_err());
+}
+
+#[test]
+fn seats_round_trip() {
+    let mut store = Store::open_in_memory().unwrap();
+    let objects: Vec<Object> = (1..=4)
+        .map(|id| {
+            let mut o = object(id);
+            o.spec.seat = id % 2 == 0;
+            o
+        })
+        .collect();
+    store.save_objects(&objects, &[], 5).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, objects);
+
+    // An update clears the flag again.
+    let mut changed = objects[1].clone();
+    changed.spec.seat = false;
+    store.save_objects(std::slice::from_ref(&changed), &[], 5).unwrap();
+    assert_eq!(store.load_world().unwrap().objects[1], changed);
 }
 
 #[test]
