@@ -1,11 +1,11 @@
-//! The inventory tools: list, take, place, rename, delete, give and set flags
-//! (SPEC 19.3, 19.4).
+//! The inventory tools: list, take, place, rename, delete, give, set flags,
+//! wear, take off and fit (SPEC 19.3 to 19.5).
 
 use serde_json::{Value, json};
 use tv_proto::v1::{
-    InventoryDelete, InventoryGive, InventoryItem, InventoryPlace, InventoryRename,
-    InventoryRequest, InventorySetFlags, InventoryTake, Vec3, client_message::Body as C,
-    server_message::Body as S,
+    AttachPoint, InventoryDelete, InventoryFit, InventoryGive, InventoryItem, InventoryPlace,
+    InventoryRename, InventoryRequest, InventorySetFlags, InventoryTake, InventoryTakeOff,
+    InventoryWear, Vec3, client_message::Body as C, server_message::Body as S,
 };
 
 use super::{Outcome, id_schema, outside, refused, required_id, short_user, vec3_schema};
@@ -24,8 +24,24 @@ pub fn allowed(name: &str) -> Option<&'static [&'static str]> {
         "inventory_delete" => &["item_id"],
         "inventory_give" => &["item_id", "avatar_id"],
         "inventory_set_flags" => &["item_id", "copy", "transfer", "modify"],
+        "inventory_wear" => &["item_id", "point"],
+        "inventory_take_off" => &["item_id"],
+        "inventory_fit" => &["item_id", "position", "rotation", "scale"],
         _ => return None,
     })
+}
+
+/// The attachment points by tool name, in body order.
+const POINTS: [(&str, AttachPoint); 5] = [
+    ("head", AttachPoint::Head),
+    ("left_hand", AttachPoint::LeftHand),
+    ("right_hand", AttachPoint::RightHand),
+    ("back", AttachPoint::Back),
+    ("chest", AttachPoint::Chest),
+];
+
+fn point_name(p: i32) -> Option<&'static str> {
+    POINTS.iter().find(|(_, v)| *v as i32 == p).map(|(n, _)| *n)
 }
 
 pub fn definitions() -> Vec<Value> {
@@ -34,8 +50,9 @@ pub fn definitions() -> Vec<Value> {
             "name": "inventory_list",
             "title": "List your inventory",
             "description": "List the items in your inventory: id, name, how many objects it \
-                holds, who made it, whether you are the creator, and its copy, transfer and \
-                modify flags (the flags bind everyone but the creator). Your inventory is private to you and belongs to this \
+                holds, who made it, whether you are the creator, its copy, transfer and \
+                modify flags (the flags bind everyone but the creator), and where it is worn \
+                (or not worn), with its fit (position, rotation, scale) when worn. Your inventory is private to you and belongs to this \
                 world only. Items come from inventory_take; use the item id with \
                 inventory_place, inventory_rename or inventory_delete.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
@@ -151,6 +168,66 @@ pub fn definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "inventory_wear",
+            "title": "Wear an inventory item",
+            "description": "Wear one of your inventory items on an attachment point of your \
+                avatar: head, left_hand, right_hand, back or chest. Any role may, visitors \
+                too. One item per point, and you wear at most 5 items at once (the world's \
+                limit); the item must not be worn already. The item sits at the point's default \
+                place with the fit stored with it (see inventory_fit), is seen by everyone, and \
+                moves with you. A worn item cannot be given away, nor placed when placing would move it out of \
+                your inventory (no copy flag): take it off first. \
+                Deleting a worn item takes it off. When you leave the world nothing stays worn, \
+                but the items stay in your inventory.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item_id": id_schema("Id of the item (from inventory_list)."),
+                    "point": {
+                        "type": "string",
+                        "enum": POINTS.map(|(n, _)| n),
+                        "description": "Where to wear it."
+                    }
+                },
+                "required": ["item_id", "point"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "inventory_take_off",
+            "title": "Take off a worn item",
+            "description": "Take off an item you wear. It stays in your inventory and can be \
+                worn again or placed or given. Only the owner may.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"item_id": id_schema("Id of the worn item (from inventory_list).")},
+                "required": ["item_id"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "inventory_fit",
+            "title": "Fit a worn item",
+            "description": "Adjust how a worn item sits on its attachment point, relative to the \
+                point's default place. The fit is kept with the item, also after you take it \
+                off. Only the owner of a worn item may. position: offset in metres, each axis \
+                within -1 to 1. rotation: Euler angles in degrees (x, y, z; the same order as \
+                create_object's rotation_euler_deg), not a quaternion. scale: size factor per \
+                axis, within the world's minimum and maximum scale (1, 1, 1 is the item's own \
+                size). All three are required; the new fit replaces the old one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item_id": id_schema("Id of the worn item (from inventory_list)."),
+                    "position": vec3_schema("Offset from the point's default place, in metres."),
+                    "rotation": vec3_schema("Euler angles in degrees: x (pitch), y (yaw), z (roll)."),
+                    "scale": vec3_schema("Size factor on each axis; 1, 1, 1 keeps the size.")
+                },
+                "required": ["item_id", "position", "rotation", "scale"],
+                "additionalProperties": false
+            }
+        }),
     ]
 }
 
@@ -162,6 +239,9 @@ pub enum Call {
     Delete(u64),
     Give(u64, u64),
     SetFlags(u64, bool, bool, bool),
+    Wear(u64, AttachPoint),
+    TakeOff(u64),
+    Fit(InventoryFit),
 }
 
 fn item_id(a: &Args) -> Result<u64, String> {
@@ -193,8 +273,31 @@ pub fn parse(name: &str, a: &Args) -> Option<Result<Call, String>> {
             let flag = |k: &str| a.bool(k)?.ok_or_else(|| a.missing(k));
             Ok(Call::SetFlags(id, flag("copy")?, flag("transfer")?, flag("modify")?))
         }),
+        "inventory_wear" => item_id(a).and_then(|id| {
+            let names: Vec<&str> = POINTS.iter().map(|(n, _)| *n).collect();
+            let p = a.choice("point", &names)?.ok_or_else(|| a.missing("point"))?;
+            let point = POINTS.iter().find(|(n, _)| *n == p).map(|(_, v)| *v).unwrap();
+            Ok(Call::Wear(id, point))
+        }),
+        "inventory_take_off" => item_id(a).map(Call::TakeOff),
+        "inventory_fit" => item_id(a).and_then(|id| {
+            let get = |k: &str| a.vec3(k)?.ok_or_else(|| a.missing(k));
+            let (position, rotation, scale) = (get("position")?, get("rotation")?, get("scale")?);
+            Ok(Call::Fit(fit_message(id, position, rotation, scale)))
+        }),
         _ => return None,
     })
+}
+
+/// The fit message for a position, Euler angles in degrees and a scale. The
+/// one place the tool's Euler degrees become the protocol's quaternion.
+fn fit_message(item_id: u64, position: Vec3, euler_deg: Vec3, scale: Vec3) -> InventoryFit {
+    InventoryFit {
+        item_id,
+        position: Some(position),
+        rotation: Some(format::euler_to_quat(euler_deg.x, euler_deg.y, euler_deg.z)),
+        scale: Some(scale),
+    }
 }
 
 pub async fn run(bridge: &Bridge, call: Call) -> Outcome {
@@ -206,6 +309,9 @@ pub async fn run(bridge: &Bridge, call: Call) -> Outcome {
         Call::Delete(id) => delete(bridge, id).await,
         Call::Give(id, avatar) => give(bridge, id, avatar).await,
         Call::SetFlags(id, c, t, m) => set_flags(bridge, id, c, t, m).await,
+        Call::Wear(id, point) => wear(bridge, id, point).await,
+        Call::TakeOff(id) => take_off(bridge, id).await,
+        Call::Fit(f) => fit(bridge, f).await,
     }
 }
 
@@ -253,6 +359,22 @@ fn describe(s: &Session, i: &InventoryItem) -> String {
         yes(i.copy),
         yes(i.transfer),
         yes(i.modify)
+    ) + &worn(i)
+}
+
+/// "; worn at the head, fit ..." or "; not worn".
+fn worn(i: &InventoryItem) -> String {
+    let Some(point) = point_name(i.worn_at) else { return "; not worn".into() };
+    let (x, y, z) = format::quat_to_euler(&i.fit_rotation.unwrap_or_default());
+    // An unset scale reads as 1, 1, 1.
+    let scale = i.fit_scale.unwrap_or(Vec3 { x: 1.0, y: 1.0, z: 1.0 });
+    format!(
+        "; worn at {point}, fit: position {}, rotation ({}, {}, {})°, scale {}",
+        vec3(i.fit_position.as_ref()),
+        format::num(x),
+        format::num(y),
+        format::num(z),
+        vec3(Some(&scale))
     )
 }
 
@@ -426,4 +548,52 @@ async fn set_flags(bridge: &Bridge, id: u64, copy: bool, transfer: bool, modify:
         yes(transfer),
         yes(modify)
     ))
+}
+
+async fn wear(bridge: &Bridge, id: u64, point: AttachPoint) -> Outcome {
+    let name = point_name(point as i32).unwrap_or("?");
+    let msg = bridge
+        .request(C::InventoryWear(InventoryWear { item_id: id, point: point as i32 }))
+        .await?;
+    if let Some(e) = refused(&msg, &format!("wear item {id} at {name}")) {
+        return Err(e);
+    }
+    Ok(format!(
+        "Now wearing item {id} at {name}. Everyone sees it; inventory_fit adjusts how it \
+         sits, inventory_take_off removes it."
+    ))
+}
+
+async fn take_off(bridge: &Bridge, id: u64) -> Outcome {
+    let msg = bridge.request(C::InventoryTakeOff(InventoryTakeOff { item_id: id })).await?;
+    if let Some(e) = refused(&msg, &format!("take off item {id}")) {
+        return Err(e);
+    }
+    Ok(format!("Took off item {id}. It stays in your inventory."))
+}
+
+async fn fit(bridge: &Bridge, f: InventoryFit) -> Outcome {
+    let id = f.item_id;
+    let msg = bridge.request(C::InventoryFit(f)).await?;
+    if let Some(e) = refused(&msg, &format!("fit item {id}")) {
+        return Err(e);
+    }
+    Ok(format!("Fitted item {id}. The fit is kept with the item."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn euler_degrees_become_the_quaternion_of_unitys_euler() {
+        let p = Vec3::default();
+        let one = Vec3 { x: 1.0, y: 1.0, z: 1.0 };
+        let q = fit_message(1, p, Vec3 { x: 0.0, y: 90.0, z: 0.0 }, one).rotation.unwrap();
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        assert!(q.x.abs() < 1e-6 && q.z.abs() < 1e-6);
+        assert!((q.y - h).abs() < 1e-6 && (q.w - h).abs() < 1e-6);
+        let q = fit_message(1, p, Vec3::default(), one).rotation.unwrap();
+        assert_eq!((q.x, q.y, q.z, q.w), (0.0, 0.0, 0.0, 1.0));
+    }
 }
