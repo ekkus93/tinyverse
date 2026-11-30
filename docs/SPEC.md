@@ -865,3 +865,114 @@ swimmable.
 
 The `objects` table gains a `water` column, and the stored appearance an
 outfit, through a further migration.
+
+## 19. Inventory and wearing
+
+Status: proposed on 2026-11-30, not approved and not built. Planned as
+milestone M12 in `docs/TODO.md`. The choices marked "open" need a decision
+before the part they belong to is built.
+
+### 19.1 What it is
+
+A user owns items that are with them and not at a place in the world: a hat,
+a chair, a lamp. Items live in the user's inventory. An item can be placed in
+the world, taken back, given to someone, or worn. A worn hat appears on the
+avatar's head for everyone; taken off, it does not. Either way it stays in
+the inventory.
+
+### 19.2 Items
+
+- An item is one object or a group of objects saved together, with their
+  scripts. A hat is a cone and a flat cylinder. Groups do not exist yet: the
+  first step is linking objects into one group that is selected, moved,
+  copied and deleted as a whole.
+- An item records its creator (who first made it; never changes) and its
+  owner (who holds it now).
+- An item is in one of three states: in the inventory only, worn, or placed
+  in the world. A worn item is still listed in the inventory, marked as worn.
+
+### 19.3 Inventory
+
+- Kept by the world's server, per user, like roles. It exists in that world
+  only. Carrying items between worlds is left for later (SPEC 19.8).
+- Take: the owner of an object or group in the world moves it into their
+  inventory; it leaves the world. Editing rights are not enough: a builder
+  may edit someone's unlocked object but may not take it.
+- Place: puts an item into the world in front of the avatar. Needs the
+  builder role, like creating an object.
+- Delete, rename. Limits on the number of items and on shapes per item.
+
+### 19.4 Permissions set by the creator
+
+As in Second Life, the creator decides what later owners may do. Each item
+carries flags that apply to every owner other than the creator:
+
+- **Copy.** With it, placing or giving the item keeps it in the inventory,
+  so the owner can have any number. Without it the item is one of a kind:
+  placing it moves it out of the inventory, and it cannot be duplicated in
+  the world.
+- **Transfer.** With it, the owner may give the item to another user.
+  Without it the item stays with its owner. Giving an item that may not be
+  copied moves it; giving one that may be copied gives a copy.
+- **Modify** (open: the user named copy and transfer; this third flag is how
+  Second Life completes the set). Without it the owner may not edit the
+  shapes or the script, and may not read the script.
+
+The creator always has every right over their own items. Open: the defaults
+for a new item. Proposed: all three allowed, since most things in a small
+world are shared freely, and a creator who sells or guards their work
+switches them off.
+
+What the flags can and cannot protect: the server enforces them, so a script
+and a finished build cannot be copied through the client or the agent API.
+A shape itself is visible to everyone, so anyone may rebuild it by hand.
+
+### 19.5 Wearing
+
+- Wear puts an item on an attachment point of the avatar: head, left hand,
+  right hand, back, chest. Take off removes it. One item per point.
+- The first time, the item sits at the point's default place; the wearer
+  adjusts its position, rotation and size on the point, and that fit is
+  remembered with the item.
+- Worn items are part of how the avatar looks: the server sends them to
+  everyone with the avatar, and every client draws them moving with the
+  body. They do not collide.
+- Limits: a few worn items per avatar and a small number of shapes each, so
+  a crowd stays cheap to draw.
+
+### 19.6 Scripts on worn items
+
+- A worn item's script keeps running. It can speak, react to a touch and
+  change the item's colour, material and floating text. It cannot move the
+  item: its place is the attachment point.
+- Each item has a setting "script runs while worn", on by default, that its
+  owner can switch off. The host can switch worn scripts off for the whole
+  world in `world.toml`.
+- Two more events: `on_wear(who)` and `on_take_off(who)`.
+- Scripts of items that are only in the inventory do not run. Their stored
+  data is kept.
+- Worn scripts count towards the world's limit on scripted objects.
+
+### 19.7 Buying and selling
+
+Not part of this. Tinyverse has no money. The copy and transfer flags are
+what a later shop would rest on: a vendor script that gives a copy of an
+item, in exchange for whatever a world uses as payment.
+
+### 19.8 Later
+
+- Carrying items between worlds: the client would hold the items and a world
+  would have to accept what a user brings, with the flags no longer
+  enforceable by one server.
+- Giving through scripts (a vending machine).
+- Folders in the inventory.
+
+### 19.9 What changes where
+
+The protocol (items, inventory messages, worn items in `AvatarInfo`, linked
+objects), `tv-world` and `tv-store` (groups, inventories, a migration),
+`tv-script` (the events, what a worn script may do), the client (an
+inventory panel, linking in build mode, drawing and fitting worn items) and
+the agent tools. All three frozen contracts change, so each step starts with
+the coordinator changing them.
+
