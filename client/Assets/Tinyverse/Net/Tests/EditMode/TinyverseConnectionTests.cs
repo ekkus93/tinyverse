@@ -228,6 +228,9 @@ namespace Tinyverse.Net.Tests
             conn.Error += (b, r) => got["Error"] = r;
             conn.ScriptInfo += (b, r) => got["ScriptInfo"] = r;
             conn.Kicked += (b, r) => got["Kicked"] = r;
+            conn.InventoryList += (b, r) => got["InventoryList"] = r;
+            conn.InventoryUpdated += (b, r) => got["InventoryUpdated"] = r;
+            conn.InventoryRemoved += (b, r) => got["InventoryRemoved"] = r;
             Connect();
             conn.Pump();
             Wait.Until(() => conn.RoundTripTimeMs >= 0, conn, what: "first pong"); // drain the keepalive ping/pong
@@ -251,6 +254,9 @@ namespace Tinyverse.Net.Tests
                 new ServerMessage { Error = new Error { Code = ErrorCode.NotFound } },
                 new ServerMessage { ScriptInfo = new ScriptInfo { ObjectId = 7, State = ScriptState.Running } },
                 new ServerMessage { Kicked = new Kicked { Reason = "x" } },
+                new ServerMessage { InventoryList = new InventoryList() },
+                new ServerMessage { InventoryUpdated = new InventoryUpdated() },
+                new ServerMessage { InventoryRemoved = new InventoryRemoved { ItemId = 1 } },
             };
             uint reply = 1000;
             foreach (var m in messages)

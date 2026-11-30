@@ -134,6 +134,7 @@ namespace Tinyverse.Bootstrap
             else WireBuild();
             WireScripts();
             WireSeats();
+            WireInventory();
         }
 
         /// <summary>The <c>--demo-script</c> sequence, or null.</summary>
@@ -204,6 +205,7 @@ namespace Tinyverse.Bootstrap
             ScriptsWelcomed(w);
             SeatsWelcomed();
             HudWelcomed(w, reconnect);
+            InventoryWelcomed(w);
             Debug.Log($"[Session] welcomed to '{w.World?.Name}' as avatar {w.AvatarId} ({w.Role}){(reconnect ? " after reconnecting" : "")}");
         }
 
@@ -427,6 +429,7 @@ namespace Tinyverse.Bootstrap
             demoSit?.Tick(dt);
             demoPond?.Tick(dt);
             HudTick(dt);
+            InventoryTick();
         }
 
         /// <summary>
@@ -473,6 +476,7 @@ namespace Tinyverse.Bootstrap
             ScriptsDispose();
             BuildDispose();
             HudDispose();
+            InventoryDispose();
             Objects.Clear();
             Environment.Clear();
             if (waterTest != null && AvatarWater.Test == waterTest) AvatarWater.Test = null;

@@ -52,6 +52,9 @@ namespace Tinyverse.Net
         /// <summary>The script of an object: the reply to GetScript and SetScript, or (replyTo 0)
         /// the news that a running script of an object you own has failed.</summary>
         public event Action<P.ScriptInfo, uint> ScriptInfo;
+        public event Action<P.InventoryList, uint> InventoryList;
+        public event Action<P.InventoryUpdated, uint> InventoryUpdated;
+        public event Action<P.InventoryRemoved, uint> InventoryRemoved;
 
         /// <summary>Raised after the Snapshot event of the chunk flagged <c>last</c>.</summary>
         public event Action<SnapshotState> SnapshotComplete;
@@ -663,6 +666,9 @@ namespace Tinyverse.Net
                 case P.ServerMessage.BodyOneofCase.Error: Error?.Invoke(msg.Error, r); break;
                 case P.ServerMessage.BodyOneofCase.Kicked: Kicked?.Invoke(msg.Kicked, r); break;
                 case P.ServerMessage.BodyOneofCase.ScriptInfo: ScriptInfo?.Invoke(msg.ScriptInfo, r); break;
+                case P.ServerMessage.BodyOneofCase.InventoryList: InventoryList?.Invoke(msg.InventoryList, r); break;
+                case P.ServerMessage.BodyOneofCase.InventoryUpdated: InventoryUpdated?.Invoke(msg.InventoryUpdated, r); break;
+                case P.ServerMessage.BodyOneofCase.InventoryRemoved: InventoryRemoved?.Invoke(msg.InventoryRemoved, r); break;
             }
         }
 
@@ -792,6 +798,25 @@ namespace Tinyverse.Net
         /// <summary>Give an object a script; an empty source removes it. Answered by ScriptInfo or Error.</summary>
         public uint SetScript(ulong objectId, string source) =>
             Send(new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = objectId, Source = source ?? "" } });
+
+        /// <summary>Ask for the own inventory. Answered by InventoryList only.</summary>
+        public uint RequestInventory() => Send(new P.ClientMessage { InventoryRequest = new P.InventoryRequest() });
+
+        /// <summary>Move an object, with its linked group, into the inventory. Answered by Ack and InventoryUpdated, or Error.</summary>
+        public uint TakeObject(ulong objectId) =>
+            Send(new P.ClientMessage { InventoryTake = new P.InventoryTake { ObjectId = objectId } });
+
+        /// <summary>Put a copy of an item into the world at a point. Answered by Ack, or Error.</summary>
+        public uint PlaceItem(ulong itemId, P.Vec3 position) =>
+            Send(new P.ClientMessage { InventoryPlace = new P.InventoryPlace { ItemId = itemId, Position = position } });
+
+        /// <summary>Rename an item. Answered by Ack and InventoryUpdated, or Error.</summary>
+        public uint RenameItem(ulong itemId, string name) =>
+            Send(new P.ClientMessage { InventoryRename = new P.InventoryRename { ItemId = itemId, Name = name ?? "" } });
+
+        /// <summary>Delete an item. Answered by Ack and InventoryRemoved, or Error.</summary>
+        public uint DeleteItem(ulong itemId) =>
+            Send(new P.ClientMessage { InventoryDelete = new P.InventoryDelete { ItemId = itemId } });
 
         /// <summary>Sit on a seat (an object with Spec.Seat). Answered by Ack or Error; the seated
         /// state then arrives in AvatarStates with Transform.SeatedOn set.</summary>
