@@ -257,6 +257,8 @@ namespace Tinyverse.Avatars.Editor
                 }
                 Shoot($"outfits-{preset.Id}-front", new Vector3(0f, 1.0f, -4.6f), new Vector3(0f, 0.9f, 0f), 40f, 1100, 800);
                 Shoot($"outfits-{preset.Id}-back", new Vector3(0f, 1.0f, 4.6f), new Vector3(0f, 0.9f, 0f), 40f, 1100, 800);
+                Shoot($"outfits-{preset.Id}-feet", new Vector3(0f, 0.45f, -2.6f), new Vector3(0f, 0.3f, 0f), 30f, 1100, 450);
+                Shoot($"outfits-{preset.Id}-chest", new Vector3(0f, 1.3f, -2.6f), new Vector3(0f, 1.2f, 0f), 30f, 1100, 600);
                 Clear();
             }
         }

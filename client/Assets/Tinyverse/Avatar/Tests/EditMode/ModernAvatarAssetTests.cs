@@ -69,6 +69,31 @@ namespace Tinyverse.Avatars.Tests
             }
         }
 
+        /// <summary>
+        /// The women's shorts and skirt outfits wear low shoes with bare ankles: nothing of the Bottom mesh (shoes,
+        /// shorts, skirt) lies between the top of the shoe and the hem, where the sock shaft of the default boots showed.
+        /// </summary>
+        [Test]
+        public void ShortsAndSkirtOutfitsHaveNoBootShaft()
+        {
+            foreach (var preset in new[] { HumanCatalog.Feminine, HumanCatalog.FeminineSlim })
+                foreach (var outfit in new[] { "shorts", "formal" })
+                {
+                    var go = Model($"Body_{preset}__{outfit}");
+                    var renderer = go.GetComponentsInChildren<SkinnedMeshRenderer>(true).First(r => r.name == "Bottom");
+                    float scale = renderer.transform.lossyScale.y;
+                    float shoeTop = 0f, hem = float.MaxValue;
+                    foreach (var v in renderer.sharedMesh.vertices)
+                    {
+                        float y = v.y * scale;
+                        if (y < 0.3f) shoeTop = Mathf.Max(shoeTop, y);
+                        else hem = Mathf.Min(hem, y);
+                    }
+                    Assert.That(shoeTop, Is.LessThan(0.12f), $"{preset} {outfit}: the shoe reaches {shoeTop:0.000} m");
+                    Assert.That(hem, Is.GreaterThan(0.3f), $"{preset} {outfit}: the hem is at {hem:0.000} m");
+                }
+        }
+
         [Test]
         public void OutfitNamesFallBackToTheDefault()
         {
