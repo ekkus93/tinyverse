@@ -59,7 +59,7 @@ namespace Tinyverse.World
         public float SmallestScale { get; set; } = 0.66f;
 
         /// <summary>Opacity of the thin leader line from a moved label (or marker) back to its object, 0..1 (0: none).</summary>
-        public float LeaderOpacity { get; set; } = 0.7f;
+        public float LeaderOpacity { get; set; } = 0.9f;
 
         /// <summary>Whether a label hidden for want of room leaves a small marker ("…") where it would be.</summary>
         public bool HiddenMarkers { get; set; } = true;
@@ -197,6 +197,9 @@ namespace Tinyverse.World
 
         /// <summary>Opacity (0..1) of the leader line from the marker back to its object, as last drawn.</summary>
         public float MarkerLeaderAlpha => MarkerLeader != null ? Mathf.Max(0f, MarkerLeader.Applied) : 0f;
+
+        /// <summary>The mesh of the label's leader line (two strips: dark edge, then light core), for tests.</summary>
+        public Mesh LeaderMesh => LabelLeader?.Mesh;
 
         /// <summary>Length of the label's leader line, pixels, as last drawn.</summary>
         public float LeaderLength => LabelLeader != null ? LabelLeader.Length : 0f;
@@ -987,10 +990,19 @@ namespace Tinyverse.World
         /// <summary>A leader line shows once the label (or marker) is this many heights from its object, fully by <see cref="LeaderFullHeights"/>.</summary>
         public const float LeaderMinHeights = 0.2f, LeaderFullHeights = 0.5f;
 
-        /// <summary>Thickness of a leader line, pixels.</summary>
-        public const float LeaderPixels = 1.6f;
+        /// <summary>Thickness of a leader line's light core, and of the dark edge around it, pixels.</summary>
+        public const float LeaderPixels = 1.8f, LeaderEdgePixels = 3.6f;
 
-        static readonly Color LeaderColor = new Color(0.04f, 0.05f, 0.08f, 1f);
+        /// <summary>The leader line is a light core on a dark edge; the edge is this much of the line's opacity.</summary>
+        public const float LeaderEdgeAlpha = 0.7f;
+
+        static readonly Color LeaderCoreColor = new Color(0.97f, 0.96f, 0.88f, 1f);
+        static readonly Color LeaderEdgeColor = new Color(0.04f, 0.05f, 0.08f, 1f);
+        static readonly List<Vector3> leaderVerts = new List<Vector3>(new Vector3[8]);
+        static readonly List<Vector2> leaderLocal = new List<Vector2>(new Vector2[8]);
+        static readonly List<Vector4> leaderBox = new List<Vector4>(new Vector4[8]);
+        static readonly List<Color32> leaderColors = new List<Color32>(new Color32[8]);
+        static readonly int[] leaderTris = { 0, 2, 1, 1, 2, 3, 4, 6, 5, 5, 6, 7 };
 
         /// <summary>The point of <paramref name="r"/> nearest to <paramref name="p"/>.</summary>
         public static Vector2 NearestOnRect(Rect r, Vector2 p) =>
@@ -1045,29 +1057,40 @@ namespace Tinyverse.World
             d.Go.transform.SetPositionAndRotation(footWorld, camRot);
             var u = v / len;
             var n = new Vector2(-u.y, u.x);
-            float t = 0.5f * LeaderPixels * wpp;
-            float half = 0.5f * len + t;
-            var c = 0.5f * v;
-            for (int i = 0; i < 4; i++)
+            // Two stacked strips on one mesh: a wider, dark edge first, then a light core on top of it, so the line
+            // reads on grass and on sky alike.
+            float vis = Mathf.Clamp01(Settings.LeaderOpacity * d.Visibility);
+            for (int strip = 0; strip < 2; strip++)
             {
-                float sx = (i & 1) == 0 ? -1f : 1f, sy = (i & 2) == 0 ? -1f : 1f;
-                var pos = c + u * (sx * half) + n * (sy * t);
-                quadVerts[i] = new Vector3(pos.x, pos.y, 0.012f);
-                quadLocal[i] = new Vector2(sx * half, sy * t);
-                quadBox[i] = new Vector4(half, t, t, 0f);
+                float px = strip == 0 ? LeaderEdgePixels : LeaderPixels;
+                float t = 0.5f * px * wpp;
+                float half = 0.5f * len + t;
+                var c = 0.5f * v;
+                for (int i = 0; i < 4; i++)
+                {
+                    float sx = (i & 1) == 0 ? -1f : 1f, sy = (i & 2) == 0 ? -1f : 1f;
+                    var pos = c + u * (sx * half) + n * (sy * t);
+                    int k = strip * 4 + i;
+                    leaderVerts[k] = new Vector3(pos.x, pos.y, 0.012f);
+                    leaderLocal[k] = new Vector2(sx * half, sy * t);
+                    leaderBox[k] = new Vector4(half, t, t, 0f);
+                }
             }
             var m = d.Mesh;
             m.Clear();
-            m.SetVertices(quadVerts);
-            m.SetUVs(0, quadLocal);
-            m.SetUVs(1, quadBox);
-            m.SetTriangles(quadTris, 0, false);
-            var col = LeaderColor;
-            col.a = Mathf.Clamp01(Settings.LeaderOpacity * d.Visibility);
-            Color32 c32 = col;
-            for (int i = 0; i < 4; i++) quadColors[i] = c32;
-            m.SetColors(quadColors);
+            m.SetVertices(leaderVerts);
+            m.SetUVs(0, leaderLocal);
+            m.SetUVs(1, leaderBox);
+            m.SetTriangles(leaderTris, 0, false);
+            var edge = LeaderEdgeColor;
+            edge.a = vis * LeaderEdgeAlpha;
+            var core = LeaderCoreColor;
+            core.a = vis;
+            Color32 e32 = edge, c32 = core;
+            for (int i = 0; i < 4; i++) { leaderColors[i] = e32; leaderColors[4 + i] = c32; }
+            m.SetColors(leaderColors);
             m.RecalculateBounds();
+            var col = core;
             d.Applied = col.a;
         }
 

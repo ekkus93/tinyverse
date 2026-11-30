@@ -134,6 +134,28 @@ namespace Tinyverse.World.Tests
         }
 
         [Test]
+        public void ALeaderIsALightCoreOnADarkEdge()
+        {
+            reg.Upsert(Prim(1, "Near sign", new Vector3(0, 1, 0)));
+            reg.Upsert(Prim(2, "Far sign here", new Vector3(0.05f, 1, 1.5f)));
+            camGo.transform.SetPositionAndRotation(new Vector3(0, 1.6f, -6), Quaternion.identity);
+            reg.RefreshFloatingText(cam);
+            var b = Label(2);
+            Assert.That(b.LeaderAlpha, Is.GreaterThan(0.3f));
+            var mesh = b.LeaderMesh;
+            var cols = mesh.colors32;
+            var uv = new System.Collections.Generic.List<Vector4>();
+            mesh.GetUVs(1, uv);
+            Assert.That(cols.Length, Is.EqualTo(8), "edge strip, then core strip");
+            Assert.That(cols[0].r, Is.LessThan(40), "edge is dark");
+            Assert.That(cols[4].r, Is.GreaterThan(200), "core is light");
+            Assert.That(cols[4].a, Is.GreaterThan(cols[0].a), "core is the more opaque");
+            Assert.That(uv[0].y, Is.GreaterThan(uv[4].y), "the edge is wider than the core");
+            Assert.That(uv[4].y * 2f, Is.GreaterThan(0f));
+            Assert.That(mesh.GetTriangles(0).Length, Is.EqualTo(12));
+        }
+
+        [Test]
         public void ALeaderDoesNotFlickerWhileTheCameraDrifts()
         {
             Crowd(5, 9f);
