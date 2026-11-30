@@ -47,6 +47,7 @@ namespace Tinyverse.UI
         public PeopleList People => Hud.People;
         public BuildPanel Build => Hud.Build;
         public HintLine Hint => Hud.Hint;
+        public ViewCube ViewCube => Hud.ViewCube;
         public MenuPanel Menu { get; private set; }
         public SettingsPanel Settings { get; private set; }
         public ConfirmDialog Confirm { get; private set; }

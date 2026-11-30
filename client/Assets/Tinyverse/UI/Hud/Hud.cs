@@ -10,6 +10,7 @@ namespace Tinyverse.UI
         public PeopleList People { get; }
         public BuildPanel Build { get; }
         public HintLine Hint { get; }
+        public ViewCube ViewCube { get; }
 
         internal Hud(VisualElement root, VisualElement buildRoot, ConfirmDialog confirm) : base(root)
         {
@@ -19,9 +20,20 @@ namespace Tinyverse.UI
             Chat = new ChatPanel(Q<VisualElement>("chatPanel"));
             People = new PeopleList(Q<VisualElement>("peoplePanel"), confirm);
             Hint = new HintLine(Q<VisualElement>("hintLine"));
-            Q<VisualElement>("buildSlot").Add(buildRoot);
+            var buildSlot = Q<VisualElement>("buildSlot");
+            buildSlot.Add(buildRoot);
             Build = new BuildPanel(buildRoot, confirm);
             People.VisibilityChanged += StatusBar.SetPeopleOpen;
+
+            // The view cube sits in the top right corner, left of the build panel while that is open (it widens for scripts).
+            ViewCube = new ViewCube(Q<VisualElement>("viewCube"));
+            void PlaceViewCube()
+            {
+                float w = buildSlot.resolvedStyle.width;
+                ViewCube.SetRightInset(Build.IsVisible && !float.IsNaN(w) ? w : 0f);
+            }
+            buildSlot.RegisterCallback<GeometryChangedEvent>(_ => PlaceViewCube());
+            Build.VisibilityChanged += _ => PlaceViewCube();
         }
     }
 }

@@ -6,10 +6,10 @@ namespace Tinyverse.UI
     /// <summary>A small line of controls help for first-time users; the glue remembers dismissal.</summary>
     public sealed class HintLine : UIPanel
     {
-        public const string DefaultText = "WASD move  ·  Shift or Caps Lock run  ·  Right-drag look  ·  Click objects and seats  ·  F fly  ·  Enter chat  ·  B build  ·  P people  ·  Esc menu";
+        public const string DefaultText = "WASD move  ·  Shift or Caps Lock run  ·  Right-drag look  ·  Home reset view  ·  Click objects and seats  ·  F fly  ·  Enter chat  ·  B build  ·  P people  ·  Esc menu";
 
         /// <summary>The hint while the own avatar sits.</summary>
-        public const string SeatedText = "Seated  ·  WASD, Space or F stands up  ·  Right-drag look  ·  Enter chat  ·  Esc menu";
+        public const string SeatedText = "Seated  ·  WASD, Space or F stands up  ·  Right-drag look  ·  Home reset view  ·  Enter chat  ·  Esc menu";
 
         readonly Label _text;
 

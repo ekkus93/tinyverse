@@ -22,6 +22,11 @@ namespace Tinyverse.UI
             ("Space / Ctrl", "Up / down while flying"),
             ("Right mouse drag", "Look around"),
             ("Mouse wheel", "Zoom"),
+            ("Q / E", "Turn the view left / right"),
+            ("Page Up / Page Down", "Tilt the view up / down"),
+            ("+ / −", "Zoom in / out"),
+            ("Home", "Reset the view"),
+            ("View cube", "Drag to turn, click a side to look from it"),
             ("Enter", "Chat"),
             ("Tab (in chat)", "Switch local / world"),
             ("Up / Down (in chat)", "Previous messages"),
@@ -33,6 +38,7 @@ namespace Tinyverse.UI
         readonly Slider _sensitivity;
         readonly Toggle _invertY;
         readonly Slider _fov;
+        readonly Toggle _viewCube;
         readonly DropdownField _quality;
         readonly Toggle _fullscreen;
         readonly Slider _volume;
@@ -55,6 +61,7 @@ namespace Tinyverse.UI
             _sensitivity = Q<Slider>("settingsSensitivity");
             _invertY = Q<Toggle>("settingsInvertY");
             _fov = Q<Slider>("settingsFov");
+            _viewCube = Q<Toggle>("settingsViewCube");
             _quality = Q<DropdownField>("settingsQuality");
             _fullscreen = Q<Toggle>("settingsFullscreen");
             _volume = Q<Slider>("settingsVolume");
@@ -74,6 +81,7 @@ namespace Tinyverse.UI
             _sensitivity.RegisterValueChangedCallback(e => Change(s => { s.MouseSensitivity = e.newValue; return s; }));
             _invertY.RegisterValueChangedCallback(e => Change(s => { s.InvertY = e.newValue; return s; }));
             _fov.RegisterValueChangedCallback(e => Change(s => { s.FieldOfView = Mathf.Round(e.newValue); return s; }));
+            _viewCube.RegisterValueChangedCallback(e => Change(s => { s.HideViewCube = !e.newValue; return s; }));
             _quality.RegisterValueChangedCallback(_ => Change(s => { s.QualityIndex = Mathf.Max(0, _quality.index); return s; }));
             _fullscreen.RegisterValueChangedCallback(e => Change(s => { s.Fullscreen = e.newValue; return s; }));
             _volume.RegisterValueChangedCallback(e => Change(s => { s.MasterVolume = e.newValue; return s; }));
@@ -104,6 +112,7 @@ namespace Tinyverse.UI
             _sensitivity.SetValueWithoutNotify(s.MouseSensitivity);
             _invertY.SetValueWithoutNotify(s.InvertY);
             _fov.SetValueWithoutNotify(s.FieldOfView);
+            _viewCube.SetValueWithoutNotify(!s.HideViewCube);
             _fullscreen.SetValueWithoutNotify(s.Fullscreen);
             _volume.SetValueWithoutNotify(s.MasterVolume);
             _uiScale.SetValueWithoutNotify(s.UIScale);
@@ -158,6 +167,7 @@ namespace Tinyverse.UI
         internal Slider SensitivitySlider => _sensitivity;
         internal Toggle InvertYToggle => _invertY;
         internal Slider FovSlider => _fov;
+        internal Toggle ViewCubeToggle => _viewCube;
         internal DropdownField QualityDropdown => _quality;
         internal Toggle FullscreenToggle => _fullscreen;
         internal Slider VolumeSlider => _volume;

@@ -24,6 +24,8 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <ui:VisualElement name="viewCube" class="tv-viewcube" picking-mode="Ignore" />
+
         <ui:VisualElement name="peoplePanel" class="tv-panel tv-people">
             <ui:VisualElement class="tv-row tv-people__header">
                 <ui:Label name="peopleTitle" text="0 people here" class="tv-people__title" />

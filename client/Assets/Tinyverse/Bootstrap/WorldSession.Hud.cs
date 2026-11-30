@@ -32,8 +32,37 @@ namespace Tinyverse.Bootstrap
             UIOn<Action<PersonInfo, Role>>(h => ui.People.RoleChangeRequested += h, h => ui.People.RoleChangeRequested -= h,
                 (p, r) => Admin(new P.Admin { SetRole = new P.Admin.Types.SetRole { UserId = p.UserId, Role = ProtoConvert.ToProto(r) } },
                     $"{p.Name} is now {r.ToString().ToLowerInvariant()}."));
+            WireViewCube();
             WireBuild();
         }
+
+        // ---------------------------------------------------------------- view cube (SPEC 20)
+
+        /// <summary>The view cube and its buttons drive the orbit camera, unless camera input is off (typing, menus).</summary>
+        void WireViewCube()
+        {
+            var cube = ui.ViewCube;
+            UIOn<Action<Vector3>>(h => cube.DirectionClicked += h, h => cube.DirectionClicked -= h,
+                d => { if (CameraControlsLive) Orbit.LookFrom(d); });
+            UIOn<Action<Vector2>>(h => cube.Dragged += h, h => cube.Dragged -= h,
+                d => { if (CameraControlsLive) Orbit.OrbitByPointer(ViewCubeDragToScreen(d, ui.PanelSettings != null ? ui.PanelSettings.scale : 1f)); });
+            UIOn<Action>(h => cube.HomeClicked += h, h => cube.HomeClicked -= h,
+                () => { if (CameraControlsLive) Orbit.ResetView(); });
+            UIOn<Action<int>>(h => cube.ZoomPressed += h, h => cube.ZoomPressed -= h,
+                sign => { if (CameraControlsLive) Orbit.BeginZoom(sign); });
+            UIOn<Action>(h => cube.ZoomReleased += h, h => cube.ZoomReleased -= h, () => Orbit?.EndZoom());
+        }
+
+        bool CameraControlsLive => Orbit != null && Orbit.InputEnabled;
+
+        /// <summary>
+        /// A drag on the view cube in panel pixels (y down) as screen pixels (y up), the units of a right-button drag,
+        /// so dragging the cube turns the view as fast as dragging in the world.
+        /// </summary>
+        public static Vector2 ViewCubeDragToScreen(Vector2 panelDelta, float panelScale) =>
+            new Vector2(panelDelta.x, -panelDelta.y) * (panelScale > 0f ? panelScale : 1f);
+
+        void OnViewApplied(float yaw, float pitch) => ui?.ViewCube.SetView(yaw, pitch);
 
         void HudWelcomed(P.Welcome w, bool reconnect)
         {
