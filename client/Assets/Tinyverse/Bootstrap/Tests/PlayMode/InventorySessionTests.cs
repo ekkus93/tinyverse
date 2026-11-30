@@ -2,6 +2,7 @@ using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using Tinyverse.UI;
 using UnityEngine.TestTools;
 using P = Tinyverse.Proto;
 using Kind = Tinyverse.Proto.ClientMessage.BodyOneofCase;
@@ -150,6 +151,88 @@ namespace Tinyverse.Bootstrap.Tests
                 Assert.AreEqual(5UL, m.InventoryPlace.ItemId);
                 Assert.IsNotNull(m.InventoryPlace.Position);
             });
+        }
+
+        static P.InventoryItem Flagged(ulong id, string creator, bool copy, bool transfer, bool modify)
+        {
+            var item = Item(id, "Gadget " + id, 1);
+            item.CreatorId = creator;
+            item.Copy = copy;
+            item.Transfer = transfer;
+            item.Modify = modify;
+            return item;
+        }
+
+        IEnumerator AddOther()
+        {
+            h.Server.Send(new P.ServerMessage
+            {
+                AvatarJoined = new P.AvatarJoined { Avatar = new P.AvatarInfo { Id = 30, UserId = "u-30", Name = "Sue", Transform = new P.AvatarTransform() } },
+            });
+            yield return Wait.For(() => h.Session.People.ContainsKey(30), 5f, "Sue present");
+        }
+
+        [UnityTest]
+        public IEnumerator GiveSendsTheItemAndTheChosenAvatarAndTheListExcludesYou()
+        {
+            yield return AddOther();
+            h.Server.Send(new P.ServerMessage { InventoryUpdated = new P.InventoryUpdated { Item = Flagged(5, "someone", true, true, true) } });
+            yield return Wait.For(() => h.Session.Inventory.HasRow(5), 5f, "the row");
+            Assert.IsNotNull(h.Session.Inventory.RowButton(5, "inventoryGive"));
+            Assert.IsNull(h.Session.Inventory.RowButton(5, "inventorySetRights"), "not the creator");
+            h.Session.Inventory.BeginGive(5);
+            Assert.IsTrue(h.Session.Inventory.IsPickingRecipient);
+            var targets = InventoryRules.GiveTargets(h.Session.Inventory.PeopleProvider());
+            CollectionAssert.AreEqual(new ulong[] { 30 }, targets.Select(t => t.AvatarId).ToArray());
+            h.Session.Inventory.Give(5, 30);
+            yield return h.WaitFor(Kind.InventoryGive, 1, m =>
+            {
+                Assert.AreEqual(5UL, m.InventoryGive.ItemId);
+                Assert.AreEqual(30UL, m.InventoryGive.AvatarId);
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator GiveIsHiddenWithoutTransferForANonCreator()
+        {
+            h.Server.Send(new P.ServerMessage { InventoryUpdated = new P.InventoryUpdated { Item = Flagged(5, "someone", true, false, true) } });
+            yield return Wait.For(() => h.Session.Inventory.HasRow(5), 5f, "the row");
+            Assert.IsNull(h.Session.Inventory.RowButton(5, "inventoryGive"));
+            h.Session.Inventory.BeginGive(5);
+            Assert.IsFalse(h.Session.Inventory.IsPickingRecipient);
+        }
+
+        [UnityTest]
+        public IEnumerator TheCreatorGivesAndSetsRights()
+        {
+            h.Server.Send(new P.ServerMessage { InventoryUpdated = new P.InventoryUpdated { Item = Flagged(5, "owner-1", true, false, true) } });
+            yield return Wait.For(() => h.Session.Inventory.HasRow(5), 5f, "the row");
+            Assert.IsNotNull(h.Session.Inventory.RowButton(5, "inventoryGive"), "the creator may always give");
+            Assert.IsNotNull(h.Session.Inventory.RowButton(5, "inventorySetRights"));
+            h.Session.Inventory.BeginSetRights(5);
+            h.Session.Inventory.SetRightsToggles(false, true, false);
+            h.Session.Inventory.SaveRights();
+            yield return h.WaitFor(Kind.InventorySetFlags, 1, m =>
+            {
+                var f = m.InventorySetFlags;
+                Assert.AreEqual(5UL, f.ItemId);
+                Assert.IsFalse(f.Copy);
+                Assert.IsTrue(f.Transfer);
+                Assert.IsFalse(f.Modify);
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator RenameIsDisabledWithoutModifyAndPlaceShowsTheNote()
+        {
+            h.Server.Send(new P.ServerMessage { InventoryUpdated = new P.InventoryUpdated { Item = Flagged(5, "someone", false, true, false) } });
+            yield return Wait.For(() => h.Session.Inventory.HasRow(5), 5f, "the row");
+            var rename = h.Session.Inventory.RowButton(5, "inventoryRenameButton");
+            Assert.IsFalse(rename.enabledSelf);
+            Assert.IsNotEmpty(rename.tooltip);
+            Assert.IsNotNull(h.Session.Inventory.RowButton(5, "inventoryPlace"));
+            h.Session.Inventory.BeginRename(5);
+            Assert.IsFalse(h.Session.Inventory.IsRenaming);
         }
     }
 }

@@ -116,5 +116,69 @@ namespace Tinyverse.UI.Tests
             var up = InventoryRules.PointInFront(Vector3.zero, Vector3.up, 2f);
             Assert.That(up.magnitude, Is.EqualTo(2f).Within(1e-4f), "straight up falls back to a direction");
         }
+
+        [Test]
+        public void FlagsReadInPlainWords()
+        {
+            Assert.That(InventoryRules.FlagsText(true, true, true), Is.EqualTo("can copy, can give, can change"));
+            Assert.That(InventoryRules.FlagsText(false, false, false), Is.EqualTo("can't copy, can't give, can't change"));
+            Assert.That(InventoryRules.FlagsText(true, false, true), Is.EqualTo("can copy, can't give, can change"));
+        }
+
+        [Test]
+        public void RightsTextSaysWhetherYouMadeIt()
+        {
+            var mine = new InventoryItemInfo(1, "a", 1, true, true, false, true);
+            var theirs = new InventoryItemInfo(2, "b", 1, false, false, true, true);
+            Assert.That(InventoryRules.RightsText(mine), Does.StartWith("You made this"));
+            Assert.That(InventoryRules.RightsText(mine), Does.Contain("can't give"));
+            Assert.That(InventoryRules.RightsText(theirs), Is.EqualTo("You can't copy, can give, can change"));
+        }
+
+        [Test]
+        public void GiveShowsForTheCreatorAndForTransferOnly()
+        {
+            Assert.That(InventoryRules.CanGive(true, false), Is.True);
+            Assert.That(InventoryRules.CanGive(false, true), Is.True);
+            Assert.That(InventoryRules.CanGive(false, false), Is.False);
+        }
+
+        [Test]
+        public void SetRightsIsForTheCreatorOnly()
+        {
+            Assert.That(InventoryRules.CanSetRights(true), Is.True);
+            Assert.That(InventoryRules.CanSetRights(false), Is.False);
+        }
+
+        [Test]
+        public void RenameNeedsModifyUnlessCreator()
+        {
+            Assert.That(InventoryRules.CanRename(false, false), Is.False);
+            Assert.That(InventoryRules.CanRename(false, true), Is.True);
+            Assert.That(InventoryRules.CanRename(true, false), Is.True);
+        }
+
+        [Test]
+        public void PlaceNoteOnlyWhenPlacingMovesTheItem()
+        {
+            Assert.That(InventoryRules.PlaceNote(false, false), Does.Contain("moves it out"));
+            Assert.That(InventoryRules.PlaceNote(false, true), Is.Empty);
+            Assert.That(InventoryRules.PlaceNote(true, false), Is.Empty, "the creator keeps a copy");
+        }
+
+        [Test]
+        public void GiveTargetsExcludeYourselfAndSortByName()
+        {
+            var list = InventoryRules.GiveTargets(new[]
+            {
+                new PersonInfo(1, "u1", "Zed", false, Role.Builder, false),
+                new PersonInfo(2, "u2", "me", false, Role.Owner, true),
+                new PersonInfo(3, "u3", "amy", true, Role.Visitor, false),
+            });
+            Assert.That(list.Count, Is.EqualTo(2));
+            Assert.That(list[0].AvatarId, Is.EqualTo(3UL));
+            Assert.That(list[1].AvatarId, Is.EqualTo(1UL));
+            Assert.That(InventoryRules.GiveTargets(null), Is.Empty);
+        }
     }
 }
