@@ -293,6 +293,84 @@ namespace Tinyverse.Avatars.Tests
             }
         }
 
+        /// <summary>Smallest distance of any vertex of <paramref name="mesh"/> (in the space of <paramref name="space"/>) in front of the plane's face; negative: behind it.</summary>
+        private static float NearestToPlane(Mesh mesh, Transform space, Plane plane)
+        {
+            float nearest = float.MaxValue;
+            foreach (var v in mesh.vertices) nearest = Mathf.Min(nearest, plane.GetDistanceToPoint(space.TransformPoint(v)));
+            return nearest;
+        }
+
+        [Test]
+        public void LongHairLiesFlatAgainstTheBackOfAChair_AndIsLeftAloneWithNothingBehind([Values("long", "buns", "braid")] string hair)
+        {
+            scene.Ground();
+            var scratch = new Mesh();
+            try
+            {
+                foreach (var preset in HumanCatalog.ModernPresets)
+                {
+                    var seat = new Vector3(2f, 0.45f, -1f);
+                    var seatBox = scene.Box(new Vector3(seat.x, 0.225f, seat.z), new Vector3(0.45f, 0.45f, 0.45f), "Seat");
+                    // Without a back the hair is drawn as it is skinned.
+                    HumanCatalog.Style = preset.Style;
+                    var open = SeatedFigure(preset, seat, 0f);
+                    Assert.That(open.HairAgainstSeatBack, Is.False, $"{preset.Id}: nothing behind");
+                    Object.DestroyImmediate(open.transform.parent.gameObject);
+
+                    // A back 17 cm behind the seat point, which the hair and the shoulders reach.
+                    const float face = 0.17f;
+                    var back = scene.Box(new Vector3(seat.x, 1.0f, seat.z - face - 0.1f), new Vector3(0.6f, 2f, 0.2f), "Back");
+                    Physics.SyncTransforms();
+                    var root = new GameObject("Seated " + preset);
+                    spawned.Add(root);
+                    root.transform.SetPositionAndRotation(seat, Quaternion.identity);
+                    var f = HumanFigure.Create(root.transform, preset);
+                    var look = AvatarLook.Default;
+                    look.BodyPreset = preset.Id;
+                    look.HairStyle = hair;
+                    f.ApplyLook(look);
+                    var pose = SeatPose(seat, 0f);
+                    for (int i = 0; i < 90; i++) f.Animate(pose, 1f / 60f);
+
+                    string who = $"{preset.Id} {hair}";
+                    var plane = new Plane(Vector3.forward, new Vector3(seat.x, 0f, seat.z - face));
+                    var hairSkin = f.Renderers.OfType<SkinnedMeshRenderer>().First(r => r.name == "Hair");
+                    hairSkin.BakeMesh(scratch, true);
+                    var toWorld = Matrix4x4.TRS(hairSkin.transform.position, hairSkin.transform.rotation, Vector3.one);
+                    float skinnedNearest = float.MaxValue;
+                    foreach (var v in scratch.vertices) skinnedNearest = Mathf.Min(skinnedNearest, plane.GetDistanceToPoint(toWorld.MultiplyPoint3x4(v)));
+                    Assert.That(f.HairAgainstSeatBack, Is.True, who);
+                    var proxy = hairSkin.GetComponentInChildren<MeshFilter>();
+                    Assert.That(proxy, Is.Not.Null, who);
+                    float flat = NearestToPlane(proxy.sharedMesh, proxy.transform, plane);
+                    Debug.Log($"[SitTests] {who}: hair {skinnedNearest * 100f:0.0} cm from the chair back skinned, {flat * 100f:0.0} cm drawn");
+                    Assert.That(skinnedNearest, Is.LessThan(0.0f), $"{who}: the test scene has hair in the chair back");
+                    Assert.That(flat, Is.GreaterThanOrEqualTo(HumanFigure.HairBackMargin - 0.002f), $"{who}: the drawn hair is in front of the chair back");
+                    Assert.That(hairSkin.enabled, Is.False, who + ": the skinned hair is replaced");
+                    Assert.That(proxy.GetComponent<MeshRenderer>().enabled, Is.True, who);
+                    Assert.That(proxy.sharedMesh.vertexCount, Is.EqualTo(hairSkin.sharedMesh.vertexCount));
+
+                    // Hiding the figure (first person) hides the flat hair too; standing up (the back gone) restores it.
+                    f.SetVisible(false);
+                    Assert.That(proxy.GetComponent<MeshRenderer>().enabled, Is.False, who + ": hidden");
+                    f.SetVisible(true);
+                    Object.DestroyImmediate(back);
+                    Physics.SyncTransforms();
+                    f.Animate(pose, 1f / 60f);
+                    Assert.That(f.HairAgainstSeatBack, Is.False, who + ": the back is gone");
+                    Assert.That(hairSkin.enabled, Is.True, who);
+                    Assert.That(proxy.GetComponent<MeshRenderer>().enabled, Is.False, who);
+                    Object.DestroyImmediate(root);
+                    Object.DestroyImmediate(seatBox);
+                }
+            }
+            finally
+            {
+                Object.Destroy(scratch);
+            }
+        }
+
         [Test]
         public void ATableTopWellAboveTheShoesLeavesTheFeetSlidingFreely()
         {

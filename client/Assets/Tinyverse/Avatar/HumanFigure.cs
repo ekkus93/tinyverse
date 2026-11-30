@@ -226,6 +226,9 @@ namespace Tinyverse.Avatars
                 if (r != null) Destroy(r.gameObject);
             hairRenderers.Clear();
             hairNames.Clear();
+            foreach (var p in hairProxies.Values) if (p.mesh != null) Destroy(p.mesh);
+            hairProxies.Clear();
+            hairFlattened = false;
             bool modern = Preset.Style == AvatarStyle.Modern;
             if (modern)
             {
@@ -263,7 +266,7 @@ namespace Tinyverse.Avatars
         {
             visible = show;
             foreach (var r in bodyRenderers) if (r != null) r.enabled = show;
-            foreach (var r in hairRenderers) if (r != null) r.enabled = show;
+            ApplyHairVisibility();
         }
 
         /// <summary>
@@ -290,6 +293,7 @@ namespace Tinyverse.Avatars
             }
             transform.localPosition = offset;
             if (sit > 1e-4f) SitAdjust(sit);
+            FitHairToSeatBack(sit);
             float idle = player.Weights[(int)HumanClip.Idle];
             if (idle > 1e-4f) ArmsIn(idle * (IdleArmInOverride ?? IdleArmInFor(Preset)));
         }
@@ -437,6 +441,142 @@ namespace Tinyverse.Avatars
                 nearest = Mathf.Min(nearest, h.distance);
             }
             return Mathf.Clamp(nearest - SlideMargin, 0f, slide);
+        }
+
+        // ---------------------------------------------------------------- hair against a seat back
+
+        /// <summary>For review images: false draws the hair as skinned even against a seat back.</summary>
+        public static bool HairSeatFitEnabled = true;
+
+        /// <summary>Space kept between the hair and a surface behind it, metres.</summary>
+        public const float HairBackMargin = 0.012f;
+
+        /// <summary>How far behind its bones the seat back is looked for, metres.</summary>
+        public const float HairBackReach = 0.5f;
+
+        private static readonly RaycastHit[] backHits = new RaycastHit[8];
+        private static readonly HumanBodyBones[] backProbes = { HumanBodyBones.Head, HumanBodyBones.UpperChest, HumanBodyBones.Chest, HumanBodyBones.Spine };
+        private readonly Plane[] backPlanes = new Plane[4];
+        private readonly float[] backHeights = new float[4];
+        private readonly bool[] backFound = new bool[4];
+        private readonly Dictionary<Renderer, (GameObject go, MeshFilter filter, MeshRenderer renderer, Mesh mesh)> hairProxies =
+            new Dictionary<Renderer, (GameObject, MeshFilter, MeshRenderer, Mesh)>();
+        private bool hairFlattened;
+
+        /// <summary>True while the hair is drawn pressed against the seat back (see <see cref="FitHairToSeatBack"/>).</summary>
+        public bool HairAgainstSeatBack => hairFlattened;
+
+        /// <summary>
+        /// Seated, long hair hangs down the back and would sink into the back of the chair. When something solid
+        /// stands behind the head, neck or back, the hair is drawn from a snapshot of the skinned mesh with every
+        /// vertex that is behind (or nearer than <see cref="HairBackMargin"/> to) that surface pushed out to it:
+        /// the hair lies flat against the chair as real hair does. The surface is found with rays backwards from the
+        /// head and the upper back, one per height band. With nothing behind (the usual case) it costs three or four
+        /// rays a frame while seated, and nothing otherwise.
+        /// </summary>
+        private void FitHairToSeatBack(float sit)
+        {
+            if (!HairSeatFitEnabled || sit < 0.9f || hairRenderers.Count == 0 || animator == null || !animator.isHuman || !FindSeatBack())
+            {
+                if (hairFlattened) RestoreHair();
+                return;
+            }
+            foreach (var r in hairRenderers)
+            {
+                if (!(r is SkinnedMeshRenderer smr) || smr.sharedMesh == null) continue;
+                if (!hairProxies.TryGetValue(r, out var proxy) || proxy.go == null)
+                {
+                    var go = new GameObject("HairAgainstSeat");
+                    go.transform.SetParent(r.transform, false);
+                    var mesh = new Mesh { name = "Hair (flat)" };
+                    mesh.MarkDynamic();
+                    var mf = go.AddComponent<MeshFilter>();
+                    mf.sharedMesh = mesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.shadowCastingMode = ShadowCastingMode.On;
+                    mr.receiveShadows = true;
+                    proxy = (go, mf, mr, mesh);
+                    hairProxies[r] = proxy;
+                }
+                smr.BakeMesh(proxy.mesh, true);
+                var verts = proxy.mesh.vertices;
+                // Baked vertices are in the renderer's space (position and rotation, no scale); the proxy sits under it.
+                var toWorld = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                var toLocal = toWorld.inverse;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    var w = toWorld.MultiplyPoint3x4(verts[i]);
+                    int band = BackBand(w.y);
+                    if (band < 0) continue;
+                    var plane = backPlanes[band];
+                    float s = plane.GetDistanceToPoint(w);
+                    if (s < HairBackMargin) verts[i] = toLocal.MultiplyPoint3x4(w + plane.normal * (HairBackMargin - s));
+                }
+                proxy.mesh.vertices = verts;
+                proxy.mesh.RecalculateBounds();
+                proxy.renderer.sharedMaterials = smr.sharedMaterials;
+            }
+            hairFlattened = true;
+            ApplyHairVisibility();
+        }
+
+        /// <summary>Rays backwards from the head and upper body; false when nothing solid stands behind them.</summary>
+        private bool FindSeatBack()
+        {
+            var back = -Forward();
+            bool any = false;
+            for (int i = 0; i < backProbes.Length; i++)
+            {
+                backFound[i] = false;
+                var bone = animator.GetBoneTransform(backProbes[i]);
+                if (bone == null) continue;
+                backHeights[i] = bone.position.y;
+                int n = Physics.RaycastNonAlloc(bone.position, back, backHits, HairBackReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float best = float.PositiveInfinity;
+                for (int k = 0; k < n; k++)
+                {
+                    var h = backHits[k];
+                    var c = h.collider;
+                    if (c == null || c is CharacterController || transform.IsChildOf(c.transform)) continue;
+                    // A surface that faces the figure and stands up (a chair back, a wall), not a floor or a ceiling.
+                    if (h.distance <= 0f || Vector3.Dot(h.normal, -back) < 0.3f || Mathf.Abs(h.normal.y) > 0.6f) continue;
+                    if (h.distance < best) { best = h.distance; backPlanes[i] = new Plane(h.normal, h.point); backFound[i] = true; }
+                }
+                any |= backFound[i];
+            }
+            return any;
+        }
+
+        /// <summary>The probe whose surface applies at height <paramref name="y"/>: the nearest in height that found one; -1 if none.</summary>
+        private int BackBand(float y)
+        {
+            int best = -1;
+            float bestGap = float.PositiveInfinity;
+            for (int i = 0; i < backProbes.Length; i++)
+            {
+                if (!backFound[i]) continue;
+                float gap = Mathf.Abs(y - backHeights[i]);
+                if (gap < bestGap) { bestGap = gap; best = i; }
+            }
+            return best;
+        }
+
+        private void RestoreHair()
+        {
+            hairFlattened = false;
+            ApplyHairVisibility();
+        }
+
+        /// <summary>Shows the hair as the skinned meshes, or as their flattened snapshots while against a seat back.</summary>
+        private void ApplyHairVisibility()
+        {
+            foreach (var r in hairRenderers)
+            {
+                if (r == null) continue;
+                bool flat = hairFlattened && hairProxies.TryGetValue(r, out var p) && p.go != null;
+                r.enabled = visible && !flat;
+                if (hairProxies.TryGetValue(r, out var proxy) && proxy.go != null) proxy.renderer.enabled = visible && flat;
+            }
         }
 
         /// <summary>The way the seated figure faces, level.</summary>
