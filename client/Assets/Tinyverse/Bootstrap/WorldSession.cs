@@ -187,6 +187,7 @@ namespace Tinyverse.Bootstrap
 
             // Rebuild from scratch: nothing from the previous connection survives.
             Objects.Clear();
+            Worn.Clear();
             foreach (var r in remotes.Values) if (r != null) UnityEngine.Object.Destroy(r.gameObject);
             remotes.Clear();
             people.Clear();
@@ -287,6 +288,7 @@ namespace Tinyverse.Bootstrap
                 remotes[a.Id] = remote;
             }
             remote.SnapTo(ProtoConvert.ToPose(a.Transform));
+            WornJoined(a);
             if (announce)
             {
                 AddSystem($"{a.Name} joined{(ProtoConvert.IsAgent(a.Kind) ? " (AI agent)" : "")}.");
@@ -298,6 +300,7 @@ namespace Tinyverse.Bootstrap
         {
             people.TryGetValue(id, out var info);
             people.Remove(id);
+            Worn.Forget(id);
             if (remotes.TryGetValue(id, out var remote))
             {
                 remotes.Remove(id);

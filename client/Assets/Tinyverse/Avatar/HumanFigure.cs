@@ -39,6 +39,10 @@ namespace Tinyverse.Avatars
         private readonly List<Renderer> hairRenderers = new List<Renderer>();
         private Material eyeMaterial;
         private Animator animator;
+
+        /// <summary>A humanoid bone of the skeleton, or null when the rig is not humanoid or lacks it.</summary>
+        public Transform GetBone(HumanBodyBones bone) =>
+            animator != null && animator.isHuman ? animator.GetBoneTransform(bone) : null;
         private HumanAnimationPlayer player;
         private float headTop;
         private bool visible = true;

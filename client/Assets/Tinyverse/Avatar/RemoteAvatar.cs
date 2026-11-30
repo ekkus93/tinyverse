@@ -38,6 +38,9 @@ namespace Tinyverse.Avatars
         public IAvatarVisual Visual { get; private set; }
         public CapsuleCollider Collider { get; private set; }
 
+        /// <summary>Where worn items hang on the body.</summary>
+        public AvatarAttachments Attachments { get; private set; }
+
         private AvatarId avatarId;
         private bool hasPose;
         private bool hasClockOffset;
@@ -77,6 +80,7 @@ namespace Tinyverse.Avatars
             body.useGravity = false;
             body.interpolation = RigidbodyInterpolation.None;
             Visual = AvatarVisuals.CreateFor(transform);
+            Attachments = AvatarAttachments.Add(gameObject, Visual);
         }
 
         public void SetName(string displayName)
@@ -92,6 +96,7 @@ namespace Tinyverse.Avatars
         {
             Look = look;
             Visual.SetLook(look);
+            if (Attachments != null) Attachments.SetVisual(Visual);
         }
 
         public void SetAgent(bool isAgent)
