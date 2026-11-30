@@ -56,6 +56,34 @@ namespace Tinyverse.Avatars
         public override string ToString() => Id;
     }
 
+    /// <summary>
+    /// An outfit of a modern body preset: the clothes (top, trousers or skirt, shoes) the body model is made with.
+    /// The default outfit has the preset's own models and materials; the others have a body model of their own
+    /// (the skin hidden under the clothes differs) named <c>Body_&lt;preset&gt;__&lt;outfit&gt;</c> and their own top and
+    /// bottom materials; the skin and hair are shared. Made by tools/avatars (presets.json "outfits").
+    /// </summary>
+    public sealed class Outfit
+    {
+        /// <summary>The name used in <see cref="AvatarLook.Outfit"/> (and on the wire); <see cref="HumanCatalog.DefaultOutfit"/> for the default.</summary>
+        public string Id { get; }
+        public string Label { get; }
+        /// <summary>True for the preset's own clothes (the empty outfit name means this one).</summary>
+        public bool IsDefault => Id == HumanCatalog.DefaultOutfit;
+
+        internal Outfit(string id, string label)
+        {
+            Id = id;
+            Label = label;
+        }
+
+        /// <summary>Model of <paramref name="preset"/> wearing this outfit (skeleton, body, top, trousers and shoes).</summary>
+        public string BodyModel(BodyPreset preset) => IsDefault ? preset.SkeletonModel : preset.SkeletonModel + "__" + Id;
+        public string TopMaterial(BodyPreset preset) => IsDefault ? preset.TopMaterial : preset.TopMaterial + "__" + Id;
+        public string BottomMaterial(BodyPreset preset) => IsDefault ? preset.BottomMaterial : preset.BottomMaterial + "__" + Id;
+
+        public override string ToString() => Id;
+    }
+
     /// <summary>A hair style: zero or more hair models, chosen per body preset.</summary>
     public sealed class HairStyle
     {
@@ -102,6 +130,9 @@ namespace Tinyverse.Avatars
         public const string MasculineHeavy = "masculine_heavy";
         public const string FeminineSlim = "feminine_slim";
 
+        /// <summary>The name of the default outfit of every preset (what an empty <see cref="AvatarLook.Outfit"/> means).</summary>
+        public const string DefaultOutfit = "casual";
+
         /// <summary>The preset an empty <see cref="AvatarLook.BodyPreset"/> means.</summary>
         public const string DefaultPreset = Masculine;
 
@@ -146,6 +177,31 @@ namespace Tinyverse.Avatars
             new HairStyle("beard", "Short + beard", new[] { "Hair_SimpleParted", "Hair_Beard" }, new[] { "Hair_SimpleParted", "Hair_Beard" }),
             new HairStyle("bald", "Bald", new string[0], new string[0]),
         };
+
+        private static readonly Outfit CasualOutfit = new Outfit(DefaultOutfit, "Casual");
+        private static readonly Outfit[] MasculineOutfits = { CasualOutfit, new Outfit("sweater", "Long sleeves"), new Outfit("formal", "Formal") };
+        private static readonly Outfit[] FeminineOutfits = { CasualOutfit, new Outfit("shorts", "Shorts"), new Outfit("formal", "Blouse and skirt") };
+        private static readonly Outfit[] ClassicOutfits = { CasualOutfit };
+
+        /// <summary>
+        /// The outfits of a body preset, the default first (what the appearance editor offers). The classic figures
+        /// have one.
+        /// </summary>
+        public static IReadOnlyList<Outfit> OutfitsFor(BodyPreset preset)
+        {
+            if (preset == null || preset.Style != AvatarStyle.Modern) return ClassicOutfits;
+            return preset.Gender == Feminine ? FeminineOutfits : MasculineOutfits;
+        }
+
+        /// <summary>The outfit a look asks for: an empty or unknown name (or one this body does not have) means the preset's default.</summary>
+        public static Outfit FindOutfit(string name, BodyPreset preset)
+        {
+            var all = OutfitsFor(preset);
+            if (!string.IsNullOrWhiteSpace(name))
+                foreach (var o in all)
+                    if (string.Equals(o.Id, name.Trim(), StringComparison.OrdinalIgnoreCase)) return o;
+            return all[0];
+        }
 
         /// <summary>Model (and material) name of a modern preset's hair style.</summary>
         public static string ModernHairModel(BodyPreset preset, HairStyle style) => $"Hair_{preset.Id}_{style.Id}";
