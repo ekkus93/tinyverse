@@ -586,3 +586,43 @@ fn ca_file_start_up_errors() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("TINYVERSE_CA_FILE"));
 }
+
+#[tokio::test]
+async fn a_model_can_take_place_rename_and_delete_inventory_items_against_the_real_server() {
+    let Some(bin) = server_binary() else { return };
+    let world = World::start(&bin, false).await;
+    let mut c = Client::start(world.config());
+    c.initialize().await;
+
+    let text = c
+        .ok("create_object", json!({"shape": "box", "position": [1, 0.5, 2], "name": "crate"}))
+        .await;
+    let id: u64 = text["Created object ".len()..].split(' ').next().unwrap().parse().unwrap();
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.contains("empty"), "{text}");
+
+    let text = c.ok("inventory_take", json!({"id": id})).await;
+    assert!(text.starts_with(&format!("Took object {id} into your inventory as item ")), "{text}");
+    let tail = text.split("as item ").nth(1).unwrap();
+    let item: u64 = tail.split(' ').next().unwrap().parse().unwrap();
+    let look = c.ok("list_objects", json!({"owner": "me"})).await;
+    assert!(!look.contains(&format!("object {id} ")), "{look}");
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.contains(&format!("item {item} \"crate\": 1 object, made by you")), "{text}");
+
+    let text = c.ok("inventory_rename", json!({"item_id": item, "name": "old crate"})).await;
+    assert_eq!(text, format!("Renamed item {item} to \"old crate\"."));
+    let text = c.ok("inventory_place", json!({"item_id": item, "position": [4, 0.5, 4]})).await;
+    assert!(text.contains(&format!("Placed item {item} \"old crate\" at (4, 0.5, 4)")), "{text}");
+    assert!(text.contains("created object "), "{text}");
+    // Placing twice works: the item stays.
+    c.ok("inventory_place", json!({"item_id": item, "position": [6, 0.5, 4]})).await;
+
+    let text = c.fails("inventory_take", json!({"id": 999_999})).await;
+    assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
+    let text = c.ok("inventory_delete", json!({"item_id": item})).await;
+    assert!(text.starts_with(&format!("Deleted item {item}")), "{text}");
+    let text = c.fails("inventory_place", json!({"item_id": item, "position": [0, 0, 0]})).await;
+    assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
+    c.shutdown().await;
+}

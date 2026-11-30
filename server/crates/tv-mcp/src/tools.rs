@@ -15,6 +15,8 @@ use crate::format::{self, num, vec3};
 use crate::model::{LogLine, Session};
 use crate::world::{Bridge, Pending, Reply, error_text};
 
+mod inventory;
+
 /// What a tool call returns to the assistant.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolResult {
@@ -236,7 +238,7 @@ pub fn definitions() -> Vec<Value> {
         );
     }
 
-    vec![
+    let mut tools = vec![
         json!({
             "name": "look",
             "title": "Look around",
@@ -528,7 +530,9 @@ pub fn definitions() -> Vec<Value> {
             "inputSchema": empty,
             "annotations": {"readOnlyHint": true}
         }),
-    ]
+    ];
+    tools.extend(inventory::definitions());
+    tools
 }
 
 /// Runs a tool. Returns `None` if there is no tool of that name.
@@ -563,7 +567,7 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
         "set_script" => &["id", "source"],
         "script_help" => &[],
         "list_objects" => &["radius", "owner", "limit"],
-        _ => return None,
+        _ => inventory::allowed(name)?,
     };
     // The reference needs no world.
     if name == "script_help" {
@@ -599,7 +603,10 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
         "set_script" => script_args(&args).map(|(id, source)| Call::SetScript(id, source)),
         "list_objects" => list_args(&args).map(Call::List),
         "world_info" => Ok(Call::Info),
-        _ => unreachable!("filtered above"),
+        _ => match inventory::parse(name, &args) {
+            Some(c) => c.map(Call::Inventory),
+            None => unreachable!("filtered above"),
+        },
     };
     let call = match checked {
         Ok(c) => c,
@@ -629,6 +636,7 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
         Call::RemoveScript(id) => remove_script(bridge, id).await,
         Call::List(l) => with_session(bridge, |s| list_objects(s, &l)),
         Call::Info => with_session(bridge, world_info),
+        Call::Inventory(c) => inventory::run(bridge, c).await,
     };
     let (mut text, is_error) = match outcome {
         Ok(t) => (t, false),
@@ -659,6 +667,7 @@ enum Call {
     RemoveScript(u64),
     List(ListArgs),
     Info,
+    Inventory(inventory::Call),
 }
 
 fn required_id(a: &Args) -> Result<u64, String> {
