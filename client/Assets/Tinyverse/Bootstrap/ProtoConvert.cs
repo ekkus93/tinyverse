@@ -314,6 +314,7 @@ namespace Tinyverse.Bootstrap
                 Locked = s.Locked,
                 Seat = s.Seat,
                 Water = s.Water,
+                LinkGroup = s.LinkGroup,
                 Text = s.Text ?? "",
                 Scripted = o.Scripted,
                 Touchable = o.Touchable,
