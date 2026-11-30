@@ -183,6 +183,30 @@ def decimate(obj, budget):
     log(f"  decimated {obj.name}: {tris} -> {tri_count(obj)} triangles")
 
 
+def radial_normals(obj, centre, blend):
+    """Hair normals pointing away from the head's centre, mixed with the mesh's own by `blend` (1: all radial).
+    Layered, decimated hair cards have normals that vary from card to card; lit, that reads as lumps, streaks and
+    blocks. Radial normals light the hair like one smooth shape."""
+    me = obj.data
+    c = Vector(centre)
+    own = {}
+    for p in me.polygons:
+        for li in p.loop_indices:
+            own.setdefault(me.loops[li].vertex_index, Vector((0, 0, 0)))
+            own[me.loops[li].vertex_index] += p.normal
+    normals = []
+    for v in me.vertices:
+        r = (obj.matrix_world @ v.co - c).normalized()
+        o = own.get(v.index, r)
+        o = o.normalized() if o.length > 1e-6 else r
+        n = (r * blend + o * (1.0 - blend)).normalized()
+        normals.append(n)
+    for p in me.polygons:
+        p.use_smooth = True
+    me.normals_split_custom_set_from_vertices(normals)
+    log(f"  radial normals ({blend}) on {obj.name}")
+
+
 def clean_weights(obj, rig):
     """At most four bone weights per vertex, normalised; groups that are not bones removed."""
     bones = bone_name_set(rig)
@@ -596,6 +620,8 @@ def build_cloth_atlases(a, preset, size):
     return top, bottom, normal
 
 
+HAIR_HIGHPASS = {"afro_diffuse.png"}  # strand textures with baked broad shadow blotches
+HAIR_ALPHA_GAIN = {"BeardViking.png": 1.8}  # thin strands that vanish at a distance
 HAIR_FLATTEN = 0.5  # share of the strand texture's light-dark contrast kept (1.0: all of it)
 
 
@@ -609,6 +635,18 @@ def hair_texture(path, darken=1.0, alpha_gain=1.0, flatten=1.0):
     if flatten < 1.0:
         level = 0.92 * darken
         v = np.clip(level + (v - level) * flatten, 0.0, 1.0)
+    if os.path.basename(path) in HAIR_HIGHPASS:
+        # The source has dark blotches in a regular grid (a baked shadow map) that, tinted, read as a coarse dark
+        # pattern: keep only the fine strand detail and put the broad level back to the typical one.
+        m = (alpha > 0.5).astype(np.float32)
+        low = blur(v * m, 24) / np.maximum(blur(m, 24), 1e-3)
+        level = 0.92 * darken * 0.8
+        v = np.clip(level + (v - low) * 0.6, 0.0, 1.0)
+        # Holes in the strand coverage inside the cap (a grid of them) show the dark scalp through; close them.
+        inside = blur(m, 28) > 0.6
+        holes = inside & (alpha < 0.5)
+        alpha = np.where(inside, np.maximum(alpha, 1.0), alpha)
+        v = np.where(holes, level, v)
     return grey(v, np.clip(alpha * alpha_gain, 0.0, 1.0))
 
 
@@ -617,7 +655,7 @@ def build_hair_atlas(a, parts, brow_tex, lash_tex, size):
     n = max(1, len(parts))
     for i, tex in enumerate(parts):
         rect = (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3])
-        place(atlas, rect, hair_texture(tex, flatten=HAIR_FLATTEN))
+        place(atlas, rect, hair_texture(tex, flatten=HAIR_FLATTEN, alpha_gain=HAIR_ALPHA_GAIN.get(os.path.basename(tex), 1.0)))
     # Eyebrows and eyelashes are faint, thin strokes: darker, and opaque enough to survive the alpha cut-off.
     place(atlas, HAIR_BROW_RECT, hair_texture(brow_tex, 0.55, 2.2))
     place(atlas, HAIR_LASH_RECT, hair_texture(lash_tex, 0.25, 1.8))
@@ -861,7 +899,14 @@ def main():
             n = len(objs)
             remap_uvs(o, (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3]))
             parts.append(o["texture"])
-            decimate(o, (budget["hair"] - tri_count(brows) - tri_count(lashes)) // n)
+            share = config.get("hair_share", {}).get(style, [1.0 / n] * n)[i]
+            decimate(o, int((budget["hair"] - tri_count(brows) - tri_count(lashes)) * share))
+            blend = config.get("hair_radial_normals", {}).get(style)
+            if blend and not (style in config.get("hair_radial_masculine_only", []) and gender != "masculine"):
+                head = rig.data.bones["head"].head_local
+                beard = "beard" in o.name.split(":", 1)[-1]
+                # A beard is lit as a shape around the jaw, hair as one around the skull.
+                radial_normals(o, (head.x, head.y, head.z + (0.0 if beard else 0.1)), blend)
         b2, l2 = brows.copy(), lashes.copy()
         b2.data, l2.data = brows.data.copy(), lashes.data.copy()
         for c in (b2, l2):

@@ -119,6 +119,34 @@ namespace Tinyverse.Avatars.Tests
             Assert.That(withShirt, Is.EqualTo(2), "the formal outfit of both masculine bodies");
         }
 
+        /// <summary>
+        /// The afro's layered strand cards had normals that varied from card to card and lit as dark blocks and
+        /// streaks; its normals point away from the head, so it lights as one smooth shape.
+        /// </summary>
+        [Test]
+        public void AfroHairHasSmoothOutwardNormals()
+        {
+            foreach (var p in HumanCatalog.ModernPresets)
+            {
+                var mesh = Model(HumanCatalog.ModernHairModel(p, HumanCatalog.HairStyles.First(h => h.Id == "afro")))
+                    .GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMesh;
+                var centre = mesh.bounds.center - new Vector3(0f, mesh.bounds.extents.y * 0.3f, 0f);
+                var verts = mesh.vertices;
+                var normals = mesh.normals;
+                // Eyebrows and lashes share the mesh: only the cap, the upper part, counts.
+                float sum = 0f;
+                int n = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    if (verts[i].y < centre.y + mesh.bounds.extents.y * 0.1f) continue;
+                    sum += Vector3.Dot(normals[i].normalized, (verts[i] - centre).normalized);
+                    n++;
+                }
+                Assert.That(n, Is.GreaterThan(100), p.Id);
+                Assert.That(sum / n, Is.GreaterThan(0.85f), $"{p.Id}: mean outwardness of the afro's normals");
+            }
+        }
+
         [Test]
         public void OutfitNamesFallBackToTheDefault()
         {
