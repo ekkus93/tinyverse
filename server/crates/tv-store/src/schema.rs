@@ -104,8 +104,14 @@ const V3: &str = "
 ALTER TABLE objects ADD COLUMN seat INTEGER NOT NULL DEFAULT 0 CHECK (seat IN (0, 1));
 ";
 
+/// Version 4: whether an object is water (SPEC 18). Avatar appearances,
+/// outfit included, are not stored by the server: each client keeps its own.
+const V4: &str = "
+ALTER TABLE objects ADD COLUMN water INTEGER NOT NULL DEFAULT 0 CHECK (water IN (0, 1));
+";
+
 /// All migrations, oldest first.
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3];
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

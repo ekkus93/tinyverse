@@ -97,6 +97,7 @@ impl World {
             locked: patch.locked.unwrap_or(old.locked),
             text: patch.text.unwrap_or_else(|| old.text.clone()),
             seat: patch.seat.unwrap_or(old.seat),
+            water: patch.water.unwrap_or(old.water),
         };
         let spec = validate::object_spec(&self.config, merged)?;
 

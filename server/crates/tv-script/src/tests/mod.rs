@@ -8,6 +8,7 @@ mod hostile;
 mod limits;
 mod patterns;
 mod sitting;
+mod water;
 
 use std::time::{Duration, Instant};
 

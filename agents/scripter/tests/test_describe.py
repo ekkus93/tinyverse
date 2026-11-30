@@ -181,3 +181,13 @@ def test_talk_kinds():
     assert is_object_question("Scripter, how does this door work?", "Scripter")
     assert is_object_question("what does the lamp do?")
     assert not is_object_question("Scripter, what can you do?", "Scripter")
+
+
+def test_what_anyone_sees_says_seat_and_water():
+    from scripter.talk import TalkObject
+    pond = coloured("7", (0.2, 0.4, 0.9), name="pond")
+    pond["spec"]["water"] = True
+    seen = TalkObject(pond, may_edit=False).visible()
+    assert seen["water"] is True and seen["seat"] is False
+    plain = TalkObject(coloured("8", (1, 0, 0)), may_edit=False).visible()
+    assert plain["water"] is False

@@ -111,6 +111,7 @@ message ObjectUpdate {
   // An empty string removes the floating text.
   optional string text = 11;
   optional bool seat = 12;
+  optional bool water = 13;
 }
 
 // Remove an object. Answered by ObjectDeleted (to everyone) or Error.

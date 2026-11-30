@@ -136,6 +136,9 @@ pub struct Appearance {
     pub hair_style: String,
     pub top_color: Color,
     pub bottom_color: Color,
+    /// Name of an outfit shipped with the client; empty means the default of
+    /// the body preset.
+    pub outfit: String,
 }
 
 /// Where an avatar is and how it is moving.
@@ -189,6 +192,9 @@ pub struct ObjectSpec {
     pub text: String,
     /// Avatars can sit on it ([`crate::Command::Sit`]), one at a time.
     pub seat: bool,
+    /// Water: never blocks avatars, whatever `solid` says, and avatars swim
+    /// in it (SPEC 18). Clients decide who swims; the world only keeps it.
+    pub water: bool,
 }
 
 impl Default for ObjectSpec {
@@ -205,6 +211,7 @@ impl Default for ObjectSpec {
             locked: false,
             text: String::new(),
             seat: false,
+            water: false,
         }
     }
 }
@@ -248,6 +255,7 @@ pub struct ObjectPatch {
     /// `Some("")` removes the floating text.
     pub text: Option<String>,
     pub seat: Option<bool>,
+    pub water: Option<bool>,
 }
 
 /// One line of chat.

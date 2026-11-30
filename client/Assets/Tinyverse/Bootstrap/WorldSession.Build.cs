@@ -98,6 +98,7 @@ namespace Tinyverse.Bootstrap
             UIOn<Action<bool>>(h => panel.SolidChanged += h, h => panel.SolidChanged -= h, v => EditSelected(d => d.Solid = v));
             UIOn<Action<bool>>(h => panel.LockedChanged += h, h => panel.LockedChanged -= h, v => EditSelected(d => d.Locked = v));
             UIOn<Action<bool>>(h => panel.SeatChanged += h, h => panel.SeatChanged -= h, v => EditSelected(d => d.Seat = v));
+            UIOn<Action<bool>>(h => panel.WaterChanged += h, h => panel.WaterChanged -= h, v => EditSelected(d => d.Water = v));
             UIOn<Action>(h => panel.DuplicateRequested += h, h => panel.DuplicateRequested -= h, () => build.DuplicateSelection());
             UIOn<Action>(h => panel.DeleteRequested += h, h => panel.DeleteRequested -= h, () => build.DeleteSelection());
             UIOn<Action>(h => panel.UndoRequested += h, h => panel.UndoRequested -= h, () => build.Undo());
@@ -133,6 +134,7 @@ namespace Tinyverse.Bootstrap
             public bool Solid { set => Data.Solid = value; }
             public bool Locked { set => Data.Locked = value; }
             public bool Seat { set => Data.Seat = value; }
+            public bool Water { set => Data.Water = value; }
         }
 
         void BuildWelcomed(P.Welcome w)
@@ -186,6 +188,7 @@ namespace Tinyverse.Bootstrap
                 Solid = d.Solid,
                 Locked = d.Locked,
                 Seat = d.Seat,
+                Water = d.Water,
                 OwnerName = OwnerName(d.OwnerId),
                 Text = d.Text ?? "",
                 Scripted = d.Scripted,

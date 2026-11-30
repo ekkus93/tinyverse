@@ -1540,3 +1540,52 @@ async fn others_are_seen_sitting_and_seats_are_made_with_create_and_edit() {
     c.finish_call(call).await;
     c.shutdown().await;
 }
+
+/// SPEC 18: water is made with create_object and edit_object, and listings
+/// say which objects are water.
+#[tokio::test]
+async fn water_is_made_with_create_and_edit_and_listed() {
+    let mut script = Script::default();
+    script.snapshot.objects[1].spec.as_mut().unwrap().water = true;
+    let (_world, mut conn, mut c) = connected_with(script).await;
+    let text = c.ok("list_objects", json!({})).await;
+    assert!(text.contains("water (avatars swim in it)"), "{text}");
+
+    let call = c
+        .start_call(
+            "create_object",
+            json!({"shape": "cylinder", "position": [1, 0.3, 1], "water": true, "solid": false}),
+        )
+        .await;
+    let msg = conn.recv().await;
+    let Some(C::ObjectCreate(oc)) = msg.body else { panic!("{msg:?}") };
+    let spec = oc.spec.unwrap();
+    assert!(spec.water && !spec.solid && !spec.seat);
+    let created = tv_proto::v1::ObjectInfo {
+        id: 21,
+        owner_id: ME_USER.into(),
+        spec: Some(spec),
+        scripted: false,
+        touchable: false,
+    };
+    conn.send(
+        msg.seq,
+        S::ObjectCreated(ObjectCreated { object: Some(created.clone()), by_avatar_id: ME }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && text.contains("water (avatars swim in it)"), "{text}");
+
+    let call = c.start_call("edit_object", json!({"id": 21, "water": false})).await;
+    let msg = conn.recv().await;
+    let Some(C::ObjectUpdate(u)) = msg.body else { panic!("{msg:?}") };
+    assert_eq!((u.id, u.water, u.seat), (21, Some(false), None));
+    let mut dry = created;
+    dry.spec.as_mut().unwrap().water = false;
+    conn.send(msg.seq, S::ObjectUpdated(ObjectUpdated { object: Some(dry), by_avatar_id: ME }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err && !text.contains("water"), "{text}");
+
+    let text = c.fails("edit_object", json!({"id": 21, "water": "yes"})).await;
+    assert!(text.contains("water"), "{text}");
+    c.shutdown().await;
+}

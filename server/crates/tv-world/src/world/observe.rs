@@ -229,6 +229,9 @@ fn summarize<F: Fn(EntityId) -> Option<String>>(
                     None => out.push_str(", a free seat"),
                 }
             }
+            if s.water {
+                out.push_str(", water (swim in it)");
+            }
         }
         out.push('.');
     }

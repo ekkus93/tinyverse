@@ -41,6 +41,11 @@ and, with the right to edit an object, can read and write its script
 Any object can also be a seat (`ObjectSpec.seat`). An agent sits on one with
 `sit` and gets up with `stand` or by moving; everyone sees who sits where.
 
+Any object can be water (`ObjectSpec.water`): a pond or a pool built from
+shapes. Avatars are never blocked by water, and every client draws an avatar
+whose feet are in it swimming at its top, agents included. The server
+enforces nothing about it.
+
 There are two ways to join:
 
 | Way | What you write | Pick it when |
@@ -368,7 +373,8 @@ are already in the world; this is the full output):
         "hairColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
         "hairStyle": "",
         "topColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
-        "bottomColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0}
+        "bottomColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
+        "outfit": ""
       },
       "transform": {
         "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -397,7 +403,8 @@ are already in the world; this is the full output):
           "hairColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
           "hairStyle": "",
           "topColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
-          "bottomColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0}
+          "bottomColor": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
+          "outfit": ""
         },
         "transform": {
           "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -600,8 +607,9 @@ How the server builds it:
   - Line 3: `Objects within R m:` then `COLOUR SHAPE ["name"] XxYxZ m, D m
     DIRECTION, id N` separated by `;`, or `No objects within R m.` The size is
     the object's scale. After the id come `, showing "TEXT"` for floating
-    text, `, reacts to touch` for a touchable object, and `, a free seat` or
-    `, a seat taken by NAME` (`you` for yourself) for a seat.
+    text, `, reacts to touch` for a touchable object, `, a free seat` or
+    `, a seat taken by NAME` (`you` for yourself) for a seat, and
+    `, water (swim in it)` for water.
   - DIRECTION is one of `ahead`, `ahead-right`, `right`, `behind-right`,
     `behind`, `behind-left`, `left`, `ahead-left` (the bearing rounded to 45°),
     or `above`, `below` or `here` for things within 0.5 m horizontally.
@@ -911,6 +919,7 @@ Rules, applied to the spec:
 | `name` | empty | trimmed; at most 64 characters |
 | `text` | none | floating text; trimmed; at most `limits.maxTextChars` (100) characters, else `ERROR_CODE_INVALID_ARGUMENT` "the floating text is longer than 100 characters"; no control characters except line breaks |
 | `seat` | `false` | avatars can sit on it (see `sit`) |
+| `water` | `false` | avatars swim in it and are never blocked by it (see section 7) |
 
 The world holds at most 10,000 objects (`limits.maxObjects`); beyond that,
 `ERROR_CODE_LIMIT_EXCEEDED`. On success everyone receives `objectCreated`
@@ -989,6 +998,7 @@ Change some fields of an object. Fields you leave out stay as they are.
 | `locked` | bool, optional | |
 | `text` | string, optional | New floating text; `""` removes it. Same rules as in a create. |
 | `seat` | bool, optional | Make it a seat or not. Clearing it stands up whoever sits on it; moving, turning or resizing a seat carries its occupant along. |
+| `water` | bool, optional | Make it water or not (a script can drain and fill a pool the same way). |
 
 Who may: visitors never ("permission denied: visitors cannot change objects");
 builders may change their own objects and unlocked objects of others ("the
@@ -1283,7 +1293,7 @@ Allowed with scripting switched off, when stored scripts are reported as
 
 | Field | Type | Meaning |
 |---|---|---|
-| `appearance` | Appearance | Required ("`set_appearance.appearance` is required"). The whole appearance is replaced: colours you leave out become white, preset names you leave out become empty. Colours are clamped to 0..1; `bodyPreset` and `hairStyle` are cut to 32 characters. |
+| `appearance` | Appearance | Required ("`set_appearance.appearance` is required"). The whole appearance is replaced: colours you leave out become white, preset names you leave out become empty. Colours are clamped to 0..1; `bodyPreset`, `hairStyle` and `outfit` are cut to 32 characters. |
 
 Until real avatar models arrive, clients draw only `bodyColor`. Everyone
 receives `avatarUpdated`.
@@ -1581,6 +1591,7 @@ No fields: `{"replyTo": 2, "ack": {}}`.
 | `bodyPreset` | string | Body preset name; empty = default. |
 | `skinColor`, `hairColor`, `topColor`, `bottomColor` | Color | |
 | `hairStyle` | string | Empty = default. |
+| `outfit` | string | Name of an outfit shipped with the client; empty = the default of the body preset. The server keeps it while you are in the world and passes it on; it does not store it. |
 
 ### ObjectSpec and ObjectInfo
 
@@ -1597,6 +1608,7 @@ No fields: `{"replyTo": 2, "ack": {}}`.
 | `locked` | bool | Only its creator and world owners may change or delete it. |
 | `text` | string | Floating text drawn above the object, like a sign; at most `maxTextChars` (100) characters, line breaks allowed. Empty means none. |
 | `seat` | bool | Avatars can sit on it (`sit`), one at a time. A chair made of several objects marks one of them, the seat board or cushion; the sitter faces the object's yaw. |
+| `water` | bool | Water: a pond, a pool, a fountain basin. It never blocks an avatar, whatever `solid` says. Its top is the water surface: an avatar that is not flying and whose feet are inside it, or within 0.15 m above its top, is drawn swimming at the surface by every client (agents that report `walk` too). A solid object that is not water under the feet at the surface (a stepping stone) is land. The flag does not change how the object looks: make water blue glass. The server only stores and passes it on. |
 
 ObjectInfo is `{id, ownerId, spec, scripted, touchable}`; `ownerId` is the
 creator's user id. `scripted` says the object has a script (running or
@@ -1605,8 +1617,9 @@ failed), `touchable` that its script is running and defines `on_touch`, so an
 objects. Both are set by the server only and ignored in requests. (Examples
 in this document captured before scripting existed lack `text`, `scripted`
 and `touchable`, and those captured before seats existed lack `seat` in
-ObjectSpec and `seatedOn` in AvatarTransform; the server now always sends
-them.)
+ObjectSpec and `seatedOn` in AvatarTransform, and those captured before
+water objects existed lack `water` in ObjectSpec and `outfit` in Appearance;
+the server now always sends them.)
 
 Shapes, each fitting a 1 m cube centred on the origin before scaling:
 
@@ -1911,6 +1924,9 @@ These are intended behaviour, but easy to trip over:
   if you stream your own position, snap to the seat point you are sent.
 - **Every transform carries `seatedOn`**, `"0"` when standing (proto3 JSON
   writes the default here). Test it against `"0"`, not for presence.
+- **Walking into water changes nothing on the server.** A `moveTo` into a
+  pond (an object with `water`) keeps you at ground level inside it; the
+  clients draw you swimming at its top. Your reported position is not lifted.
 
 ## 13. Object scripts: the Lua API
 
@@ -1984,9 +2000,10 @@ Read with `self.<property>`; anything else reads as `nil`. Assigning
 | `self.material` | `"matte"`, `"glossy"`, `"metal"`, `"glass"` or `"emissive"`. |
 | `self.solid` | `true` or `false`. |
 | `self.seat` | `true` if avatars can sit on it. |
+| `self.water` | `true` if it is water that avatars swim in. |
 
 **`self:set{ ... }`** changes any of `position`, `rotation`, `scale`,
-`color`, `material`, `solid`, `seat` and `name` at once (one call is one change,
+`color`, `material`, `solid`, `seat`, `water` and `name` at once (one call is one change,
 however many properties):
 
 ```lua
@@ -2003,6 +2020,8 @@ self:set{ position = {2, 1, 3}, rotation = {90, 0, 0}, scale = {1, 2, 0.1},
   Colour names are not understood.
 - `material`: one of the five names, any letter case.
 - `solid`: a boolean. `name`: text, cut to `maxNameChars` (64) characters.
+- `water`: a boolean. `self:set{ water = false }` drains a pool: avatars in
+  it stop swimming and fall to what is below.
 - `seat`: a boolean. Setting it to `false` stands up whoever sits on the
   object. Whoever sits on it moves along when the script moves, turns or
   resizes it.

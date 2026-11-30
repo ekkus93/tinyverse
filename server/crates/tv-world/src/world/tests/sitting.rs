@@ -647,6 +647,7 @@ fn observations_say_which_objects_are_seats_and_who_sits_where() {
     assert!(summary.contains("Ann (human), 2.1 m ahead, sitting on \"Chair\" (id "), "{summary}");
     assert!(summary.contains(&format!("id {chair}, a seat taken by Ann")), "{summary}");
     assert!(summary.contains(&format!("id {stool}, a free seat")), "{summary}");
+    assert!(!summary.contains("water"), "{summary}");
 
     sit(&mut w, b, stool).unwrap();
     let summary = observe(&mut w, b).summary;

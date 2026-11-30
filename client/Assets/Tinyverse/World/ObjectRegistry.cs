@@ -9,7 +9,7 @@ namespace Tinyverse.World
     /// Creates, updates and removes the GameObjects of prims from plain data. Main thread only.
     /// Each prim is one GameObject with a MeshFilter (shared mesh), a MeshRenderer (shared preset
     /// material plus a MaterialPropertyBlock carrying the instanced colour and highlight) and one
-    /// collider, a trigger when the prim is not solid.
+    /// collider, a trigger when the prim is not solid or is water.
     /// </summary>
     public sealed class ObjectRegistry
     {
@@ -48,6 +48,7 @@ namespace Tinyverse.World
         readonly Transform parent;
         readonly Dictionary<ulong, Entry> entries = new Dictionary<ulong, Entry>();
         readonly Dictionary<Collider, ulong> byCollider = new Dictionary<Collider, ulong>();
+        readonly HashSet<ulong> water = new HashSet<ulong>();
         readonly List<Entry> smoothing = new List<Entry>();
         readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         readonly FloatingTextSettings textSettings = new FloatingTextSettings();
@@ -134,8 +135,13 @@ namespace Tinyverse.World
                 if (texts != null) texts.SetShape(data.Id, data.Shape);
             }
             UpdateCollider(e, old.Shape != data.Shape);
-            if (old.Solid != data.Solid)
-                e.Collider.isTrigger = !data.Solid;
+            if (old.Blocks != data.Blocks)
+                e.Collider.isTrigger = !data.Blocks;
+            if (old.Water != data.Water)
+            {
+                if (data.Water) water.Add(data.Id);
+                else water.Remove(data.Id);
+            }
             if (old.Material != data.Material)
                 ApplyMaterial(e);
             if (old.Color != data.Color)
@@ -159,6 +165,7 @@ namespace Tinyverse.World
             entries.Remove(id);
             StopSmoothing(e);
             if (e.Collider != null) byCollider.Remove(e.Collider);
+            water.Remove(id);
             if (texts != null) texts.Remove(id);
             DestroyObject(e.Go);
             Removed?.Invoke(id);
@@ -172,6 +179,7 @@ namespace Tinyverse.World
             foreach (var id in ids) Remove(id);
             smoothing.Clear();
             byCollider.Clear();
+            water.Clear();
             if (texts != null) DestroyObject(texts.gameObject);
             texts = null;
         }
@@ -189,6 +197,21 @@ namespace Tinyverse.World
 
         /// <summary>The prim's GameObject, or null if the id is unknown.</summary>
         public GameObject GetGameObject(ulong id) => entries.TryGetValue(id, out var e) ? e.Go : null;
+
+        /// <summary>How many prims are water (<see cref="PrimData.Water"/>).</summary>
+        public int WaterCount => water.Count;
+
+        /// <summary>
+        /// Adds the collider of every water prim to <paramref name="into"/> (cleared first). Their colliders are
+        /// triggers, so a physics query that ignores triggers never meets them: test them one by one with
+        /// <see cref="Collider.Raycast"/>.
+        /// </summary>
+        public void GetWaterColliders(List<Collider> into)
+        {
+            into.Clear();
+            foreach (var id in water)
+                if (entries.TryGetValue(id, out var e) && e.Collider != null) into.Add(e.Collider);
+        }
 
         /// <summary>Which prim a collider belongs to (for raycast picking).</summary>
         public bool TryGetId(Collider collider, out ulong id)
@@ -336,7 +359,8 @@ namespace Tinyverse.World
             ApplyMaterial(e);
             ApplyProperties(e);
             UpdateCollider(e, true);
-            e.Collider.isTrigger = !data.Solid;
+            e.Collider.isTrigger = !data.Blocks;
+            if (data.Water) water.Add(data.Id);
             if (!string.IsNullOrEmpty(data.Text)) ApplyText(e);
             return e;
         }
@@ -391,7 +415,7 @@ namespace Tinyverse.World
             var kind = KindFor(e.Data);
             if (kind != e.Kind || e.Collider == null)
             {
-                bool trigger = !e.Data.Solid;
+                bool trigger = !e.Data.Blocks;
                 if (e.Collider != null)
                 {
                     byCollider.Remove(e.Collider);

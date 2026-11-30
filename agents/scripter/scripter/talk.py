@@ -48,7 +48,8 @@ class TalkObject:
         return {"id": str(o.get("id")), "name": spec.get("name", ""), "looks": describe(o),
                 "size_m": [sc.get("x", 1), sc.get("y", 1), sc.get("z", 1)],
                 "floating_text": spec.get("text", ""), "scripted": bool(o.get("scripted")),
-                "reacts_to_touch": bool(o.get("touchable")), "seat": bool(spec.get("seat", False))}
+                "reacts_to_touch": bool(o.get("touchable")), "seat": bool(spec.get("seat", False)),
+                "water": bool(spec.get("water", False))}
 
 
 @dataclass

@@ -56,7 +56,7 @@ namespace Tinyverse.Proto {
             "ZS52MS5DaGF0Q2hhbm5lbBIMCgR0ZXh0GAIgASgJIjUKEkNoYXRIaXN0b3J5",
             "UmVxdWVzdBIQCghzaW5jZV9tcxgBIAEoAxINCgVsaW1pdBgCIAEoDSI2CgxP",
             "YmplY3RDcmVhdGUSJgoEc3BlYxgBIAEoCzIYLnRpbnl2ZXJzZS52MS5PYmpl",
-            "Y3RTcGVjIq4DCgxPYmplY3RVcGRhdGUSCgoCaWQYASABKAQSEQoEbmFtZRgC",
+            "Y3RTcGVjIswDCgxPYmplY3RVcGRhdGUSCgoCaWQYASABKAQSEQoEbmFtZRgC",
             "IAEoCUgAiAEBEicKBXNoYXBlGAMgASgOMhMudGlueXZlcnNlLnYxLlNoYXBl",
             "SAGIAQESJAoIcG9zaXRpb24YBCABKAsyEi50aW55dmVyc2UudjEuVmVjMxIk",
             "Cghyb3RhdGlvbhgFIAEoCzISLnRpbnl2ZXJzZS52MS5RdWF0EiEKBXNjYWxl",
@@ -64,24 +64,24 @@ namespace Tinyverse.Proto {
             "aW55dmVyc2UudjEuQ29sb3ISLQoIbWF0ZXJpYWwYCCABKA4yFi50aW55dmVy",
             "c2UudjEuTWF0ZXJpYWxIAogBARISCgVzb2xpZBgJIAEoCEgDiAEBEhMKBmxv",
             "Y2tlZBgKIAEoCEgEiAEBEhEKBHRleHQYCyABKAlIBYgBARIRCgRzZWF0GAwg",
-            "ASgISAaIAQFCBwoFX25hbWVCCAoGX3NoYXBlQgsKCV9tYXRlcmlhbEIICgZf",
-            "c29saWRCCQoHX2xvY2tlZEIHCgVfdGV4dEIHCgVfc2VhdCIaCgxPYmplY3RE",
-            "ZWxldGUSCgoCaWQYASABKAQiIAoLT2JqZWN0VG91Y2gSEQoJb2JqZWN0X2lk",
-            "GAEgASgEIi4KCVNjcmlwdFNldBIRCglvYmplY3RfaWQYASABKAQSDgoGc291",
-            "cmNlGAIgASgJIh4KCVNjcmlwdEdldBIRCglvYmplY3RfaWQYASABKAQiGAoD",
-            "U2l0EhEKCW9iamVjdF9pZBgBIAEoBCIHCgVTdGFuZCIZCgdPYnNlcnZlEg4K",
-            "BnJhZGl1cxgBIAEoAiI9Cg1TZXRBcHBlYXJhbmNlEiwKCmFwcGVhcmFuY2UY",
-            "ASABKAsyGC50aW55dmVyc2UudjEuQXBwZWFyYW5jZSLpAgoFQWRtaW4SKAoE",
-            "a2ljaxgBIAEoCzIYLnRpbnl2ZXJzZS52MS5BZG1pbi5LaWNrSAASJgoDYmFu",
-            "GAIgASgLMhcudGlueXZlcnNlLnYxLkFkbWluLkJhbkgAEioKBXVuYmFuGAMg",
-            "ASgLMhkudGlueXZlcnNlLnYxLkFkbWluLlVuYmFuSAASLwoIc2V0X3JvbGUY",
-            "BCABKAsyGy50aW55dmVyc2UudjEuQWRtaW4uU2V0Um9sZUgAGicKBEtpY2sS",
-            "DwoHdXNlcl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkaJgoDQmFuEg8KB3Vz",
-            "ZXJfaWQYASABKAkSDgoGcmVhc29uGAIgASgJGhgKBVVuYmFuEg8KB3VzZXJf",
-            "aWQYASABKAkaPAoHU2V0Um9sZRIPCgd1c2VyX2lkGAEgASgJEiAKBHJvbGUY",
-            "AiABKA4yEi50aW55dmVyc2UudjEuUm9sZUIICgZhY3Rpb24iHgoEUGluZxIW",
-            "Cg5jbGllbnRfdGltZV9tcxgBIAEoA0ISqgIPVGlueXZlcnNlLlByb3RvYgZw",
-            "cm90bzM="));
+            "ASgISAaIAQESEgoFd2F0ZXIYDSABKAhIB4gBAUIHCgVfbmFtZUIICgZfc2hh",
+            "cGVCCwoJX21hdGVyaWFsQggKBl9zb2xpZEIJCgdfbG9ja2VkQgcKBV90ZXh0",
+            "QgcKBV9zZWF0QggKBl93YXRlciIaCgxPYmplY3REZWxldGUSCgoCaWQYASAB",
+            "KAQiIAoLT2JqZWN0VG91Y2gSEQoJb2JqZWN0X2lkGAEgASgEIi4KCVNjcmlw",
+            "dFNldBIRCglvYmplY3RfaWQYASABKAQSDgoGc291cmNlGAIgASgJIh4KCVNj",
+            "cmlwdEdldBIRCglvYmplY3RfaWQYASABKAQiGAoDU2l0EhEKCW9iamVjdF9p",
+            "ZBgBIAEoBCIHCgVTdGFuZCIZCgdPYnNlcnZlEg4KBnJhZGl1cxgBIAEoAiI9",
+            "Cg1TZXRBcHBlYXJhbmNlEiwKCmFwcGVhcmFuY2UYASABKAsyGC50aW55dmVy",
+            "c2UudjEuQXBwZWFyYW5jZSLpAgoFQWRtaW4SKAoEa2ljaxgBIAEoCzIYLnRp",
+            "bnl2ZXJzZS52MS5BZG1pbi5LaWNrSAASJgoDYmFuGAIgASgLMhcudGlueXZl",
+            "cnNlLnYxLkFkbWluLkJhbkgAEioKBXVuYmFuGAMgASgLMhkudGlueXZlcnNl",
+            "LnYxLkFkbWluLlVuYmFuSAASLwoIc2V0X3JvbGUYBCABKAsyGy50aW55dmVy",
+            "c2UudjEuQWRtaW4uU2V0Um9sZUgAGicKBEtpY2sSDwoHdXNlcl9pZBgBIAEo",
+            "CRIOCgZyZWFzb24YAiABKAkaJgoDQmFuEg8KB3VzZXJfaWQYASABKAkSDgoG",
+            "cmVhc29uGAIgASgJGhgKBVVuYmFuEg8KB3VzZXJfaWQYASABKAkaPAoHU2V0",
+            "Um9sZRIPCgd1c2VyX2lkGAEgASgJEiAKBHJvbGUYAiABKA4yEi50aW55dmVy",
+            "c2UudjEuUm9sZUIICgZhY3Rpb24iHgoEUGluZxIWCg5jbGllbnRfdGltZV9t",
+            "cxgBIAEoA0ISqgIPVGlueXZlcnNlLlByb3RvYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Tinyverse.Proto.CommonReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -93,7 +93,7 @@ namespace Tinyverse.Proto {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Chat), global::Tinyverse.Proto.Chat.Parser, new[]{ "Channel", "Text" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ChatHistoryRequest), global::Tinyverse.Proto.ChatHistoryRequest.Parser, new[]{ "SinceMs", "Limit" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectCreate), global::Tinyverse.Proto.ObjectCreate.Parser, new[]{ "Spec" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectUpdate), global::Tinyverse.Proto.ObjectUpdate.Parser, new[]{ "Id", "Name", "Shape", "Position", "Rotation", "Scale", "Color", "Material", "Solid", "Locked", "Text", "Seat" }, new[]{ "Name", "Shape", "Material", "Solid", "Locked", "Text", "Seat" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectUpdate), global::Tinyverse.Proto.ObjectUpdate.Parser, new[]{ "Id", "Name", "Shape", "Position", "Rotation", "Scale", "Color", "Material", "Solid", "Locked", "Text", "Seat", "Water" }, new[]{ "Name", "Shape", "Material", "Solid", "Locked", "Text", "Seat", "Water" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectDelete), global::Tinyverse.Proto.ObjectDelete.Parser, new[]{ "Id" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ObjectTouch), global::Tinyverse.Proto.ObjectTouch.Parser, new[]{ "ObjectId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ScriptSet), global::Tinyverse.Proto.ScriptSet.Parser, new[]{ "ObjectId", "Source" }, null, null, null, null),
@@ -3054,6 +3054,7 @@ namespace Tinyverse.Proto {
       locked_ = other.locked_;
       text_ = other.text_;
       seat_ = other.seat_;
+      water_ = other.water_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -3299,6 +3300,31 @@ namespace Tinyverse.Proto {
       _hasBits0 &= ~16;
     }
 
+    /// <summary>Field number for the "water" field.</summary>
+    public const int WaterFieldNumber = 13;
+    private bool water_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Water {
+      get { if ((_hasBits0 & 32) != 0) { return water_; } else { return false; } }
+      set {
+        _hasBits0 |= 32;
+        water_ = value;
+      }
+    }
+    /// <summary>Gets whether the "water" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasWater {
+      get { return (_hasBits0 & 32) != 0; }
+    }
+    /// <summary>Clears the value of the "water" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearWater() {
+      _hasBits0 &= ~32;
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -3326,6 +3352,7 @@ namespace Tinyverse.Proto {
       if (Locked != other.Locked) return false;
       if (Text != other.Text) return false;
       if (Seat != other.Seat) return false;
+      if (Water != other.Water) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -3345,6 +3372,7 @@ namespace Tinyverse.Proto {
       if (HasLocked) hash ^= Locked.GetHashCode();
       if (HasText) hash ^= Text.GetHashCode();
       if (HasSeat) hash ^= Seat.GetHashCode();
+      if (HasWater) hash ^= Water.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -3411,6 +3439,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(96);
         output.WriteBool(Seat);
       }
+      if (HasWater) {
+        output.WriteRawTag(104);
+        output.WriteBool(Water);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -3469,6 +3501,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(96);
         output.WriteBool(Seat);
       }
+      if (HasWater) {
+        output.WriteRawTag(104);
+        output.WriteBool(Water);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -3513,6 +3549,9 @@ namespace Tinyverse.Proto {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(Text);
       }
       if (HasSeat) {
+        size += 1 + 1;
+      }
+      if (HasWater) {
         size += 1 + 1;
       }
       if (_unknownFields != null) {
@@ -3574,6 +3613,9 @@ namespace Tinyverse.Proto {
       }
       if (other.HasSeat) {
         Seat = other.Seat;
+      }
+      if (other.HasWater) {
+        Water = other.Water;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -3650,6 +3692,10 @@ namespace Tinyverse.Proto {
             Seat = input.ReadBool();
             break;
           }
+          case 104: {
+            Water = input.ReadBool();
+            break;
+          }
         }
       }
     #endif
@@ -3723,6 +3769,10 @@ namespace Tinyverse.Proto {
           }
           case 96: {
             Seat = input.ReadBool();
+            break;
+          }
+          case 104: {
+            Water = input.ReadBool();
             break;
           }
         }

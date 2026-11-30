@@ -332,6 +332,7 @@ class ClaudeBrain:
             "floating_text": spec.get("text", ""),
             "solid": spec.get("solid", False),
             "seat": spec.get("seat", False),
+            "water": spec.get("water", False),
             "owner": owners.get(str(o.get("ownerId", "")), "?"),
         }
 

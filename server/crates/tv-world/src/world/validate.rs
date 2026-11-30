@@ -5,7 +5,7 @@ use glam::{Quat, Vec3};
 use crate::error::WorldError;
 use crate::types::{Appearance, Color, ObjectSpec, Shape, WorldConfig};
 
-/// Longest animation hint, body preset or hair style kept, in characters.
+/// Longest animation hint, body preset, hair style or outfit kept, in characters.
 pub(super) const MAX_TAG_CHARS: usize = 32;
 
 pub(super) fn invalid(message: impl Into<String>) -> WorldError {
@@ -49,6 +49,7 @@ pub(super) fn appearance(value: Appearance) -> Result<Appearance, WorldError> {
         skin_color: color(value.skin_color, "skin colour")?,
         hair_color: color(value.hair_color, "hair colour")?,
         hair_style: truncate_chars(&value.hair_style, MAX_TAG_CHARS),
+        outfit: truncate_chars(&value.outfit, MAX_TAG_CHARS),
         top_color: color(value.top_color, "top colour")?,
         bottom_color: color(value.bottom_color, "bottom colour")?,
     })

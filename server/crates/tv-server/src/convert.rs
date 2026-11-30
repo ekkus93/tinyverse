@@ -158,6 +158,7 @@ pub fn appearance_from(a: Option<&v1::Appearance>) -> w::Appearance {
         skin_color: appearance_color_from(a.skin_color.as_ref()),
         hair_color: appearance_color_from(a.hair_color.as_ref()),
         hair_style: a.hair_style.clone(),
+        outfit: a.outfit.clone(),
         top_color: appearance_color_from(a.top_color.as_ref()),
         bottom_color: appearance_color_from(a.bottom_color.as_ref()),
     }
@@ -266,6 +267,7 @@ pub fn spec_from(s: Option<&v1::ObjectSpec>, field: &str) -> Result<w::ObjectSpe
         locked: s.locked,
         text: s.text.clone(),
         seat: s.seat,
+        water: s.water,
     })
 }
 
@@ -283,6 +285,7 @@ pub fn patch_from(u: &v1::ObjectUpdate) -> Result<w::ObjectPatch, Refusal> {
         locked: u.locked,
         text: u.text.clone(),
         seat: u.seat,
+        water: u.water,
     })
 }
 
@@ -430,6 +433,7 @@ pub fn appearance_to(a: &w::Appearance) -> v1::Appearance {
         skin_color: Some(color_to(a.skin_color)),
         hair_color: Some(color_to(a.hair_color)),
         hair_style: a.hair_style.clone(),
+        outfit: a.outfit.clone(),
         top_color: Some(color_to(a.top_color)),
         bottom_color: Some(color_to(a.bottom_color)),
     }
@@ -471,6 +475,7 @@ pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
         locked: s.locked,
         text: s.text.clone(),
         seat: s.seat,
+        water: s.water,
     }
 }
 
@@ -763,6 +768,7 @@ mod tests {
                 locked: true,
                 text: String::new(),
                 seat: true,
+                water: true,
             },
         }
     }
@@ -873,6 +879,10 @@ mod tests {
         let o = object(3);
         assert!(spec_to(&o.spec).seat);
         assert!(spec_from(Some(&spec_to(&o.spec)), "s").unwrap().seat);
+        assert!(spec_to(&o.spec).water);
+        assert!(spec_from(Some(&spec_to(&o.spec)), "s").unwrap().water);
+        let dry = w::ObjectSpec { water: false, ..o.spec.clone() };
+        assert!(!spec_from(Some(&spec_to(&dry)), "s").unwrap().water);
     }
 
     #[test]
@@ -1007,6 +1017,7 @@ mod tests {
             locked: None,
             text: None,
             seat: Some(true),
+            water: Some(false),
         };
         let Command::ObjectUpdate { id, patch } =
             command_from(&C::ObjectUpdate(u.clone())).unwrap()
@@ -1028,6 +1039,7 @@ mod tests {
                 locked: None,
                 text: None,
                 seat: Some(true),
+                water: Some(false),
             }
         );
         let err =
@@ -1052,8 +1064,11 @@ mod tests {
         let a = appearance_from(Some(&v1::Appearance {
             body_color: Some(grey),
             hair_style: "bob".into(),
+            outfit: "sailor".into(),
             ..Default::default()
         }));
+        assert_eq!(a.outfit, "sailor");
+        assert_eq!(appearance_to(&a).outfit, "sailor");
         assert_eq!(a.body_color, w::Color::new(0.5, 0.5, 0.5, 1.0));
         for c in [a.skin_color, a.hair_color, a.top_color, a.bottom_color] {
             assert_eq!(c, UNSET_COLOR);

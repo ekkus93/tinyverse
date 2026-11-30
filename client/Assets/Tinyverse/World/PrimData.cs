@@ -60,5 +60,13 @@ namespace Tinyverse.World
         public bool Touchable;
         /// <summary>Avatars can sit on it (a click outside build mode); one at a time.</summary>
         public bool Seat;
+        /// <summary>
+        /// Water (SPEC 18): it never blocks avatars, whatever <see cref="Solid"/> says (its collider is a trigger),
+        /// and avatars swim at its top. It looks as its colour and material say.
+        /// </summary>
+        public bool Water;
+
+        /// <summary>Whether avatars collide with it: solid and not water.</summary>
+        public bool Blocks => Solid && !Water;
     }
 }

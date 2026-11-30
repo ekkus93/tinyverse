@@ -866,6 +866,7 @@ impl Ctx<'_> {
             locked: false,
             text: String::new(),
             seat: false,
+            water: false,
         };
         let m = req(
             self.a()?,
@@ -1161,6 +1162,7 @@ impl Ctx<'_> {
             locked: false,
             text: SMOKE_TEXT.into(),
             seat: false,
+            water: false,
         };
         let body = CBody::ObjectCreate(ObjectCreate { spec: Some(spec) });
         let m = req(self.a()?, "A", "ObjectCreate", body, t).await?;
@@ -1441,6 +1443,7 @@ impl Ctx<'_> {
             locked: false,
             text: String::new(),
             seat: true,
+            water: false,
         };
         let body = CBody::ObjectCreate(ObjectCreate { spec: Some(spec) });
         let m = req(self.a()?, "A", "ObjectCreate (a seat)", body, t).await?;

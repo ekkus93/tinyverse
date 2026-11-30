@@ -138,6 +138,7 @@ mod tests {
             skin_color: Some(color()),
             hair_color: Some(color()),
             hair_style: "short".into(),
+            outfit: "sailor".into(),
             top_color: Some(color()),
             bottom_color: Some(color()),
         }
@@ -179,6 +180,7 @@ mod tests {
             locked: true,
             text: "Push".into(),
             seat: false,
+            water: true,
         }
     }
 
@@ -236,6 +238,7 @@ mod tests {
                 locked: None,
                 text: Some("Open".into()),
                 seat: None,
+                water: Some(true),
             }),
             C::ObjectDelete(ObjectDelete { id: 7 }),
             C::Observe(Observe { radius: 30.0 }),

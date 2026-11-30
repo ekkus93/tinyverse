@@ -222,6 +222,11 @@ pub struct CreateArgs {
     #[arg(long, default_value_t = false, num_args = 0..=1, default_missing_value = "true",
           action = clap::ArgAction::Set)]
     pub seat: bool,
+    /// Make it water (`--water` alone means true): avatars pass into it and
+    /// swim at its top, whatever `--solid` says.
+    #[arg(long, default_value_t = false, num_args = 0..=1, default_missing_value = "true",
+          action = clap::ArgAction::Set)]
+    pub water: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -254,6 +259,9 @@ pub struct UpdateArgs {
     /// up whoever sits on it.
     #[arg(long, num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set)]
     pub seat: Option<bool>,
+    /// Make it water or not (`--water` alone means true).
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set)]
+    pub water: Option<bool>,
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -722,6 +730,7 @@ pub fn create_spec(a: &CreateArgs) -> ObjectSpec {
     spec.locked = a.locked;
     spec.text = a.text.clone();
     spec.seat = a.seat;
+    spec.water = a.water;
     spec
 }
 
@@ -740,6 +749,7 @@ pub fn update_message(a: &UpdateArgs) -> ObjectUpdate {
         locked: a.locked,
         text: a.text.clone(),
         seat: a.seat,
+        water: a.water,
     }
 }
 
@@ -1081,6 +1091,24 @@ mod tests {
     }
 
     #[test]
+    fn water() {
+        let Command::Create(a) = parse(&["create", "--pos", "0,0.4,0", "--water"]).command else {
+            panic!()
+        };
+        assert!(create_spec(&a).water);
+        let Command::Create(a) = parse(&["create", "--pos", "0,0,0"]).command else { panic!() };
+        assert!(!create_spec(&a).water, "not water by default");
+        let Command::Update(a) = parse(&["update", "3", "--water", "false"]).command else {
+            panic!()
+        };
+        assert_eq!(update_message(&a).water, Some(false));
+        let Command::Update(a) = parse(&["update", "3", "--water"]).command else { panic!() };
+        assert_eq!(update_message(&a).water, Some(true));
+        let Command::Update(a) = parse(&["update", "3", "--seat"]).command else { panic!() };
+        assert_eq!(update_message(&a).water, None);
+    }
+
+    #[test]
     fn bad_values_are_usage_errors() {
         for args in [
             &["create"][..],
@@ -1095,6 +1123,7 @@ mod tests {
             &["sit", "x"],
             &["stand", "3"],
             &["create", "--pos", "0,0,0", "--seat", "maybe"],
+            &["create", "--pos", "0,0,0", "--water", "wet"],
             &["script", "set", "4"],
             &["script", "get"],
             &["script", "frob", "4"],

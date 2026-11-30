@@ -229,7 +229,8 @@ of y = 0, because neither the server nor `MoveTo` knows any other floor.
   swimming with the body in the sea; `F` still takes off. Every client decides
   this for every avatar from its position (the local avatar reports the hint
   `swim`, but bots and agents report `walk`), so the server knows nothing of
-  it. Flying is always drawn above the avatar's position.
+  it. Flying is always drawn above the avatar's position. Water objects
+  (section 18) are swum in the same way, at their surface.
   The models must be licensed for redistribution with the client; MakeHuman
   exports (CC0) are the first candidate.
 
@@ -804,7 +805,12 @@ scripter, if one is present.
 
 ## 18. Water objects
 
-Status: planned on 2026-11-29 as milestone M11 in `docs/TODO.md`.
+Status: built on 2026-11-29 as milestone M11.A in `docs/TODO.md`. A solid
+surface at most 0.2 m under the water surface at the feet is land, the ground
+too where it is not the sea, so a puddle is waded, not swum. The server does
+not store appearances, so `outfit` is kept only while the avatar is present
+(like `hair_style`); the client stores it in its settings. The house
+template's garden pond is water, with stepping stones.
 
 ### 18.1 What it is
 

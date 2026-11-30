@@ -44,10 +44,13 @@ namespace Tinyverse.Bootstrap
         public string hairStyle = "";
         /// <summary>Colours as <c>#rrggbb</c>.</summary>
         public string skin = "", hair = "", top = "", bottom = "";
+        /// <summary>Name of an outfit shipped with the client; empty means the default of the body preset.</summary>
+        public string outfit = "";
 
         public bool IsEmpty =>
             string.IsNullOrEmpty(bodyPreset) && string.IsNullOrEmpty(hairStyle) && string.IsNullOrEmpty(skin) &&
-            string.IsNullOrEmpty(hair) && string.IsNullOrEmpty(top) && string.IsNullOrEmpty(bottom);
+            string.IsNullOrEmpty(hair) && string.IsNullOrEmpty(top) && string.IsNullOrEmpty(bottom) &&
+            string.IsNullOrEmpty(outfit);
     }
 
     [Serializable]
@@ -104,6 +107,7 @@ namespace Tinyverse.Bootstrap
             s.appearance.hair ??= "";
             s.appearance.top ??= "";
             s.appearance.bottom ??= "";
+            s.appearance.outfit ??= "";
             s.worlds ??= new System.Collections.Generic.List<KnownWorld>();
             s.certificates ??= new System.Collections.Generic.List<KnownCertificate>();
             Current = s;

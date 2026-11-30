@@ -98,6 +98,7 @@ pub fn default_spec(shape: Shape, position: Vec3) -> ObjectSpec {
         locked: false,
         text: String::new(),
         seat: false,
+        water: false,
     }
 }
 

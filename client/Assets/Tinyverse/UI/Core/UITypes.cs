@@ -162,6 +162,8 @@ namespace Tinyverse.UI
         public bool Locked;
         /// <summary>Avatars can sit on it.</summary>
         public bool Seat;
+        /// <summary>Water that avatars swim in.</summary>
+        public bool Water;
         public string OwnerName;
         /// <summary>Floating text drawn above the object; null or empty for none.</summary>
         public string Text;

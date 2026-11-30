@@ -30,6 +30,8 @@ namespace Tinyverse.Bootstrap
         public bool DemoScript;
         /// <summary>Walk to the nearest seat, sit on it, stand up again (<c>--demo-sit</c>).</summary>
         public bool DemoSit;
+        /// <summary>Swim in the nearest water object, stand on a stone in it, show its Water flag (<c>--demo-pond</c>).</summary>
+        public bool DemoPond;
     }
 
     /// <summary>
@@ -52,7 +54,9 @@ namespace Tinyverse.Bootstrap
         readonly DemoBuild demoBuild;
         readonly DemoScript demoScript;
         readonly DemoSit demoSit;
+        readonly DemoPond demoPond;
         Func<Vector3, bool> waterTest;
+        Func<Vector3, float?> waterSurface;
 
         GameObject root;
         Transform avatarsRoot;
@@ -112,6 +116,10 @@ namespace Tinyverse.Bootstrap
                 demoSit = new DemoSit(this);
                 this.options.TouchInput = demoSit.Input;
             }
+            else if (this.options.DemoPond && !this.options.DemoBuild && demo == null)
+            {
+                demoPond = new DemoPond(this);
+            }
 
             root = new GameObject("World");
             avatarsRoot = new GameObject("Avatars").transform;
@@ -133,6 +141,9 @@ namespace Tinyverse.Bootstrap
 
         /// <summary>The <c>--demo-sit</c> sequence, or null.</summary>
         public DemoSit DemoSit => demoSit;
+
+        /// <summary>The <c>--demo-pond</c> sequence, or null.</summary>
+        public DemoPond DemoPond => demoPond;
 
         // ---------------------------------------------------------------- events
 
@@ -184,6 +195,9 @@ namespace Tinyverse.Bootstrap
             // Avatars swim in a sea of a ground (every avatar, from its position: bots report "walk").
             waterTest = OpenWater.For(environment.Ground, Objects);
             AvatarWater.Test = waterTest;
+            // And in water objects (SPEC 18), at their surface; the ground is land there unless it is the sea.
+            waterSurface = OpenWater.SurfaceFor(Objects, waterTest == null ? Environment.Ground : null);
+            AvatarWater.Surface = waterSurface;
             SetUpLocalAvatar(w);
             if (w.Avatar != null) people[w.Avatar.Id] = w.Avatar;
 
@@ -210,6 +224,7 @@ namespace Tinyverse.Bootstrap
                 ILocalAvatarInput inner = demo != null ? demo.Input
                     : demoScript != null && options.Input == null ? demoScript.AvatarInput
                     : demoSit != null && options.Input == null ? demoSit.AvatarInput
+                    : demoPond != null && options.Input == null ? demoPond.AvatarInput
                     : options.Input;
                 if (inner == null) inner = ownedKeyboard = new KeyboardAvatarInput();
                 // Build chords (Ctrl+D, Ctrl+Z) must not also strafe or descend.
@@ -405,6 +420,7 @@ namespace Tinyverse.Bootstrap
             SeatsTick();
             demoScript?.Tick(dt);
             demoSit?.Tick(dt);
+            demoPond?.Tick(dt);
             HudTick(dt);
         }
 
@@ -456,6 +472,8 @@ namespace Tinyverse.Bootstrap
             Environment.Clear();
             if (waterTest != null && AvatarWater.Test == waterTest) AvatarWater.Test = null;
             waterTest = null;
+            if (waterSurface != null && AvatarWater.Surface == waterSurface) AvatarWater.Surface = null;
+            waterSurface = null;
             if (Orbit != null)
             {
                 Orbit.Follow(null);

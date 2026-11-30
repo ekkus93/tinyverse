@@ -178,6 +178,8 @@ struct ObjectEntry {
     text: String,
     #[serde(default)]
     seat: bool,
+    #[serde(default)]
+    water: bool,
     script: Option<String>,
     #[serde(default = "single")]
     repeat: u32,
@@ -336,6 +338,7 @@ fn expand(entry: ObjectEntry, out: &mut Vec<ObjectSpec>) -> anyhow::Result<()> {
         locked: entry.locked,
         text: entry.text,
         seat: entry.seat,
+        water: entry.water,
     };
     let step = Vec3::from(entry.step);
     for p in positions {
@@ -768,7 +771,7 @@ mod tests {
         let t = one_object(
             "name = \"post\"\nshape = \"cylinder\"\nat = [[0, 0.5, 0], [4, 0.5, 0]]\n\
              repeat = 3\nstep = [0, 0, 2]\nrotation = [0, 90, 0]\nscale = [0.1, 1, 0.1]\n\
-             color = \"#ff800080\"\nmaterial = \"glass\"\nsolid = false\nseat = true",
+             color = \"#ff800080\"\nmaterial = \"glass\"\nsolid = false\nseat = true\nwater = true",
         )
         .unwrap();
         assert_eq!(t.objects.len(), 6);
@@ -777,9 +780,10 @@ mod tests {
         assert_eq!(t.objects[3].position, Vec3::new(4.0, 0.5, 0.0));
         assert_eq!(o.shape, Shape::Cylinder);
         assert_eq!(o.material, Material::Glass);
-        assert!(!o.solid && o.locked && o.seat);
+        assert!(!o.solid && o.locked && o.seat && o.water);
         let plain = one_object("shape = \"box\"\nposition = [0, 1, 0]").unwrap();
         assert!(!plain.objects[0].seat, "not a seat unless it says so");
+        assert!(!plain.objects[0].water, "not water unless it says so");
         assert!((o.color.r - 1.0).abs() < 1e-6 && (o.color.a - 128.0 / 255.0).abs() < 1e-6);
         // 90 degrees about y turns +z into +x.
         assert!((o.rotation * Vec3::Z - Vec3::X).length() < 1e-5);
