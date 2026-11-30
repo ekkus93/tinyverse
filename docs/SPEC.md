@@ -771,6 +771,25 @@ the game client holds no API key. The host runs it with an agent token and an
 - Without an API key it starts only with `--no-llm`, where it can attach the
   built-in example scripts by name ("Scripter, make this a door").
 
+### 17.2a Refinements (milestone M10)
+
+- **Several objects in one request.** "Make the button open the door" needs
+  two scripts that talk to each other. A request may cover up to four
+  objects. Code works out the set of objects the asker may edit (within
+  reach of the request: named, described or near); the model may read and
+  script only objects in that set, by id, and every change is still checked
+  against the asker's rights at the moment it is made. If any script of the
+  request cannot be made to run, all objects of the request get their old
+  scripts back.
+- **Descriptions.** Objects can be picked by colour, shape, material, size
+  words and floating text as well as by name and id ("the red ball", "the
+  glass box", "the big sign"). Code offers the candidates; when the request
+  is still ambiguous the scripter asks, as before.
+- **Visitors and small talk.** Someone who only talks to the scripter (a
+  greeting, "what can you do?", a question about how a scripted object
+  works) gets a short friendly answer whatever their role. Only a request
+  to change something is refused for a visitor.
+
 ### 17.3 Shape
 
 `agents/scripter/`, a Python package laid out like `agents/greeter/` and

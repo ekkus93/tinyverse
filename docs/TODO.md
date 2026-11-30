@@ -291,6 +291,17 @@ An agent that writes object scripts on request in chat (SPEC 17). Runs in parall
 - [x] **M9.A Scripter** — Python, owns `agents/` except `docs`. The package `agents/scripter/` with the rules of SPEC 17.2, tests with a fake brain against a real server, and its part of `agents/README.md`. Done when the tests pass and a transcript shows it scripting an object on request and refusing a visitor.
 - [ ] **M9.B Integration** (coordinator) — merged, tests pass, README pointer added (2026-11-29). Still to do: try the Claude-backed path with a real API key; it has never run against the API.
 
+## Milestone M10: second polish pass (2026-11-29)
+
+Known flaws left after M7 to M9. No protocol change; a task that needs one stops and reports.
+
+- [ ] **M10.A Scripter refinements** — Python, owns `agents/`. SPEC 17.2a: several objects in one request, picking objects by description, small talk for everyone. Done when the tests pass, including an end-to-end run where a button opens a door, and the transcript shows each refinement.
+- [ ] **M10.B Client flaws** — C#, owns `client/`.
+  - [ ] Floating text: the farther label of an overlapping pair is hidden until the viewer moves; find a way to keep crowded labels readable (or reachable)
+  - [ ] The Seat checkbox in the build panel at its narrow width: confirm it shows, fix if not
+  - [ ] Sitting on a very low seat (0.3 m) brings the knees up high
+- [ ] **M10.C Integration** (coordinator) — merge, run all checks, rebuild the player, retake `docs/images/in-world.png` (its walking stride is caught at an awkward moment).
+
 ## Decisions
 
 - [x] Avatar style: realistic people (SPEC 5.2)
