@@ -11,8 +11,15 @@ use tv_proto::v1::{
     client_message::Body as C, server_message::Body as S,
 };
 
-const NAMES: [&str; 5] =
-    ["inventory_list", "inventory_take", "inventory_place", "inventory_rename", "inventory_delete"];
+const NAMES: [&str; 7] = [
+    "inventory_list",
+    "inventory_take",
+    "inventory_place",
+    "inventory_rename",
+    "inventory_delete",
+    "inventory_give",
+    "inventory_set_flags",
+];
 
 fn item(id: u64, name: &str, creator: &str, n: usize) -> InventoryItem {
     let spec = object(1, creator, name, v(0.0, 0.0, 0.0)).spec.unwrap();
@@ -68,6 +75,19 @@ async fn inventory_tools_are_listed_with_rules_in_their_descriptions() {
     assert_eq!(req("inventory_place"), ["item_id", "position"]);
     assert_eq!(req("inventory_rename"), ["item_id", "name"]);
     assert_eq!(req("inventory_delete"), ["item_id"]);
+    assert_eq!(req("inventory_give"), ["item_id", "avatar_id"]);
+    assert_eq!(req("inventory_set_flags"), ["item_id", "copy", "transfer", "modify"]);
+    let give = desc("inventory_give");
+    assert!(give.contains("transfer flag") && give.contains("copy flag"), "{give}");
+    assert!(give.contains("you keep the item") && give.contains("leaves your inventory"), "{give}");
+    let flags = desc("inventory_set_flags");
+    assert!(flags.contains("Only the item's creator"), "{flags}");
+    assert!(desc("inventory_list").contains("flags"));
+    let props = &tools.iter().find(|t| t["name"] == "inventory_set_flags").unwrap()["inputSchema"]
+        ["properties"];
+    for k in ["copy", "transfer", "modify"] {
+        assert_eq!(props[k]["type"], "boolean", "{k}");
+    }
     c.shutdown().await;
 }
 
@@ -75,7 +95,7 @@ async fn inventory_tools_are_listed_with_rules_in_their_descriptions() {
 async fn inventory_arguments_are_checked_before_sending() {
     let (_world, mut conn, mut c) = connected().await;
     let p = json!({"x": 0, "y": 0, "z": 0});
-    let cases: [(&str, Value, &str); 14] = [
+    let cases: [(&str, Value, &str); 26] = [
         ("inventory_list", json!({"id": 1}), "unknown argument `id`"),
         ("inventory_take", json!({}), "`id` is required"),
         ("inventory_take", json!({"id": -1}), "must be an object id"),
@@ -94,6 +114,46 @@ async fn inventory_arguments_are_checked_before_sending() {
         ("inventory_rename", json!({"item_id": 3}), "`name` is required"),
         ("inventory_rename", json!({"item_id": 3, "name": "  "}), "`name` is empty"),
         ("inventory_delete", json!({}), "`item_id` is required"),
+        ("inventory_give", json!({"avatar_id": 3}), "`item_id` is required"),
+        ("inventory_give", json!({"item_id": 3}), "`avatar_id` is required"),
+        ("inventory_give", json!({"item_id": 3, "avatar_id": 0}), "must be an object id"),
+        ("inventory_give", json!({"item_id": "x", "avatar_id": 3}), "must be an object id"),
+        ("inventory_give", json!({"item_id": 3, "avatar_id": 3, "x": 1}), "unknown argument `x`"),
+        (
+            "inventory_set_flags",
+            json!({"copy": true, "transfer": true, "modify": true}),
+            "`item_id` is required",
+        ),
+        (
+            "inventory_set_flags",
+            json!({"item_id": 3, "transfer": true, "modify": true}),
+            "`copy` is required",
+        ),
+        (
+            "inventory_set_flags",
+            json!({"item_id": 3, "copy": true, "modify": true}),
+            "`transfer` is required",
+        ),
+        (
+            "inventory_set_flags",
+            json!({"item_id": 3, "copy": true, "transfer": true}),
+            "`modify` is required",
+        ),
+        (
+            "inventory_set_flags",
+            json!({"item_id": 3, "copy": 1, "transfer": true, "modify": true}),
+            "`copy` must be true or false",
+        ),
+        (
+            "inventory_set_flags",
+            json!({"item_id": 3, "copy": true, "transfer": "maybe", "modify": true}),
+            "`transfer` must be true or false",
+        ),
+        (
+            "inventory_set_flags",
+            json!({"item_id": -3, "copy": true, "transfer": true, "modify": true}),
+            "must be an object id",
+        ),
     ];
     for (tool, args, want) in cases {
         let text = c.fails(tool, args.clone()).await;
@@ -279,5 +339,124 @@ async fn rename_and_delete_send_and_confirm() {
     );
     let (text, err) = c.finish_call(call).await;
     assert!(err && text.contains("The world refused to delete item 12"), "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn list_shows_the_flags_and_whether_you_are_the_creator() {
+    let (_world, mut conn, mut c) = connected().await;
+    let mut locked = item(15, "gazebo", ADA_USER, 5);
+    locked.copy = false;
+    locked.modify = false;
+    let call = c.start_call("inventory_list", json!({})).await;
+    let msg = conn.recv().await;
+    conn.send(
+        msg.seq,
+        S::InventoryList(InventoryList { items: vec![item(12, "lamp", ME_USER, 1), locked] }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert!(
+        text.contains(
+            "made by you (you are the creator: the flags do not bind you); \
+             flags: copy yes, transfer yes, modify yes"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("made by Ada; flags: copy no, transfer yes, modify no"), "{text}");
+    assert_eq!(text.matches("you are the creator").count(), 1, "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn give_with_copy_keeps_the_item_and_without_it_moves_it() {
+    let (_world, mut conn, mut c) = connected().await;
+    let call = c.start_call("inventory_give", json!({"item_id": "12", "avatar_id": 3})).await;
+    let msg = conn.recv().await;
+    let Some(C::InventoryGive(g)) = &msg.body else { panic!("expected InventoryGive: {msg:?}") };
+    assert_eq!((g.item_id, g.avatar_id), (12, ADA));
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    let back = conn.recv().await;
+    assert!(matches!(back.body, Some(C::InventoryRequest(_))), "{back:?}");
+    conn.send(
+        back.seq,
+        S::InventoryList(InventoryList { items: vec![item(12, "lamp", ME_USER, 1)] }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert_eq!(text, "Gave a copy of item 12 to Ada (avatar 3). You keep the item.");
+
+    let call = c.start_call("inventory_give", json!({"item_id": 12, "avatar_id": 3})).await;
+    let msg = conn.recv().await;
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    conn.send(msg.seq, S::InventoryRemoved(tv_proto::v1::InventoryRemoved { item_id: 12 }));
+    let back = conn.recv().await;
+    conn.send(back.seq, S::InventoryList(InventoryList { items: vec![] }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert_eq!(text, "Gave item 12 to Ada (avatar 3). It left your inventory.");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn give_reports_the_servers_refusals() {
+    let (_world, mut conn, mut c) = connected().await;
+    for (code, message, want) in [
+        (
+            ErrorCode::PermissionDenied,
+            "item 12 cannot be transferred",
+            "ERROR_CODE_PERMISSION_DENIED",
+        ),
+        (ErrorCode::NotFound, "no avatar 55 in the world", "ERROR_CODE_NOT_FOUND"),
+        (ErrorCode::InvalidArgument, "cannot give to yourself", "ERROR_CODE_INVALID_ARGUMENT"),
+    ] {
+        let call = c.start_call("inventory_give", json!({"item_id": 12, "avatar_id": 55})).await;
+        let msg = conn.recv().await;
+        conn.send(
+            msg.seq,
+            S::Error(tv_proto::v1::Error { code: code as i32, message: message.into() }),
+        );
+        let (text, err) = c.finish_call(call).await;
+        assert!(err, "{text}");
+        assert!(text.starts_with("The world refused to give item 12 to avatar 55"), "{text}");
+        assert!(text.contains(want) && text.contains(message), "{text}");
+    }
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn set_flags_sends_all_three_and_reports_the_reply() {
+    let (_world, mut conn, mut c) = connected().await;
+    let args = json!({"item_id": 12, "copy": false, "transfer": "true", "modify": false});
+    let call = c.start_call("inventory_set_flags", args).await;
+    let msg = conn.recv().await;
+    let Some(C::InventorySetFlags(f)) = &msg.body else {
+        panic!("expected InventorySetFlags: {msg:?}")
+    };
+    assert_eq!((f.item_id, f.copy, f.transfer, f.modify), (12, false, true, false));
+    conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert_eq!(text, "Set the flags of item 12: copy no, transfer yes, modify no.");
+
+    let call = c
+        .start_call(
+            "inventory_set_flags",
+            json!({"item_id": 15, "copy": true, "transfer": true, "modify": true}),
+        )
+        .await;
+    let msg = conn.recv().await;
+    conn.send(
+        msg.seq,
+        S::Error(tv_proto::v1::Error {
+            code: ErrorCode::PermissionDenied as i32,
+            message: "only the creator may set the flags".into(),
+        }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(err, "{text}");
+    assert!(text.contains("The world refused to set the flags of item 15"), "{text}");
+    assert!(text.contains("ERROR_CODE_PERMISSION_DENIED"), "{text}");
+    assert!(text.contains("only the creator may set the flags"), "{text}");
     c.shutdown().await;
 }
