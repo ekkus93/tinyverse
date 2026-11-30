@@ -83,7 +83,7 @@ end
             yield return null;
             var body = (ScrollView)UI.Build.Root.Q("buildTools");
             var section = UI.Build.Root.Q("scriptSection");
-            body.scrollOffset = new Vector2(0, section.layout.y - scroll);
+            if (!float.IsNaN(scroll)) body.scrollOffset = new Vector2(0, section.layout.y - scroll); // NaN: as the caller left it
             yield return null;
             yield return null;
             yield return null; // (WaitForEndOfFrame never fires in batch mode)
@@ -126,6 +126,23 @@ end
             yield return null;
             UI.Build.Script.GoToErrorLine();
             yield return Shot("script-failed-wide.png", 40f);
+        }
+
+        /// <summary>The narrow panel (no script editor open wide) with the Solid / Locked / Seat row in view.</summary>
+        [UnityTest]
+        public IEnumerator NarrowFlags()
+        {
+            var o = Obj("A rather long name for the garden door", "Ring twice");
+            o.Scripted = true;
+            UI.Build.SetSelection(o);
+            UI.Build.Script.ShowScript(12, Door, ScriptState.Running);
+            UI.Build.Script.SetWide(false);
+            yield return null;
+            yield return null;
+            var body = (ScrollView)UI.Build.Root.Q("buildTools");
+            var row = UI.Build.Root.Q<Toggle>("inspectorSeat").parent;
+            body.scrollOffset = new Vector2(0, row.worldBound.y - body.contentContainer.worldBound.y - 120f);
+            yield return Shot("build-narrow-flags.png", float.NaN);
         }
 
         [UnityTest]

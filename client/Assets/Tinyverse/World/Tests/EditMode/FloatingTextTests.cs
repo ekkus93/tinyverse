@@ -305,6 +305,9 @@ namespace Tinyverse.World.Tests
                 p.Position = new Vector3((i % 20) * 3f, 1, (i / 20) * 3f);
                 reg.Upsert(p);
             }
+            reg.TextSettings.FocusPosition = new Vector3(10, 0, 10);
+            reg.TextSettings.Pointer = new Vector2(400, 300);
+            reg.SetHovered(42, true);
             reg.RefreshFloatingText(cam);
             reg.RefreshFloatingText(cam);
             // Moving through the town: labels fade in and out and switch on and off, still without allocating.
@@ -387,55 +390,145 @@ namespace Tinyverse.World.Tests
 
         static Rect R(float x, float y, float w = 100f, float h = 20f) => new Rect(x, y, w, h);
 
+        static DeclutterLabel[] L(params Rect[] rects)
+        {
+            var a = new DeclutterLabel[rects.Length];
+            for (int i = 0; i < rects.Length; i++) a[i] = new DeclutterLabel(rects[i]);
+            return a;
+        }
+
+        static bool Overlap(Rect a, Rect b) => a.xMin < b.xMax && a.xMax > b.xMin && a.yMin < b.yMax && a.yMax > b.yMin;
+
+        static Rect Placed(Rect r, DeclutterPlacement p) =>
+            new Rect(r.center.x - 0.5f * r.width * p.Scale + p.Offset.x, r.y + p.Offset.y, r.width * p.Scale, r.height * p.Scale);
+
         [Test]
         public void DeclutterLeavesSeparateLabelsAlone()
         {
-            var (shifts, hidden) = FloatingTextDeclutter.Resolve(new[] { R(0, 0), R(200, 0), R(0, 100) }, 0.75f);
-            Assert.That(shifts, Is.EqualTo(new[] { 0f, 0f, 0f }));
-            Assert.That(hidden, Is.EqualTo(new[] { false, false, false }));
+            var res = FloatingTextDeclutter.Resolve(L(R(0, 0), R(200, 0), R(0, 100)), 2.5f, 0.6f, 0.8f);
+            foreach (var p in res)
+            {
+                Assert.That(p.Hidden, Is.False);
+                Assert.That(p.Offset, Is.EqualTo(Vector2.zero));
+                Assert.That(p.Scale, Is.EqualTo(1f));
+            }
         }
 
         [Test]
         public void DeclutterNudgesASlightlyOverlappingFartherLabelUp()
         {
             // The second (farther) overlaps the top 5 px of the first: lifted clear, the nearest stays.
-            var (shifts, hidden) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(30, 115) }, 0.75f);
-            Assert.That(shifts[0], Is.EqualTo(0f));
-            Assert.That(hidden[1], Is.False);
-            Assert.That(shifts[1], Is.EqualTo(120f + FloatingTextDeclutter.GapPixels - 115f).Within(1e-4f));
+            var res = FloatingTextDeclutter.Resolve(L(R(0, 100), R(30, 115)), 2.5f, 0.6f, 0.8f);
+            Assert.That(res[0].Offset, Is.EqualTo(Vector2.zero));
+            Assert.That(res[1].Hidden, Is.False);
+            Assert.That(res[1].Offset.x, Is.EqualTo(0f), "going up is cheaper than going aside");
+            Assert.That(res[1].Offset.y, Is.EqualTo(120f + FloatingTextDeclutter.GapPixels - 115f).Within(1e-4f));
         }
 
         [Test]
-        public void DeclutterHidesAFartherLabelThatWouldNeedABigNudge()
+        public void ThreeLabelsAtOneSpotAllStayReadable()
         {
-            // Nearly on top of each other: lifting by a whole height is more than allowed, so the farther one hides.
-            var (shifts, hidden) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(10, 98), R(400, 100) }, 0.75f);
-            Assert.That(hidden, Is.EqualTo(new[] { false, true, false }));
-            Assert.That(shifts[1], Is.EqualTo(0f));
-            // A hidden label does not push others: a third one at the same place as the hidden one hides too only
-            // because of the first.
-            var (_, hidden2) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(10, 98), R(150, 98) }, 0.75f);
-            Assert.That(hidden2, Is.EqualTo(new[] { false, true, false }), "only the visible ones block");
-            // With no nudging allowed every overlap hides.
-            var (_, hidden3) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(30, 115) }, 0f);
-            Assert.That(hidden3[1], Is.True);
+            // The tea party's Hatter end from afar: three labels on (nearly) one spot. Before M10 only the nearest showed.
+            var rects = new[] { R(0, 100), R(5, 98), R(-4, 101) };
+            var res = FloatingTextDeclutter.Resolve(L(rects), 2.5f, 0.6f, 0.8f);
+            for (int i = 0; i < 3; i++) Assert.That(res[i].Hidden, Is.False, "label " + i);
+            for (int i = 0; i < 3; i++)
+            for (int j = i + 1; j < 3; j++)
+                Assert.That(Overlap(Placed(rects[i], res[i]), Placed(rects[j], res[j])), Is.False, $"{i} and {j} apart");
+            Assert.That(res[0].Offset, Is.EqualTo(Vector2.zero), "the first stays put");
+        }
+
+        [Test]
+        public void ACrowdedLabelSlidesAsideOrShrinksBeforeItHides()
+        {
+            // A label boxed in from above (a wide one just over it) cannot go up: it slides aside.
+            var rects = new[] { R(0, 100), R(-150, 122, 400, 60), R(60, 100) };
+            var res = FloatingTextDeclutter.Resolve(L(rects), 2.5f, 0.6f, 0.8f);
+            Assert.That(res[2].Hidden, Is.False);
+            Assert.That(res[2].Offset.x, Is.EqualTo(60f).Within(1e-3f), "aside, to the right where there is room");
+            Assert.That(Overlap(Placed(rects[2], res[2]), rects[0]), Is.False);
+            Assert.That(Overlap(Placed(rects[2], res[2]), rects[1]), Is.False);
+
+            // With no sideways room either, it tries a smaller size: an 18 px gap above a 20 px label.
+            var tight = new[] { R(-300, 60, 700, 20), R(-300, 100, 700, 60), R(0, 81) };
+            var small = FloatingTextDeclutter.Resolve(L(tight), 2.5f, 0.6f, 0.8f);
+            Assert.That(small[2].Hidden, Is.False);
+            Assert.That(small[2].Scale, Is.EqualTo(0.8f));
+            // And with no room at all it hides.
+            var none = new[] { R(-300, 60, 700, 20), R(-300, 96, 700, 60), R(0, 81) };
+            Assert.That(FloatingTextDeclutter.Resolve(L(none), 2.5f, 0.6f, 0.8f)[2].Hidden, Is.True);
+        }
+
+        [Test]
+        public void AHiddenLabelLeavesAMarkerWhereThereIsRoom()
+        {
+            // Walled in above and below: the label hides, its marker (small) still fits.
+            var rects = new[] { R(-300, 20, 700, 60), R(-300, 95, 700, 60), R(0, 81) };
+            var items = L(rects);
+            items[2].MarkerSize = new Vector2(10, 6);
+            items[2].MarkerPrevious = 0;
+            var res = FloatingTextDeclutter.Resolve(items, 2.5f, 0.6f, 0.8f);
+            Assert.That(res[2].Hidden, Is.True);
+            Assert.That(res[2].Marker, Is.True);
+            var m = new Rect(rects[2].center.x - 5f + res[2].MarkerOffset.x, rects[2].y + res[2].MarkerOffset.y, 10, 6);
+            Assert.That(Overlap(m, rects[0]) || Overlap(m, rects[1]), Is.False, "the marker covers no label");
+            // No room even for the marker: none.
+            var full = new[] { R(-300, 20, 700, 60), R(-300, 88, 700, 60), R(0, 81) };
+            var items2 = L(full);
+            items2[2].MarkerSize = new Vector2(10, 6);
+            var res2 = FloatingTextDeclutter.Resolve(items2, 2.5f, 0.6f, 0.8f);
+            Assert.That(res2[2].Hidden && !res2[2].Marker, Is.True);
+        }
+
+        [Test]
+        public void DeclutterOnlyLiftingLikeBefore()
+        {
+            // No sideways room and no shrinking: only up, and a big overlap hides (the old behaviour).
+            var res = FloatingTextDeclutter.Resolve(L(R(0, 100), R(10, 98), R(400, 100)), 0.75f);
+            Assert.That(res[1].Hidden, Is.True);
+            Assert.That(res[0].Hidden || res[2].Hidden, Is.False);
+            // A hidden label does not push others.
+            var res2 = FloatingTextDeclutter.Resolve(L(R(0, 100), R(10, 98), R(150, 98)), 0.75f);
+            Assert.That(res2[2].Hidden, Is.False);
+            Assert.That(res2[2].Offset, Is.EqualTo(Vector2.zero), "only the visible ones block");
+            Assert.That(FloatingTextDeclutter.Resolve(L(R(0, 100), R(30, 115)), 0f)[1].Hidden, Is.True, "no lifting: every overlap hides");
         }
 
         [Test]
         public void DeclutterNeedsAMarginToShowAHiddenLabelAgain()
         {
             // Just clear (3 px gap) of the nearer label: shown if it was shown, kept hidden if it was hidden.
-            var rects = new[] { R(0, 100), R(103, 100) };
-            var (_, wasShown) = FloatingTextDeclutter.Resolve(rects, 0f, new[] { false, false });
-            Assert.That(wasShown[1], Is.False);
-            var (_, wasHidden) = FloatingTextDeclutter.Resolve(rects, 0f, new[] { false, true });
-            Assert.That(wasHidden[1], Is.True, "no flicker at the edge");
-            var (_, farEnough) = FloatingTextDeclutter.Resolve(new[] { R(0, 100), R(110, 100) }, 0f, new[] { false, true });
-            Assert.That(farEnough[1], Is.False);
+            var a = new DeclutterLabel(R(0, 100), 0);
+            var shownBefore = FloatingTextDeclutter.Resolve(new[] { a, new DeclutterLabel(R(103, 100), 0) }, 0f);
+            Assert.That(shownBefore[1].Hidden, Is.False);
+            var hiddenBefore = FloatingTextDeclutter.Resolve(new[] { a, new DeclutterLabel(R(103, 100), DeclutterLabel.WasHidden) }, 0f);
+            Assert.That(hiddenBefore[1].Hidden, Is.True, "no flicker at the edge");
+            var farEnough = FloatingTextDeclutter.Resolve(new[] { a, new DeclutterLabel(R(110, 100), DeclutterLabel.WasHidden) }, 0f);
+            Assert.That(farEnough[1].Hidden, Is.False);
         }
 
         [Test]
-        public void OverlappingLabelsTheNearerWins()
+        public void ALabelKeepsItsPlaceWhileTheViewMovesALittle()
+        {
+            // A label that went aside stays aside while the one it avoids drifts a pixel or two either way, and only
+            // goes back once its own spot is clearly free.
+            var wall = R(-400, 122, 900, 60);
+            var first = FloatingTextDeclutter.Resolve(new[] { new DeclutterLabel(R(0, 100)), new DeclutterLabel(wall), new DeclutterLabel(R(50, 100)) }, 2.5f, 0.6f, 0.8f);
+            int chosen = first[2].Candidate;
+            Assert.That(first[2].Hidden, Is.False);
+            Assert.That(first[2].Offset.x, Is.Not.EqualTo(0f));
+            foreach (float drift in new[] { 1f, -1f, 2f, -2f, 1.5f })
+            {
+                var res = FloatingTextDeclutter.Resolve(new[] { new DeclutterLabel(R(drift, 100), 0), new DeclutterLabel(wall, 0), new DeclutterLabel(R(50, 100), chosen) }, 2.5f, 0.6f, 0.8f);
+                Assert.That(res[2].Candidate, Is.EqualTo(chosen), "drift " + drift);
+            }
+            // The near label goes away: it returns over its object.
+            var back = FloatingTextDeclutter.Resolve(new[] { new DeclutterLabel(R(600, 100), 0), new DeclutterLabel(wall, 0), new DeclutterLabel(R(50, 100), chosen) }, 2.5f, 0.6f, 0.8f);
+            Assert.That(back[2].Offset, Is.EqualTo(Vector2.zero));
+        }
+
+        [Test]
+        public void OverlappingLabelsTheNearerStaysAndTheFartherGoesAbove()
         {
             UseScreen();
             // Two objects one behind the other: their labels land on the same spot on screen.
@@ -454,34 +547,132 @@ namespace Tinyverse.World.Tests
             var a = Label(1);
             var b = Label(2);
             Assert.That(a.IsShown && a.Alpha == 1f, Is.True, "the nearer label stays");
-            Assert.That(a.NudgePixels, Is.EqualTo(0f));
+            Assert.That(a.OffsetPixels, Is.EqualTo(Vector2.zero));
             Assert.That(Label(3).Alpha, Is.EqualTo(1f), "a label elsewhere is untouched");
-            Assert.That(b.IsShown, Is.False, "the farther one makes way");
-            Assert.That(b.DeclutterAlpha, Is.EqualTo(0f));
-
-            // Move the far object up a little: now a small nudge is enough and both show, one above the other.
-            far.Position = new Vector3(0.05f, 1.26f, 1.5f);
-            reg.Upsert(far);
-            reg.RefreshFloatingText(cam);
-            Assert.That(b.IsShown, Is.True);
+            Assert.That(b.IsShown, Is.True, "the farther one is still readable");
             Assert.That(b.NudgePixels, Is.GreaterThan(0f));
-            var ra = a.ScreenRectangle;
-            var rb = b.ScreenRectangle;
-            rb.y += b.NudgePixels;
-            Assert.That(rb.yMin, Is.GreaterThanOrEqualTo(ra.yMax), "no longer overlapping");
+            Assert.That(Overlap(a.PlacedRectangle, b.PlacedRectangle), Is.False, "no longer overlapping");
+            Assert.That(b.MarkerShown, Is.False);
 
-            // And far apart again: no nudge.
+            // And far apart again: no move.
             far.Position = new Vector3(4f, 1f, 1.5f);
             reg.Upsert(far);
             reg.RefreshFloatingText(cam);
             Assert.That(b.IsShown, Is.True);
-            Assert.That(b.NudgePixels, Is.EqualTo(0f));
+            Assert.That(b.OffsetPixels, Is.EqualTo(Vector2.zero));
+        }
+
+        // Four signs nearly on one spot, one behind the other: more than fits, so the farthest hides.
+        void Crowd()
+        {
+            UseScreen();
+            for (ulong i = 1; i <= 4; i++)
+            {
+                var p = Prim(i, "A rather long sign number " + i);
+                p.Position = new Vector3(0.02f * i, 1, 0.4f * i);
+                reg.Upsert(p);
+            }
+            camGo.transform.SetPositionAndRotation(new Vector3(0, 1.6f, -6), Quaternion.identity);
+        }
+
+        [Test]
+        public void TheFarthestOfACrowdHidesBehindAMarker()
+        {
+            Crowd();
+            reg.RefreshFloatingText(cam);
+            for (ulong i = 1; i <= 3; i++) Assert.That(Label(i).IsShown, Is.True, "sign " + i);
+            var hidden = Label(4);
+            Assert.That(hidden.IsShown, Is.False);
+            Assert.That(hidden.MarkerShown, Is.True, "a marker shows where it would be");
+            Assert.That(hidden.Marker.GetComponentInChildren<TextMesh>().text, Is.EqualTo(FloatingTextLayer.MarkerText));
+            for (ulong i = 1; i <= 3; i++)
+                Assert.That(Overlap(hidden.MarkerRectangle, Label(i).PlacedRectangle), Is.False, "the marker covers no label");
+        }
+
+        [Test]
+        public void TheHoveredObjectsLabelComesFirst()
+        {
+            Crowd();
+            reg.RefreshFloatingText(cam);
+            Assert.That(Label(4).IsShown, Is.False);
+            reg.SetHovered(4, true);
+            reg.RefreshFloatingText(cam);
+            Assert.That(reg.FloatingText.HoveredId, Is.EqualTo(4UL));
+            Assert.That(Label(4).IsShown, Is.True, "hovered: shown");
+            Assert.That(Label(4).OffsetPixels, Is.EqualTo(Vector2.zero), "where its object puts it");
+            Assert.That(Label(4).MarkerShown, Is.False);
+            reg.SetHovered(4, false);
+            reg.RefreshFloatingText(cam);
+            Assert.That(Label(4).IsShown, Is.False, "and makes way again");
+        }
+
+        [Test]
+        public void TheLabelInFrontOfTheViewerComesFirst()
+        {
+            Crowd();
+            // Standing among the signs, facing the way the camera looks (+Z): signs at z 0.4, 0.8, 1.2 and 1.6.
+            reg.TextSettings.FocusPosition = new Vector3(0.06f, 0f, 1.0f);
+            reg.RefreshFloatingText(cam);
+            Assert.That(reg.FloatingText.FocusId, Is.EqualTo(3UL), "the nearest in front: sign 3 (sign 2 is as near, but behind)");
+            reg.TextSettings.FocusPosition = new Vector3(0.08f, 0f, 1.45f);
+            reg.RefreshFloatingText(cam);
+            Assert.That(reg.FloatingText.FocusId, Is.EqualTo(4UL));
+            Assert.That(Label(4).IsShown, Is.True, "the farthest, hidden from the camera before, comes first");
+            Assert.That(Label(4).OffsetPixels, Is.EqualTo(Vector2.zero));
+            // Behind the viewer does not count.
+            reg.TextSettings.FocusPosition = new Vector3(0f, 0f, 3f);
+            reg.RefreshFloatingText(cam);
+            Assert.That(reg.FloatingText.FocusId, Is.EqualTo(0UL));
+            reg.TextSettings.FocusPosition = null;
+        }
+
+        [Test]
+        public void PointingAtAMarkerShowsItsLabel()
+        {
+            Crowd();
+            var layer = reg.FloatingText;
+            layer.Refresh(cam, 1f / 60f);
+            var hidden = Label(4);
+            Assert.That(hidden.MarkerShown, Is.True);
+            reg.TextSettings.Pointer = hidden.MarkerRectangle.center;
+            for (int i = 0; i < 60; i++) layer.Refresh(cam, 1f / 60f);
+            Assert.That(layer.PointerId, Is.EqualTo(4UL));
+            Assert.That(hidden.IsShown && hidden.Alpha == 1f, Is.True, "the label comes forward");
+            // It stays while the pointer is on it, and goes back when the pointer leaves.
+            reg.TextSettings.Pointer = hidden.PlacedRectangle.center;
+            for (int i = 0; i < 30; i++) layer.Refresh(cam, 1f / 60f);
+            Assert.That(layer.PointerId, Is.EqualTo(4UL));
+            reg.TextSettings.Pointer = new Vector2(5, 5);
+            for (int i = 0; i < 60; i++) layer.Refresh(cam, 1f / 60f);
+            Assert.That(layer.PointerId, Is.EqualTo(0UL));
+            Assert.That(hidden.IsShown, Is.False);
+            reg.TextSettings.Pointer = null;
+        }
+
+        [Test]
+        public void ACrowdDoesNotJiggleAsTheCameraMovesSlightly()
+        {
+            Crowd();
+            var layer = reg.FloatingText;
+            for (int i = 0; i < 60; i++) layer.Refresh(cam, 1f / 60f);
+            var candidates = new int[5];
+            for (ulong i = 1; i <= 4; i++) candidates[i] = Label(i).Placement;
+            var start = camGo.transform.position;
+            for (int f = 0; f < 120; f++)
+            {
+                camGo.transform.position = start + new Vector3(0.03f * Mathf.Sin(f * 0.3f), 0.02f * Mathf.Cos(f * 0.2f), 0f);
+                layer.Refresh(cam, 1f / 60f);
+                for (ulong i = 1; i <= 4; i++) Assert.That(Label(i).Placement, Is.EqualTo(candidates[i]), $"sign {i} at frame {f}");
+            }
         }
 
         [Test]
         public void DeclutterChangesEaseInPlay()
         {
             UseScreen();
+            reg.TextSettings.MaxNudge = 0f; // overlap hides, so the fade can be watched
+            reg.TextSettings.MaxSideways = 0f;
+            reg.TextSettings.CrowdedScale = 1f;
             var near = Prim(1, "Near");
             var far = Prim(2, "Far label");
             far.Position = new Vector3(0.05f, 1, 1.5f);
