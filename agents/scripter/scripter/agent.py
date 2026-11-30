@@ -17,12 +17,12 @@ from tvagent.connection import FATAL_CODES, CertificateMismatch, Connection, Ser
 from tvagent.policy import SpeechLimiter, fit_chat, is_addressed
 from tvagent.world import WorldState
 
-from . import permissions
+from . import intent, permissions, talk
 from .brains import ClaudeBrain, Request, RuleBrain, clean_reply
 from .library import Library
 from .limits import Full, UserRateLimit, WorkQueue, script_pacers
 from .session import NotAllowed, ScriptSession, SessionError
-from .targets import choose_target, which_question
+from .targets import object_label, problem_reply, select_targets
 
 log = logging.getLogger("scripter")
 
@@ -115,12 +115,16 @@ class Scripter:
             if self.rate.should_warn(asker.user_id):
                 self.say_soon(f"{asker.name}, that's a lot of requests; please wait {wait:.0f} s.", channel)
             return
-        if not permissions.may_ask(asker.role):
-            log.info("refusing %s (%s): %r", asker.name, asker.role, e.get("text", ""))
+        text = e.get("text", "")
+        kind = intent.classify(text, me.name)
+        if kind == intent.CHANGE and not permissions.may_ask(asker.role):
+            # Talk is answered for everyone; a change is refused for a
+            # visitor before anything else happens.
+            log.info("refusing %s (%s): %r", asker.name, asker.role, text)
             self.say_soon(permissions.refusal(permissions.Decision(False, "visitor"), asker.name), channel)
             return
         try:
-            ahead = self.queue.put(asker.user_id, Request(asker, e.get("text", ""), channel))
+            ahead = self.queue.put(asker.user_id, Request(asker, text, channel, kind))
         except Full as full:
             msg = (f"{asker.name}, I'm still working on your last request." if full.reason == "pending"
                    else f"Sorry {asker.name}, I'm busy; please ask again in a minute.")
@@ -146,52 +150,79 @@ class Scripter:
                 self.queue.done(user_id)
                 self.handled += 1
 
+    async def talk(self, req: Request) -> str | None:
+        """A greeting or a question: a short answer, for anyone. No tools,
+        and script sources only of objects the asker may edit."""
+        assert self.conn is not None and self.state.me is not None
+        ctx = await talk.build(self.conn, self.state, req.asker, req.text, self.state.me.name, self.pacers)
+        reply = await asyncio.wait_for(self.brain.talk(req, ctx, self.state.me.name), REQUEST_TIMEOUT_S)
+        if reply:
+            return reply
+        return f"Hello {req.asker.name}! I'm {self.state.me.name}; I write scripts for objects in this world."
+
     async def handle(self, req: Request) -> str | None:
-        """One request, from choosing the object to the reply."""
+        """One request, from choosing the objects to the reply."""
         assert self.conn is not None and self.state.me is not None
         name = req.asker.name
+        if req.intent == intent.TALK:
+            return await self.talk(req)
         if isinstance(self.brain, RuleBrain) and not self.brain.understands(req.text):
             return self.brain.help_text()
         asker_avatar = self.state.avatars.get(req.asker.avatar_id)
         if asker_avatar is None:
             return None  # they left
-        choice = choose_target(req.text, asker_avatar.position, self.state.objects, self.state.me.name)
-        if choice.how == "ambiguous":
-            return which_question(name, choice)
-        if choice.how == "missing-id":
-            return f"Sorry {name}, there's no object with that id here."
-        if choice.object is None:
-            return f"Which object, {name}? Stand next to it, or say its name or id."
-        object_id = str(choice.object["id"])
-        session = ScriptSession(self.conn, self.state, req.asker, object_id, pacers=self.pacers)
-        decision = permissions.check(req.asker, object_id, self.state)
-        if not decision.allowed:
-            log.info("refusing %s on object %s: %s", name, object_id, decision.reason)
-            return permissions.refusal(decision, name, session.label) or None
-        log.info("%s asks for object %s (%s): %r", name, object_id, choice.how, req.text)
+        sel = select_targets(req.text, asker_avatar.position, self.state.objects, self.state.me.name)
+        if sel.how != "found":
+            return problem_reply(name, sel)
+        # The allowed set: every object of the request, each one the asker
+        # may edit now. One they may not edit refuses the whole request,
+        # before anything is changed.
+        for o in sel.objects:
+            decision = permissions.check(req.asker, str(o["id"]), self.state)
+            if not decision.allowed:
+                log.info("refusing %s on object %s: %s", name, o["id"], decision.reason)
+                text = permissions.refusal(decision, name, object_label(o))
+                if text and len(sel.objects) > 1:
+                    text += " So I changed nothing."
+                return text or None
+        session = ScriptSession(self.conn, self.state, req.asker, sel.ids, pacers=self.pacers)
+        session.heads, session.positions = dict(sel.heads), dict(sel.positions)
+        log.info("%s asks for objects %s (%s): %r", name, ", ".join(sel.ids),
+                 ", ".join(sel.found_by[i] for i in sel.ids), req.text)
         self.session = session
         reply: str | None = None
+        refused: NotAllowed | None = None
         try:
             reply = await asyncio.wait_for(self.brain.work(req, session), REQUEST_TIMEOUT_S)
         except NotAllowed as e:
-            return permissions.refusal(e.decision, name, session.label) or None
+            refused = e
         except (SessionError, asyncio.TimeoutError) as e:
-            log.warning("request on object %s stopped: %s", object_id, e or "timed out")
+            log.warning("request on objects %s stopped: %s", ", ".join(sel.ids), e or "timed out")
         except Exception:  # noqa: BLE001 - restore below, whatever went wrong
-            log.exception("brain failed on object %s", object_id)
+            log.exception("brain failed on objects %s", ", ".join(sel.ids))
         finally:
             self.session = None
             outcome = await session.finish()
-        log.info("object %s: %s (%d scripts set)", object_id, outcome.result, session.sets)
+        refused = refused or session.refused
+        log.info("objects %s: %s (%d scripts set)", ", ".join(sel.ids), outcome.result, session.sets)
+        if refused is not None:
+            text = permissions.refusal(refused.decision, name, session.label(refused.object_id or None))
+            if outcome.restored:
+                text = (text + " " if text else "") + (f"I put back the old script of {session.labels(outcome.restored)}.")
+            return text or None
         if outcome.result == "restored":
-            return (f"Sorry {name}, I couldn't get a working script onto {session.label}, "
-                    f"so I put back what it had before.")
+            what = session.labels(outcome.failed or session.changed)
+            back = session.labels(outcome.restored)
+            pronoun = "it" if len(outcome.restored) == 1 else "they"
+            return (f"Sorry {name}, I couldn't get a working script onto {what}, "
+                    f"so I put back what {back if back != what else pronoun} had before.")
         if outcome.result == "restore-failed":
-            return f"Sorry {name}, the new script for {session.label} doesn't run and I couldn't put the old one back."
+            return (f"Sorry {name}, the new script for {session.labels(outcome.failed or session.changed)} "
+                    f"doesn't run and I couldn't put all the old ones back.")
         text = clean_reply(reply)
         if outcome.result in ("ok", "removed"):
-            return text or f"Done, {name}: {session.label} has its new script, and it runs."
-        return text or f"Sorry {name}, I didn't change {session.label}."
+            return text or f"Done, {name}: {session.labels(session.changed)} has its new script, and it runs."
+        return text or f"Sorry {name}, I didn't change {session.labels()}."
 
     # ------------------------------------------------------------------ main
 

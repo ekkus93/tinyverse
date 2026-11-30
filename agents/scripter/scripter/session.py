@@ -1,16 +1,25 @@
-"""One request's work on one object: read, set, check, touch, and restore.
+"""One request's work on its objects: read, set, check, touch, and restore.
 
 A `ScriptSession` is bound by the agent's code to the asker (from the chat
-event) and to the target object (from `targets.choose_target`). Nothing a
-brain passes in can change either: the tools below take no object id and no
+event) and to the set of objects the request is about (from
+`targets.select_targets`, up to four, each checked against the asker's rights
+before the session was made). That set is fixed when the session is made.
+
+The tools take an object id, but only ids in the set are accepted; any other
+id is refused before anything is sent to the world. No tool takes an
 identity. Every `set_script` checks the asker's rights again first, against
-the world as it is at that moment.
+the object as it is at that moment (it may have been locked meanwhile).
+
+If any script of the request does not run when the work ends, or a change
+was refused part-way, every object the request changed gets its old script
+back. This is done in code by `finish`, whatever the brain said.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -22,7 +31,7 @@ from tvagent.world import WorldState, distance, point_near
 from . import permissions
 from .limits import Pacer, script_pacers
 from .permissions import Asker
-from .targets import object_label
+from .targets import MAX_OBJECTS, object_label
 
 log = logging.getLogger(__name__)
 
@@ -30,12 +39,15 @@ RUNNING = "SCRIPT_STATE_RUNNING"
 FAILED = "SCRIPT_STATE_FAILED"
 NONE = "SCRIPT_STATE_NONE"
 
-#: Scripts set per request, restoring not counted ("a few times at most").
+#: Scripts set per object and request, restoring not counted ("a few times
+#: at most").
 MAX_SETS = 4
+#: Scripts set per request, all objects together.
+MAX_TOTAL_SETS = 8
 #: After a script is set RUNNING, wait this long and read its state again:
 #: `on_start` runs on the next tick and can still fail.
 SETTLE_S = 0.35
-#: How long to watch what the object does after touching it.
+#: How long to watch what the objects do after touching one.
 TOUCH_WATCH_S = 1.5
 #: Restoring is tried this often, this many seconds apart.
 RESTORE_TRIES = 3
@@ -52,19 +64,29 @@ class SessionError(Exception):
     """A tool call that cannot be carried out; the text is shown to the model."""
 
 
-class NotAllowed(SessionError):
-    """The asker may not (or no longer) edit the object."""
+class OutsideRequest(SessionError):
+    """An object id that is not one of the request's objects."""
 
-    def __init__(self, decision: permissions.Decision) -> None:
+
+class NotAllowed(SessionError):
+    """The asker may not (or no longer) edit an object of the request."""
+
+    def __init__(self, decision: permissions.Decision, object_id: str = "") -> None:
         super().__init__(f"not allowed: {decision.reason}; stop and tell the person you cannot change this object")
         self.decision = decision
+        self.object_id = object_id
 
 
 @dataclass
 class Outcome:
     #: "unchanged", "ok", "removed", "restored", "restore-failed"
     result: str
-    info: dict[str, Any] = field(default_factory=dict)
+    #: The last ScriptInfo of each object the request changed.
+    info: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: The objects whose script did not run (why everything was put back).
+    failed: list[str] = field(default_factory=list)
+    #: The objects that were given their old script back.
+    restored: list[str] = field(default_factory=list)
 
 
 def describe_info(info: dict[str, Any]) -> str:
@@ -77,41 +99,92 @@ def describe_info(info: dict[str, Any]) -> str:
     return state.removeprefix("SCRIPT_STATE_")
 
 
+def normalise_id(object_id: Any) -> str:
+    """"12", 12, "#12" and " 12 " are the same id; anything else stays as it
+    is (and so matches no object of the request)."""
+    text = str(object_id).strip().removeprefix("#").strip()
+    return str(int(text)) if text.isdigit() else text
+
+
 class ScriptSession:
-    def __init__(self, conn: Conn, state: WorldState, asker: Asker, object_id: str,
+    def __init__(self, conn: Conn, state: WorldState, asker: Asker, object_ids: str | Iterable[str],
                  max_sets: int = MAX_SETS, settle_s: float = SETTLE_S,
-                 pacers: dict[str, Pacer] | None = None) -> None:
+                 pacers: dict[str, Pacer] | None = None, max_total_sets: int = MAX_TOTAL_SETS) -> None:
+        ids = [object_ids] if isinstance(object_ids, str) else list(object_ids)
+        allowed = tuple(dict.fromkeys(normalise_id(i) for i in ids))
+        if not 1 <= len(allowed) <= MAX_OBJECTS:
+            raise ValueError(f"a request covers 1 to {MAX_OBJECTS} objects, not {len(allowed)}")
         self.conn = conn
         #: Shared by all sessions of one connection, like the server's buckets.
         self.pacers = pacers if pacers is not None else script_pacers()
         self.state = state
         self.asker = asker
-        self.object_id = str(object_id)
+        #: The objects of this request, fixed by the caller. Nothing else is
+        #: ever read, set or touched.
+        self.allowed: tuple[str, ...] = allowed
         self.max_sets = max_sets
+        self.max_total_sets = max(max_total_sets, max_sets)
         self.settle_s = settle_s
-        self.original: dict[str, Any] | None = None
-        self.last: dict[str, Any] | None = None
-        self.sets = 0
-        self.changed = False
-        #: The last script set was empty on purpose ("remove the script").
-        self.intended_empty = False
+        self.originals: dict[str, dict[str, Any]] = {}
+        self.last: dict[str, dict[str, Any]] = {}
+        self.sets_by: dict[str, int] = {}
+        #: Objects this request changed, in the order it first changed them.
+        self.changed: list[str] = []
+        #: The last script set on an object was empty on purpose.
+        self.intended_empty: dict[str, bool] = {}
+        #: The first refusal of our own check, if any: the request failed.
+        self.refused: NotAllowed | None = None
+        #: How the request named each object, and where (from the target
+        #: selection; informational, for the rule brain's pairing).
+        self.heads: dict[str, str] = {}
+        self.positions: dict[str, int] = {}
         self._watch: list[str] | None = None
 
     # ------------------------------------------------------------ helpers
 
     @property
-    def object(self) -> dict[str, Any] | None:
-        return self.state.objects.get(self.object_id)
+    def object_id(self) -> str:
+        """The first object of the request (the only one, usually)."""
+        return self.allowed[0]
 
     @property
-    def label(self) -> str:
-        o = self.object
-        return object_label(o) if o else f"object {self.object_id}"
+    def sets(self) -> int:
+        return sum(self.sets_by.values())
 
-    def check(self) -> None:
-        decision = permissions.check(self.asker, self.object_id, self.state)
+    @property
+    def original(self) -> dict[str, Any] | None:
+        return self.originals.get(self.object_id)
+
+    def object(self, object_id: str | None = None) -> dict[str, Any] | None:
+        return self.state.objects.get(object_id or self.object_id)
+
+    def label(self, object_id: str | None = None) -> str:
+        oid = object_id or self.object_id
+        o = self.state.objects.get(oid)
+        return object_label(o) if o else f"object {oid}"
+
+    def labels(self, ids: Iterable[str] | None = None) -> str:
+        """"A", "A and B", "A, B and C"."""
+        names = [self.label(i) for i in (self.allowed if ids is None else ids)]
+        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+    def resolve(self, object_id: Any) -> str:
+        """The request's own id for `object_id`, or OutsideRequest. This is
+        what keeps a tool argument from reaching any other object."""
+        oid = normalise_id(object_id)
+        if oid not in self.allowed:
+            raise OutsideRequest(f"object {object_id!r} is not one of this request's objects; you may only use "
+                                 f"the ids {', '.join(self.allowed)}")
+        return oid
+
+    def check(self, object_id: str | None = None) -> None:
+        oid = object_id or self.object_id
+        decision = permissions.check(self.asker, oid, self.state)
         if not decision.allowed:
-            raise NotAllowed(decision)
+            refused = NotAllowed(decision, oid)
+            if self.refused is None:
+                self.refused = refused
+            raise refused
 
     async def _request(self, body: str, payload: dict[str, Any], reserve: int = 0) -> dict[str, Any]:
         pacer = self.pacers.get(body)
@@ -127,45 +200,59 @@ class ScriptSession:
 
     # -------------------------------------------------------------- tools
 
-    async def begin(self) -> dict[str, Any]:
-        """Checks the asker's rights and reads the script there is now (kept
-        for restoring)."""
-        self.check()
-        self.original = await self._request("scriptGet", {"objectId": self.object_id})
-        self.last = self.original
-        return self.original
+    async def begin(self) -> dict[str, dict[str, Any]]:
+        """Checks the asker's rights on every object and reads the scripts
+        there are now (kept for restoring)."""
+        for oid in self.allowed:
+            self.check(oid)
+        for oid in self.allowed:
+            if oid not in self.originals:
+                self.originals[oid] = await self._request("scriptGet", {"objectId": oid})
+                self.last[oid] = self.originals[oid]
+        return self.originals
 
-    async def get_script(self) -> dict[str, Any]:
-        self.check()
-        return await self._request("scriptGet", {"objectId": self.object_id})
+    async def get_script(self, object_id: Any = None) -> dict[str, Any]:
+        oid = self.resolve(self.object_id if object_id is None else object_id)
+        self.check(oid)
+        return await self._request("scriptGet", {"objectId": oid})
 
-    async def set_script(self, source: str) -> dict[str, Any]:
-        """Sets `source` (the whole script) and returns its ScriptInfo after it
-        settled. Raises NotAllowed or SessionError."""
-        if self.original is None:
+    async def set_script(self, object_id: Any, source: str) -> dict[str, Any]:
+        """Sets `source` (the whole script) on one object of the request and
+        returns its ScriptInfo after it settled. Raises OutsideRequest,
+        NotAllowed or SessionError."""
+        oid = self.resolve(object_id)
+        if not isinstance(source, str):
+            raise SessionError("source must be a string")
+        if len(self.originals) < len(self.allowed):
             await self.begin()
-        if self.sets >= self.max_sets:
-            raise SessionError(f"no attempts left: at most {self.max_sets} scripts per request")
+        if self.sets_by.get(oid, 0) >= self.max_sets:
+            raise SessionError(f"no attempts left for object {oid}: at most {self.max_sets} scripts per object")
+        if self.sets >= self.max_total_sets:
+            raise SessionError(f"no attempts left: at most {self.max_total_sets} scripts per request")
         max_bytes = int(self.state.limits.get("maxScriptBytes", 16384) or 16384)
         if len(source.encode("utf-8")) > max_bytes:
             raise SessionError(f"the script is longer than {max_bytes} bytes; make it shorter")
-        self.check()
-        self.sets += 1
-        # Keep one scriptSet token for restoring the old script.
-        info = await self._request("scriptSet", {"objectId": self.object_id, "source": source}, reserve=1)
-        self.changed = True
-        self.intended_empty = not source.strip()
-        self.last = info
+        self.check(oid)
+        self.sets_by[oid] = self.sets_by.get(oid, 0) + 1
+        # Keep one scriptSet token per changed object for restoring them.
+        reserve = len(set(self.changed) | {oid})
+        info = await self._request("scriptSet", {"objectId": oid, "source": source}, reserve=reserve)
+        if oid not in self.changed:
+            self.changed.append(oid)
+        self.intended_empty[oid] = not source.strip()
+        self.last[oid] = info
         if info.get("state") == RUNNING and self.settle_s > 0:
             await asyncio.sleep(self.settle_s)
-            info = await self._request("scriptGet", {"objectId": self.object_id})
-            self.last = info
+            info = await self._request("scriptGet", {"objectId": oid})
+            self.last[oid] = info
         return info
 
-    async def touch(self) -> str:
-        """Touches the object (walking closer first if needed) and reports
-        what it did in the next moment, then the script's state."""
-        obj = self.object
+    async def touch(self, object_id: Any = None) -> str:
+        """Touches one object of the request (walking closer first if
+        needed) and reports what the request's objects did in the next
+        moment, then the touched object's script state."""
+        oid = self.resolve(self.object_id if object_id is None else object_id)
+        obj = self.state.objects.get(oid)
         if obj is None or self.state.me is None:
             raise SessionError("the object is gone")
         if not obj.get("touchable"):
@@ -173,15 +260,15 @@ class ScriptSession:
         await self._come_near(obj)
         self._watch = []
         try:
-            await self._request("objectTouch", {"objectId": self.object_id})
+            await self._request("objectTouch", {"objectId": oid})
             await asyncio.sleep(TOUCH_WATCH_S)
             seen = self._watch
         finally:
             self._watch = None
-        info = await self._request("scriptGet", {"objectId": self.object_id})
-        self.last = info
+        info = await self._request("scriptGet", {"objectId": oid})
+        self.last[oid] = info
         what = "; ".join(seen) if seen else "nothing visible happened"
-        return f"After the touch: {what}. Script state: {describe_info(info)}."
+        return f"After the touch: {what}. Script state of object {oid}: {describe_info(info)}."
 
     async def look(self) -> str:
         obs = await self._request("observe", {"radius": 30.0})
@@ -191,17 +278,20 @@ class ScriptSession:
         """Fed every server event while a touch is being watched."""
         if self._watch is None:
             return
-        if kind == "objectUpdated" and str(body.get("object", {}).get("id")) == self.object_id \
-                and str(body.get("byAvatarId", "0")) == "0":
-            spec = body["object"].get("spec", {})
-            p = spec.get("position", {})
-            self._watch.append(f"it changed (position ({p.get('x', 0):.2f}, {p.get('y', 0):.2f}, {p.get('z', 0):.2f}), "
-                               f"solid {spec.get('solid', False)}, material {spec.get('material', '')}, "
-                               f"text {spec.get('text', '')!r})")
+        if kind == "objectUpdated":
+            o = body.get("object", {})
+            oid = str(o.get("id"))
+            if oid in self.allowed and str(body.get("byAvatarId", "0")) == "0":
+                spec = o.get("spec", {})
+                p = spec.get("position", {})
+                self._watch.append(f"object {oid} changed (position ({p.get('x', 0):.2f}, {p.get('y', 0):.2f}, "
+                                   f"{p.get('z', 0):.2f}), solid {spec.get('solid', False)}, material "
+                                   f"{spec.get('material', '')}, text {spec.get('text', '')!r})")
         elif kind == "chatMessage":
             e = body.get("entry", {})
-            if str(e.get("senderObjectId", "0")) == self.object_id:
-                self._watch.append(f"it said {e.get('text', '')!r}")
+            oid = str(e.get("senderObjectId", "0"))
+            if oid in self.allowed:
+                self._watch.append(f"object {oid} said {e.get('text', '')!r}")
 
     async def _come_near(self, obj: dict[str, Any]) -> None:
         me = self.state.me
@@ -216,31 +306,46 @@ class ScriptSession:
 
     # ------------------------------------------------------------- finish
 
+    def _works(self, oid: str) -> bool:
+        state = (self.last.get(oid) or {}).get("state")
+        return state == RUNNING or (state == NONE and self.intended_empty.get(oid, False))
+
     async def finish(self) -> Outcome:
-        """Ends the request. A script we set that does not run is replaced by
-        the one that was there before; this is done by code, whatever the
-        brain said."""
+        """Ends the request. If a script we set does not run, or a change was
+        refused part-way, every object we changed gets back the script it had
+        before; this is done by code, whatever the brain said."""
         if not self.changed:
-            return Outcome("unchanged", self.last or {})
-        state = (self.last or {}).get("state")
-        if state == RUNNING:
-            return Outcome("ok", self.last or {})
-        if state == NONE and self.intended_empty:
-            return Outcome("removed", self.last or {})
-        original = self.original or {}
-        # Restoring puts back what was there; the asker's rights were checked
-        # for this object when we changed it. A refusal (a rate limit we did
-        # not foresee, a dropped connection) is tried again a little later.
-        for attempt in range(RESTORE_TRIES):
+            return Outcome("unchanged", dict(self.last))
+        # Read each changed object once more: a script can fail after its
+        # first tick, or when another object's message reaches it.
+        for oid in self.changed:
             try:
-                info = await self._request("scriptSet", {"objectId": self.object_id,
-                                                         "source": original.get("source", "")})
+                self.last[oid] = await self._request("scriptGet", {"objectId": oid})
             except SessionError as e:
-                log.warning("could not restore the script of object %s (try %d): %s", self.object_id, attempt + 1, e)
-                if attempt + 1 < RESTORE_TRIES:
-                    await asyncio.sleep(RESTORE_RETRY_S)
-                continue
-            self.last = info
-            return Outcome("restored", info)
-        log.error("gave up restoring the script of object %s", self.object_id)
-        return Outcome("restore-failed", self.last or {})
+                log.warning("could not read the script of object %s again: %s", oid, e)
+        failed = [oid for oid in self.changed if not self._works(oid)]
+        if not failed and self.refused is None:
+            removed = all(self.intended_empty.get(oid, False) for oid in self.changed)
+            return Outcome("removed" if removed else "ok", {o: self.last[o] for o in self.changed})
+        # Restoring puts back what was there; the asker's rights were checked
+        # for each object when we changed it. A refusal (a rate limit we did
+        # not foresee, a dropped connection) is tried again a little later.
+        restored: list[str] = []
+        lost: list[str] = []
+        for oid in reversed(self.changed):
+            source = (self.originals.get(oid) or {}).get("source", "")
+            for attempt in range(RESTORE_TRIES):
+                try:
+                    self.last[oid] = await self._request("scriptSet", {"objectId": oid, "source": source})
+                except SessionError as e:
+                    log.warning("could not restore the script of object %s (try %d): %s", oid, attempt + 1, e)
+                    if attempt + 1 < RESTORE_TRIES:
+                        await asyncio.sleep(RESTORE_RETRY_S)
+                    continue
+                restored.append(oid)
+                break
+            else:
+                log.error("gave up restoring the script of object %s", oid)
+                lost.append(oid)
+        info = {o: self.last.get(o, {}) for o in self.changed}
+        return Outcome("restore-failed" if lost else "restored", info, failed=failed, restored=restored[::-1])
