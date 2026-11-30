@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Tinyverse.Building;
 using Tinyverse.UI;
 using UnityEngine;
@@ -40,6 +41,11 @@ namespace Tinyverse.Bootstrap
                 Request(new P.ClientMessage { InventoryRename = new P.InventoryRename { ItemId = id, Name = name } }, _ => RequestInventory());
             inventory.DeleteRequested += id =>
                 Request(new P.ClientMessage { InventoryDelete = new P.InventoryDelete { ItemId = id } }, _ => RequestInventory());
+            inventory.PeopleProvider = () => people.Values.Select(a => ProtoConvert.ToPerson(a, OwnAvatarId));
+            inventory.GiveRequested += (id, avatar) =>
+                Request(new P.ClientMessage { InventoryGive = new P.InventoryGive { ItemId = id, AvatarId = avatar } }, _ => RequestInventory());
+            inventory.FlagsRequested += (id, copy, transfer, modify) =>
+                Request(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = id, Copy = copy, Transfer = transfer, Modify = modify } }, _ => RequestInventory());
             inventory.TakeRequested += () => build?.TakeSelection();
 
             if (build != null)
@@ -80,7 +86,8 @@ namespace Tinyverse.Bootstrap
             if (m.Item != null) inventory?.AddOrUpdate(ToInfo(m.Item));
         }
 
-        static InventoryItemInfo ToInfo(P.InventoryItem i) => new InventoryItemInfo(i.Id, i.Name ?? "", i.Objects.Count);
+        InventoryItemInfo ToInfo(P.InventoryItem i) =>
+            new InventoryItemInfo(i.Id, i.Name ?? "", i.Objects.Count, !string.IsNullOrEmpty(UserId) && i.CreatorId == UserId, i.Copy, i.Transfer, i.Modify);
 
         void OnInventoryPlace(ulong itemId)
         {

@@ -26,6 +26,10 @@ namespace Tinyverse.UI
         int _maxItems; // 0 until Welcome announces Limits.max_inventory_items
         int _maxNameChars = 64;
         ulong _renaming;
+        ulong _giving;
+        ulong _rights;
+        bool _rightsCopy, _rightsTransfer, _rightsModify;
+        readonly VisualElement _dialog;
 
         /// <summary>The panel was opened: ask the server for the list.</summary>
         public event Action RefreshRequested;
@@ -33,6 +37,10 @@ namespace Tinyverse.UI
         public event Action<ulong, string> RenameRequested;
         /// <summary>Delete was confirmed.</summary>
         public event Action<ulong> DeleteRequested;
+        /// <summary>Give an item (id) to an avatar (id).</summary>
+        public event Action<ulong, ulong> GiveRequested;
+        /// <summary>Set the flags of an item: id, copy, transfer, modify.</summary>
+        public event Action<ulong, bool, bool, bool> FlagsRequested;
         /// <summary>The "Take into inventory" button was pressed.</summary>
         public event Action TakeRequested;
 
@@ -45,6 +53,10 @@ namespace Tinyverse.UI
         public bool TakeEnabled => _take != null && _take.enabledSelf;
         public string TakeNote => _takeNote?.text ?? "";
         public bool IsRenaming => _renaming != 0;
+        public bool IsPickingRecipient => _giving != 0;
+        public bool IsEditingRights => _rights != 0;
+        /// <summary>The people present, for the give picker; the glue sets it.</summary>
+        public Func<IEnumerable<PersonInfo>> PeopleProvider { get; set; }
         /// <summary>Whether the inventory has no room for another item.</summary>
         public bool IsFull => InventoryRules.IsFull(_model.Count, _maxItems);
 
@@ -77,6 +89,10 @@ namespace Tinyverse.UI
             _note.name = "inventoryNote";
             _note.style.whiteSpace = WhiteSpace.Normal;
             root.Add(_note);
+
+            _dialog = new VisualElement { name = "inventoryDialog" };
+            _dialog.AddToClassList("tv-panel");
+            root.Add(_dialog);
 
             _list = new ScrollView(ScrollViewMode.Vertical) { name = "inventoryList" };
             _list.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
@@ -147,7 +163,7 @@ namespace Tinyverse.UI
 
         protected override void OnShown() => RefreshRequested?.Invoke();
 
-        protected override void OnHidden() => _renaming = 0;
+        protected override void OnHidden() => _renaming = _giving = _rights = 0;
 
         // ---------------------------------------------------------------- state from the glue
 
@@ -161,6 +177,7 @@ namespace Tinyverse.UI
         {
             _model.AddOrUpdate(item);
             if (_renaming == item.Id) _renaming = 0;
+            if (_rights == item.Id) _rights = 0;
             Rebuild();
         }
 
@@ -168,13 +185,15 @@ namespace Tinyverse.UI
         {
             if (!_model.Remove(id)) return;
             if (_renaming == id) _renaming = 0;
+            if (_giving == id) _giving = 0;
+            if (_rights == id) _rights = 0;
             Rebuild();
         }
 
         public void Clear()
         {
             _model.Clear();
-            _renaming = 0;
+            _renaming = _giving = _rights = 0;
             Rebuild();
         }
 
@@ -216,7 +235,7 @@ namespace Tinyverse.UI
         /// <summary>Starts renaming an item, as the Rename button does.</summary>
         public void BeginRename(ulong id)
         {
-            if (!_model.TryGet(id, out _)) return;
+            if (!_model.TryGet(id, out var it) || !InventoryRules.CanRename(it.IsCreator, it.Modify)) return;
             _renaming = id;
             Rebuild();
             var field = FindRow(id)?.Q<TextField>();
@@ -227,6 +246,54 @@ namespace Tinyverse.UI
         public void Place(ulong id)
         {
             if (InventoryRules.CanPlace(_role) && _model.TryGet(id, out _)) PlaceRequested?.Invoke(id);
+        }
+
+        /// <summary>Opens the list of people to give an item to, as the Give button does.</summary>
+        public void BeginGive(ulong id)
+        {
+            if (!_model.TryGet(id, out var it) || !InventoryRules.CanGive(it.IsCreator, it.Transfer)) return;
+            _giving = id;
+            _rights = 0;
+            Rebuild();
+        }
+
+        /// <summary>Gives the item to an avatar, as picking a name does.</summary>
+        public void Give(ulong id, ulong avatarId)
+        {
+            _giving = 0;
+            bool ok = _model.TryGet(id, out var it) && InventoryRules.CanGive(it.IsCreator, it.Transfer);
+            Rebuild();
+            if (ok) GiveRequested?.Invoke(id, avatarId);
+        }
+
+        /// <summary>Opens the three rights toggles, as the Set rights button does. Only the creator may.</summary>
+        public void BeginSetRights(ulong id)
+        {
+            if (!_model.TryGet(id, out var it) || !InventoryRules.CanSetRights(it.IsCreator)) return;
+            _rights = id;
+            _giving = 0;
+            _rightsCopy = it.Copy;
+            _rightsTransfer = it.Transfer;
+            _rightsModify = it.Modify;
+            Rebuild();
+        }
+
+        /// <summary>Sets the rights toggles in the open editor.</summary>
+        public void SetRightsToggles(bool copy, bool transfer, bool modify)
+        {
+            _rightsCopy = copy;
+            _rightsTransfer = transfer;
+            _rightsModify = modify;
+        }
+
+        /// <summary>Sends the toggles of the open editor.</summary>
+        public void SaveRights()
+        {
+            ulong id = _rights;
+            _rights = 0;
+            bool ok = _model.TryGet(id, out var it) && InventoryRules.CanSetRights(it.IsCreator);
+            Rebuild();
+            if (ok) FlagsRequested?.Invoke(id, _rightsCopy, _rightsTransfer, _rightsModify);
         }
 
         /// <summary>Asks to delete an item, as the Delete button does.</summary>
@@ -248,6 +315,62 @@ namespace Tinyverse.UI
             var items = _model.Sorted();
             UIUtil.SetShown(_empty, items.Count == 0);
             foreach (var item in items) _list.Add(MakeRow(item, canPlace));
+            BuildDialog();
+        }
+
+        void BuildDialog()
+        {
+            _dialog.Clear();
+            bool giving = _giving != 0 && _model.TryGet(_giving, out _);
+            bool rights = _rights != 0 && _model.TryGet(_rights, out _);
+            UIUtil.SetShown(_dialog, giving || rights);
+            if (giving)
+            {
+                _model.TryGet(_giving, out var item);
+                ulong id = _giving;
+                _dialog.Add(UIUtil.PlainLabel($"Give \"{item.Name}\" to:", "tv-person__name"));
+                _dialog.Add(UIUtil.Label(item.Copy || item.IsCreator ? "You keep yours; they get a copy." : "The item moves to them; you lose it.", "tv-hint-text"));
+                var targets = InventoryRules.GiveTargets(PeopleProvider?.Invoke());
+                if (targets.Count == 0)
+                {
+                    var none = UIUtil.Label("Nobody else is here.", "tv-hint-text");
+                    none.name = "inventoryNobody";
+                    _dialog.Add(none);
+                }
+                foreach (var p in targets)
+                {
+                    ulong avatar = p.AvatarId;
+                    var b = UIUtil.Button(p.Name, null, () => Give(id, avatar));
+                    b.name = "inventoryGiveTo";
+                    b.userData = avatar;
+                    b.enableRichText = false;
+                    _dialog.Add(b);
+                }
+                var cancel = UIUtil.Button("Cancel", null, () => { _giving = 0; Rebuild(); });
+                cancel.name = "inventoryGiveCancel";
+                _dialog.Add(cancel);
+            }
+            else if (rights)
+            {
+                _model.TryGet(_rights, out var item);
+                _dialog.Add(UIUtil.PlainLabel($"Rights of \"{item.Name}\" for later owners:", "tv-person__name"));
+                _dialog.Add(MakeToggle("inventoryToggleCopy", "Can copy", _rightsCopy, v => _rightsCopy = v));
+                _dialog.Add(MakeToggle("inventoryToggleTransfer", "Can give away", _rightsTransfer, v => _rightsTransfer = v));
+                _dialog.Add(MakeToggle("inventoryToggleModify", "Can change", _rightsModify, v => _rightsModify = v));
+                var save = UIUtil.Button("Save", null, SaveRights);
+                save.name = "inventoryRightsSave";
+                _dialog.Add(save);
+                var cancel = UIUtil.Button("Cancel", null, () => { _rights = 0; Rebuild(); });
+                cancel.name = "inventoryRightsCancel";
+                _dialog.Add(cancel);
+            }
+        }
+
+        static Toggle MakeToggle(string name, string label, bool value, Action<bool> set)
+        {
+            var t = new Toggle(label) { name = name, value = value };
+            t.RegisterValueChangedCallback(e => set(e.newValue));
+            return t;
         }
 
         VisualElement MakeRow(InventoryItemInfo item, bool canPlace)
@@ -283,6 +406,18 @@ namespace Tinyverse.UI
                 text.Add(UIUtil.PlainLabel(item.Name, "tv-person__name"));
             }
             text.Add(UIUtil.Label(InventoryRules.ObjectsText(item.ObjectCount), "tv-hint-text"));
+            var rights = UIUtil.Label(InventoryRules.RightsText(item), "tv-hint-text");
+            rights.name = "inventoryRights";
+            rights.style.whiteSpace = WhiteSpace.Normal;
+            text.Add(rights);
+            string placeNote = InventoryRules.PlaceNote(item.IsCreator, item.Copy);
+            if (placeNote.Length > 0)
+            {
+                var pn = UIUtil.Label(placeNote, "tv-hint-text");
+                pn.name = "inventoryPlaceNote";
+                pn.style.whiteSpace = WhiteSpace.Normal;
+                text.Add(pn);
+            }
             row.Add(text);
 
             if (_renaming == id)
@@ -298,12 +433,29 @@ namespace Tinyverse.UI
                 {
                     var place = UIUtil.Button("Place", null, () => Place(id));
                     place.name = "inventoryPlace";
-                    place.tooltip = "Put a copy in the world.";
+                    place.tooltip = placeNote.Length > 0 ? placeNote : "Put a copy in the world.";
                     row.Add(place);
                 }
                 var rename = UIUtil.Button("Rename", null, () => BeginRename(id));
                 rename.name = "inventoryRenameButton";
+                bool mayRename = InventoryRules.CanRename(item.IsCreator, item.Modify);
+                rename.SetEnabled(mayRename);
+                rename.tooltip = mayRename ? "" : InventoryRules.RenameBlockedText;
                 row.Add(rename);
+                if (InventoryRules.CanGive(item.IsCreator, item.Transfer))
+                {
+                    var give = UIUtil.Button("Give", null, () => BeginGive(id));
+                    give.name = "inventoryGive";
+                    give.tooltip = "Give this item to someone in the world.";
+                    row.Add(give);
+                }
+                if (InventoryRules.CanSetRights(item.IsCreator))
+                {
+                    var sr = UIUtil.Button("Set rights", null, () => BeginSetRights(id));
+                    sr.name = "inventorySetRights";
+                    sr.tooltip = "Choose what later owners may do.";
+                    row.Add(sr);
+                }
                 var del = new Button(() => AskDelete(id)) { name = "inventoryDelete", tooltip = "Delete from the inventory" };
                 del.AddToClassList("tv-icon-button");
                 del.Add(new Icon(IconKind.Trash));
@@ -326,7 +478,7 @@ namespace Tinyverse.UI
             Rebuild();
         }
 
-        internal Button RowButton(ulong id, string name) => FindRow(id)?.Q<Button>(name);
+        public Button RowButton(ulong id, string name) => FindRow(id)?.Q<Button>(name);
         internal TextField RowRenameField(ulong id) => FindRow(id)?.Q<TextField>();
     }
 }
