@@ -281,7 +281,7 @@ Small flaws seen while playing. No contract changes; a task that needs one stops
 Walk by default at a real walking pace; Shift or Caps Lock runs (SPEC 16). 
 - [x] **M8.A Speeds** — Rust, owns `server/` and `docs/AGENT_API.md`. Default limits walk 2 m/s and run 6 m/s; update the tests, smoke checks and docs that quote the old speeds, and SPEC 5 and 8. Done when `scripts/check.sh` passes.
 - [x] **M8.B Client** — C#, owns `client/`. Fallback limits and animation thresholds so 2 m/s plays the walk cycle and 6 m/s a run; Caps Lock toggles running, exactly as if Shift were held; "Run" in the status bar; the controls list in Settings; README. Done when EditMode and PlayMode tests pass and screenshots show the walk and the run.
-- [ ] **M8.C Integration** (coordinator) — merged, all checks pass, player rebuilt (2026-11-29). Still to do: play-test the feel of both speeds and tune them; the stretched walk at 2 m/s may look better slower (about 1.5 m/s).
+- [x] **M8.C Integration** (coordinator) — merged, all checks pass, player rebuilt (2026-11-29). Play-tested by the user in the town over RDP the same day: walking at 2 m/s and running at 6 m/s with Shift and Caps Lock are good; speeds kept.
 
 ## Milestone M9: the scripter agent (approved 2026-11-29)
 
