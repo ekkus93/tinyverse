@@ -115,6 +115,9 @@ namespace Tinyverse.Avatars
 
         private bool showNameTag;
         public IAvatarVisual Visual { get; private set; }
+
+        /// <summary>Where worn items hang on the body.</summary>
+        public AvatarAttachments Attachments { get; private set; }
         public CharacterController Controller => controller;
 
         /// <summary>
@@ -213,6 +216,7 @@ namespace Tinyverse.Avatars
             }
 
             Visual = AvatarVisuals.CreateFor(transform);
+            Attachments = AvatarAttachments.Add(gameObject, Visual);
             ShowNameTag = showNameTag;
             yaw = AvatarMotion.NormalizeYaw(transform.eulerAngles.y);
             CurrentPose = MakePose(Vector3.zero, false);
@@ -239,6 +243,7 @@ namespace Tinyverse.Avatars
         {
             Look = look;
             Visual.SetLook(look);
+            if (Attachments != null) Attachments.SetVisual(Visual);
         }
 
         public void SetName(string displayName)
