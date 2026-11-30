@@ -533,6 +533,14 @@ fn place_with_modify_off_credits_the_creator() {
     assert_eq!(placed[0].owner, "a".into());
     // The placer is no longer the owner, so cannot take it back.
     assert!(matches!(take(&mut w, b, placed[0].id), Err(WorldError::PermissionDenied(_))));
+    // Nor can the placer edit it: it is locked, and only its owner may unlock it.
+    assert!(placed[0].spec.locked);
+    let edit = crate::types::ObjectPatch { name: Some("mine".into()), ..Default::default() };
+    assert!(matches!(
+        w.apply(b, Command::ObjectUpdate { id: placed[0].id, patch: edit.clone() }, T0),
+        Err(WorldError::PermissionDenied(_))
+    ));
+    assert!(w.apply(a, Command::ObjectUpdate { id: placed[0].id, patch: edit }, T0).is_ok());
     // With modify on, the placer owns the objects and may take them.
     let held = gifted(&mut w, a, b, (true, true, true));
     let events = place_item(&mut w, b, held, Vec3::new(5.0, 0.0, 5.0)).unwrap();

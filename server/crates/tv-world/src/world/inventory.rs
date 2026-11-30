@@ -135,8 +135,10 @@ impl World {
             .ok_or_else(|| no_item(item_id))?;
         // The flags bind everyone but the creator (SPEC 19.4).
         let bound = item.creator != user;
-        // Without modify, the placed objects stay the creator's.
-        let owner = if bound && !item.modify { item.creator.clone() } else { user };
+        // Without modify, the placed objects stay the creator's, and locked so that
+        // the placer (a builder, not their owner) cannot edit them (SPEC 19.4).
+        let unmodifiable = bound && !item.modify;
+        let owner = if unmodifiable { item.creator.clone() } else { user };
         let moves = bound && !item.copy;
         let max = self.config.limits.max_objects;
         if self.objects.len() + item.objects.len() > max {
@@ -146,8 +148,12 @@ impl World {
         }
         let mut specs = Vec::with_capacity(item.objects.len());
         for spec in &item.objects {
-            let spec =
-                ObjectSpec { position: spec.position + position, link_group: 0, ..spec.clone() };
+            let spec = ObjectSpec {
+                position: spec.position + position,
+                link_group: 0,
+                locked: spec.locked || unmodifiable,
+                ..spec.clone()
+            };
             specs.push(validate::object_spec(&self.config, spec)?);
         }
         let group = if specs.len() > 1 { self.allocate_id() } else { 0 };
