@@ -75,6 +75,11 @@
       "baseMap": "Bottom_male_elegantsuit01",
       "kind": "bottom",
       "name": "Bottom_masculine_heavy__formal"
+    },
+    {
+      "baseMap": "Shirt_male_elegantsuit01",
+      "kind": "shirt",
+      "name": "Shirt_masculine_heavy__formal"
     }
   ],
   "outfit": "formal",
@@ -82,12 +87,14 @@
   "textures": {
     "bottom": "Bottom_male_elegantsuit01.jpg",
     "eyes": "Eyes_Emission.jpg",
+    "shirt": "Shirt_male_elegantsuit01.jpg",
     "skin": "Skin_masculine.jpg",
     "top": "Top_male_elegantsuit01.jpg"
   },
   "triangles": {
     "Body": 6078,
     "Bottom": 2958,
+    "Shirt": 391,
     "Top": 2352
   }
 }

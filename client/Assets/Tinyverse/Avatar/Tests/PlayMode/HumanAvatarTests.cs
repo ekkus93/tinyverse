@@ -147,11 +147,14 @@ namespace Tinyverse.Avatars.Tests
                     Assert.That(f.Outfit, Is.SameAs(outfit), $"{preset.Id} {outfit.Id}");
                     Assert.That(f.name, Is.EqualTo("Human " + preset.Id), "a figure of the preset");
                     var renderers = f.Renderers.ToList();
-                    Assert.That(renderers.Count, Is.EqualTo(4), $"{preset.Id} {outfit.Id}: body, top, bottom, hair");
+                    Assert.That(renderers.Count, Is.EqualTo(outfit.HasShirt ? 5 : 4), $"{preset.Id} {outfit.Id}: body, top, bottom, hair (and the shirt)");
                     int tris = renderers.Sum(r => Triangles(((SkinnedMeshRenderer)r).sharedMesh));
                     Assert.That(tris, Is.LessThanOrEqualTo(15000), $"{preset.Id} {outfit.Id}: {tris} triangles");
                     AssertColor(top, f.ColorOf(HumanPart.Top), $"{preset.Id} {outfit.Id}: top colour");
                     AssertColor(bottom, f.ColorOf(HumanPart.Bottom), $"{preset.Id} {outfit.Id}: trousers colour");
+                    // The shirt and tie under a jacket keep their own colours: the top colour tints the jacket only.
+                    if (outfit.HasShirt) AssertColor(Color.white, f.ColorOf(HumanPart.Shirt), $"{preset.Id} {outfit.Id}: shirt colour");
+                    else Assert.That(f.ColorOf(HumanPart.Shirt), Is.EqualTo(Color.clear), $"{preset.Id} {outfit.Id}: no shirt");
                     shapes.Add(renderers.Where(r => r.name == "Bottom").Sum(r => Triangles(((SkinnedMeshRenderer)r).sharedMesh)));
                     Assert.That(f.Height, Is.InRange(1.55f, 1.95f), $"{preset.Id} {outfit.Id}: height");
                     // Still animates: walking for a moment moves the figure's legs.

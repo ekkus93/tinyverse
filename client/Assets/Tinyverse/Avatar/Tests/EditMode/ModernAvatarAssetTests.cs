@@ -52,10 +52,10 @@ namespace Tinyverse.Avatars.Tests
                 foreach (var o in HumanCatalog.OutfitsFor(p))
                 {
                     var model = Model(o.BodyModel(p));
-                    foreach (var mat in new[] { o.TopMaterial(p), o.BottomMaterial(p) })
+                    foreach (var mat in new[] { o.TopMaterial(p), o.BottomMaterial(p), o.ShirtMaterial(p) }.Where(m => m != null))
                         Assert.That(Resources.Load<Material>(HumanCatalog.ModernMaterialsFolder + mat), Is.Not.Null, mat);
                     var meshes = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                    Assert.That(meshes.Select(m => m.name).OrderBy(n => n), Is.EqualTo(new[] { "Body", "Bottom", "Top" }), $"{p.Id} {o.Id}");
+                    Assert.That(meshes.Select(m => m.name).OrderBy(n => n), Is.EqualTo(o.HasShirt ? new[] { "Body", "Bottom", "Shirt", "Top" } : new[] { "Body", "Bottom", "Top" }), $"{p.Id} {o.Id}");
                     Assert.That(meshes.All(m => m.sharedMesh.subMeshCount == 1), Is.True, "one material per mesh");
                     int tris = meshes.Sum(m => Triangles(m.sharedMesh));
                     foreach (var h in HumanCatalog.HairStyles)
@@ -92,6 +92,31 @@ namespace Tinyverse.Avatars.Tests
                     Assert.That(shoeTop, Is.LessThan(0.12f), $"{preset} {outfit}: the shoe reaches {shoeTop:0.000} m");
                     Assert.That(hem, Is.GreaterThan(0.3f), $"{preset} {outfit}: the hem is at {hem:0.000} m");
                 }
+        }
+
+        /// <summary>An outfit with a shirt has a Shirt mesh and a material of its own whose colour is white (never tinted); the others have neither.</summary>
+        [Test]
+        public void OutfitsWithAShirtHaveAShirtMeshAndAFixedMaterial()
+        {
+            int withShirt = 0;
+            foreach (var preset in HumanCatalog.ModernPresets)
+                foreach (var outfit in HumanCatalog.OutfitsFor(preset))
+                {
+                    var go = Model(outfit.BodyModel(preset));
+                    bool mesh = go.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(r => r.name == "Shirt");
+                    Assert.That(mesh, Is.EqualTo(outfit.HasShirt), $"{preset.Id} {outfit.Id}: Shirt mesh");
+                    if (!outfit.HasShirt)
+                    {
+                        Assert.That(outfit.ShirtMaterial(preset), Is.Null);
+                        continue;
+                    }
+                    withShirt++;
+                    var mat = Resources.Load<Material>(HumanCatalog.ModernMaterialsFolder + outfit.ShirtMaterial(preset));
+                    Assert.That(mat, Is.Not.Null, outfit.ShirtMaterial(preset));
+                    Assert.That(mat.GetColor("_BaseColor"), Is.EqualTo(Color.white));
+                    Assert.That(mat.GetTexture("_BaseMap"), Is.Not.Null);
+                }
+            Assert.That(withShirt, Is.EqualTo(2), "the formal outfit of both masculine bodies");
         }
 
         [Test]
