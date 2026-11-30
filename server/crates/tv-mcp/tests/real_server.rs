@@ -653,6 +653,44 @@ async fn a_model_can_take_place_rename_and_delete_inventory_items_against_the_re
     )
     .await;
 
+    // Wearing: wear, list, fit, a worn item cannot be placed, take off.
+    let text = c.ok("inventory_wear", json!({"item_id": item, "point": "head"})).await;
+    assert!(text.starts_with(&format!("Now wearing item {item} at head.")), "{text}");
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.contains("worn at head, fit: position (0, 0, 0)"), "{text}");
+    let text = c.fails("inventory_wear", json!({"item_id": item, "point": "back"})).await;
+    assert!(text.contains("ERROR_CODE_INVALID_ARGUMENT"), "{text}");
+    let fit = json!({
+        "item_id": item,
+        "position": [0, 0.25, 0],
+        "rotation": {"x": 0, "y": 90, "z": 0},
+        "scale": [2, 2, 2]
+    });
+    let text = c.ok("inventory_fit", fit).await;
+    assert_eq!(text, format!("Fitted item {item}. The fit is kept with the item."));
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(
+        text.contains(
+            "worn at head, fit: position (0, 0.25, 0), rotation (0, 90, 0)°, scale (2, 2, 2)"
+        ),
+        "{text}"
+    );
+    let text = c
+        .fails(
+            "inventory_fit",
+            json!({"item_id": item, "position": [5, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}),
+        )
+        .await;
+    assert!(text.contains("ERROR_CODE_INVALID_ARGUMENT"), "{text}");
+    let text = c.fails("inventory_give", json!({"item_id": item, "avatar_id": 999_999})).await;
+    assert!(text.contains("take it off first"), "{text}");
+    let text = c.ok("inventory_take_off", json!({"item_id": item})).await;
+    assert_eq!(text, format!("Took off item {item}. It stays in your inventory."));
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.contains("; not worn"), "{text}");
+    let text = c.fails("inventory_take_off", json!({"item_id": item})).await;
+    assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
+
     let text = c.fails("inventory_take", json!({"id": 999_999})).await;
     assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
     let text = c.ok("inventory_delete", json!({"item_id": item})).await;
