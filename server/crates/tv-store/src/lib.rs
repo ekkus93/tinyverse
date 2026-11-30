@@ -406,7 +406,7 @@ impl Store {
             let mut stmt = tx.prepare_cached(
                 "SELECT id, owner, creator, name, copy, transfer, modify, fit_x, fit_y, fit_z, \
                  fit_rot_x, fit_rot_y, fit_rot_z, fit_rot_w, fit_scale_x, fit_scale_y, \
-                 fit_scale_z \
+                 fit_scale_z, run_while_worn \
                  FROM inventory_items ORDER BY id",
             )?;
             let mut rows = stmt.query([])?;
@@ -443,6 +443,10 @@ impl Store {
                         row.get(15).map_err(corrupt)?,
                         row.get(16).map_err(corrupt)?,
                     ),
+                    run_while_worn: row.get(17).map_err(corrupt)?,
+                    // Set by the host from the stored scripts.
+                    scripted: false,
+                    touchable: false,
                 });
             }
         }
@@ -477,8 +481,9 @@ impl Store {
         let mut upsert = tx.prepare_cached(
             "INSERT INTO inventory_items (id, owner, creator, name, copy, transfer, modify, \
              fit_x, fit_y, fit_z, fit_rot_x, fit_rot_y, fit_rot_z, fit_rot_w, \
-             fit_scale_x, fit_scale_y, fit_scale_z) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
+             fit_scale_x, fit_scale_y, fit_scale_z, run_while_worn) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
+             ?18) \
              ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, \
              creator = excluded.creator, name = excluded.name, copy = excluded.copy, \
              transfer = excluded.transfer, modify = excluded.modify, \
@@ -486,7 +491,7 @@ impl Store {
              fit_rot_x = excluded.fit_rot_x, fit_rot_y = excluded.fit_rot_y, \
              fit_rot_z = excluded.fit_rot_z, fit_rot_w = excluded.fit_rot_w, \
              fit_scale_x = excluded.fit_scale_x, fit_scale_y = excluded.fit_scale_y, \
-             fit_scale_z = excluded.fit_scale_z",
+             fit_scale_z = excluded.fit_scale_z, run_while_worn = excluded.run_while_worn",
         )?;
         let mut clear = tx.prepare_cached("DELETE FROM inventory_objects WHERE id = ?1")?;
         let mut insert = tx.prepare_cached(INSERT_INVENTORY_OBJECT)?;
@@ -509,7 +514,8 @@ impl Store {
                 item.fit_rotation.w,
                 item.fit_scale.x,
                 item.fit_scale.y,
-                item.fit_scale.z
+                item.fit_scale.z,
+                item.run_while_worn
             ])?;
             clear.execute([id])?;
             for (seq, s) in item.objects.iter().enumerate() {
@@ -545,11 +551,16 @@ impl Store {
         }
         // Deletes run after upserts. The cascade removes the objects, and the
         // explicit delete keeps that true on a connection without foreign keys.
+        // A deleted item takes its script and the script's data along.
         let mut delete = tx.prepare_cached("DELETE FROM inventory_items WHERE id = ?1")?;
+        let mut delete_data = tx.prepare_cached(DELETE_SCRIPT_DATA)?;
+        let mut delete_script = tx.prepare_cached(DELETE_SCRIPT)?;
         for &id in deletes {
             if let Ok(id) = i64::try_from(id) {
                 clear.execute([id])?;
                 delete.execute([id])?;
+                delete_data.execute([id])?;
+                delete_script.execute([id])?;
             }
         }
         Ok(())
@@ -558,25 +569,40 @@ impl Store {
 
 /// Scripts and what they store.
 ///
-/// Deleting an object with [`Store::save_objects`] also deletes its script
-/// and the script's data.
+/// Objects and inventory items share one id counter, so the `scripts` and
+/// `script_data` tables hold the scripts of both, keyed by the object's or
+/// the item's id (SPEC 19.6). Deleting an object or an item with
+/// [`Store::save_world`] also deletes its script and the script's data.
 ///
 /// Values round-trip exactly, with one exception: a NaN number is stored as
 /// NULL and comes back as [`f64::NAN`] (sign and payload are not kept).
 /// Infinities and negative zero round-trip as they are. Keys are sorted by
 /// their UTF-8 bytes, which is the order of Rust's `String`.
 impl Store {
-    /// Reads every script with its data, in ascending object order. A script
-    /// whose object no longer exists is not returned.
+    /// Reads every script of an object with its data, in ascending object
+    /// order. A script whose object no longer exists is not returned (nor
+    /// are the scripts of inventory items).
     pub fn load_scripts(&self) -> Result<Vec<ScriptRecord>, StoreError> {
+        self.load_scripts_of("objects")
+    }
+
+    /// Reads every script of an inventory item with its data, in ascending
+    /// item order; `ScriptRecord::object` is the item's id. A script whose
+    /// item no longer exists is not returned.
+    pub fn load_item_scripts(&self) -> Result<Vec<ScriptRecord>, StoreError> {
+        self.load_scripts_of("inventory_items")
+    }
+
+    /// The scripts whose id is in `table` (`objects` or `inventory_items`).
+    fn load_scripts_of(&self, table: &str) -> Result<Vec<ScriptRecord>, StoreError> {
         // One read transaction, so scripts and data come from one snapshot.
         let tx = self.conn.unchecked_transaction()?;
         let mut scripts = Vec::new();
         {
-            let mut stmt = tx.prepare_cached(
+            let mut stmt = tx.prepare_cached(&format!(
                 "SELECT s.object, s.source FROM scripts s \
-                 JOIN objects o ON o.id = s.object ORDER BY s.object",
-            )?;
+                 JOIN {table} o ON o.id = s.object ORDER BY s.object"
+            ))?;
             let mut rows = stmt.query([])?;
             while let Some(row) = rows.next()? {
                 let raw_id: i64 = row.get(0).map_err(|e| {
@@ -594,7 +620,7 @@ impl Store {
         {
             let mut stmt = tx.prepare_cached(&format!(
                 "SELECT {} FROM script_data d JOIN scripts s ON s.object = d.object \
-                 JOIN objects o ON o.id = d.object ORDER BY d.object, d.key",
+                 JOIN {table} o ON o.id = d.object ORDER BY d.object, d.key",
                 codec::SCRIPT_DATA_COLUMNS
             ))?;
             let mut rows = stmt.query([])?;

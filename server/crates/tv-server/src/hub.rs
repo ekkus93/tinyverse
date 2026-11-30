@@ -532,10 +532,18 @@ impl Hub {
         let mut queue = VecDeque::from([(events, cause)]);
         while let Some((events, cause)) = queue.pop_front() {
             self.dirty.note_all(&events);
+            let mut scripted = Vec::new();
+            let mut failed = Vec::new();
             for event in &events {
-                self.scripts.observe(event, &self.world);
+                let outcome = self.scripts.observe(event, &mut self.world, &self.store, now);
+                scripted.extend(outcome.events);
+                failed.extend(outcome.failed);
             }
             let delivery = self.fanout.deliver(&events, cause, now);
+            self.tell_failed(failed, &mut scripted);
+            if !scripted.is_empty() {
+                queue.push_back((scripted, None));
+            }
             for kind in delivery.host {
                 let mut follow = Vec::new();
                 self.host_event(kind, cause, now, &mut follow);
@@ -565,15 +573,24 @@ impl Hub {
         }
         let outcome = self.scripts.tick(&mut self.world, &self.store, now);
         let mut events = outcome.events;
-        for (object, info) in outcome.failed {
-            let owner = self.world.object(object).map(|o| o.owner.clone());
-            let avatar = owner.and_then(|u| self.world.avatar_of_user(&u).map(|a| a.id));
-            if let Some(avatar) = avatar {
-                self.send_direct(avatar, 0, S::ScriptInfo(info), &mut events);
-            }
-        }
+        self.tell_failed(outcome.failed, &mut events);
         if !events.is_empty() {
             self.deliver(events, None);
+        }
+    }
+
+    /// Pushes the `ScriptInfo` of each failed script to the owner of its
+    /// object or item, if present.
+    fn tell_failed(&mut self, failed: Vec<(EntityId, v1::ScriptInfo)>, follow: &mut Vec<Event>) {
+        for (id, info) in failed {
+            let owner = match self.world.object(id) {
+                Some(object) => Some(object.owner.clone()),
+                None => self.world.inventory_item(id).map(|item| item.owner.clone()),
+            };
+            let avatar = owner.and_then(|u| self.world.avatar_of_user(&u).map(|a| a.id));
+            if let Some(avatar) = avatar {
+                self.send_direct(avatar, 0, S::ScriptInfo(info), follow);
+            }
         }
     }
 
@@ -613,6 +630,28 @@ impl Hub {
                     }
                 }
             }
+            EventKind::ItemScriptRequested { item, by } => {
+                let source = self.scripts.item_source(item);
+                let body = S::InventoryScript(v1::InventoryScript { item_id: item, source });
+                self.send_direct(by, Self::reply_to(by, cause), body, follow);
+            }
+            EventKind::ItemScriptSubmitted { item, by, source } => {
+                let reply_to = Self::reply_to(by, cause);
+                match self.scripts.submit_item(item, source, &mut self.world, &self.store) {
+                    Ok((reply, events)) => {
+                        tracing::info!(item, by, "item script saved");
+                        self.send_direct(by, reply_to, S::InventoryScript(reply), follow);
+                        follow.extend(events);
+                    }
+                    Err(error) => {
+                        self.send_direct(by, reply_to, Refusal::from(&error).body(), follow)
+                    }
+                }
+            }
+            // Handled in order with the other events by `Scripts::observe`.
+            EventKind::ScriptCopied { .. }
+            | EventKind::WornScriptStarted { .. }
+            | EventKind::WornScriptStopped { .. } => {}
             EventKind::UserBanned { user_id, reason } => {
                 self.store.submit(move |s| match s.ban(&user_id, &reason) {
                     Ok(true) => tracing::info!(user = %user_id, %reason, "banned"),

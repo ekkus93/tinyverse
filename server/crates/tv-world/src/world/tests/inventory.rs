@@ -109,13 +109,16 @@ fn take_refuses_the_group_if_any_member_is_not_the_actors() {
 }
 
 #[test]
-fn take_refuses_scripted_objects_and_unknown_ones() {
+fn take_refuses_two_scripts_and_unknown_objects() {
     let mut w = world();
     let b = join(&mut w, "b", Role::Builder);
     let x = create(&mut w, b, spec_at(Vec3::ZERO));
+    let y = create(&mut w, b, spec_at(Vec3::X));
+    w.apply(b, Command::ObjectLink { ids: vec![x, y] }, T0).unwrap();
     w.set_script_flags(x, true, false).unwrap();
+    w.set_script_flags(y, true, false).unwrap();
     match take(&mut w, b, x) {
-        Err(WorldError::InvalidArgument(m)) => assert!(m.contains("scripted")),
+        Err(WorldError::InvalidArgument(m)) => assert!(m.contains("one script")),
         other => panic!("{other:?}"),
     }
     assert!(w.object(x).is_some());
@@ -304,6 +307,9 @@ fn a_visitor_can_delete_items_it_holds() {
         fit_position: Default::default(),
         fit_rotation: Quat::IDENTITY,
         fit_scale: Vec3::ONE,
+        run_while_worn: true,
+        scripted: false,
+        touchable: false,
     };
     w.load_inventories(vec![item]);
     assert!(w.next_entity_id() > 50, "ids stay above loaded items");

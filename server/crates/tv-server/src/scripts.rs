@@ -10,6 +10,12 @@
 //! submission is compiled, stored and reflected in the object's flags before
 //! the next command is applied. That keeps `Limits::max_scripted_objects`,
 //! which the world checks against the flags, exact.
+//!
+//! Inventory items carry scripts too (SPEC 19.6). Objects and items share
+//! one id counter, so both live in the same maps and the same store tables,
+//! keyed by id. An item's script is held but not run while the item is in
+//! the inventory; the engine runs it only between the world's
+//! `WornScriptStarted` and `WornScriptStopped`.
 
 use std::collections::BTreeMap;
 
@@ -80,6 +86,71 @@ impl Scripts {
 
     pub fn is_empty(&self) -> bool {
         self.sources.is_empty()
+    }
+
+    /// Start-up, after the inventories are in the world: keeps the stored
+    /// scripts of items (none runs: nobody wears anything yet) and marks
+    /// those items as having a script. Returns how many there are.
+    pub fn load_items(&mut self, records: Vec<ScriptRecord>, world: &mut World) -> usize {
+        let mut count = 0;
+        for record in records {
+            let item = record.object;
+            if world.inventory_item(item).is_none() {
+                continue;
+            }
+            let data = record.data.into_iter().map(|(k, v)| (k, value_from_stored(v))).collect();
+            let _ = world.set_script_flags(item, true, false);
+            self.sources.insert(item, record.source);
+            self.data.insert(item, data);
+            count += 1;
+        }
+        count
+    }
+
+    /// The stored source of an item's script, empty if it has none.
+    pub fn item_source(&self, item: EntityId) -> String {
+        self.sources.get(&item).cloned().unwrap_or_default()
+    }
+
+    /// An `InventoryScriptSet` the world accepted: stores `source` as the
+    /// script of the item `item` (not worn, so nothing is compiled), or
+    /// removes it, with its data, for an empty one. Returns the reply and
+    /// the world events (`InventoryUpdated` when the item gains or loses
+    /// its script).
+    pub fn submit_item(
+        &mut self,
+        item: EntityId,
+        source: String,
+        world: &mut World,
+        store: &StoreHandle,
+    ) -> Result<(v1::InventoryScript, Vec<Event>), WorldError> {
+        if self.engine.is_none() {
+            return Err(WorldError::ScriptsDisabled);
+        }
+        if world.inventory_item(item).is_none() {
+            return Err(WorldError::NotFound(format!("inventory item {item}")));
+        }
+        if source.is_empty() {
+            self.data.remove(&item);
+            if self.sources.remove(&item).is_some() {
+                store.submit(move |s| {
+                    if let Err(e) = s.delete_script(item) {
+                        tracing::error!(item, "cannot delete the script of an item: {e}");
+                    }
+                });
+            }
+            let events = world.set_script_flags(item, false, false)?;
+            return Ok((v1::InventoryScript { item_id: item, source: String::new() }, events));
+        }
+        let saved = source.clone();
+        store.submit(move |s| {
+            if let Err(e) = s.save_script(item, &saved) {
+                tracing::error!(item, "cannot store the script of an item: {e}");
+            }
+        });
+        self.sources.insert(item, source.clone());
+        let events = world.set_script_flags(item, true, false)?;
+        Ok((v1::InventoryScript { item_id: item, source }, events))
     }
 
     /// Start-up: takes the stored scripts, compiles each (one that no longer
@@ -210,26 +281,147 @@ impl Scripts {
         }
     }
 
-    /// An event the world produced. Local chat of avatars is heard by the
-    /// scripts nearby (the engine itself ignores chat spoken by objects);
-    /// a deleted object takes its script along (the store deletes the row
-    /// with the object).
-    pub fn observe(&mut self, event: &Event, world: &World) {
+    /// An event the world produced, in the order it was produced. Local
+    /// chat of avatars is heard by the scripts nearby (the engine itself
+    /// ignores chat spoken by objects); a deleted object, or an item that
+    /// left the world's inventories, takes its script along (the store
+    /// deletes the rows with the object or item). Scripts that move between
+    /// objects and items, and worn scripts that start and stop, are handled
+    /// here too, because their order relative to the deletions matters.
+    /// Returns what that leads to.
+    pub fn observe(
+        &mut self,
+        event: &Event,
+        world: &mut World,
+        store: &StoreHandle,
+        now_ms: i64,
+    ) -> TickOutcome {
+        let mut out = TickOutcome::default();
         match &event.kind {
             tv_world::EventKind::Chat(entry) => {
                 if let Some(engine) = &mut self.engine {
                     engine.heard(entry, world);
                 }
             }
-            tv_world::EventKind::ObjectDeleted { id, .. } => {
-                if let Some(engine) = &mut self.engine {
-                    engine.remove(*id);
+            tv_world::EventKind::ObjectDeleted { id, .. } => self.forget(*id),
+            tv_world::EventKind::InventoryRemoved { id } => {
+                // A one-of-a-kind item given away is removed for the giver
+                // but still exists.
+                if world.inventory_item(*id).is_none() {
+                    self.forget(*id);
                 }
-                self.sources.remove(id);
-                self.data.remove(id);
+            }
+            tv_world::EventKind::ScriptCopied { from, to, moved } => {
+                out.events = self.copy(*from, *to, *moved, world, store, now_ms);
+            }
+            tv_world::EventKind::WornScriptStarted { item, wearer } => {
+                out = self.wear(*item, wearer, world, now_ms);
+            }
+            tv_world::EventKind::WornScriptStopped { item, wearer } => {
+                out = self.take_off(*item, wearer, world, store, now_ms);
             }
             _ => {}
         }
+        out
+    }
+
+    fn forget(&mut self, id: EntityId) {
+        if let Some(engine) = &mut self.engine {
+            engine.remove(id);
+        }
+        self.sources.remove(&id);
+        self.data.remove(&id);
+    }
+
+    /// `ScriptCopied`: the script of `from`, with a copy of its data, goes
+    /// to `to`. The store gets both at once; with `moved`, the rows of
+    /// `from` go when `from` itself is deleted. A new object's script is
+    /// compiled and started at once.
+    fn copy(
+        &mut self,
+        from: EntityId,
+        to: EntityId,
+        moved: bool,
+        world: &mut World,
+        store: &StoreHandle,
+        now_ms: i64,
+    ) -> Vec<Event> {
+        let Some(source) = self.sources.get(&from).cloned() else {
+            tracing::warn!(from, to, "a script to copy is missing");
+            return world.set_script_flags(to, false, false).unwrap_or_default();
+        };
+        let data = self.data.get(&from).cloned().unwrap_or_default();
+        if moved {
+            if let Some(engine) = &mut self.engine {
+                engine.remove(from);
+            }
+            self.sources.remove(&from);
+            self.data.remove(&from);
+        }
+        let stored: Vec<(String, StoredValue)> =
+            data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
+        let saved = source.clone();
+        store.submit(move |s| {
+            let result = s.save_script(to, &saved).and_then(|()| s.save_script_data(to, &stored));
+            if let Err(e) = result {
+                tracing::error!(from, to, "cannot store a copied script: {e}");
+            }
+        });
+        let touchable = match (&mut self.engine, world.object(to)) {
+            (Some(engine), Some(_)) => {
+                engine.load(to, &source, data.clone(), world, now_ms).handlers.touch
+            }
+            _ => false,
+        };
+        self.sources.insert(to, source);
+        self.data.insert(to, data);
+        world.set_script_flags(to, true, touchable).unwrap_or_default()
+    }
+
+    /// `WornScriptStarted`: loads the item's script and tells it
+    /// `on_wear(wearer)` (after `on_start`).
+    fn wear(
+        &mut self,
+        item: EntityId,
+        wearer: &tv_world::Avatar,
+        world: &mut World,
+        now_ms: i64,
+    ) -> TickOutcome {
+        let mut out = TickOutcome::default();
+        let (Some(engine), Some(source)) = (&mut self.engine, self.sources.get(&item)) else {
+            return out;
+        };
+        let data = self.data.get(&item).cloned().unwrap_or_default();
+        let status = engine.load(item, source, data, world, now_ms);
+        engine.wear(item, wearer);
+        if status.state == ScriptState::Failed {
+            tracing::info!(item, error = ?status.error, "a worn script does not start");
+            out.failed.push((item, convert::script_info(item, Some(source), Some(&status))));
+        }
+        out.events = world.set_script_flags(item, true, status.handlers.touch).unwrap_or_default();
+        out
+    }
+
+    /// `WornScriptStopped`: runs `on_take_off(wearer)`, carries out what it
+    /// asks for, and unloads the script. Its source and data stay with the
+    /// item.
+    fn take_off(
+        &mut self,
+        item: EntityId,
+        wearer: &tv_world::Avatar,
+        world: &mut World,
+        store: &StoreHandle,
+        now_ms: i64,
+    ) -> TickOutcome {
+        let mut out = TickOutcome::default();
+        let Some(engine) = &mut self.engine else { return out };
+        let actions = engine.take_off(item, wearer, world, now_ms);
+        self.carry_out(actions, world, store, now_ms, &mut out);
+        if world.inventory_item(item).is_some() {
+            let scripted = self.sources.contains_key(&item);
+            out.events.extend(world.set_script_flags(item, scripted, false).unwrap_or_default());
+        }
+        out
     }
 
     /// One engine tick: runs the scripts and carries out what they ask for,
@@ -237,7 +429,22 @@ impl Scripts {
     pub fn tick(&mut self, world: &mut World, store: &StoreHandle, now_ms: i64) -> TickOutcome {
         let mut out = TickOutcome::default();
         let Some(engine) = &mut self.engine else { return out };
-        for action in engine.tick(world, now_ms) {
+        let actions = engine.tick(world, now_ms);
+        self.carry_out(actions, world, store, now_ms, &mut out);
+        out
+    }
+
+    /// Carries out what scripts asked for, as the owner of their object.
+    fn carry_out(
+        &mut self,
+        actions: Vec<Action>,
+        world: &mut World,
+        store: &StoreHandle,
+        now_ms: i64,
+        out: &mut TickOutcome,
+    ) {
+        let Some(engine) = &mut self.engine else { return };
+        for action in actions {
             match action {
                 Action::Update { object, patch } => match world.script_update(object, patch) {
                     Ok(events) => out.events.extend(events),
@@ -277,6 +484,5 @@ impl Scripts {
                 }
             }
         }
-        out
     }
 }

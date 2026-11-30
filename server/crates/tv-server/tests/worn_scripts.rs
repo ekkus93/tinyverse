@@ -1,0 +1,289 @@
+//! Scripts on items and worn items over the wire (SPEC 19.6): the script
+//! moves with take and place, `on_wear` and `on_take_off`, touching a worn
+//! item, unworn scripts that do not run, the item settings and the world
+//! switch, and item scripts across a restart.
+
+mod common;
+
+use std::time::Duration;
+
+use common::*;
+use tv_proto::v1::{
+    self, AttachPoint, ErrorCode, client_message::Body as C, server_message::Body as S,
+};
+
+/// A hat that says what happens to it and counts its wearings in `store`.
+const HAT: &str = r#"
+local n = store.get("worn") or 0
+function on_wear(who)
+  n = n + 1
+  store.set("worn", n)
+  say("worn by " .. who.name .. " " .. n)
+end
+function on_take_off(who) say("off " .. who.name) store.set("off", true) end
+function on_touch(who) say("touched by " .. who.name) end
+"#;
+
+/// Says something as soon as it runs, and then every 0.1 s.
+const CHATTY: &str = r#"
+function on_start() say("started") every("t", 0.1) end
+function on_timer() say("tick") end
+"#;
+
+fn item_of(m: &v1::ServerMessage) -> Option<&v1::InventoryItem> {
+    match &m.body {
+        Some(S::InventoryUpdated(u)) => u.item.as_ref(),
+        _ => None,
+    }
+}
+
+fn said(m: &v1::ServerMessage) -> Option<&str> {
+    match &m.body {
+        Some(S::ChatMessage(c)) => c.entry.as_ref().map(|e| e.text.as_str()),
+        _ => None,
+    }
+}
+
+async fn hear(s: &mut Session, text: &str) -> v1::ChatEntry {
+    let msg = s.recv_where(text, |m| said(m) == Some(text)).await;
+    let Some(S::ChatMessage(c)) = msg.body else { unreachable!() };
+    c.entry.unwrap()
+}
+
+/// Builds a box with `source` as its script and returns its id.
+async fn scripted_box(s: &mut Session, source: &str) -> u64 {
+    s.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(box_at(3.0, 0.5, 0.0)) })).await;
+    let created = s.recv_where("created", |m| matches!(m.body, Some(S::ObjectCreated(_)))).await;
+    let Some(S::ObjectCreated(c)) = created.body else { unreachable!() };
+    let id = c.object.unwrap().id;
+    let seq =
+        s.send(C::ScriptSet(v1::ScriptSet { object_id: id, source: source.to_owned() })).await;
+    s.recv_where("ScriptInfo", |m| m.reply_to == seq && matches!(m.body, Some(S::ScriptInfo(_))))
+        .await;
+    id
+}
+
+/// Takes the object into the inventory and returns the new item.
+async fn take(s: &mut Session, object: u64) -> v1::InventoryItem {
+    s.send(C::InventoryTake(v1::InventoryTake { object_id: object })).await;
+    item_of(&s.recv_where("item", |m| item_of(m).is_some()).await).unwrap().clone()
+}
+
+async fn wear(s: &mut Session, item: u64) {
+    s.send(C::InventoryWear(v1::InventoryWear { item_id: item, point: AttachPoint::Head as i32 }))
+        .await;
+}
+
+/// The reply to an item script request: the source, or the error.
+async fn script_reply(s: &mut Session, seq: u32) -> Result<String, v1::Error> {
+    let msg = s
+        .recv_where("InventoryScript or Error", |m| {
+            m.reply_to == seq && matches!(m.body, Some(S::InventoryScript(_) | S::Error(_)))
+        })
+        .await;
+    match msg.body {
+        Some(S::InventoryScript(x)) => Ok(x.source),
+        Some(S::Error(e)) => Err(e),
+        _ => unreachable!(),
+    }
+}
+
+async fn get_item_script(s: &mut Session, item: u64) -> Result<String, v1::Error> {
+    let seq = s.send(C::InventoryScriptGet(v1::InventoryScriptGet { item_id: item })).await;
+    script_reply(s, seq).await
+}
+
+async fn set_item_script(s: &mut Session, item: u64, source: &str) -> Result<String, v1::Error> {
+    let seq = s
+        .send(C::InventoryScriptSet(v1::InventoryScriptSet {
+            item_id: item,
+            source: source.to_owned(),
+        }))
+        .await;
+    script_reply(s, seq).await
+}
+
+#[tokio::test]
+async fn a_worn_script_hears_wear_touch_and_take_off() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "wearer").await;
+    let mut b = join(&server, "friend").await;
+    let object = scripted_box(&mut a, HAT).await;
+    let item = take(&mut a, object).await;
+    assert!(item.has_script && item.run_while_worn && !item.touchable);
+    assert_eq!(get_item_script(&mut a, item.id).await.unwrap(), HAT);
+
+    wear(&mut a, item.id).await;
+    // The script handles touch, so the worn item is touchable for all, as
+    // soon as it is loaded; on_wear runs at the next tick.
+    b.recv_where("touchable", |m| match &m.body {
+        Some(S::AvatarWorn(w)) => w.items.iter().any(|i| i.id == item.id && i.touchable),
+        _ => false,
+    })
+    .await;
+    let entry = hear(&mut b, "worn by wearer 1").await;
+    assert_eq!(entry.sender_object_id, item.id);
+    let seq = b.send(C::ObjectTouch(v1::ObjectTouch { object_id: item.id })).await;
+    b.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+    hear(&mut a, "touched by friend").await;
+
+    // A script says at most two lines a second.
+    a.collect(Duration::from_millis(1100)).await;
+    a.send(C::InventoryTakeOff(v1::InventoryTakeOff { item_id: item.id })).await;
+    hear(&mut b, "off wearer").await;
+    // Taken off, it is not touchable any more.
+    let seq = b.send(C::ObjectTouch(v1::ObjectTouch { object_id: item.id })).await;
+    let (reply_to, e) = b.error().await;
+    assert_eq!(reply_to, seq);
+    assert_ne!(code(&e), ErrorCode::Unspecified);
+
+    // Worn again, the script starts again with what it stored.
+    wear(&mut a, item.id).await;
+    hear(&mut b, "worn by wearer 2").await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn leaving_runs_on_take_off_and_keeps_what_it_stored() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "wearer").await;
+    let mut b = join(&server, "friend").await;
+    let object = scripted_box(&mut a, HAT).await;
+    let item = take(&mut a, object).await;
+    wear(&mut a, item.id).await;
+    hear(&mut b, "worn by wearer 1").await;
+    a.client.close().await;
+    // Its wearer is gone, so nobody hears it; but it ran and stored.
+    b.recv_where("AvatarLeft", |m| matches!(m.body, Some(S::AvatarLeft(_)))).await;
+    server.shutdown().await.unwrap();
+    let scripts = world.store().load_item_scripts().unwrap();
+    let stored = scripts.iter().find(|s| s.object == item.id).expect("the item keeps its script");
+    assert_eq!(stored.source, HAT);
+    assert!(stored.data.iter().any(|(k, _)| k == "off"), "{:?}", stored.data);
+    assert!(world.store().load_scripts().unwrap().is_empty(), "the object's script moved");
+}
+
+#[tokio::test]
+async fn scripts_of_items_in_the_inventory_do_not_run() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "owner").await;
+    let object = scripted_box(&mut a, "x = 1").await;
+    let item = take(&mut a, object).await;
+    assert_eq!(set_item_script(&mut a, item.id, CHATTY).await.unwrap(), CHATTY);
+    let heard = a.collect(Duration::from_millis(400)).await;
+    assert!(!heard.iter().any(|m| said(m).is_some()), "{heard:?}");
+    assert_eq!(get_item_script(&mut a, item.id).await.unwrap(), CHATTY);
+    // Switched off, it does not run when worn either.
+    let seq = a
+        .send(C::InventoryRunWhileWornSet(v1::InventoryRunWhileWornSet {
+            item_id: item.id,
+            run_while_worn: false,
+        }))
+        .await;
+    a.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+    wear(&mut a, item.id).await;
+    let heard = a.collect(Duration::from_millis(400)).await;
+    assert!(!heard.iter().any(|m| said(m).is_some()), "{heard:?}");
+    // Switched on while worn, it starts.
+    a.send(C::InventoryRunWhileWornSet(v1::InventoryRunWhileWornSet {
+        item_id: item.id,
+        run_while_worn: true,
+    }))
+    .await;
+    hear(&mut a, "started").await;
+    hear(&mut a, "tick").await;
+    // A worn item's script cannot be replaced.
+    let e = set_item_script(&mut a, item.id, "").await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::PermissionDenied);
+    assert!(e.message.contains("take it off first"), "{}", e.message);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_world_switch_keeps_worn_scripts_stopped() {
+    let world = TestWorld::with(|f| f.worn_scripts = false);
+    let server = world.start().await;
+    let mut a = join(&server, "owner").await;
+    let object = scripted_box(&mut a, CHATTY).await;
+    // The object's own script runs.
+    hear(&mut a, "started").await;
+    let item = take(&mut a, object).await;
+    assert!(item.has_script);
+    wear(&mut a, item.id).await;
+    let heard = a.collect(Duration::from_millis(400)).await;
+    assert!(!heard.iter().any(|m| said(m) == Some("started")), "{heard:?}");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn placing_an_item_gives_the_object_its_script_and_data() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "builder").await;
+    let counter = r#"
+        local n = store.get("n") or 0
+        function on_touch() n = n + 1 store.set("n", n) say("n=" .. n) end
+    "#;
+    let object = scripted_box(&mut a, counter).await;
+    let seq = a.send(C::ObjectTouch(v1::ObjectTouch { object_id: object })).await;
+    a.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+    hear(&mut a, "n=1").await;
+    let item = take(&mut a, object).await;
+    a.send(C::InventoryPlace(v1::InventoryPlace {
+        item_id: item.id,
+        position: Some(v(2.0, 0.5, 0.0)),
+    }))
+    .await;
+    let placed = a
+        .recv_where("touchable copy", |m| match &m.body {
+            Some(S::ObjectUpdated(u)) => u.object.as_ref().is_some_and(|o| o.touchable),
+            _ => false,
+        })
+        .await;
+    let Some(S::ObjectUpdated(u)) = placed.body else { unreachable!() };
+    let copy = u.object.unwrap().id;
+    let seq = a.send(C::ObjectTouch(v1::ObjectTouch { object_id: copy })).await;
+    a.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+    hear(&mut a, "n=2").await;
+    // The item keeps its own copy of the data.
+    assert_eq!(get_item_script(&mut a, item.id).await.unwrap(), counter);
+    server.shutdown().await.unwrap();
+    let items = world.store().load_item_scripts().unwrap();
+    let kept = items.iter().find(|s| s.object == item.id).unwrap();
+    assert_eq!(kept.data, vec![("n".to_owned(), tv_store::StoredValue::Number(1.0))]);
+}
+
+#[tokio::test]
+async fn item_scripts_survive_a_restart_and_belong_to_their_owner() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "owner").await;
+    let mut b = join(&server, "other").await;
+    let object = scripted_box(&mut a, HAT).await;
+    let item = take(&mut a, object).await;
+    let e = get_item_script(&mut b, item.id).await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::NotFound);
+    let long = "x".repeat(16 * 1024 + 1);
+    let e = set_item_script(&mut a, item.id, &long).await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::InvalidArgument);
+    let token = a.welcome.session_token.clone();
+    server.shutdown().await.unwrap();
+
+    let server = world.start().await;
+    let mut a = join_with(&server, tv_proto::Encoding::Json, with_token("owner", &token)).await;
+    a.send(C::InventoryRequest(v1::InventoryRequest {})).await;
+    let list = a.recv_where("list", |m| matches!(m.body, Some(S::InventoryList(_)))).await;
+    let Some(S::InventoryList(list)) = list.body else { unreachable!() };
+    let mine = list.items.iter().find(|i| i.id == item.id).expect("the item survives");
+    assert!(mine.has_script && mine.run_while_worn);
+    assert_eq!(get_item_script(&mut a, item.id).await.unwrap(), HAT);
+    // And it runs when worn.
+    wear(&mut a, item.id).await;
+    hear(&mut a, "worn by owner 1").await;
+    server.shutdown().await.unwrap();
+    let stored = world.store().load_item_scripts().unwrap();
+    assert!(stored.iter().any(|s| s.object == item.id && s.source == HAT));
+}

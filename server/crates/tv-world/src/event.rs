@@ -46,8 +46,8 @@ impl Event {
 }
 
 /// What happened. Variants up to `Kicked` map one-to-one to server messages
-/// of the protocol; the `User*`, `ObjectTouched`, `AvatarSat`, `AvatarStood`
-/// and `Script*` variants are
+/// of the protocol; the `User*`, `ObjectTouched`, `AvatarSat`, `AvatarStood`,
+/// `Script*`, `ItemScript*` and `WornScript*` variants are
 /// always addressed to [`Audience::Host`].
 ///
 /// In `ObjectUpdated`, `by` is 0 when the object's own script or the host
@@ -154,5 +154,44 @@ pub enum EventKind {
         object: EntityId,
         by: EntityId,
         source: String,
+    },
+    /// Host: the script of `from` (an object or an item) goes to `to` (an
+    /// item or an object), with a copy of what it stored. With `moved`,
+    /// `from` is leaving the world or the inventory and keeps neither;
+    /// otherwise it keeps both. Emitted when an object with a script is
+    /// taken, an item with a script placed, and such an item given as a copy:
+    /// after the events that create `to` and before those that remove `from`.
+    ScriptCopied {
+        from: EntityId,
+        to: EntityId,
+        moved: bool,
+    },
+    /// Host: `by` may read the script of the item `item`; send it to them.
+    ItemScriptRequested {
+        item: EntityId,
+        by: EntityId,
+    },
+    /// Host: `by` may set the script of the item `item`, which is not worn,
+    /// to `source` (empty removes it); store it and answer them.
+    ItemScriptSubmitted {
+        item: EntityId,
+        by: EntityId,
+        source: String,
+    },
+    /// Host: the script of the worn item `item` is to run: load it and tell
+    /// it `on_wear(wearer)`. Emitted when the item is worn, or its
+    /// `run_while_worn` is switched on while it is worn.
+    WornScriptStarted {
+        item: EntityId,
+        wearer: Box<Avatar>,
+    },
+    /// Host: the script of the worn item `item` is to stop: tell it
+    /// `on_take_off(wearer)` and unload it. Emitted when the item is taken
+    /// off or deleted while worn, its `run_while_worn` is switched off, or
+    /// the wearer leaves the world (`wearer` is then the avatar as it was
+    /// just before it left).
+    WornScriptStopped {
+        item: EntityId,
+        wearer: Box<Avatar>,
     },
 }

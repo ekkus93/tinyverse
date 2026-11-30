@@ -453,7 +453,10 @@ impl World {
             | C::InventoryWear(_)
             | C::InventoryTakeOff(_)
             | C::InventoryFit(_)
-            | C::InventorySetFlags(_) => {
+            | C::InventorySetFlags(_)
+            | C::InventoryScriptGet(_)
+            | C::InventoryScriptSet(_)
+            | C::InventoryRunWhileWornSet(_) => {
                 self.send(me, seq, err(ErrorCode::BadRequest, "inventories are not faked"));
             }
             C::ScriptSet(s) => {
@@ -757,6 +760,7 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 time_of_day: 12.0,
                 ground: String::new(),
                 scripts_enabled: !w.quirks.scripts_off,
+                worn_scripts: true,
             }),
             limits: Some(Limits {
                 max_message_bytes: 65536,

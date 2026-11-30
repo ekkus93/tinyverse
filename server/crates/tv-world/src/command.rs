@@ -99,8 +99,14 @@ pub enum Command {
     /// members are removed (`ObjectDeleted` to all); the actor receives `Ack`
     /// and [`crate::EventKind::InventoryUpdated`].
     ///
+    /// A member with a script takes it into the item (SPEC 19.6): the item's
+    /// `scripted` is set, the scripted member becomes the item's first spec,
+    /// and the host receives [`crate::EventKind::ScriptCopied`] (`moved`
+    /// true) before the `ObjectDeleted` events.
+    ///
     /// Errors: `NotFound`; `PermissionDenied` (nothing changes if any member
-    /// fails); `InvalidArgument` if a member has a script; `LimitExceeded` if
+    /// fails); `InvalidArgument` if two or more members have a script;
+    /// `LimitExceeded` if
     /// the inventory is full or the group has more than
     /// [`crate::Limits::max_item_objects`] objects.
     InventoryTake {
@@ -110,11 +116,16 @@ pub enum Command {
     /// `position`. Needs the builder role. The objects belong to the actor;
     /// two or more are linked under a new group. The item stays in the
     /// inventory. Events: `ObjectCreated` to all for each, and `Ack`.
+    /// An item with a script makes the first new object `scripted`, and the
+    /// host receives [`crate::EventKind::ScriptCopied`] from the item to that
+    /// object (`moved` when the item leaves the inventory), after the
+    /// `ObjectCreated` events and before `InventoryRemoved`.
     ///
     /// Errors: `NotFound` (no such item of the actor); `PermissionDenied`;
     /// `InvalidArgument`/`OutOfBounds` if any object would be invalid, in
     /// which case nothing is placed; `LimitExceeded` for
-    /// [`crate::Limits::max_objects`].
+    /// [`crate::Limits::max_objects`], or for
+    /// [`crate::Limits::max_scripted_objects`] if the item has a script.
     InventoryPlace {
         item_id: EntityId,
         position: Vec3,
@@ -139,7 +150,9 @@ pub enum Command {
     /// objects, name and flags). Otherwise the item moves: same id, the
     /// recipient owns it. Events: `Ack` to the actor; `InventoryUpdated` to
     /// the recipient (`Audience::Only` of `avatar_id`); `InventoryRemoved` to
-    /// the actor if the item moved.
+    /// the actor if the item moved. A copy of an item with a script gets the
+    /// script too: the host receives [`crate::EventKind::ScriptCopied`]
+    /// (`moved` false) before the recipient's `InventoryUpdated`.
     ///
     /// Errors: `NotFound` (no such item of the actor, or no such avatar);
     /// `InvalidArgument` (the recipient is the actor's own user);
@@ -161,17 +174,22 @@ pub enum Command {
     /// Wear an item of the actor's on `point` (SPEC 19.5). Any role. The item
     /// sits at the point's default place with the fit stored with it. Events:
     /// `Ack`, `InventoryUpdated` to the actor, and
-    /// [`crate::EventKind::AvatarWorn`] to all.
+    /// [`crate::EventKind::AvatarWorn`] to all. If the item's script is to
+    /// run (see [`crate::World::worn_script_runs`]), the host also receives
+    /// [`crate::EventKind::WornScriptStarted`].
     ///
     /// Errors: `NotFound` (no such item of the actor); `InvalidArgument` (the
-    /// item is already worn); `PermissionDenied` (the point is taken);
-    /// `LimitExceeded` ([`crate::Limits::max_worn_items`] reached).
+    /// item is already worn, or the point is taken); `LimitExceeded`
+    /// ([`crate::Limits::max_worn_items`] reached, or the script would run
+    /// and [`crate::Limits::max_scripted_objects`] scripts already do).
     InventoryWear {
         item_id: EntityId,
         point: crate::AttachPoint,
     },
     /// Take off an item the actor wears; it stays in the inventory. Events as
-    /// for `InventoryWear`. Errors: `NotFound` (not the actor's, or not worn).
+    /// for `InventoryWear`; a running script ends with
+    /// [`crate::EventKind::WornScriptStopped`] for the host. Errors:
+    /// `NotFound` (not the actor's, or not worn).
     InventoryTakeOff {
         item_id: EntityId,
     },
@@ -187,6 +205,43 @@ pub enum Command {
         rotation: Quat,
         scale: Vec3,
     },
+    /// Read the script of an item of the actor's (SPEC 19.6). Unless the
+    /// actor is the item's creator, the modify flag must be on. The only
+    /// event is [`crate::EventKind::ItemScriptRequested`] for the host,
+    /// which holds the source and answers the actor.
+    ///
+    /// Errors: `NotFound` (no such item of the actor); `PermissionDenied`.
+    InventoryScriptGet {
+        item_id: EntityId,
+    },
+    /// Give an item of the actor's a script, replace it, or (empty `source`)
+    /// remove it. Permission as for `InventoryScriptGet`. The only event is
+    /// [`crate::EventKind::ItemScriptSubmitted`] for the host, which stores
+    /// the source, answers the actor and reports whether the item has a
+    /// script with [`crate::World::set_script_flags`].
+    ///
+    /// Errors: `NotFound`; `PermissionDenied` ("take it off first" while
+    /// worn, or modify off); `ScriptsDisabled`; `InvalidArgument` if `source`
+    /// is longer than [`crate::Limits::max_script_bytes`].
+    InventoryScriptSet {
+        item_id: EntityId,
+        source: String,
+    },
+    /// Set whether an item's script runs while worn
+    /// ([`crate::InventoryItem::run_while_worn`]). Permission as for
+    /// `InventoryScriptGet`. Events: `Ack`, `InventoryUpdated` to the actor,
+    /// `AvatarWorn` to all if the item is worn, and
+    /// [`crate::EventKind::WornScriptStarted`] or
+    /// [`crate::EventKind::WornScriptStopped`] if that starts or stops its
+    /// script.
+    ///
+    /// Errors: `NotFound`; `PermissionDenied`; `LimitExceeded` if the script
+    /// would start and [`crate::Limits::max_scripted_objects`] scripts
+    /// already run.
+    InventoryRunWhileWornSet {
+        item_id: EntityId,
+        run_while_worn: bool,
+    },
     /// Touch an object, as a click does. Any role. The actor receives `Ack`
     /// and the host receives [`crate::EventKind::ObjectTouched`], which it
     /// passes to the object's script.
@@ -196,6 +251,10 @@ pub enum Command {
     /// distance is measured from the avatar's position to the object's
     /// centre, less half the object's largest scale component (never below
     /// zero), and must not exceed [`crate::Limits::touch_radius`].
+    ///
+    /// `id` may also be a worn item that is touchable
+    /// ([`crate::InventoryItem::touchable`]); the distance is then from the
+    /// actor to the wearer, and the host event carries the item's id.
     ObjectTouch {
         id: EntityId,
     },
