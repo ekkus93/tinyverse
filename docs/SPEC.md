@@ -976,3 +976,45 @@ inventory panel, linking in build mode, drawing and fitting worn items) and
 the agent tools. All three frozen contracts change, so each step starts with
 the coordinator changing them.
 
+## 20. Camera controls on screen
+
+Status: proposed on 2026-11-30, not built. Planned as milestone M13 in
+`docs/TODO.md`.
+
+### 20.1 Why
+
+The camera is turned by dragging with the right mouse button and zoomed with
+the scroll wheel. On a touchpad both are awkward, and nothing puts the view
+back where it started.
+
+### 20.2 The camera pad
+
+- A small pad in a corner of the screen, clear of the chat and the hint
+  line: four arrows that turn the view left and right and tilt it up and
+  down, a plus and a minus that zoom, and a reset button in the middle.
+- Arrows and zoom act while they are held, at a steady rate (about 90
+  degrees a second for turning), and a single click nudges by one step. All
+  of it works with the left button alone.
+- Reset puts the camera behind the avatar at the default tilt and distance,
+  the view a new session starts with, with a short ease so the jump is not
+  jarring.
+- The pad respects the same limits as the mouse (tilt range, zoom from first
+  person out to the maximum distance) and is inactive where the mouse
+  controls are (while typing, in menus).
+- It is shown by default. A setting hides it, for players with a mouse who
+  do not want it.
+
+### 20.3 Keys
+
+The same actions on the keyboard, so neither a mouse nor the pad is needed:
+turn left and right, tilt up and down, zoom in and out, reset. Proposed: Q
+and E turn, Page Up and Page Down tilt, plus and minus zoom, Home resets;
+the builder checks them against the keys already taken (build mode has its
+own). Ignored while typing. The hint line names the reset key.
+
+### 20.4 What changes where
+
+The client only: `Avatar` (`OrbitCamera` gains held-rate turning and zooming
+and a reset), `UI` (the pad, the setting), `Bootstrap` (the glue). No
+protocol or server change.
+

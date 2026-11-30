@@ -328,6 +328,13 @@ SPEC 19. Each step is useful on its own and starts with the coordinator changing
 - [ ] **M12.E Scripts on worn items** — worn scripts run, the per-item and per-world settings, `on_wear` and `on_take_off`.
 - [ ] **M12.F Integration** (coordinator).
 
+## Milestone M13: camera controls on screen (proposed 2026-11-30)
+
+SPEC 20. Client only, no contract changes; independent of M12.
+
+- [ ] **M13.A Camera pad and keys** — C#; owns `OrbitCamera` in `Avatar`, a new pad in `UI/Hud`, the settings entry, and the glue in `Bootstrap`. Done when both Unity suites pass and screenshots show the pad, a view turned and zoomed with it, and the view after reset.
+- [ ] **M13.B Integration** (coordinator) — merged, checks pass, player rebuilt, tried on a touchpad by the user.
+
 ## Decisions
 
 - [x] Avatar style: realistic people (SPEC 5.2)
