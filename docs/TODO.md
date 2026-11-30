@@ -326,7 +326,7 @@ M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`
 SPEC 19. Each step is useful on its own and starts with the coordinator changing the protocol and the `tv-world` types. Not started. Decided 2026-11-30: copy, transfer and modify flags, all allowed by default; no money.
 
 - [ ] **M12.A Linked objects** — objects linked into a group that is selected, moved, duplicated and deleted as a whole.
-- [ ] **M12.B Inventory** — per-user items on the server; take, place, rename, delete; an inventory panel in the client; agent tools.
+- [x] **M12.B Inventory** — per-user items on the server; take, place, rename, delete; an inventory panel in the client; agent tools.
 - [ ] **M12.C Permissions and giving** — creator and owner on items; the copy, transfer and modify flags; giving an item to another user.
 - [ ] **M12.D Wearing** — attachment points, fitting, worn items sent with the avatar and drawn by every client.
 - [ ] **M12.E Scripts on worn items** — worn scripts run, the per-item and per-world settings, `on_wear` and `on_take_off`.
