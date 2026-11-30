@@ -188,6 +188,10 @@ message AvatarInfo {
   Role role = 5;
   Appearance appearance = 6;
   AvatarTransform transform = 7;
+  // The items it wears (SPEC 19.5), at most Limits.max_worn_items, each with
+  // worn_at and its fit. Empty when it wears nothing. Changes arrive as
+  // AvatarWorn.
+  repeated InventoryItem worn = 8;
 }
 
 // The editable properties of a primitive object.
@@ -260,6 +264,29 @@ message InventoryItem {
   // Modify: the owner may rename the item, and objects placed from it belong
   // to the placer. Without it they belong to the creator.
   bool modify = 8;
+  // Where it is worn (SPEC 19.5); ATTACH_POINT_UNSPECIFIED when it is not.
+  // Worn state exists only while its owner is in the world and is not stored.
+  AttachPoint worn_at = 9;
+  // How the wearer fitted it on the point, relative to the point's default
+  // place and kept with the item, also when it is not worn. Each axis of
+  // fit_position is within +-1.0 m; fit_rotation is normalised (all-zero
+  // means no rotation); each axis of fit_scale is within
+  // Limits.min_scale..max_scale. A new item has no offset, no rotation and
+  // scale 1,1,1; an unset fit_scale also reads as 1,1,1.
+  Vec3 fit_position = 10;
+  Quat fit_rotation = 11;
+  Vec3 fit_scale = 12;
+}
+
+// A place on an avatar's body where an item can be worn (SPEC 19.5). One item
+// per point.
+enum AttachPoint {
+  ATTACH_POINT_UNSPECIFIED = 0;
+  ATTACH_POINT_HEAD = 1;
+  ATTACH_POINT_LEFT_HAND = 2;
+  ATTACH_POINT_RIGHT_HAND = 3;
+  ATTACH_POINT_BACK = 4;
+  ATTACH_POINT_CHEST = 5;
 }
 
 // One line of chat.
@@ -330,4 +357,6 @@ message Limits {
   uint32 max_inventory_items = 16;
   // Most objects in one inventory item.
   uint32 max_item_objects = 17;
+  // Most items one avatar may wear at once (SPEC 19.5).
+  uint32 max_worn_items = 18;
 }

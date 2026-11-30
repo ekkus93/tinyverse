@@ -155,6 +155,7 @@ pub fn avatar(id: u64, name: &str, pos: Vec3) -> AvatarInfo {
         kind: ClientKind::Human as i32,
         role: Role::Builder as i32,
         appearance: None,
+        worn: vec![],
         transform: Some(AvatarTransform { position: Some(pos), ..Default::default() }),
     }
 }
@@ -178,6 +179,7 @@ pub fn limits() -> Limits {
         max_scripted_objects: 200,
         max_inventory_items: 200,
         max_item_objects: 16,
+        max_worn_items: 5,
     }
 }
 

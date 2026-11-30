@@ -184,6 +184,10 @@ mod tests {
             copy: true,
             transfer: true,
             modify: true,
+            worn_at: None,
+            fit_position: Default::default(),
+            fit_rotation: tv_world::Quat::IDENTITY,
+            fit_scale: tv_world::Vec3::ONE,
         };
         d.note_all(&[
             ev(EventKind::InventoryUpdated(item(4))),
@@ -214,6 +218,10 @@ mod tests {
             copy: false,
             transfer: true,
             modify: false,
+            worn_at: None,
+            fit_position: Default::default(),
+            fit_rotation: tv_world::Quat::IDENTITY,
+            fit_scale: tv_world::Vec3::ONE,
         };
         d.note_all(&[
             ev(EventKind::InventoryRemoved { id: 4 }),

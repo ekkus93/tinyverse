@@ -450,6 +450,9 @@ impl World {
             | C::InventoryRename(_)
             | C::InventoryDelete(_)
             | C::InventoryGive(_)
+            | C::InventoryWear(_)
+            | C::InventoryTakeOff(_)
+            | C::InventoryFit(_)
             | C::InventorySetFlags(_) => {
                 self.send(me, seq, err(ErrorCode::BadRequest, "inventories are not faked"));
             }
@@ -727,6 +730,7 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
             kind: h.kind,
             role: if owner { Role::Owner as i32 } else { Role::Builder as i32 },
             appearance: h.appearance,
+            worn: vec![],
             transform: Some(AvatarTransform {
                 position: Some(Vec3::default()),
                 yaw: 0.0,
@@ -772,6 +776,7 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 max_scripted_objects: 200,
                 max_inventory_items: 200,
                 max_item_objects: 16,
+                max_worn_items: 5,
             }),
             tick_rate_hz: 20,
             server_time_ms: now_ms(),

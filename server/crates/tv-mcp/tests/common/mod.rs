@@ -102,6 +102,7 @@ impl Default for Script {
             kind: ClientKind::Agent as i32,
             role: Role::Builder as i32,
             appearance: None,
+            worn: vec![],
             transform: Some(transform(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0))),
         };
         let ada = AvatarInfo {
@@ -111,6 +112,7 @@ impl Default for Script {
             kind: ClientKind::Human as i32,
             role: Role::Owner as i32,
             appearance: None,
+            worn: vec![],
             transform: Some(transform(v(3.0, 0.0, 4.0), v(0.0, 0.0, 0.0))),
         };
         Script {
@@ -150,6 +152,7 @@ impl Default for Script {
                     max_scripted_objects: 200,
                     max_inventory_items: 200,
                     max_item_objects: 16,
+                    max_worn_items: 5,
                 }),
                 tick_rate_hz: 20,
                 server_time_ms: 1_795_000_000_000,

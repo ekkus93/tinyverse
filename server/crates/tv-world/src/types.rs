@@ -169,6 +169,9 @@ pub struct Avatar {
     pub role: Role,
     pub appearance: Appearance,
     pub transform: AvatarTransform,
+    /// The items the avatar wears (SPEC 19.5), in ascending id order, each
+    /// with `worn_at` set. Empty when it joins: worn state is not stored.
+    pub worn: Vec<InventoryItem>,
 }
 
 /// The editable properties of a primitive object.
@@ -270,6 +273,26 @@ pub struct InventoryItem {
     /// Modify flag: the owner may rename the item; objects placed from it
     /// belong to the placer, not to the creator.
     pub modify: bool,
+    /// Where the item is worn (SPEC 19.5), or `None`. Exists only while the
+    /// owner is in the world; the host does not store it.
+    pub worn_at: Option<AttachPoint>,
+    /// The wearer's fit on the attachment point, kept with the item: a
+    /// position offset in metres (each axis within
+    /// [`Limits::max_fit_offset`]), a normalised rotation and a scale (each
+    /// axis within [`Limits::min_scale`]..=[`Limits::max_scale`]).
+    pub fit_position: Vec3,
+    pub fit_rotation: Quat,
+    pub fit_scale: Vec3,
+}
+
+/// A place on an avatar's body where an item can be worn (SPEC 19.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AttachPoint {
+    Head,
+    LeftHand,
+    RightHand,
+    Back,
+    Chest,
 }
 
 /// A partial change to an object. `None` leaves the property as it is.
@@ -370,6 +393,10 @@ pub struct Limits {
     pub max_inventory_items: usize,
     /// Most objects in one inventory item.
     pub max_item_objects: usize,
+    /// Most items one avatar may wear at once (SPEC 19.5).
+    pub max_worn_items: usize,
+    /// Largest fit offset of a worn item, per axis, in metres.
+    pub max_fit_offset: f32,
 }
 
 impl Default for Limits {
@@ -395,6 +422,8 @@ impl Default for Limits {
             touch_radius: 10.0,
             max_inventory_items: 200,
             max_item_objects: 16,
+            max_worn_items: 5,
+            max_fit_offset: 1.0,
         }
     }
 }

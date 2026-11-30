@@ -151,6 +151,7 @@ impl World {
                 animation: "idle".to_owned(),
                 seated_on: None,
             },
+            worn: Vec::new(),
         };
         events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarJoined(avatar.clone())));
         let allowance = Allowance::fresh(&self.config.limits, avatar.transform.move_mode, now_ms);
@@ -218,6 +219,11 @@ impl World {
             Command::InventoryDelete { item_id } => self.inventory_delete(actor, item_id),
             Command::InventoryGive { item_id, avatar_id } => {
                 self.inventory_give(actor, item_id, avatar_id)
+            }
+            Command::InventoryWear { item_id, point } => self.inventory_wear(actor, item_id, point),
+            Command::InventoryTakeOff { item_id } => self.inventory_take_off(actor, item_id),
+            Command::InventoryFit { item_id, position, rotation, scale } => {
+                self.inventory_fit(actor, item_id, position, rotation, scale)
             }
             Command::InventorySetFlags { item_id, copy, transfer, modify } => {
                 self.inventory_set_flags(actor, item_id, copy, transfer, modify)
@@ -379,6 +385,7 @@ impl World {
     /// it was kicked; everyone else always hears `AvatarLeft`.
     fn remove_avatar(&mut self, id: EntityId, kicked: Option<String>) -> Vec<Event> {
         let stood = self.unseat(id);
+        let unworn = self.clear_worn(id);
         if self.avatars.remove(&id).is_none() {
             return Vec::new();
         }
@@ -386,6 +393,7 @@ impl World {
         if let Some(reason) = kicked {
             events.push(Event::new(Audience::Only(id), EventKind::Kicked { reason }));
         }
+        events.extend(unworn);
         events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarLeft { id }));
         events.extend(stood);
         events

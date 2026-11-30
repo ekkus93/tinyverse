@@ -1,6 +1,6 @@
 //! What an avatar can ask the world to do.
 
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
 use crate::types::{
     Appearance, AvatarTransform, ChatChannel, ClientKind, EntityId, MoveMode, ObjectPatch,
@@ -157,6 +157,35 @@ pub enum Command {
         copy: bool,
         transfer: bool,
         modify: bool,
+    },
+    /// Wear an item of the actor's on `point` (SPEC 19.5). Any role. The item
+    /// sits at the point's default place with the fit stored with it. Events:
+    /// `Ack`, `InventoryUpdated` to the actor, and
+    /// [`crate::EventKind::AvatarWorn`] to all.
+    ///
+    /// Errors: `NotFound` (no such item of the actor); `InvalidArgument` (the
+    /// item is already worn); `PermissionDenied` (the point is taken);
+    /// `LimitExceeded` ([`crate::Limits::max_worn_items`] reached).
+    InventoryWear {
+        item_id: EntityId,
+        point: crate::AttachPoint,
+    },
+    /// Take off an item the actor wears; it stays in the inventory. Events as
+    /// for `InventoryWear`. Errors: `NotFound` (not the actor's, or not worn).
+    InventoryTakeOff {
+        item_id: EntityId,
+    },
+    /// Fit a worn item of the actor's: `position` per axis within
+    /// [`crate::Limits::max_fit_offset`], `rotation` (all-zero means none;
+    /// otherwise normalised), `scale` per axis within
+    /// [`crate::Limits::min_scale`]..=[`crate::Limits::max_scale`]. Events as
+    /// for `InventoryWear`. Errors: `NotFound` (not the actor's, or not
+    /// worn); `InvalidArgument` (not finite or out of range).
+    InventoryFit {
+        item_id: EntityId,
+        position: Vec3,
+        rotation: Quat,
+        scale: Vec3,
     },
     /// Touch an object, as a click does. Any role. The actor receives `Ack`
     /// and the host receives [`crate::EventKind::ObjectTouched`], which it

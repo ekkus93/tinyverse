@@ -1241,7 +1241,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 7".to_owned()));
+    assert!(before.contains(&"user_version 8".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1473,6 +1473,10 @@ fn item(id: EntityId, owner: &str, objects: usize) -> InventoryItem {
         copy: true,
         transfer: true,
         modify: true,
+        worn_at: None,
+        fit_position: Vec3::ZERO,
+        fit_rotation: Quat::IDENTITY,
+        fit_scale: Vec3::ONE,
         name: format!("item {id}"),
         objects: (0..objects)
             .map(|i| ObjectSpec {
@@ -1540,6 +1544,50 @@ fn item_flags_and_owner_round_trip_and_update() {
 }
 
 #[test]
+fn item_fit_round_trips_and_worn_state_is_not_stored() {
+    let (_dir, path) = temp_db();
+    let mut a = item(5, "alice", 1);
+    a.fit_position = Vec3::new(0.25, -0.5, 1.0);
+    a.fit_rotation = Quat::from_rotation_y(0.7);
+    a.fit_scale = Vec3::new(0.5, 2.0, 1.5);
+    a.worn_at = Some(tv_world::AttachPoint::Head);
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_world(&[], &[], std::slice::from_ref(&a), &[], 7).unwrap();
+        // The fit is updated in place.
+        a.fit_position = Vec3::new(0.0, 0.1, 0.2);
+        store.save_world(&[], &[], std::slice::from_ref(&a), &[], 7).unwrap();
+    }
+    let loaded = Store::open(&path).unwrap().load_world().unwrap().inventories;
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].worn_at, None);
+    assert_eq!(loaded[0], InventoryItem { worn_at: None, ..a });
+}
+
+#[test]
+fn migration_8_gives_existing_items_an_identity_fit() {
+    let (_dir, path) = temp_db();
+    {
+        let mut conn = raw(&path);
+        schema::migrate(&mut conn, &schema::MIGRATIONS[..7]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO inventory_items (id, owner, creator, name) VALUES (5, 'a', 'b', 'old');
+             INSERT INTO inventory_objects VALUES (5, 0, 'b', 'o', 'box', 0,0,0, 0,0,0,1, 1,1,1,
+                 1,1,1,1, 'matte', 1, 0, '', 0, 0, 0);",
+        )
+        .unwrap();
+    }
+    assert_eq!(user_version(&path), 7);
+    let loaded = Store::open(&path).unwrap().load_world().unwrap();
+    assert_eq!(user_version(&path), 8);
+    let it = &loaded.inventories[0];
+    assert_eq!(it.fit_position, Vec3::ZERO);
+    assert_eq!(it.fit_rotation, Quat::IDENTITY);
+    assert_eq!(it.fit_scale, Vec3::ONE);
+    assert_eq!(it.worn_at, None);
+}
+
+#[test]
 fn migration_7_gives_existing_items_all_flags() {
     let (_dir, path) = temp_db();
     {
@@ -1554,7 +1602,7 @@ fn migration_7_gives_existing_items_all_flags() {
     }
     assert_eq!(user_version(&path), 6);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 7);
+    assert_eq!(user_version(&path), 8);
     let it = &loaded.inventories[0];
     assert_eq!(it.name, "old");
     assert!(it.copy && it.transfer && it.modify);
@@ -1591,7 +1639,7 @@ fn a_version_5_file_is_migrated_and_gets_empty_inventories() {
     }
     assert_eq!(user_version(&path), 5);
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 7);
+    assert_eq!(user_version(&path), 8);
     assert!(store.load_world().unwrap().inventories.is_empty());
     store.save_world(&[], &[], &[item(1, "a", 2)], &[], 2).unwrap();
     assert_eq!(store.load_world().unwrap().inventories.len(), 1);

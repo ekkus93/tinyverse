@@ -102,6 +102,13 @@ pub enum EventKind {
     InventoryRemoved {
         id: EntityId,
     },
+    /// What an avatar wears changed (SPEC 19.5): the avatar's full worn list,
+    /// each item with its objects, point and fit. Audience `All`. Not
+    /// persisted.
+    AvatarWorn {
+        avatar: EntityId,
+        items: Vec<InventoryItem>,
+    },
     /// Host: refuse this user from now on.
     UserBanned {
         user_id: UserId,

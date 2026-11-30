@@ -11,6 +11,7 @@ mod perf;
 mod presence;
 mod scripting;
 mod sitting;
+mod wearing;
 
 use glam::{Quat, Vec3};
 

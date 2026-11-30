@@ -35,6 +35,7 @@ message ServerMessage {
     InventoryList inventory_list = 28;
     InventoryUpdated inventory_updated = 29;
     InventoryRemoved inventory_removed = 30;
+    AvatarWorn avatar_worn = 31;
   }
 }
 
@@ -215,4 +216,14 @@ message InventoryUpdated {
 // copy flag off). Sent to the owner only.
 message InventoryRemoved {
   uint64 item_id = 1;
+}
+
+// What an avatar wears changed (SPEC 19.5): worn, taken off, fitted, renamed,
+// deleted, or the avatar left. Sent to everyone, the avatar itself included.
+// Carries the avatar's full worn list, at most Limits.max_worn_items items, each
+// with its objects, worn_at and fit; empty when it wears nothing. Replaces
+// AvatarInfo.worn.
+message AvatarWorn {
+  uint64 avatar_id = 1;
+  repeated InventoryItem items = 2;
 }

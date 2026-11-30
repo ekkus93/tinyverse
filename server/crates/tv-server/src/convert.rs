@@ -125,6 +125,9 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::InventoryDelete(_) => MessageType::InventoryDelete,
         C::InventoryGive(_) => MessageType::InventoryGive,
         C::InventorySetFlags(_) => MessageType::InventorySetFlags,
+        C::InventoryWear(_) => MessageType::InventoryWear,
+        C::InventoryTakeOff(_) => MessageType::InventoryTakeOff,
+        C::InventoryFit(_) => MessageType::InventoryFit,
     })
 }
 
@@ -195,6 +198,28 @@ pub fn move_mode_from(value: i32, field: &str) -> Result<w::MoveMode, Refusal> {
         Ok(v1::MoveMode::Run) => Ok(w::MoveMode::Run),
         Ok(v1::MoveMode::Fly) => Ok(w::MoveMode::Fly),
         Err(_) => Err(unknown_enum(field, "MoveMode", value)),
+    }
+}
+
+pub fn attach_point_from(value: i32, field: &str) -> Result<w::AttachPoint, Refusal> {
+    match v1::AttachPoint::try_from(value) {
+        Ok(v1::AttachPoint::Head) => Ok(w::AttachPoint::Head),
+        Ok(v1::AttachPoint::LeftHand) => Ok(w::AttachPoint::LeftHand),
+        Ok(v1::AttachPoint::RightHand) => Ok(w::AttachPoint::RightHand),
+        Ok(v1::AttachPoint::Back) => Ok(w::AttachPoint::Back),
+        Ok(v1::AttachPoint::Chest) => Ok(w::AttachPoint::Chest),
+        Ok(v1::AttachPoint::Unspecified) => Err(Refusal::missing(field)),
+        Err(_) => Err(unknown_enum(field, "AttachPoint", value)),
+    }
+}
+
+fn attach_point_to(point: w::AttachPoint) -> v1::AttachPoint {
+    match point {
+        w::AttachPoint::Head => v1::AttachPoint::Head,
+        w::AttachPoint::LeftHand => v1::AttachPoint::LeftHand,
+        w::AttachPoint::RightHand => v1::AttachPoint::RightHand,
+        w::AttachPoint::Back => v1::AttachPoint::Back,
+        w::AttachPoint::Chest => v1::AttachPoint::Chest,
     }
 }
 
@@ -355,6 +380,18 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
             transfer: f.transfer,
             modify: f.modify,
         },
+        C::InventoryWear(x) => Command::InventoryWear {
+            item_id: x.item_id,
+            point: attach_point_from(x.point, "inventory_wear.point")?,
+        },
+        C::InventoryTakeOff(x) => Command::InventoryTakeOff { item_id: x.item_id },
+        C::InventoryFit(x) => Command::InventoryFit {
+            item_id: x.item_id,
+            position: x.position.as_ref().map_or(w::Vec3::ZERO, vec3_from),
+            rotation: x.rotation.as_ref().map_or(w::Quat::IDENTITY, quat_from),
+            // An unset scale is 1, 1, 1; an explicit zero is out of range.
+            scale: x.scale.as_ref().map_or(w::Vec3::ONE, vec3_from),
+        },
         C::Observe(o) => Command::Observe { radius: o.radius },
         C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
         C::Sit(s) => Command::Sit { id: s.object_id },
@@ -495,6 +532,7 @@ pub fn avatar_to(a: &w::Avatar) -> v1::AvatarInfo {
         role: role_to(a.role) as i32,
         appearance: Some(appearance_to(&a.appearance)),
         transform: Some(transform_to(&a.transform)),
+        worn: a.worn.iter().map(item_to).collect(),
     }
 }
 
@@ -536,6 +574,10 @@ pub fn item_to(i: &w::InventoryItem) -> v1::InventoryItem {
         copy: i.copy,
         transfer: i.transfer,
         modify: i.modify,
+        worn_at: i.worn_at.map_or(v1::AttachPoint::Unspecified, attach_point_to) as i32,
+        fit_position: Some(vec3_to(i.fit_position)),
+        fit_rotation: Some(quat_to(i.fit_rotation)),
+        fit_scale: Some(vec3_to(i.fit_scale)),
     }
 }
 
@@ -618,6 +660,7 @@ pub fn limits_to(c: &WorldConfig) -> v1::Limits {
         max_scripted_objects: clamp_u32(l.max_scripted_objects),
         max_inventory_items: clamp_u32(l.max_inventory_items),
         max_item_objects: clamp_u32(l.max_item_objects),
+        max_worn_items: clamp_u32(l.max_worn_items),
     }
 }
 
@@ -766,6 +809,10 @@ pub fn event_body(kind: &EventKind, now_ms: i64) -> Option<S> {
         EventKind::InventoryRemoved { id } => {
             S::InventoryRemoved(v1::InventoryRemoved { item_id: *id })
         }
+        EventKind::AvatarWorn { avatar, items } => S::AvatarWorn(v1::AvatarWorn {
+            avatar_id: *avatar,
+            items: items.iter().map(item_to).collect(),
+        }),
         EventKind::ObjectDeleted { id, by } => {
             S::ObjectDeleted(v1::ObjectDeleted { id: *id, by_avatar_id: *by })
         }
@@ -808,6 +855,7 @@ mod tests {
                 animation: "run".into(),
                 seated_on: None,
             },
+            worn: Vec::new(),
         }
     }
 
@@ -1160,6 +1208,9 @@ mod tests {
         );
         for (body, want) in [
             (C::InventoryGive(Default::default()), MessageType::InventoryGive),
+            (C::InventoryWear(Default::default()), MessageType::InventoryWear),
+            (C::InventoryTakeOff(Default::default()), MessageType::InventoryTakeOff),
+            (C::InventoryFit(Default::default()), MessageType::InventoryFit),
             (C::InventorySetFlags(Default::default()), MessageType::InventorySetFlags),
             (C::InventoryRequest(Default::default()), MessageType::InventoryRequest),
             (C::InventoryTake(Default::default()), MessageType::InventoryTake),
@@ -1179,6 +1230,10 @@ mod tests {
             copy: true,
             transfer: false,
             modify: true,
+            worn_at: Some(w::AttachPoint::Back),
+            fit_position: w::Vec3::new(0.5, -0.25, 0.0),
+            fit_rotation: w::Quat::from_rotation_y(0.5),
+            fit_scale: w::Vec3::new(2.0, 2.0, 2.0),
         };
         let S::InventoryUpdated(u) =
             event_body(&EventKind::InventoryUpdated(item.clone()), 0).unwrap()
@@ -1189,14 +1244,25 @@ mod tests {
         assert_eq!((got.id, got.owner_id.as_str(), got.creator_id.as_str()), (8, "o", "c"));
         assert_eq!(got.objects.len(), 1);
         assert_eq!((got.copy, got.transfer, got.modify), (true, false, true));
+        assert_eq!(got.worn_at, v1::AttachPoint::Back as i32);
+        assert_eq!(got.fit_position, Some(v1::Vec3 { x: 0.5, y: -0.25, z: 0.0 }));
+        assert_eq!(got.fit_scale, Some(v1::Vec3 { x: 2.0, y: 2.0, z: 2.0 }));
+        assert!(got.fit_rotation.is_some());
         assert!(matches!(
             event_body(&EventKind::InventoryRemoved { id: 8 }, 0),
             Some(S::InventoryRemoved(v1::InventoryRemoved { item_id: 8 }))
         ));
         assert!(matches!(
-            event_body(&EventKind::InventoryList(vec![item]), 0),
+            event_body(&EventKind::InventoryList(vec![item.clone()]), 0),
             Some(S::InventoryList(l)) if l.items.len() == 1
         ));
+        let worn = EventKind::AvatarWorn { avatar: 3, items: vec![item.clone()] };
+        let Some(S::AvatarWorn(m)) = event_body(&worn, 0) else { panic!() };
+        assert_eq!((m.avatar_id, m.items.len()), (3, 1));
+        let mut wearer = avatar(3);
+        wearer.worn = vec![item.clone()];
+        assert_eq!(avatar_to(&wearer).worn.len(), 1);
+        assert_eq!(limits_to(&WorldConfig::default()).max_worn_items, 5);
         let limits = limits_to(&WorldConfig::default());
         assert_eq!((limits.max_inventory_items, limits.max_item_objects), (200, 16));
     }
