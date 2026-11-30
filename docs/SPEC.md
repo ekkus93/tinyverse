@@ -976,7 +976,7 @@ inventory panel, linking in build mode, drawing and fitting worn items) and
 the agent tools. All three frozen contracts change, so each step starts with
 the coordinator changing them.
 
-## 20. Camera controls on screen
+## 20. Camera controls on screen: the view cube
 
 Status: proposed on 2026-11-30, not built. Planned as milestone M13 in
 `docs/TODO.md`.
@@ -987,26 +987,37 @@ The camera is turned by dragging with the right mouse button and zoomed with
 the scroll wheel. On a touchpad both are awkward, and nothing puts the view
 back where it started.
 
-### 20.2 The camera pad
+### 20.2 The view cube
 
-- A small pad in a corner of the screen, clear of the chat and the hint
-  line: four arrows that turn the view left and right and tilt it up and
-  down, a plus and a minus that zoom, and a reset button in the middle.
-- Arrows and zoom act while they are held, at a steady rate (about 90
-  degrees a second for turning), and a single click nudges by one step. All
-  of it works with the left button alone.
+A view cube as in CAD programs (Fusion 360, SolidWorks), in a top corner of
+the screen clear of the status bar and panels, with a few buttons beside it.
+
+- The cube is a small 3D cube that always shows how the camera is turned: it
+  rotates as the view does. Its side faces are labelled with the compass
+  directions of the world (N, E, S, W; north is +Z) and its upper face Top,
+  so it also works as a compass.
+- Dragging the cube with the left button turns and tilts the view, the same
+  as a right-button drag in the world. This is the touchpad's way to orbit.
+- Clicking a face swings the view to look from that side: a side face keeps
+  the current tilt and turns to that direction, Top looks straight down as
+  far as the tilt limit allows. Clicking an edge or corner between two sides
+  gives the direction between them. The swing is eased, not a jump.
+- Beside the cube: a home button that resets the view, and a plus and a
+  minus that zoom while held (a single click zooms one step).
 - Reset puts the camera behind the avatar at the default tilt and distance,
-  the view a new session starts with, with a short ease so the jump is not
-  jarring.
-- The pad respects the same limits as the mouse (tilt range, zoom from first
-  person out to the maximum distance) and is inactive where the mouse
+  the view a new session starts with, with a short ease.
+- The camera still follows the avatar: the cube changes the direction it
+  looks from, never what it looks at. The underside of the cube is never
+  reached, because the camera stays above the ground.
+- The cube respects the same limits as the mouse (tilt range, zoom from
+  first person out to the maximum distance) and is inactive where the mouse
   controls are (while typing, in menus).
 - It is shown by default. A setting hides it, for players with a mouse who
   do not want it.
 
 ### 20.3 Keys
 
-The same actions on the keyboard, so neither a mouse nor the pad is needed:
+The same actions on the keyboard, so neither a mouse nor the cube is needed:
 turn left and right, tilt up and down, zoom in and out, reset. Proposed: Q
 and E turn, Page Up and Page Down tilt, plus and minus zoom, Home resets;
 the builder checks them against the keys already taken (build mode has its
@@ -1015,6 +1026,6 @@ own). Ignored while typing. The hint line names the reset key.
 ### 20.4 What changes where
 
 The client only: `Avatar` (`OrbitCamera` gains held-rate turning and zooming
-and a reset), `UI` (the pad, the setting), `Bootstrap` (the glue). No
+and a reset), `UI` (the view cube and its buttons, the setting), `Bootstrap` (the glue). No
 protocol or server change.
 
