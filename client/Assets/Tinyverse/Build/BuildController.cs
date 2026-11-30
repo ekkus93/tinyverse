@@ -51,8 +51,21 @@ namespace Tinyverse.Building
         public event Action<PrimData, int> CreateRequested;
         /// <summary>Change a prim to this state (throttled to <see cref="UpdateRate"/> while dragging).</summary>
         public event Action<ulong, PrimData> UpdateRequested;
+        /// <summary>
+        /// Delete a prim. Raised once per group or loose object: the server deletes the whole group of any member
+        /// it is given, so a group is asked for by one of its members only.
+        /// </summary>
         public event Action<ulong> DeleteRequested;
-        /// <summary>The selection changed; null when nothing is selected.</summary>
+        /// <summary>Link these (two or more) prims into one group.</summary>
+        public event Action<IReadOnlyList<ulong>> LinkRequested;
+        /// <summary>Dissolve the group this prim is in.</summary>
+        public event Action<ulong> UnlinkRequested;
+        /// <summary>Copy this prim, or its whole group, moved by the offset. The copies arrive from the server.</summary>
+        public event Action<ulong, Vector3> DuplicateRequested;
+        /// <summary>
+        /// The selection changed (also when a group's membership did); null when nothing is selected. The argument is
+        /// the primary prim: the last one picked.
+        /// </summary>
         public event Action<PrimData?> SelectionChanged;
         /// <summary>The selected prim's values changed (live while dragging, or from the server).</summary>
         public event Action<PrimData> SelectedDataChanged;
@@ -89,6 +102,12 @@ namespace Tinyverse.Building
         public bool CanBuild { get; set; } = true;
         /// <summary>Whether this user may edit a prim. Null means yes. False keeps it selectable but read-only.</summary>
         public Func<PrimData, bool> CanEdit { get; set; }
+
+        /// <summary>
+        /// The link group of a prim (0: not linked). Prims with the same non-zero value are one group: picking one
+        /// selects them all. Null means no prim is linked.
+        /// </summary>
+        public Func<PrimData, ulong> LinkGroupOf { get; set; }
         public Func<bool> IsPointerOverUI { get; set; }
         public Func<bool> IsTextInputFocused { get; set; }
         public Func<Vector3> AvatarPosition { get; set; }
@@ -174,7 +193,19 @@ namespace Tinyverse.Building
 
         // ------------------------------------------------------------------ read-only state
 
+        /// <summary>The primary selected prim: the last one picked (what the inspector and the gizmo show).</summary>
         public ulong? SelectedId => selected;
+        /// <summary>Every selected prim: the picked ones and all members of their groups.</summary>
+        public IReadOnlyList<ulong> SelectedIds => members;
+        /// <summary>The prims clicked, in order (a group counts by the member that was clicked).</summary>
+        public IReadOnlyList<ulong> PickedIds => picks;
+        /// <summary>The selection is exactly one linked group.</summary>
+        public bool SelectionIsGroup => BuildGroups.IsSingleGroup(members, GroupOfId);
+        /// <summary>Two or more prims are selected that are not yet one group, and the user may edit all of them.</summary>
+        public bool CanLinkSelection => members.Count >= 2 && !SelectionIsGroup && AllMembersEditable();
+
+        /// <summary>The prims that are selected with this one: its group, or just itself.</summary>
+        public List<ulong> MembersOf(ulong id) => BuildGroups.MembersOf(registry.All, GroupOf, id);
         /// <summary>True if something is selected and the user may edit it.</summary>
         public bool SelectionEditable => selected.HasValue && registry.TryGet(selected.Value, out var d) && Editable(d);
         public bool IsDragging => dragging;
@@ -231,6 +262,13 @@ namespace Tinyverse.Building
         BuildTool tool = BuildTool.Select;
         BuildLimits limits = BuildLimits.Default;
         ulong? selected;
+        // The clicked prims, and the prims they select (picks plus group members); selected is the last pick.
+        readonly List<ulong> picks = new List<ulong>();
+        readonly List<ulong> members = new List<ulong>();
+        readonly Dictionary<ulong, ulong> seenGroup = new Dictionary<ulong, ulong>();
+        readonly HashSet<ulong> selectedGroups = new HashSet<ulong>();
+        // Delete requests in flight: the request's id -> every prim it takes with it.
+        readonly Dictionary<ulong, List<ulong>> pendingDeletes = new Dictionary<ulong, List<ulong>>();
         ulong? pendingSelect;
         bool ctrlHeld;
         BuildHandle hovered;
@@ -273,6 +311,9 @@ namespace Tinyverse.Building
         BuildHandle dragHandle;
         ulong dragId;
         PrimData dragStart, dragLive, lastSent;
+        // The other selected prims while a group is dragged: where each began and where each is now.
+        readonly List<PrimData> dragMemberStart = new List<PrimData>();
+        readonly List<PrimData> dragMemberLive = new List<PrimData>();
         float lastSendTime;
         bool sentAny;
         Vector3 dragAxis;
@@ -344,8 +385,9 @@ namespace Tinyverse.Building
                 registry.Changed -= OnChanged;
                 registry.Removed -= OnRemoved;
                 if (dragging) registry.SetLocallyControlled(dragId, false);
+                foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
                 foreach (var p in pendingReleases) registry.SetLocallyControlled(p.Id, false);
-                if (selected.HasValue) registry.SetHighlighted(selected.Value, false);
+                foreach (var id in members) registry.SetHighlighted(id, false);
             }
             pendingReleases.Clear();
             if (ownsInput && input is IDisposable d) d.Dispose();
@@ -438,7 +480,12 @@ namespace Tinyverse.Building
                 if (hovered != BuildHandle.None)
                     BeginDrag(hovered, ray, f.Pointer);
                 else
-                    Select(PickPrim(ray));
+                {
+                    var picked = PickPrim(ray);
+                    // Shift+click adds to or removes from the picked set; Shift+click on nothing keeps it.
+                    if (f.Shift) { if (picked.HasValue) TogglePick(picked.Value); }
+                    else Select(picked);
+                }
             }
         }
 
@@ -714,22 +761,82 @@ namespace Tinyverse.Building
         /// <summary>Selects a prim (highlighting it), or clears the selection with null. Unknown ids clear it.</summary>
         public void Select(ulong? id)
         {
-            PrimData data = default;
-            if (id.HasValue && !registry.TryGet(id.Value, out data)) id = null;
-            if (id == selected) return;
+            if (id.HasValue && !registry.Contains(id.Value)) id = null;
+            if (id == selected && picks.Count <= 1) return;
             if (dragging) CancelDrag();
-            if (selected.HasValue) registry.SetHighlighted(selected.Value, false);
-            selected = id;
+            picks.Clear();
+            if (id.HasValue) picks.Add(id.Value);
             pendingSelect = null;
             hovered = BuildHandle.None;
-            if (id.HasValue) registry.SetHighlighted(id.Value, true);
+            RebuildSelection();
             LayoutGizmo();
-            SelectionChanged?.Invoke(id.HasValue ? data : (PrimData?)null);
+            RaiseSelectionChanged();
+        }
+
+        /// <summary>Shift+click: adds the prim (and its group) to the selection, or removes it if it is selected already.</summary>
+        public void TogglePick(ulong id)
+        {
+            if (!registry.Contains(id)) return;
+            if (dragging) CancelDrag();
+            BuildGroups.TogglePick(picks, id, GroupOfId);
+            pendingSelect = null;
+            hovered = BuildHandle.None;
+            RebuildSelection();
+            LayoutGizmo();
+            RaiseSelectionChanged();
+        }
+
+        ulong GroupOf(PrimData d) => LinkGroupOf?.Invoke(d) ?? 0;
+
+        ulong GroupOfId(ulong id) => registry.TryGet(id, out var d) ? GroupOf(d) : 0;
+
+        bool AllMembersEditable()
+        {
+            foreach (var id in members)
+                if (!registry.TryGet(id, out var d) || !Editable(d)) return false;
+            return members.Count > 0;
+        }
+
+        void RaiseSelectionChanged()
+        {
+            PrimData? data = null;
+            if (selected.HasValue && registry.TryGet(selected.Value, out var d)) data = d;
+            SelectionChanged?.Invoke(data);
+        }
+
+        /// <summary>Recomputes what the picks select and moves the highlight to match.</summary>
+        void RebuildSelection()
+        {
+            // Picks that are gone drop out; the primary prim is the last one left.
+            for (int i = picks.Count - 1; i >= 0; i--)
+                if (!registry.Contains(picks[i])) picks.RemoveAt(i);
+            var next = BuildGroups.Expand(registry.All, GroupOf, picks);
+            var keep = new HashSet<ulong>(next);
+            foreach (var old in members)
+                if (!keep.Contains(old) && registry.Contains(old)) registry.SetHighlighted(old, false);
+            foreach (var id in next) registry.SetHighlighted(id, true);
+            members.Clear();
+            members.AddRange(next);
+            seenGroup.Clear();
+            selectedGroups.Clear();
+            foreach (var id in members)
+            {
+                ulong g = GroupOfId(id);
+                seenGroup[id] = g;
+                if (g != 0) selectedGroups.Add(g);
+            }
+            selected = picks.Count > 0 ? picks[picks.Count - 1] : (ulong?)null;
         }
 
         void OnAdded(PrimData d)
         {
             if (pendingSelect == d.Id) Select(d.Id);
+            // A new member of a selected group joins the selection.
+            else if (GroupOf(d) != 0 && selectedGroups.Contains(GroupOf(d)))
+            {
+                RebuildSelection();
+                RaiseSelectionChanged();
+            }
         }
 
         void OnChanged(PrimData d)
@@ -749,24 +856,59 @@ namespace Tinyverse.Building
                 registry.SetLocallyControlled(d.Id, false);
             }
 
+            // The server linked or unlinked something that touches the selection: select what its group is now.
+            if (!dragging && members.Count > 0)
+            {
+                ulong g = GroupOf(d);
+                bool known = seenGroup.TryGetValue(d.Id, out var before);
+                if ((known && before != g) || (!known && g != 0 && selectedGroups.Contains(g)))
+                {
+                    RebuildSelection();
+                    LayoutGizmo();
+                    RaiseSelectionChanged();
+                }
+            }
+
             if (selected == d.Id && !(dragging && dragId == d.Id) && TryGetShownData(d.Id, out var shown))
                 SelectedDataChanged?.Invoke(shown);
         }
 
         void OnRemoved(ulong id)
         {
-            if (dragging && dragId == id) dragging = false;
+            if (dragging && dragId == id) EndDragState();
+            else RemoveDragMember(id);
             for (int i = pendingReleases.Count - 1; i >= 0; i--)
                 if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
             lastRequested.Remove(id);
             optimistic.Remove(id);
+            pendingDeletes.Remove(id);
             if (pendingSelect == id) pendingSelect = null;
-            if (selected == id)
+            if (members.Contains(id) || picks.Contains(id))
             {
-                selected = null;
+                picks.Remove(id);
+                RebuildSelection();
                 hovered = BuildHandle.None;
-                gizmo?.Hide();
-                SelectionChanged?.Invoke(null);
+                if (!selected.HasValue) gizmo?.Hide();
+                RaiseSelectionChanged();
+            }
+        }
+
+        /// <summary>The primary dragged prim is gone: the drag ends, and the others stop being held.</summary>
+        void EndDragState()
+        {
+            dragging = false;
+            foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
+            dragMemberStart.Clear();
+            dragMemberLive.Clear();
+        }
+
+        void RemoveDragMember(ulong id)
+        {
+            for (int i = dragMemberStart.Count - 1; i >= 0; i--)
+            {
+                if (dragMemberStart[i].Id != id) continue;
+                dragMemberStart.RemoveAt(i);
+                dragMemberLive.RemoveAt(i);
             }
         }
 
@@ -775,6 +917,20 @@ namespace Tinyverse.Building
         void BeginDrag(BuildHandle h, Ray ray, Vector2 pointer)
         {
             if (!selected.HasValue || !registry.TryGet(selected.Value, out var data) || !Editable(data)) return;
+            if (members.Count > 1)
+            {
+                // A group only moves: turning or sizing it would need every member's own transform kept in step.
+                if (!GizmoGeometry.IsMoveAxis(h) && !GizmoGeometry.IsMovePlane(h))
+                {
+                    Refuse(SelectionIsGroup ? "Unlink the group to rotate or scale it." : "Select one object to rotate or scale it.");
+                    return;
+                }
+                if (!AllMembersEditable())
+                {
+                    Refuse("You can't edit all of these objects.");
+                    return;
+                }
+            }
             var center = data.Position;
             float size = GizmoSize(center);
             int axis = GizmoGeometry.AxisIndex(h);
@@ -839,6 +995,18 @@ namespace Tinyverse.Building
             lastSendTime = float.NegativeInfinity;
             registry.SetLocallyControlled(data.Id, true);
             ApplyTransform(data);
+
+            dragMemberStart.Clear();
+            dragMemberLive.Clear();
+            foreach (var id in members)
+            {
+                if (id == data.Id || !registry.TryGet(id, out var other)) continue;
+                for (int i = pendingReleases.Count - 1; i >= 0; i--)
+                    if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
+                registry.SetLocallyControlled(id, true);
+                dragMemberStart.Add(other);
+                dragMemberLive.Add(other);
+            }
         }
 
         void UpdateDrag(Ray ray, BuildInputFrame f)
@@ -905,6 +1073,7 @@ namespace Tinyverse.Building
                 return;
             dragLive = c;
             ApplyTransform(c);
+            MoveDragMembers(BuildGroups.MoveOffset(dragStart.Position, c.Position));
             SelectedDataChanged?.Invoke(c);
             if (now - lastSendTime >= 1f / UpdateRate - 1e-4f && !BuildMath.SameTransform(dragLive, lastSent))
                 SendDrag();
@@ -917,6 +1086,23 @@ namespace Tinyverse.Building
             sentAny = true;
             lastRequested[dragId] = dragLive;
             UpdateRequested?.Invoke(dragId, dragLive);
+            foreach (var m in dragMemberLive)
+            {
+                lastRequested[m.Id] = m;
+                UpdateRequested?.Invoke(m.Id, m);
+            }
+        }
+
+        /// <summary>Puts every other prim of a dragged group where the dragged one's offset says.</summary>
+        void MoveDragMembers(Vector3 offset)
+        {
+            for (int i = 0; i < dragMemberStart.Count; i++)
+            {
+                var m = dragMemberStart[i];
+                m.Position = BuildGroups.MovedPosition(m.Position, offset, limits.BoundsMin, limits.BoundsMax);
+                dragMemberLive[i] = m;
+                ApplyTransform(m);
+            }
         }
 
         void EndDrag()
@@ -924,18 +1110,31 @@ namespace Tinyverse.Building
             if (!dragging) return;
             dragging = false;
             bool changed = !BuildMath.SameTransform(dragLive, dragStart);
+            int batch = changed && dragMemberStart.Count > 0 ? history.NextBatch() : 0;
             if (changed || sentAny)
             {
                 pendingReleases.Add(new PendingRelease { Id = dragId, Target = dragLive, Deadline = now + ReleaseTimeout });
-                if (changed) history.RecordModify(dragId, dragStart, dragLive);
+                if (changed) history.RecordModify(dragId, dragStart, dragLive, batch);
                 lastRequested[dragId] = dragLive;
                 Expect(dragId, dragLive);
                 UpdateRequested?.Invoke(dragId, dragLive);
+                for (int i = 0; i < dragMemberStart.Count; i++)
+                {
+                    var live = dragMemberLive[i];
+                    pendingReleases.Add(new PendingRelease { Id = live.Id, Target = live, Deadline = now + ReleaseTimeout });
+                    if (changed) history.RecordModify(live.Id, dragMemberStart[i], live, batch);
+                    lastRequested[live.Id] = live;
+                    Expect(live.Id, live);
+                    UpdateRequested?.Invoke(live.Id, live);
+                }
             }
             else
             {
                 registry.SetLocallyControlled(dragId, false);
+                foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
             }
+            dragMemberStart.Clear();
+            dragMemberLive.Clear();
         }
 
         /// <summary>Cancels a drag in progress and puts the prim back where it was (Escape).</summary>
@@ -956,6 +1155,23 @@ namespace Tinyverse.Building
             {
                 registry.SetLocallyControlled(dragId, false);
             }
+            foreach (var m in dragMemberStart)
+            {
+                ApplyTransform(m);
+                if (sentAny)
+                {
+                    pendingReleases.Add(new PendingRelease { Id = m.Id, Target = m, Deadline = now + ReleaseTimeout });
+                    lastRequested[m.Id] = m;
+                    Expect(m.Id, m);
+                    UpdateRequested?.Invoke(m.Id, m);
+                }
+                else
+                {
+                    registry.SetLocallyControlled(m.Id, false);
+                }
+            }
+            dragMemberStart.Clear();
+            dragMemberLive.Clear();
             if (selected == dragId) SelectedDataChanged?.Invoke(dragStart);
         }
 
@@ -1008,9 +1224,9 @@ namespace Tinyverse.Building
         // ------------------------------------------------------------------ edits from the glue
 
         /// <summary>Requests a change of the selected prim with undo, showing transform changes at once.</summary>
-        void RequestEdit(PrimData before, PrimData after)
+        void RequestEdit(PrimData before, PrimData after, int batch = 0)
         {
-            history.RecordModify(before.Id, before, after);
+            history.RecordModify(before.Id, before, after, batch);
             RequestUpdate(before.Id, after);
         }
 
@@ -1048,19 +1264,40 @@ namespace Tinyverse.Building
         /// <summary>Applies <see cref="CurrentColor"/> to the selected prim.</summary>
         public void ApplyColorToSelection()
         {
-            if (!TryEditableSelection(out var d) || d.Color == CurrentColor) return;
-            var after = d;
-            after.Color = CurrentColor;
-            RequestEdit(d, after);
+            if (!TryEditableSelection(out var d)) return;
+            if (members.Count > 1 && !AllMembersEditable())
+            {
+                Refuse("You can't edit all of these objects.");
+                return;
+            }
+            // A group is coloured as a whole.
+            int batch = members.Count > 1 ? history.NextBatch() : 0;
+            foreach (var id in members)
+            {
+                if (!TryGetShownData(id, out var m) || m.Color == CurrentColor) continue;
+                var after = m;
+                after.Color = CurrentColor;
+                RequestEdit(m, after, batch);
+            }
         }
 
         /// <summary>Applies <see cref="CurrentMaterial"/> to the selected prim.</summary>
         public void ApplyMaterialToSelection()
         {
-            if (!TryEditableSelection(out var d) || d.Material == CurrentMaterial) return;
-            var after = d;
-            after.Material = CurrentMaterial;
-            RequestEdit(d, after);
+            if (!TryEditableSelection(out var d)) return;
+            if (members.Count > 1 && !AllMembersEditable())
+            {
+                Refuse("You can't edit all of these objects.");
+                return;
+            }
+            int batch = members.Count > 1 ? history.NextBatch() : 0;
+            foreach (var id in members)
+            {
+                if (!TryGetShownData(id, out var m) || m.Material == CurrentMaterial) continue;
+                var after = m;
+                after.Material = CurrentMaterial;
+                RequestEdit(m, after, batch);
+            }
         }
 
         /// <summary>
@@ -1102,6 +1339,34 @@ namespace Tinyverse.Building
             if ((int)data.Shape < 0 || (int)data.Shape > (int)PrimShape.Plane) data.Shape = d.Shape;
             if ((int)data.Material < 0 || (int)data.Material > (int)PrimMaterial.Emissive) data.Material = d.Material;
             if (BuildMath.SameState(d, data)) return;
+            if (members.Count > 1)
+            {
+                // Typed values of a group: a new position moves every member by the same offset; turning and sizing are refused.
+                var probe = data;
+                probe.Position = d.Position;
+                if (!BuildMath.SameTransform(probe, d))
+                {
+                    Refuse(SelectionIsGroup ? "Unlink the group to rotate or scale it." : "Select one object to rotate or scale it.");
+                    return;
+                }
+                if (!AllMembersEditable())
+                {
+                    Refuse("You can't edit all of these objects.");
+                    return;
+                }
+                var offset = BuildGroups.MoveOffset(d.Position, data.Position);
+                int batch = history.NextBatch();
+                RequestEdit(d, data, batch);
+                foreach (var id in members)
+                {
+                    if (id == d.Id || !TryGetShownData(id, out var m)) continue;
+                    var after = m;
+                    after.Position = BuildGroups.MovedPosition(m.Position, offset, limits.BoundsMin, limits.BoundsMax);
+                    if (BuildMath.SameState(m, after)) continue;
+                    RequestEdit(m, after, batch);
+                }
+                return;
+            }
             RequestEdit(d, data);
         }
 
@@ -1116,7 +1381,10 @@ namespace Tinyverse.Building
         static bool IsFinite(Vector3 v) =>
             !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
 
-        /// <summary>Copies the selected prim, offset by one move-snap step along +X; the copy is selected when created.</summary>
+        /// <summary>
+        /// Copies the selected prim, offset by one move-snap step along +X; the copy is selected when created. A group
+        /// (or several picks) is copied by one request per group: the server makes the copies and announces them.
+        /// </summary>
         public void DuplicateSelection()
         {
             if (!selected.HasValue || !TryGetShownData(selected.Value, out var d)) return;
@@ -1126,22 +1394,96 @@ namespace Tinyverse.Building
                 return;
             }
             float step = MoveSnap > 0f ? MoveSnap : 0.5f;
-            var copy = d;
-            copy.Id = 0;
-            copy.OwnerId = null;
-            var p = d.Position + Vector3.right * step;
-            if (!BuildMath.InBounds(p, limits.BoundsMin, limits.BoundsMax)) p = d.Position - Vector3.right * step;
-            copy.Position = BuildMath.ClampToBounds(p, limits.BoundsMin, limits.BoundsMax);
-            RequestCreate(copy);
+            if (members.Count <= 1 && GroupOf(d) == 0)
+            {
+                var copy = d;
+                copy.Id = 0;
+                copy.OwnerId = null;
+                var p = d.Position + Vector3.right * step;
+                if (!BuildMath.InBounds(p, limits.BoundsMin, limits.BoundsMax)) p = d.Position - Vector3.right * step;
+                copy.Position = BuildMath.ClampToBounds(p, limits.BoundsMin, limits.BoundsMax);
+                RequestCreate(copy);
+                return;
+            }
+
+            float sign = 1f;
+            foreach (var id in members)
+                if (registry.TryGet(id, out var m) && !BuildMath.InBounds(m.Position + Vector3.right * step, limits.BoundsMin, limits.BoundsMax))
+                    sign = -1f;
+            var offset = Vector3.right * (step * sign);
+            foreach (var unit in BuildGroups.Units(members, GroupOfId))
+                DuplicateRequested?.Invoke(unit, offset);
         }
 
-        /// <summary>Deletes the selected prim (undoable). The selection clears when the server removes it.</summary>
+        /// <summary>
+        /// Deletes the selected prims (undoable): one request per group or loose prim, and every member is recorded for
+        /// undo. The selection clears when the server removes them.
+        /// </summary>
         public void DeleteSelection()
         {
             if (dragging) return;
-            if (!TryEditableSelection(out var d)) return;
-            history.RecordDelete(d);
-            DeleteRequested?.Invoke(d.Id);
+            if (!TryEditableSelection(out _)) return;
+            if (members.Count > 1 && !AllMembersEditable())
+            {
+                Refuse("You can't edit all of these objects.");
+                return;
+            }
+            var all = new List<ulong>(members);
+            var units = BuildGroups.Units(all, GroupOfId);
+            int batch = all.Count > 1 ? history.NextBatch() : 0;
+            foreach (var id in all)
+                if (registry.TryGet(id, out var m)) history.RecordDelete(m, batch);
+            foreach (var unit in units)
+            {
+                var taken = new List<ulong>();
+                ulong g = GroupOfId(unit);
+                foreach (var id in all)
+                    if (id == unit || (g != 0 && GroupOfId(id) == g)) taken.Add(id);
+                pendingDeletes[unit] = taken;
+            }
+            foreach (var unit in units) DeleteRequested?.Invoke(unit);
+        }
+
+        /// <summary>Links the selected prims (two or more, not already one group) into a group.</summary>
+        public void LinkSelection()
+        {
+            if (dragging) return;
+            if (members.Count < 2)
+            {
+                Refuse("Pick two or more objects to link (Shift+click adds one).");
+                return;
+            }
+            if (SelectionIsGroup) return;
+            if (!AllMembersEditable())
+            {
+                Refuse("You can't edit all of these objects.");
+                return;
+            }
+            KeepSelectionAsPicks();
+            LinkRequested?.Invoke(new List<ulong>(members));
+        }
+
+        /// <summary>Dissolves the selected group. Its members stay selected, as separate objects.</summary>
+        public void UnlinkSelection()
+        {
+            if (dragging || !selected.HasValue || !SelectionIsGroup) return;
+            if (!AllMembersEditable())
+            {
+                Refuse("You can't edit all of these objects.");
+                return;
+            }
+            KeepSelectionAsPicks();
+            UnlinkRequested?.Invoke(selected.Value);
+        }
+
+        /// <summary>Makes every selected prim a pick, so the selection survives a change of grouping.</summary>
+        void KeepSelectionAsPicks()
+        {
+            var primary = selected;
+            picks.Clear();
+            foreach (var id in members)
+                if (id != primary) picks.Add(id);
+            if (primary.HasValue) picks.Add(primary.Value);
         }
 
         public void Undo()
@@ -1202,6 +1544,13 @@ namespace Tinyverse.Building
             lastRequested.Remove(id);
             optimistic.Remove(id);
             history.DropLatest(id);
+            // A refused group delete: its other members' steps go too, or undo would recreate objects that still exist.
+            if (pendingDeletes.TryGetValue(id, out var taken))
+            {
+                pendingDeletes.Remove(id);
+                foreach (var other in taken)
+                    if (other != id) history.DropLatest(other);
+            }
             if (selected == id && registry.TryGet(id, out var d)) SelectedDataChanged?.Invoke(d);
         }
 

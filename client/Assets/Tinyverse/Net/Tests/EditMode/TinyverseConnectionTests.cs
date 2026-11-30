@@ -372,6 +372,27 @@ namespace Tinyverse.Net.Tests
         }
 
         [Test]
+        public void LinkUnlinkAndDuplicateSendersProduceTheirBodies()
+        {
+            Make();
+            Connect();
+            conn.LinkObjects(new ulong[] { 3, 4, 5 });
+            conn.UnlinkObject(3);
+            conn.DuplicateObject(4, new Vec3 { X = 0.5f });
+
+            Wait.Until(() => server.Last.SentExceptPings.Count == 4);
+            var sent = server.Last.SentExceptPings.Skip(1).ToList();
+            Assert.That(sent.Select(m => m.BodyCase), Is.EqualTo(new[]
+            {
+                ClientMessage.BodyOneofCase.ObjectLink, ClientMessage.BodyOneofCase.ObjectUnlink, ClientMessage.BodyOneofCase.ObjectDuplicate,
+            }));
+            Assert.That(sent[0].ObjectLink.ObjectIds, Is.EqualTo(new ulong[] { 3, 4, 5 }));
+            Assert.That(sent[1].ObjectUnlink.ObjectId, Is.EqualTo(3ul));
+            Assert.That(sent[2].ObjectDuplicate.ObjectId, Is.EqualTo(4ul));
+            Assert.That(sent[2].ObjectDuplicate.Offset.X, Is.EqualTo(0.5f));
+        }
+
+        [Test]
         public void SendWhenNotConnectedReturnsZero()
         {
             Make();
