@@ -802,3 +802,58 @@ the greeter's; `--model` overrides it.
 A "describe it" box in the script editor that sends the request to the
 scripter, if one is present.
 
+## 18. Water objects
+
+Status: planned on 2026-11-29 as milestone M11 in `docs/TODO.md`.
+
+### 18.1 What it is
+
+Until now only the world's ground could be water. Any object can now be
+marked as water, so a pond, a pool or a fountain basin built from shapes is
+swimmable.
+
+### 18.2 Rules
+
+- Water is an object with the new property `water` set. Whoever may edit the
+  object may set it, in the build panel or through the agent tools.
+- A water object never blocks an avatar, whatever its `solid` flag says:
+  avatars pass into it.
+- The top of the object is the water surface. An avatar that is not flying
+  and whose feet are inside the object, or within 0.15 m above its surface,
+  swims: it floats up to the surface and is held there as on the sea, at the
+  swimming speeds (SPEC 5.2), without jumping, drawn treading water or
+  swimming. The surface under an avatar is the highest point of the object's
+  shape straight above or below its feet, so a sphere or a tilted box works
+  too.
+- A solid object that is not water and lies under the feet at the surface (a
+  stepping stone, a pier) is land: the avatar stands on it.
+- Leaving the object sideways puts the avatar back on what is below it;
+  flying leaves the water as it does on the sea.
+- As on the sea, every client decides who swims from positions alone, so
+  agents and bots that report `walk` are drawn swimming. The server enforces
+  nothing new: it stores the flag and passes it on. The swimming speeds are
+  below the walk and run limits.
+- The flag does not change how the object looks. A blue glass box reads as
+  water.
+
+### 18.3 Protocol additions
+
+- `ObjectSpec.water` and `ObjectUpdate.water`.
+- `Appearance.outfit`: the name of an outfit shipped with the client, empty
+  for the default of the body preset. Added in the same change for the
+  clothing work of M11.B; the server stores it and passes it on like
+  `hair_style`.
+
+### 18.4 Scripts, client and agents
+
+- Scripts: `self.water` reads the property and `self:set{ water = ... }`
+  changes it, so a script can drain and fill a pool.
+- Unity client: a Water checkbox in the build panel, beside Seat.
+- Agents: `tv-cli` and `tv-mcp` can set the flag where they set `seat`;
+  observations say which objects are water.
+- Templates may mark objects with `water = true`.
+
+### 18.5 Storage
+
+The `objects` table gains a `water` column, and the stored appearance an
+outfit, through a further migration.
