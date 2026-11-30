@@ -12,12 +12,24 @@ namespace Tinyverse.UI
         public string Name;
         /// <summary>How many objects the item holds.</summary>
         public int ObjectCount;
+        /// <summary>The local user made the item: every right is theirs and they set the flags.</summary>
+        public bool IsCreator;
+        /// <summary>The flags (SPEC 19.4); they bind everyone but the creator.</summary>
+        public bool Copy, Transfer, Modify;
 
+        /// <summary>An item with all three flags on, as a new one is.</summary>
         public InventoryItemInfo(ulong id, string name, int objectCount)
+            : this(id, name, objectCount, false, true, true, true) { }
+
+        public InventoryItemInfo(ulong id, string name, int objectCount, bool isCreator, bool copy, bool transfer, bool modify)
         {
             Id = id;
             Name = name;
             ObjectCount = objectCount;
+            IsCreator = isCreator;
+            Copy = copy;
+            Transfer = transfer;
+            Modify = modify;
         }
     }
 
@@ -102,6 +114,45 @@ namespace Tinyverse.UI
             TakeAvailability.InventoryFull => "Your inventory is full. Delete an item first.",
             _ => "Move the selection, with its group, into your inventory.",
         };
+
+        /// <summary>"can copy, can't give, can change": the three flags in plain words.</summary>
+        public static string FlagsText(bool copy, bool transfer, bool modify) =>
+            (copy ? "can copy" : "can't copy") + ", " + (transfer ? "can give" : "can't give") + ", " + (modify ? "can change" : "can't change");
+
+        /// <summary>The line under an item's name: who made it and what its owner may do.</summary>
+        public static string RightsText(InventoryItemInfo item) => item.IsCreator
+            ? "You made this. Others " + FlagsText(item.Copy, item.Transfer, item.Modify)
+            : "You " + FlagsText(item.Copy, item.Transfer, item.Modify);
+
+        /// <summary>Giving: the creator always, anyone else only with transfer on.</summary>
+        public static bool CanGive(bool isCreator, bool transfer) => isCreator || transfer;
+
+        /// <summary>Only the creator sets the flags.</summary>
+        public static bool CanSetRights(bool isCreator) => isCreator;
+
+        /// <summary>Renaming needs modify, which the creator does not need.</summary>
+        public static bool CanRename(bool isCreator, bool modify) => isCreator || modify;
+
+        public const string RenameBlockedText = "The creator does not allow changes to this item.";
+
+        /// <summary>Placing an item the user may not copy takes it out of the inventory; "" when it stays.</summary>
+        public static string PlaceNote(bool isCreator, bool copy) =>
+            !isCreator && !copy ? "This item can't be copied: placing it moves it out of your inventory." : "";
+
+        /// <summary>Who an item can be given to: everyone present but the local user, by name.</summary>
+        public static List<PersonInfo> GiveTargets(IEnumerable<PersonInfo> people)
+        {
+            var list = new List<PersonInfo>();
+            if (people != null)
+                foreach (var p in people)
+                    if (!p.IsLocal) list.Add(p);
+            list.Sort((a, b) =>
+            {
+                int c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                return c != 0 ? c : a.AvatarId.CompareTo(b.AvatarId);
+            });
+            return list;
+        }
 
         /// <summary>A name to send for a rename: trimmed and cut to the limit; null when it is empty or unchanged.</summary>
         public static string RenameTo(string current, string typed, int maxChars)
