@@ -302,6 +302,21 @@ Known flaws left after M7 to M9. No protocol change; a task that needs one stops
   - [x] Sitting on a very low seat (0.3 m) brings the knees up high
 - [x] **M10.C Integration** (coordinator) — both merged, all checks pass, player rebuilt, `docs/images/in-world.png` retaken with a plain walking stride (2026-11-29).
 
+## Milestone M11: water objects, avatar looks, labels (2026-11-29)
+
+M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`, `ObjectUpdate.water`, `Appearance.outfit`, and the matching `tv-world` fields). M11.B and M11.C then run in parallel and change no contract.
+
+- [ ] **M11.A Water objects** — Rust, C# and Python; SPEC 18. Owns `proto/`, `server/`, `agents/tvagent/`, `docs/AGENT_API.md`, and in the client `Proto/Generated`, `Net`, `Bootstrap`, `World`, `Build`, `UI/Build`, and the swimming code of `Avatar` (`AvatarWater`, `LocalAvatar`, remote avatar placement). Done when `scripts/check.sh` and both Unity suites pass, and screenshots show an avatar swimming in a pond built from shapes and standing on a stepping stone in it.
+- [ ] **M11.B Avatar looks** — C# and `tools/avatars/`; owns `client/Assets/Tinyverse/Avatar` (not its swimming code), `UI/Appearance`, and the appearance glue in `Bootstrap`.
+  - [ ] More clothing choices, picked in the appearance editor and carried in `Appearance.outfit`
+  - [ ] Better hair
+  - [ ] Sitting: long hair hangs into the back of a chair
+  - [ ] Sitting on a low seat: feet that slide forward go under a table in front
+- [ ] **M11.C Floating labels** — C#; owns the floating text code in `client/Assets/Tinyverse/World` and its materials.
+  - [ ] A lifted label has no line back to its object
+  - [ ] Labels still hidden at 8 to 15 m; a "…" marker can look as if it belongs to the neighbouring label
+- [ ] **M11.D Integration** (coordinator) — all merged, all checks pass, player rebuilt.
+
 ## Decisions
 
 - [x] Avatar style: realistic people (SPEC 5.2)
