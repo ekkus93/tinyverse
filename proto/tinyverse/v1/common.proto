@@ -234,6 +234,24 @@ message ObjectInfo {
   bool touchable = 5;
 }
 
+// An item in a user's inventory (SPEC 19.2): one object or a linked group saved
+// together, without scripts. Positions in `objects` are relative to the item's
+// origin (the centroid of the members' positions when it was taken); rotations
+// are kept. link_group in the specs is not used: placing an item of two or more
+// objects links the copies under a new group.
+message InventoryItem {
+  // Unique among all entity ids of the world, never reused.
+  uint64 id = 1;
+  // User id of the user who holds it.
+  string owner_id = 2;
+  // User id of the user who first made the objects.
+  string creator_id = 3;
+  // At most Limits.max_name_chars characters.
+  string name = 4;
+  // 1..Limits.max_item_objects specs.
+  repeated ObjectSpec objects = 5;
+}
+
 // One line of chat.
 message ChatEntry {
   // Avatar that spoke. May no longer be present when read from history.
@@ -298,4 +316,8 @@ message Limits {
   float touch_radius = 14;
   // Most objects that may carry a script.
   uint32 max_scripted_objects = 15;
+  // Most items one user may keep in the inventory (SPEC 19.3).
+  uint32 max_inventory_items = 16;
+  // Most objects in one inventory item.
+  uint32 max_item_objects = 17;
 }

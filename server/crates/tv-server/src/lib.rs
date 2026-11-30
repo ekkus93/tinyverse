@@ -192,6 +192,7 @@ pub async fn start_with(
     );
     let saved_next_id = loaded.next_entity_id;
     let mut world = tv_world::World::new(config.clone(), loaded.objects, loaded.next_entity_id);
+    world.load_inventories(loaded.inventories);
 
     // Scripts start before anyone can join, so the first snapshot already
     // shows which objects react to a touch.

@@ -5,6 +5,7 @@
 mod admin;
 mod allowance;
 mod chat;
+mod inventory;
 mod movement;
 mod objects;
 mod observe;
@@ -22,8 +23,8 @@ use crate::command::{Command, JoinRequest};
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
 use crate::types::{
-    Avatar, AvatarTransform, ChatEntry, EntityId, MoveMode, Object, ObjectPatch, UserId,
-    WorldConfig,
+    Avatar, AvatarTransform, ChatEntry, EntityId, InventoryItem, MoveMode, Object, ObjectPatch,
+    UserId, WorldConfig,
 };
 
 /// The complete state of one world: who is present, what has been built, and
@@ -32,6 +33,8 @@ pub struct World {
     config: WorldConfig,
     avatars: BTreeMap<EntityId, Presence>,
     objects: BTreeMap<EntityId, Object>,
+    /// Inventory items of all users, by id.
+    inventories: BTreeMap<EntityId, InventoryItem>,
     next_id: EntityId,
     /// Retained world chat, oldest first.
     chat: VecDeque<ChatEntry>,
@@ -66,7 +69,9 @@ const BAN_REASON: &str = "banned by a world owner";
 const REPLACED_REASON: &str = "signed in again from another connection";
 
 impl World {
-    /// Creates a world holding the given objects and no avatars.
+    /// Creates a world holding the given objects and no avatars, and no
+    /// inventory items: pass those loaded from storage to
+    /// [`World::load_inventories`] afterwards.
     ///
     /// `next_entity_id` is the first id the world will hand out. It must be
     /// greater than every id in `objects`; a fresh world passes 1.
@@ -88,6 +93,7 @@ impl World {
             config,
             avatars: BTreeMap::new(),
             objects,
+            inventories: BTreeMap::new(),
             next_id: next_entity_id.max(above_objects).max(1),
             chat: VecDeque::new(),
         }
@@ -201,6 +207,15 @@ impl World {
             Command::ObjectLink { ids } => self.object_link(actor, ids),
             Command::ObjectUnlink { id } => self.object_unlink(actor, id),
             Command::ObjectDuplicate { id, offset } => self.object_duplicate(actor, id, offset),
+            Command::InventoryRequest => self.inventory_request(actor),
+            Command::InventoryTake { object_id } => self.inventory_take(actor, object_id),
+            Command::InventoryPlace { item_id, position } => {
+                self.inventory_place(actor, item_id, position)
+            }
+            Command::InventoryRename { item_id, name } => {
+                self.inventory_rename(actor, item_id, name)
+            }
+            Command::InventoryDelete { item_id } => self.inventory_delete(actor, item_id),
             Command::ObjectTouch { id } => self.object_touch(actor, id),
             Command::Sit { id } => self.sit(actor, id),
             Command::Stand => Ok(self.stand(actor)),

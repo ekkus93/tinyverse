@@ -118,6 +118,11 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::Stand(_) => MessageType::Stand,
         C::ScriptSet(_) => MessageType::ScriptSet,
         C::ScriptGet(_) => MessageType::ScriptGet,
+        C::InventoryRequest(_) => MessageType::InventoryRequest,
+        C::InventoryTake(_) => MessageType::InventoryTake,
+        C::InventoryPlace(_) => MessageType::InventoryPlace,
+        C::InventoryRename(_) => MessageType::InventoryRename,
+        C::InventoryDelete(_) => MessageType::InventoryDelete,
     })
 }
 
@@ -329,6 +334,16 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
             id: d.object_id,
             offset: required_vec3(d.offset.as_ref(), "object_duplicate.offset")?,
         },
+        C::InventoryRequest(_) => Command::InventoryRequest,
+        C::InventoryTake(t) => Command::InventoryTake { object_id: t.object_id },
+        C::InventoryPlace(p) => Command::InventoryPlace {
+            item_id: p.item_id,
+            position: required_vec3(p.position.as_ref(), "inventory_place.position")?,
+        },
+        C::InventoryRename(r) => {
+            Command::InventoryRename { item_id: r.item_id, name: r.name.clone() }
+        }
+        C::InventoryDelete(d) => Command::InventoryDelete { item_id: d.item_id },
         C::Observe(o) => Command::Observe { radius: o.radius },
         C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
         C::Sit(s) => Command::Sit { id: s.object_id },
@@ -500,6 +515,16 @@ pub fn object_to(o: &w::Object) -> v1::ObjectInfo {
     }
 }
 
+pub fn item_to(i: &w::InventoryItem) -> v1::InventoryItem {
+    v1::InventoryItem {
+        id: i.id,
+        owner_id: i.owner.0.clone(),
+        creator_id: i.creator.0.clone(),
+        name: i.name.clone(),
+        objects: i.objects.iter().map(spec_to).collect(),
+    }
+}
+
 pub fn chat_entry_to(e: &w::ChatEntry) -> v1::ChatEntry {
     v1::ChatEntry {
         sender_avatar_id: e.sender_avatar,
@@ -577,6 +602,8 @@ pub fn limits_to(c: &WorldConfig) -> v1::Limits {
         max_script_bytes: clamp_u32(l.max_script_bytes),
         touch_radius: l.touch_radius,
         max_scripted_objects: clamp_u32(l.max_scripted_objects),
+        max_inventory_items: clamp_u32(l.max_inventory_items),
+        max_item_objects: clamp_u32(l.max_item_objects),
     }
 }
 
@@ -716,6 +743,15 @@ pub fn event_body(kind: &EventKind, now_ms: i64) -> Option<S> {
             object: Some(object_to(object)),
             by_avatar_id: *by,
         }),
+        EventKind::InventoryList(items) => {
+            S::InventoryList(v1::InventoryList { items: items.iter().map(item_to).collect() })
+        }
+        EventKind::InventoryUpdated(item) => {
+            S::InventoryUpdated(v1::InventoryUpdated { item: Some(item_to(item)) })
+        }
+        EventKind::InventoryRemoved { id } => {
+            S::InventoryRemoved(v1::InventoryRemoved { item_id: *id })
+        }
         EventKind::ObjectDeleted { id, by } => {
             S::ObjectDeleted(v1::ObjectDeleted { id: *id, by_avatar_id: *by })
         }
@@ -1068,6 +1104,71 @@ mod tests {
             command_from(&C::ObjectDelete(v1::ObjectDelete { id: 9 })).unwrap(),
             Command::ObjectDelete { id: 9 }
         );
+    }
+
+    #[test]
+    fn inventory_messages_convert_both_ways() {
+        assert_eq!(
+            command_from(&C::InventoryRequest(Default::default())).unwrap(),
+            Command::InventoryRequest
+        );
+        assert_eq!(
+            command_from(&C::InventoryTake(v1::InventoryTake { object_id: 4 })).unwrap(),
+            Command::InventoryTake { object_id: 4 }
+        );
+        let place =
+            v1::InventoryPlace { item_id: 8, position: Some(v1::Vec3 { x: 1.0, y: 2.0, z: 3.0 }) };
+        assert_eq!(
+            command_from(&C::InventoryPlace(place)).unwrap(),
+            Command::InventoryPlace { item_id: 8, position: w::Vec3::new(1.0, 2.0, 3.0) }
+        );
+        let missing = v1::InventoryPlace { item_id: 8, position: None };
+        let err = command_from(&C::InventoryPlace(missing)).unwrap_err();
+        assert!(err.message.contains("inventory_place.position"));
+        assert_eq!(
+            command_from(&C::InventoryRename(v1::InventoryRename { item_id: 8, name: "x".into() }))
+                .unwrap(),
+            Command::InventoryRename { item_id: 8, name: "x".into() }
+        );
+        assert_eq!(
+            command_from(&C::InventoryDelete(v1::InventoryDelete { item_id: 8 })).unwrap(),
+            Command::InventoryDelete { item_id: 8 }
+        );
+        for (body, want) in [
+            (C::InventoryRequest(Default::default()), MessageType::InventoryRequest),
+            (C::InventoryTake(Default::default()), MessageType::InventoryTake),
+            (C::InventoryPlace(Default::default()), MessageType::InventoryPlace),
+            (C::InventoryRename(Default::default()), MessageType::InventoryRename),
+            (C::InventoryDelete(Default::default()), MessageType::InventoryDelete),
+        ] {
+            assert_eq!(message_type(&body), Some(want));
+        }
+
+        let item = w::InventoryItem {
+            id: 8,
+            owner: "o".into(),
+            creator: "c".into(),
+            name: "hat".into(),
+            objects: vec![w::ObjectSpec::default()],
+        };
+        let S::InventoryUpdated(u) =
+            event_body(&EventKind::InventoryUpdated(item.clone()), 0).unwrap()
+        else {
+            panic!()
+        };
+        let got = u.item.unwrap();
+        assert_eq!((got.id, got.owner_id.as_str(), got.creator_id.as_str()), (8, "o", "c"));
+        assert_eq!(got.objects.len(), 1);
+        assert!(matches!(
+            event_body(&EventKind::InventoryRemoved { id: 8 }, 0),
+            Some(S::InventoryRemoved(v1::InventoryRemoved { item_id: 8 }))
+        ));
+        assert!(matches!(
+            event_body(&EventKind::InventoryList(vec![item]), 0),
+            Some(S::InventoryList(l)) if l.items.len() == 1
+        ));
+        let limits = limits_to(&WorldConfig::default());
+        assert_eq!((limits.max_inventory_items, limits.max_item_objects), (200, 16));
     }
 
     #[test]

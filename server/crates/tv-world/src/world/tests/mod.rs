@@ -2,6 +2,7 @@
 
 mod admin;
 mod chat;
+mod inventory;
 mod linking;
 mod movement;
 mod objects;

@@ -1,7 +1,7 @@
 //! What the world tells the server to deliver.
 
 use crate::types::{
-    Avatar, AvatarTransform, ChatEntry, EntityId, Object, Observation, Role, UserId,
+    Avatar, AvatarTransform, ChatEntry, EntityId, InventoryItem, Object, Observation, Role, UserId,
 };
 
 /// Who an event is for.
@@ -92,6 +92,16 @@ pub enum EventKind {
     },
     /// The command succeeded and has no more specific result.
     Ack,
+    /// The actor's whole inventory (audience `Only`).
+    InventoryList(Vec<InventoryItem>),
+    /// An item was added to or changed in its owner's inventory (audience
+    /// `Only` the owner). The host persists it.
+    InventoryUpdated(InventoryItem),
+    /// An item left its owner's inventory (audience `Only`). The host
+    /// deletes it from storage.
+    InventoryRemoved {
+        id: EntityId,
+    },
     /// Host: refuse this user from now on.
     UserBanned {
         user_id: UserId,

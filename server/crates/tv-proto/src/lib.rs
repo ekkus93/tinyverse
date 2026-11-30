@@ -185,6 +185,16 @@ mod tests {
         }
     }
 
+    fn inventory_item() -> InventoryItem {
+        InventoryItem {
+            id: 9,
+            owner_id: "owner".into(),
+            creator_id: "maker".into(),
+            name: "Hat".into(),
+            objects: vec![spec(), spec()],
+        }
+    }
+
     fn object() -> ObjectInfo {
         ObjectInfo {
             id: 7,
@@ -274,6 +284,11 @@ mod tests {
             C::ScriptGet(ScriptGet { object_id: 7 }),
             C::Sit(Sit { object_id: 7 }),
             C::Stand(Stand {}),
+            C::InventoryRequest(InventoryRequest {}),
+            C::InventoryTake(InventoryTake { object_id: 7 }),
+            C::InventoryPlace(InventoryPlace { item_id: 9, position: Some(vec3(1.0, 0.0, 2.0)) }),
+            C::InventoryRename(InventoryRename { item_id: 9, name: "Hat".into() }),
+            C::InventoryDelete(InventoryDelete { item_id: 9 }),
         ]
     }
 
@@ -314,6 +329,8 @@ mod tests {
                     max_script_bytes: 16384,
                     touch_radius: 10.0,
                     max_scripted_objects: 200,
+                    max_inventory_items: 200,
+                    max_item_objects: 16,
                 }),
                 tick_rate_hz: 20,
                 server_time_ms: 1_795_000_000_000,
@@ -364,6 +381,9 @@ mod tests {
                 error: "unexpected symbol near ')'".into(),
                 error_line: 1,
             }),
+            S::InventoryList(InventoryList { items: vec![inventory_item()] }),
+            S::InventoryUpdated(InventoryUpdated { item: Some(inventory_item()) }),
+            S::InventoryRemoved(InventoryRemoved { item_id: 9 }),
         ]
     }
 
@@ -371,7 +391,7 @@ mod tests {
     fn every_client_message_round_trips_in_both_encodings() {
         // 18 message kinds; Admin appears once per action.
         let bodies = client_bodies();
-        assert_eq!(bodies.len(), 21);
+        assert_eq!(bodies.len(), 26);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ClientMessage { seq: i as u32 + 1, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {
@@ -388,7 +408,7 @@ mod tests {
     #[test]
     fn every_server_message_round_trips_in_both_encodings() {
         let bodies = server_bodies();
-        assert_eq!(bodies.len(), 18);
+        assert_eq!(bodies.len(), 21);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ServerMessage { reply_to: i as u32, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {

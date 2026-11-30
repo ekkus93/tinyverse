@@ -115,8 +115,55 @@ const V5: &str = "
 ALTER TABLE objects ADD COLUMN link_group INTEGER NOT NULL DEFAULT 0 CHECK (link_group >= 0);
 ";
 
+/// Version 6: the inventories (SPEC 19.3).
+///
+/// `inventory_objects` has the columns of `objects` (so the object codec
+/// reads it), with the item's id in `id` and the item's creator in `owner`,
+/// plus `seq`, the object's place in the item. `link_group` is always 0 and
+/// there is no script. Deleting an item deletes its objects.
+const V6: &str = "
+CREATE TABLE inventory_items (
+    id      INTEGER PRIMARY KEY NOT NULL CHECK (id > 0),
+    owner   TEXT NOT NULL,
+    creator TEXT NOT NULL,
+    name    TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX inventory_items_by_owner ON inventory_items (owner);
+
+CREATE TABLE inventory_objects (
+    id         INTEGER NOT NULL REFERENCES inventory_items (id) ON DELETE CASCADE,
+    seq        INTEGER NOT NULL CHECK (seq >= 0),
+    owner      TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    shape      TEXT NOT NULL,
+    pos_x      REAL NOT NULL,
+    pos_y      REAL NOT NULL,
+    pos_z      REAL NOT NULL,
+    rot_x      REAL NOT NULL,
+    rot_y      REAL NOT NULL,
+    rot_z      REAL NOT NULL,
+    rot_w      REAL NOT NULL,
+    scale_x    REAL NOT NULL,
+    scale_y    REAL NOT NULL,
+    scale_z    REAL NOT NULL,
+    color_r    REAL NOT NULL,
+    color_g    REAL NOT NULL,
+    color_b    REAL NOT NULL,
+    color_a    REAL NOT NULL,
+    material   TEXT NOT NULL,
+    solid      INTEGER NOT NULL CHECK (solid IN (0, 1)),
+    locked     INTEGER NOT NULL CHECK (locked IN (0, 1)),
+    text       TEXT NOT NULL,
+    seat       INTEGER NOT NULL CHECK (seat IN (0, 1)),
+    water      INTEGER NOT NULL CHECK (water IN (0, 1)),
+    link_group INTEGER NOT NULL CHECK (link_group >= 0),
+    PRIMARY KEY (id, seq)
+) STRICT, WITHOUT ROWID;
+";
+
 /// All migrations, oldest first.
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5];
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

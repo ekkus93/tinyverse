@@ -72,6 +72,9 @@ pub fn body_name(body: &Option<SBody>) -> &'static str {
             SBody::Pong(_) => "Pong",
             SBody::Ack(_) => "Ack",
             SBody::ScriptInfo(_) => "ScriptInfo",
+            SBody::InventoryList(_) => "InventoryList",
+            SBody::InventoryUpdated(_) => "InventoryUpdated",
+            SBody::InventoryRemoved(_) => "InventoryRemoved",
         },
     }
 }

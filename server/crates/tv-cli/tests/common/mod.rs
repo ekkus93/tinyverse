@@ -176,6 +176,8 @@ pub fn limits() -> Limits {
         max_script_bytes: 16384,
         touch_radius: 10.0,
         max_scripted_objects: 200,
+        max_inventory_items: 200,
+        max_item_objects: 16,
     }
 }
 

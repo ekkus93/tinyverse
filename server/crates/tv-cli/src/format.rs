@@ -288,6 +288,10 @@ pub fn observation_lines(o: &Observation) -> Vec<String> {
     lines
 }
 
+fn inventory_line(item: &tv_proto::v1::InventoryItem) -> String {
+    format!("item {} {:?} ({} objects)", item.id, item.name, item.objects.len())
+}
+
 /// The readable form of a server message. Most messages are one line; chat
 /// history and observations are one line per entry.
 pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
@@ -372,6 +376,16 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
             lines.extend(numbered_source(&s.source));
             lines
         }
+        SBody::InventoryList(l) => {
+            let mut lines = vec![format!("inventory: {} items{reply}", l.items.len())];
+            lines.extend(l.items.iter().map(|i| format!("  {}", inventory_line(i))));
+            lines
+        }
+        SBody::InventoryUpdated(u) => match &u.item {
+            Some(i) => one(format!("~ inventory: {}", inventory_line(i))),
+            None => one("~ inventory: (no item)".into()),
+        },
+        SBody::InventoryRemoved(r) => one(format!("- inventory item {} removed", r.item_id)),
     }
 }
 

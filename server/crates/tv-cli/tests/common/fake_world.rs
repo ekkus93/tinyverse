@@ -444,6 +444,13 @@ impl World {
             C::ObjectLink(_) | C::ObjectUnlink(_) | C::ObjectDuplicate(_) => {
                 self.send(me, seq, err(ErrorCode::BadRequest, "groups are not faked"));
             }
+            C::InventoryRequest(_)
+            | C::InventoryTake(_)
+            | C::InventoryPlace(_)
+            | C::InventoryRename(_)
+            | C::InventoryDelete(_) => {
+                self.send(me, seq, err(ErrorCode::BadRequest, "inventories are not faked"));
+            }
             C::ScriptSet(s) => {
                 if !self.objects.contains_key(&s.object_id) {
                     return self.send(me, seq, err(ErrorCode::NotFound, "no such object"));
@@ -761,6 +768,8 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 max_script_bytes: 16384,
                 touch_radius: 10.0,
                 max_scripted_objects: 200,
+                max_inventory_items: 200,
+                max_item_objects: 16,
             }),
             tick_rate_hz: 20,
             server_time_ms: now_ms(),

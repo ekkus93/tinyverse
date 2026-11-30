@@ -2,32 +2,36 @@
 //!
 //! The world task notes which objects the events of each step touched. Every
 //! few seconds, and on shutdown, it turns those ids into one
-//! [`tv_store::Store::save_objects`] batch: the current state of the objects
-//! that still exist, the ids of those that are gone, and the id counter.
+//! [`tv_store::Store::save_world`] batch: the current state of the objects
+//! and inventory items that still exist, the ids of those that are gone, and
+//! the id counter.
 
 use std::collections::BTreeSet;
 
-use tv_world::{EntityId, Event, EventKind, Object};
+use tv_world::{EntityId, Event, EventKind, InventoryItem, Object};
 
-/// One `save_objects` call.
+/// One `save_world` call.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveBatch {
     pub upserts: Vec<Object>,
     pub deletes: Vec<EntityId>,
+    pub item_upserts: Vec<InventoryItem>,
+    pub item_deletes: Vec<EntityId>,
     pub next_entity_id: EntityId,
 }
 
-/// Which objects changed since the last flush.
+/// Which objects and inventory items changed since the last flush.
 #[derive(Debug)]
 pub struct Dirty {
     ids: BTreeSet<EntityId>,
+    item_ids: BTreeSet<EntityId>,
     saved_next_id: EntityId,
 }
 
 impl Dirty {
     /// `saved_next_id` is the counter as the store already has it.
     pub fn new(saved_next_id: EntityId) -> Self {
-        Dirty { ids: BTreeSet::new(), saved_next_id }
+        Dirty { ids: BTreeSet::new(), item_ids: BTreeSet::new(), saved_next_id }
     }
 
     /// Notes the objects an event touched.
@@ -38,6 +42,12 @@ impl Dirty {
             }
             EventKind::ObjectDeleted { id, .. } => {
                 self.ids.insert(*id);
+            }
+            EventKind::InventoryUpdated(item) => {
+                self.item_ids.insert(item.id);
+            }
+            EventKind::InventoryRemoved { id } => {
+                self.item_ids.insert(*id);
             }
             _ => {}
         }
@@ -50,17 +60,31 @@ impl Dirty {
     }
 
     /// The batch to save, or `None` if nothing changed. `lookup` gives the
-    /// current state of an object, or `None` if it no longer exists. Clears
+    /// current state of an object, `lookup_item` that of an inventory item,
+    /// or `None` if it no longer exists. Clears
     /// the dirty set: the caller must hand the batch to the store.
     pub fn take(
         &mut self,
         next_entity_id: EntityId,
         lookup: impl Fn(EntityId) -> Option<Object>,
+        lookup_item: impl Fn(EntityId) -> Option<InventoryItem>,
     ) -> Option<SaveBatch> {
-        if self.ids.is_empty() && next_entity_id == self.saved_next_id {
+        if self.is_clean(next_entity_id) {
             return None;
         }
-        let mut batch = SaveBatch { upserts: Vec::new(), deletes: Vec::new(), next_entity_id };
+        let mut batch = SaveBatch {
+            upserts: Vec::new(),
+            deletes: Vec::new(),
+            item_upserts: Vec::new(),
+            item_deletes: Vec::new(),
+            next_entity_id,
+        };
+        for id in std::mem::take(&mut self.item_ids) {
+            match lookup_item(id) {
+                Some(item) => batch.item_upserts.push(item),
+                None => batch.item_deletes.push(id),
+            }
+        }
         for id in std::mem::take(&mut self.ids) {
             match lookup(id) {
                 Some(object) => batch.upserts.push(object),
@@ -75,11 +99,13 @@ impl Dirty {
     pub fn restore(&mut self, batch: &SaveBatch, saved_next_id: EntityId) {
         self.ids.extend(batch.upserts.iter().map(|o| o.id));
         self.ids.extend(batch.deletes.iter().copied());
+        self.item_ids.extend(batch.item_upserts.iter().map(|i| i.id));
+        self.item_ids.extend(batch.item_deletes.iter().copied());
         self.saved_next_id = saved_next_id;
     }
 
     pub fn is_clean(&self, next_entity_id: EntityId) -> bool {
-        self.ids.is_empty() && next_entity_id == self.saved_next_id
+        self.ids.is_empty() && self.item_ids.is_empty() && next_entity_id == self.saved_next_id
     }
 }
 
@@ -105,15 +131,24 @@ mod tests {
         d.note(&ev(EventKind::AvatarLeft { id: 3 }));
         d.note(&ev(EventKind::Ack));
         assert!(d.is_clean(5));
-        assert_eq!(d.take(5, |_| None), None);
+        assert_eq!(d.take(5, |_| None, |_| None), None);
     }
 
     #[test]
     fn counter_alone_is_saved() {
         let mut d = Dirty::new(5);
-        let batch = d.take(6, |_| None).unwrap();
-        assert_eq!(batch, SaveBatch { upserts: vec![], deletes: vec![], next_entity_id: 6 });
-        assert_eq!(d.take(6, |_| None), None);
+        let batch = d.take(6, |_| None, |_| None).unwrap();
+        assert_eq!(
+            batch,
+            SaveBatch {
+                upserts: vec![],
+                deletes: vec![],
+                item_upserts: vec![],
+                item_deletes: vec![],
+                next_entity_id: 6
+            }
+        );
+        assert_eq!(d.take(6, |_| None, |_| None), None);
     }
 
     #[test]
@@ -130,7 +165,7 @@ mod tests {
         let mut updated = object(1);
         updated.spec.name = "now".into();
         world.insert(1, updated.clone());
-        let batch = d.take(10, |id| world.get(&id).cloned()).unwrap();
+        let batch = d.take(10, |id| world.get(&id).cloned(), |_| None).unwrap();
         assert_eq!(batch.upserts, vec![updated]);
         assert_eq!(batch.deletes, vec![2, 3]);
         assert_eq!(batch.next_entity_id, 10);
@@ -138,13 +173,38 @@ mod tests {
     }
 
     #[test]
+    fn inventory_items_are_saved_and_deleted() {
+        let mut d = Dirty::new(1);
+        let item = |id| InventoryItem {
+            id,
+            owner: UserId("u".into()),
+            creator: UserId("u".into()),
+            name: "n".into(),
+            objects: vec![ObjectSpec::default()],
+        };
+        d.note_all(&[
+            ev(EventKind::InventoryUpdated(item(4))),
+            ev(EventKind::InventoryUpdated(item(5))),
+            ev(EventKind::InventoryRemoved { id: 5 }),
+        ]);
+        assert!(!d.is_clean(1));
+        let batch = d.take(6, |_| None, |id| (id == 4).then(|| item(4))).unwrap();
+        assert_eq!(batch.item_upserts, vec![item(4)]);
+        assert_eq!(batch.item_deletes, vec![5]);
+        d.restore(&batch, 1);
+        assert!(!d.is_clean(6));
+        assert_eq!(d.take(6, |_| None, |id| (id == 4).then(|| item(4))), Some(batch));
+        assert!(d.is_clean(6));
+    }
+
+    #[test]
     fn failed_batch_is_retried() {
         let mut d = Dirty::new(1);
         d.note(&ev(EventKind::ObjectCreated { object: object(4), by: 9 }));
-        let batch = d.take(5, |id| Some(object(id))).unwrap();
+        let batch = d.take(5, |id| Some(object(id)), |_| None).unwrap();
         d.restore(&batch, 1);
         assert!(!d.is_clean(5));
-        let again = d.take(5, |id| Some(object(id))).unwrap();
+        let again = d.take(5, |id| Some(object(id)), |_| None).unwrap();
         assert_eq!(again, batch);
     }
 }

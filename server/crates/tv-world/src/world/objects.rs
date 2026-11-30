@@ -22,6 +22,17 @@ pub(super) fn may_edit(actor: &Avatar, object: &Object) -> Result<(), WorldError
     }
 }
 
+/// May `actor` take `object` into their inventory? Only its creator or a
+/// world owner; editing rights are not enough (SPEC 19.3). Visitors never.
+pub(super) fn may_take(actor: &Avatar, object: &Object) -> Result<(), WorldError> {
+    match actor.role {
+        Role::Visitor => Err(denied("visitors cannot take objects")),
+        Role::Owner => Ok(()),
+        Role::Builder if object.owner == actor.user_id => Ok(()),
+        Role::Builder => Err(denied("only the creator of an object or a world owner may take it")),
+    }
+}
+
 /// May `actor` change the `locked` flag of `object`?
 fn may_lock(actor: &Avatar, object: &Object) -> Result<(), WorldError> {
     if actor.role == Role::Owner || object.owner == actor.user_id {
@@ -142,7 +153,7 @@ impl World {
 
     /// The ids of the object's linked group, or just the object if it is not
     /// linked. Sorted; `id` is included when it exists.
-    fn group_of(&self, id: EntityId) -> Vec<EntityId> {
+    pub(super) fn group_of(&self, id: EntityId) -> Vec<EntityId> {
         let Some(object) = self.objects.get(&id) else {
             return Vec::new();
         };

@@ -88,6 +88,49 @@ pub enum Command {
         id: EntityId,
         offset: Vec3,
     },
+    /// Ask for the actor's inventory. Any role. The only event is
+    /// [`crate::EventKind::InventoryList`] to the actor (no `Ack`).
+    InventoryRequest,
+    /// Move an object, with its whole linked group, into the actor's
+    /// inventory (SPEC 19.3). The actor must be the creator
+    /// ([`crate::Object::owner`]) of every member, or hold [`Role::Owner`];
+    /// editing rights are not enough, and visitors never may. The item's
+    /// positions are relative to the centroid of the members' positions. The
+    /// members are removed (`ObjectDeleted` to all); the actor receives `Ack`
+    /// and [`crate::EventKind::InventoryUpdated`].
+    ///
+    /// Errors: `NotFound`; `PermissionDenied` (nothing changes if any member
+    /// fails); `InvalidArgument` if a member has a script; `LimitExceeded` if
+    /// the inventory is full or the group has more than
+    /// [`crate::Limits::max_item_objects`] objects.
+    InventoryTake {
+        object_id: EntityId,
+    },
+    /// Put a copy of the actor's item into the world with its origin at
+    /// `position`. Needs the builder role. The objects belong to the actor;
+    /// two or more are linked under a new group. The item stays in the
+    /// inventory. Events: `ObjectCreated` to all for each, and `Ack`.
+    ///
+    /// Errors: `NotFound` (no such item of the actor); `PermissionDenied`;
+    /// `InvalidArgument`/`OutOfBounds` if any object would be invalid, in
+    /// which case nothing is placed; `LimitExceeded` for
+    /// [`crate::Limits::max_objects`].
+    InventoryPlace {
+        item_id: EntityId,
+        position: Vec3,
+    },
+    /// Rename an item of the actor's. Events: `Ack`, then `InventoryUpdated`
+    /// to the actor. Errors: `NotFound`; `InvalidArgument` for an empty or
+    /// overlong name.
+    InventoryRename {
+        item_id: EntityId,
+        name: String,
+    },
+    /// Delete an item of the actor's. Events: `Ack`, then `InventoryRemoved`
+    /// to the actor. Any role. Errors: `NotFound`.
+    InventoryDelete {
+        item_id: EntityId,
+    },
     /// Touch an object, as a click does. Any role. The actor receives `Ack`
     /// and the host receives [`crate::EventKind::ObjectTouched`], which it
     /// passes to the object's script.
