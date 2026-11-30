@@ -3,7 +3,7 @@
   "budget": {
     "body": 6200,
     "top": 2400,
-    "shirt": 500,
+    "shirt": 400,
     "bottom": 3000,
     "hair": 3200
   },
@@ -23,7 +23,7 @@
       "default_hair": "short",
       "outfits": {
         "sweater": {"label": "Long sleeves", "suit": "male_casualsuit02/male_casualsuit02.mhclo"},
-        "formal": {"label": "Formal", "suit": "male_elegantsuit01/male_elegantsuit01.mhclo", "top_from": "diffuse"}
+        "formal": {"label": "Formal", "suit": "male_elegantsuit01/male_elegantsuit01.mhclo", "top_from": "diffuse", "shirt_split": true}
       }
     },
     "feminine": {
@@ -47,7 +47,7 @@
       "default_hair": "short",
       "outfits": {
         "sweater": {"label": "Long sleeves", "suit": "male_casualsuit02/male_casualsuit02.mhclo"},
-        "formal": {"label": "Formal", "suit": "male_elegantsuit01/male_elegantsuit01.mhclo", "top_from": "diffuse"}
+        "formal": {"label": "Formal", "suit": "male_elegantsuit01/male_elegantsuit01.mhclo", "top_from": "diffuse", "shirt_split": true}
       }
     },
     "feminine_slim": {

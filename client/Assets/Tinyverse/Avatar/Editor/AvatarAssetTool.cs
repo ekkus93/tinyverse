@@ -436,7 +436,7 @@ namespace Tinyverse.Avatars.Editor
                     var baseMap = ModernTexture(m.baseMap);
                     var normal = string.IsNullOrEmpty(m.normalMap) ? null : ModernTexture(m.normalMap);
                     var emission = string.IsNullOrEmpty(m.emissionMap) ? null : ModernTexture(m.emissionMap);
-                    float smoothness = m.kind == "skin" ? 0.38f : m.kind == "hair" ? 0.32f : m.kind == "top" ? 0.12f : 0.18f;
+                    float smoothness = m.kind == "skin" ? 0.38f : m.kind == "hair" ? 0.32f : m.kind == "top" ? 0.12f : m.kind == "shirt" ? 0.15f : 0.18f;
                     var mat = Mat(lit, ModernMaterials, m.name, baseMap, normal, smoothness);
                     if (emission != null)
                     {

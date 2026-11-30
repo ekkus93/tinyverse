@@ -70,16 +70,25 @@ namespace Tinyverse.Avatars
         /// <summary>True for the preset's own clothes (the empty outfit name means this one).</summary>
         public bool IsDefault => Id == HumanCatalog.DefaultOutfit;
 
-        internal Outfit(string id, string label)
+        /// <summary>
+        /// True when the model has a separate <c>Shirt</c> mesh (shirt and tie under a jacket) with a material of fixed
+        /// colours: the look's top colour tints the jacket only.
+        /// </summary>
+        public bool HasShirt { get; }
+
+        internal Outfit(string id, string label, bool hasShirt = false)
         {
             Id = id;
             Label = label;
+            HasShirt = hasShirt;
         }
 
         /// <summary>Model of <paramref name="preset"/> wearing this outfit (skeleton, body, top, trousers and shoes).</summary>
         public string BodyModel(BodyPreset preset) => IsDefault ? preset.SkeletonModel : preset.SkeletonModel + "__" + Id;
         public string TopMaterial(BodyPreset preset) => IsDefault ? preset.TopMaterial : preset.TopMaterial + "__" + Id;
         public string BottomMaterial(BodyPreset preset) => IsDefault ? preset.BottomMaterial : preset.BottomMaterial + "__" + Id;
+        /// <summary>Material of the shirt and tie, or null when the outfit has none (<see cref="HasShirt"/>).</summary>
+        public string ShirtMaterial(BodyPreset preset) => HasShirt ? "Shirt_" + preset.Id + "__" + Id : null;
 
         public override string ToString() => Id;
     }
@@ -182,7 +191,7 @@ namespace Tinyverse.Avatars
         };
 
         private static readonly Outfit CasualOutfit = new Outfit(DefaultOutfit, "Casual");
-        private static readonly Outfit[] MasculineOutfits = { CasualOutfit, new Outfit("sweater", "Long sleeves"), new Outfit("formal", "Formal") };
+        private static readonly Outfit[] MasculineOutfits = { CasualOutfit, new Outfit("sweater", "Long sleeves"), new Outfit("formal", "Formal", hasShirt: true) };
         private static readonly Outfit[] FeminineOutfits = { CasualOutfit, new Outfit("shorts", "Shorts"), new Outfit("formal", "Blouse and skirt") };
         private static readonly Outfit[] ClassicOutfits = { CasualOutfit };
 
