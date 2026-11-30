@@ -618,6 +618,41 @@ async fn a_model_can_take_place_rename_and_delete_inventory_items_against_the_re
     // Placing twice works: the item stays.
     c.ok("inventory_place", json!({"item_id": item, "position": [6, 0.5, 4]})).await;
 
+    // Flags: the creator sets them and is not bound by them; giving to oneself is refused.
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(
+        text.contains("you are the creator") && text.contains("copy yes, transfer yes"),
+        "{text}"
+    );
+    let text = c
+        .ok(
+            "inventory_set_flags",
+            json!({"item_id": item, "copy": false, "transfer": false, "modify": false}),
+        )
+        .await;
+    assert_eq!(text, format!("Set the flags of item {item}: copy no, transfer no, modify no."));
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.contains("copy no, transfer no, modify no"), "{text}");
+    let who = c.ok("who", json!({})).await;
+    let me: u64 = who
+        .split("avatar ")
+        .nth(1)
+        .unwrap()
+        .split(|ch: char| !ch.is_ascii_digit())
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let text = c.fails("inventory_give", json!({"item_id": item, "avatar_id": me})).await;
+    assert!(text.contains("ERROR_CODE_INVALID_ARGUMENT"), "{text}");
+    let text = c.fails("inventory_give", json!({"item_id": item, "avatar_id": 999_999})).await;
+    assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
+    c.ok(
+        "inventory_set_flags",
+        json!({"item_id": item, "copy": true, "transfer": true, "modify": true}),
+    )
+    .await;
+
     let text = c.fails("inventory_take", json!({"id": 999_999})).await;
     assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
     let text = c.ok("inventory_delete", json!({"item_id": item})).await;

@@ -1,9 +1,11 @@
-//! The inventory tools: list, take, place, rename and delete (SPEC 19.3).
+//! The inventory tools: list, take, place, rename, delete, give and set flags
+//! (SPEC 19.3, 19.4).
 
 use serde_json::{Value, json};
 use tv_proto::v1::{
-    InventoryDelete, InventoryItem, InventoryPlace, InventoryRename, InventoryRequest,
-    InventoryTake, Vec3, client_message::Body as C, server_message::Body as S,
+    InventoryDelete, InventoryGive, InventoryItem, InventoryPlace, InventoryRename,
+    InventoryRequest, InventorySetFlags, InventoryTake, Vec3, client_message::Body as C,
+    server_message::Body as S,
 };
 
 use super::{Outcome, id_schema, outside, refused, required_id, short_user, vec3_schema};
@@ -20,6 +22,8 @@ pub fn allowed(name: &str) -> Option<&'static [&'static str]> {
         "inventory_place" => &["item_id", "position"],
         "inventory_rename" => &["item_id", "name"],
         "inventory_delete" => &["item_id"],
+        "inventory_give" => &["item_id", "avatar_id"],
+        "inventory_set_flags" => &["item_id", "copy", "transfer", "modify"],
         _ => return None,
     })
 }
@@ -30,7 +34,8 @@ pub fn definitions() -> Vec<Value> {
             "name": "inventory_list",
             "title": "List your inventory",
             "description": "List the items in your inventory: id, name, how many objects it \
-                holds and who made it. Your inventory is private to you and belongs to this \
+                holds, who made it, whether you are the creator, and its copy, transfer and \
+                modify flags (the flags bind everyone but the creator). Your inventory is private to you and belongs to this \
                 world only. Items come from inventory_take; use the item id with \
                 inventory_place, inventory_rename or inventory_delete.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
@@ -106,6 +111,46 @@ pub fn definitions() -> Vec<Value> {
             },
             "annotations": {"destructiveHint": true}
         }),
+        json!({
+            "name": "inventory_give",
+            "title": "Give an inventory item to an avatar",
+            "description": "Give one of your items to an avatar present in the world (any \
+                role). Unless you are its creator the item needs the transfer flag. With the \
+                copy flag on (or if you are the creator) you keep the item and the recipient \
+                gets a new copy; with copy off the item moves to the recipient and leaves \
+                your inventory. You cannot give to yourself; the recipient's inventory must \
+                have room.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item_id": id_schema("Id of the item (from inventory_list)."),
+                    "avatar_id": id_schema("Avatar id of the recipient (from who or look).")
+                },
+                "required": ["item_id", "avatar_id"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "inventory_set_flags",
+            "title": "Set the flags of an inventory item",
+            "description": "Set the copy, transfer and modify flags of an item in your \
+                inventory. Only the item's creator may; the flags bind every later owner but \
+                never the creator. copy: placing or giving the item keeps it (off: it moves \
+                out). transfer: the owner may give it away. modify: the owner may rename it \
+                and edit the objects placed from it. All three are required; the new values \
+                replace the old ones.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item_id": id_schema("Id of the item (from inventory_list)."),
+                    "copy": {"type": "boolean", "description": "Placing or giving keeps the item."},
+                    "transfer": {"type": "boolean", "description": "The owner may give it to another avatar."},
+                    "modify": {"type": "boolean", "description": "The owner may rename it and edit placed copies."}
+                },
+                "required": ["item_id", "copy", "transfer", "modify"],
+                "additionalProperties": false
+            }
+        }),
     ]
 }
 
@@ -115,6 +160,8 @@ pub enum Call {
     Place(u64, Vec3),
     Rename(u64, String),
     Delete(u64),
+    Give(u64, u64),
+    SetFlags(u64, bool, bool, bool),
 }
 
 fn item_id(a: &Args) -> Result<u64, String> {
@@ -138,6 +185,14 @@ pub fn parse(name: &str, a: &Args) -> Option<Result<Call, String>> {
             Ok(Call::Rename(id, n.trim().to_string()))
         }),
         "inventory_delete" => item_id(a).map(Call::Delete),
+        "inventory_give" => item_id(a).and_then(|id| {
+            let avatar = a.id("avatar_id")?.ok_or_else(|| a.missing("avatar_id"))?;
+            Ok(Call::Give(id, avatar))
+        }),
+        "inventory_set_flags" => item_id(a).and_then(|id| {
+            let flag = |k: &str| a.bool(k)?.ok_or_else(|| a.missing(k));
+            Ok(Call::SetFlags(id, flag("copy")?, flag("transfer")?, flag("modify")?))
+        }),
         _ => return None,
     })
 }
@@ -149,6 +204,8 @@ pub async fn run(bridge: &Bridge, call: Call) -> Outcome {
         Call::Place(id, p) => place(bridge, id, p).await,
         Call::Rename(id, name) => rename(bridge, id, name).await,
         Call::Delete(id) => delete(bridge, id).await,
+        Call::Give(id, avatar) => give(bridge, id, avatar).await,
+        Call::SetFlags(id, c, t, m) => set_flags(bridge, id, c, t, m).await,
     }
 }
 
@@ -180,13 +237,22 @@ fn creator(s: &Session, id: &str) -> String {
     }
 }
 
+fn yes(b: bool) -> &'static str {
+    if b { "yes" } else { "no" }
+}
+
 fn describe(s: &Session, i: &InventoryItem) -> String {
+    let mine = i.creator_id == s.user_id;
     format!(
-        "item {} {:?}: {}, made by {}",
+        "item {} {:?}: {}, made by {}{}; flags: copy {}, transfer {}, modify {}",
         i.id,
         i.name,
         objects(i.objects.len()),
-        creator(s, &i.creator_id)
+        creator(s, &i.creator_id),
+        if mine { " (you are the creator: the flags do not bind you)" } else { "" },
+        yes(i.copy),
+        yes(i.transfer),
+        yes(i.modify)
     )
 }
 
@@ -321,4 +387,43 @@ async fn delete(bridge: &Bridge, id: u64) -> Outcome {
         return Err(e);
     }
     Ok(format!("Deleted item {id} from your inventory. Nothing changed in the world."))
+}
+
+async fn give(bridge: &Bridge, id: u64, avatar: u64) -> Outcome {
+    let who = super::with_session(bridge, |s| {
+        Ok(match s.avatars.get(&avatar) {
+            Some(a) => format!("{} (avatar {avatar})", a.name),
+            None => format!("avatar {avatar}"),
+        })
+    })?;
+    let msg =
+        bridge.request(C::InventoryGive(InventoryGive { item_id: id, avatar_id: avatar })).await?;
+    if let Some(e) = refused(&msg, &format!("give item {id} to avatar {avatar}")) {
+        return Err(e);
+    }
+    // The fetch follows an InventoryRemoved, so it shows whether the item moved.
+    let kept = fetch(bridge, "read back the inventory")
+        .await
+        .ok()
+        .map(|items| items.iter().any(|i| i.id == id));
+    Ok(match kept {
+        Some(true) => format!("Gave a copy of item {id} to {who}. You keep the item."),
+        Some(false) => format!("Gave item {id} to {who}. It left your inventory."),
+        None => format!("Gave item {id} to {who}."),
+    })
+}
+
+async fn set_flags(bridge: &Bridge, id: u64, copy: bool, transfer: bool, modify: bool) -> Outcome {
+    let msg = bridge
+        .request(C::InventorySetFlags(InventorySetFlags { item_id: id, copy, transfer, modify }))
+        .await?;
+    if let Some(e) = refused(&msg, &format!("set the flags of item {id}")) {
+        return Err(e);
+    }
+    Ok(format!(
+        "Set the flags of item {id}: copy {}, transfer {}, modify {}.",
+        yes(copy),
+        yes(transfer),
+        yes(modify)
+    ))
 }
