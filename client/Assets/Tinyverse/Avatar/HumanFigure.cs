@@ -14,6 +14,8 @@ namespace Tinyverse.Avatars
         Top,
         Bottom,
         Shoes,
+        /// <summary>Shirt and tie under a jacket (some modern outfits): fixed colours, not tinted.</summary>
+        Shirt,
     }
 
     /// <summary>
@@ -104,12 +106,17 @@ namespace Tinyverse.Avatars
             materials[HumanPart.Top] = top;
             materials[HumanPart.Bottom] = bottom;
             materials[HumanPart.Shoes] = bottom;
+            // The shirt and tie of a jacket outfit keep their own colours: this material is never tinted.
+            string shirtName = outfit.ShirtMaterial(preset);
+            var shirt = shirtName != null ? Instance(shirtName, HumanCatalog.ModernMaterialsFolder) : null;
+            if (shirt != null) materials[HumanPart.Shirt] = shirt;
             headTop = 0f;
             foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (smr.name == "Body") Assign(smr, skin);
                 else if (smr.name == "Top") Assign(smr, top);
                 else if (smr.name == "Bottom") Assign(smr, bottom);
+                else if (smr.name == "Shirt" && shirt != null) Assign(smr, shirt);
                 else continue;
                 Configure(smr);
                 bodyRenderers.Add(smr);

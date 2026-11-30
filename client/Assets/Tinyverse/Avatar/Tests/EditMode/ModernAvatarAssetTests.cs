@@ -52,10 +52,10 @@ namespace Tinyverse.Avatars.Tests
                 foreach (var o in HumanCatalog.OutfitsFor(p))
                 {
                     var model = Model(o.BodyModel(p));
-                    foreach (var mat in new[] { o.TopMaterial(p), o.BottomMaterial(p) })
+                    foreach (var mat in new[] { o.TopMaterial(p), o.BottomMaterial(p), o.ShirtMaterial(p) }.Where(m => m != null))
                         Assert.That(Resources.Load<Material>(HumanCatalog.ModernMaterialsFolder + mat), Is.Not.Null, mat);
                     var meshes = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                    Assert.That(meshes.Select(m => m.name).OrderBy(n => n), Is.EqualTo(new[] { "Body", "Bottom", "Top" }), $"{p.Id} {o.Id}");
+                    Assert.That(meshes.Select(m => m.name).OrderBy(n => n), Is.EqualTo(o.HasShirt ? new[] { "Body", "Bottom", "Shirt", "Top" } : new[] { "Body", "Bottom", "Top" }), $"{p.Id} {o.Id}");
                     Assert.That(meshes.All(m => m.sharedMesh.subMeshCount == 1), Is.True, "one material per mesh");
                     int tris = meshes.Sum(m => Triangles(m.sharedMesh));
                     foreach (var h in HumanCatalog.HairStyles)
@@ -66,6 +66,84 @@ namespace Tinyverse.Avatars.Tests
                     var avatar = AssetDatabase.LoadAllAssetsAtPath($"{Root}/Models/{o.BodyModel(p)}.fbx").OfType<UnityEngine.Avatar>().Single();
                     Assert.That(avatar.isHuman && avatar.isValid, Is.True, $"{p.Id} {o.Id}: a humanoid, so the clips retarget");
                 }
+            }
+        }
+
+        /// <summary>
+        /// The women's shorts and skirt outfits wear low shoes with bare ankles: nothing of the Bottom mesh (shoes,
+        /// shorts, skirt) lies between the top of the shoe and the hem, where the sock shaft of the default boots showed.
+        /// </summary>
+        [Test]
+        public void ShortsAndSkirtOutfitsHaveNoBootShaft()
+        {
+            foreach (var preset in new[] { HumanCatalog.Feminine, HumanCatalog.FeminineSlim })
+                foreach (var outfit in new[] { "shorts", "formal" })
+                {
+                    var go = Model($"Body_{preset}__{outfit}");
+                    var renderer = go.GetComponentsInChildren<SkinnedMeshRenderer>(true).First(r => r.name == "Bottom");
+                    float scale = renderer.transform.lossyScale.y;
+                    float shoeTop = 0f, hem = float.MaxValue;
+                    foreach (var v in renderer.sharedMesh.vertices)
+                    {
+                        float y = v.y * scale;
+                        if (y < 0.3f) shoeTop = Mathf.Max(shoeTop, y);
+                        else hem = Mathf.Min(hem, y);
+                    }
+                    Assert.That(shoeTop, Is.LessThan(0.12f), $"{preset} {outfit}: the shoe reaches {shoeTop:0.000} m");
+                    Assert.That(hem, Is.GreaterThan(0.3f), $"{preset} {outfit}: the hem is at {hem:0.000} m");
+                }
+        }
+
+        /// <summary>An outfit with a shirt has a Shirt mesh and a material of its own whose colour is white (never tinted); the others have neither.</summary>
+        [Test]
+        public void OutfitsWithAShirtHaveAShirtMeshAndAFixedMaterial()
+        {
+            int withShirt = 0;
+            foreach (var preset in HumanCatalog.ModernPresets)
+                foreach (var outfit in HumanCatalog.OutfitsFor(preset))
+                {
+                    var go = Model(outfit.BodyModel(preset));
+                    bool mesh = go.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(r => r.name == "Shirt");
+                    Assert.That(mesh, Is.EqualTo(outfit.HasShirt), $"{preset.Id} {outfit.Id}: Shirt mesh");
+                    if (!outfit.HasShirt)
+                    {
+                        Assert.That(outfit.ShirtMaterial(preset), Is.Null);
+                        continue;
+                    }
+                    withShirt++;
+                    var mat = Resources.Load<Material>(HumanCatalog.ModernMaterialsFolder + outfit.ShirtMaterial(preset));
+                    Assert.That(mat, Is.Not.Null, outfit.ShirtMaterial(preset));
+                    Assert.That(mat.GetColor("_BaseColor"), Is.EqualTo(Color.white));
+                    Assert.That(mat.GetTexture("_BaseMap"), Is.Not.Null);
+                }
+            Assert.That(withShirt, Is.EqualTo(2), "the formal outfit of both masculine bodies");
+        }
+
+        /// <summary>
+        /// The afro's layered strand cards had normals that varied from card to card and lit as dark blocks and
+        /// streaks; its normals point away from the head, so it lights as one smooth shape.
+        /// </summary>
+        [Test]
+        public void AfroHairHasSmoothOutwardNormals()
+        {
+            foreach (var p in HumanCatalog.ModernPresets)
+            {
+                var mesh = Model(HumanCatalog.ModernHairModel(p, HumanCatalog.HairStyles.First(h => h.Id == "afro")))
+                    .GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMesh;
+                var centre = mesh.bounds.center - new Vector3(0f, mesh.bounds.extents.y * 0.3f, 0f);
+                var verts = mesh.vertices;
+                var normals = mesh.normals;
+                // Eyebrows and lashes share the mesh: only the cap, the upper part, counts.
+                float sum = 0f;
+                int n = 0;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    if (verts[i].y < centre.y + mesh.bounds.extents.y * 0.1f) continue;
+                    sum += Vector3.Dot(normals[i].normalized, (verts[i] - centre).normalized);
+                    n++;
+                }
+                Assert.That(n, Is.GreaterThan(100), p.Id);
+                Assert.That(sum / n, Is.GreaterThan(0.85f), $"{p.Id}: mean outwardness of the afro's normals");
             }
         }
 

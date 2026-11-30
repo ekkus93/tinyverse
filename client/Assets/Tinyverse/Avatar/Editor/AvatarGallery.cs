@@ -225,6 +225,9 @@ namespace Tinyverse.Avatars.Editor
                 SetUpScene();
                 if (only == "" || only == "outfits") OutfitShots();
                 if (only == "" || only == "hair") HairShots();
+                if (only == "afro") HairCloseShots("afro");
+                if (only == "short") HairCloseShots("short");
+                if (only == "beard") HairCloseShots("beard");
                 if (only == "" || only == "chair") ChairShots();
                 if (only == "" || only == "table") TableShots();
                 if (only == "" || only == "closechair") CloseChairShots();
@@ -257,6 +260,8 @@ namespace Tinyverse.Avatars.Editor
                 }
                 Shoot($"outfits-{preset.Id}-front", new Vector3(0f, 1.0f, -4.6f), new Vector3(0f, 0.9f, 0f), 40f, 1100, 800);
                 Shoot($"outfits-{preset.Id}-back", new Vector3(0f, 1.0f, 4.6f), new Vector3(0f, 0.9f, 0f), 40f, 1100, 800);
+                Shoot($"outfits-{preset.Id}-feet", new Vector3(0f, 0.45f, -2.6f), new Vector3(0f, 0.3f, 0f), 30f, 1100, 450);
+                Shoot($"outfits-{preset.Id}-chest", new Vector3(0f, 1.3f, -2.6f), new Vector3(0f, 1.2f, 0f), 30f, 1100, 600);
                 Clear();
             }
         }
@@ -297,6 +302,26 @@ namespace Tinyverse.Avatars.Editor
                 Stack(Path.Combine(outDir, $"hairheads-{preset.Id}.png"), true, columns.ToArray());
                 foreach (var c in columns) File.Delete(c);
             }
+        }
+
+        /// <summary>Large close-ups of one hair style on the masculine body in four tints: three-quarter front, side and back.</summary>
+        private static void HairCloseShots(string style)
+        {
+            var colors = new[] { Hex("#2c1f17"), Hex("#8f3c1e"), Hex("#c9a36a"), Hex("#d8d8d8") };
+            HumanFigure first = null;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                var f = Figure(AvatarStyle.Modern, HumanCatalog.Masculine, new Vector3(i * 0.6f, 0f, 0f), 180f, null, style, colors[i]);
+                if (first == null) first = f;
+            }
+            var head = first.Animator.GetBoneTransform(HumanBodyBones.Head).position;
+            Shoot($"close-{style}-front", new Vector3(0.9f, head.y + 0.1f, -1.6f), new Vector3(0.9f, head.y, 0f), 14f, 1400, 600);
+            Shoot($"close-{style}-back", new Vector3(0.9f, head.y + 0.1f, 1.6f), new Vector3(0.9f, head.y, 0f), 14f, 1400, 600);
+            Clear();
+            for (int i = 0; i < colors.Length; i++)
+                Figure(AvatarStyle.Modern, HumanCatalog.Masculine, new Vector3(0f, 0f, i * 0.6f), 90f, null, style, colors[i]);
+            Shoot($"close-{style}-side", new Vector3(-1.6f, head.y + 0.1f, 0.9f), new Vector3(0f, head.y, 0.9f), 14f, 1400, 600);
+            Clear();
         }
 
         private static void ChairShots()
