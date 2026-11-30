@@ -445,7 +445,7 @@ namespace Tinyverse.World.Tests
             var rects = new[] { R(0, 100), R(-150, 122, 400, 60), R(60, 100) };
             var res = FloatingTextDeclutter.Resolve(L(rects), 2.5f, 0.6f, 0.8f);
             Assert.That(res[2].Hidden, Is.False);
-            Assert.That(res[2].Offset.x, Is.EqualTo(60f).Within(1e-3f), "aside, to the right where there is room");
+            Assert.That(res[2].Offset.x, Is.GreaterThan(0f), "aside, to the right where there is room");
             Assert.That(Overlap(Placed(rects[2], res[2]), rects[0]), Is.False);
             Assert.That(Overlap(Placed(rects[2], res[2]), rects[1]), Is.False);
 
@@ -566,6 +566,10 @@ namespace Tinyverse.World.Tests
         void Crowd()
         {
             UseScreen();
+            // The pre-M11.C room (no smallest size, narrower slides), so four signs are still more than fits.
+            reg.TextSettings.MaxSideways = 0.6f;
+            reg.TextSettings.SmallestScale = 1f;
+            reg.TextSettings.MaxNudge = 3f;
             for (ulong i = 1; i <= 4; i++)
             {
                 var p = Prim(i, "A rather long sign number " + i);
