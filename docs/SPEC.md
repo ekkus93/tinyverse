@@ -695,8 +695,8 @@ seated is not stored.
 
 ## 16. Walking and running
 
-Status: approved on 2026-11-29, being built as milestone M8 in
-`docs/TODO.md`.
+Status: built on 2026-11-29 as milestone M8 and play-tested; the speeds
+below were kept.
 
 ### 16.1 Why
 
@@ -707,7 +707,7 @@ time. Holding Shift gives 8 m/s, a sprint.
 ### 16.2 Rules
 
 - Default speeds change: walk 2 m/s (was 4), run 6 m/s (was 8). Fly stays at
-  16 m/s. These are first values, to be tuned by play-testing; they remain
+  16 m/s. They remain
   server limits that a world can override, and the client keeps taking them
   from `Welcome.limits`.
 - At the walk speed the avatar plays its walk cycle, at the run speed a run.
