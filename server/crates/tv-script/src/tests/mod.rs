@@ -9,6 +9,7 @@ mod limits;
 mod patterns;
 mod sitting;
 mod water;
+mod wearing;
 
 use std::time::{Duration, Instant};
 

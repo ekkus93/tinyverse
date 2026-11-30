@@ -36,6 +36,7 @@ message ServerMessage {
     InventoryUpdated inventory_updated = 29;
     InventoryRemoved inventory_removed = 30;
     AvatarWorn avatar_worn = 31;
+    InventoryScript inventory_script = 32;
   }
 }
 
@@ -188,6 +189,8 @@ message Ack {}
 // The script of an object and what it is doing. Sent in reply to ScriptGet
 // and ScriptSet, and pushed (reply_to 0) to the object's owner, if present,
 // when a running script fails.
+// Also pushed to the owner of a worn item whose script fails, with the
+// item's id as object_id.
 message ScriptInfo {
   uint64 object_id = 1;
   // Empty when the object has no script.
@@ -226,4 +229,12 @@ message InventoryRemoved {
 message AvatarWorn {
   uint64 avatar_id = 1;
   repeated InventoryItem items = 2;
+}
+
+// The script source of an item of the own inventory, in reply to
+// InventoryScriptGet and InventoryScriptSet. Sent to the item's owner only.
+message InventoryScript {
+  uint64 item_id = 1;
+  // Empty when the item has no script.
+  string source = 2;
 }

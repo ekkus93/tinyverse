@@ -239,7 +239,7 @@ message ObjectInfo {
 }
 
 // An item in a user's inventory (SPEC 19.2): one object or a linked group saved
-// together, without scripts. Positions in `objects` are relative to the item's
+// together, with at most one script (SPEC 19.6). Positions in `objects` are relative to the item's
 // origin (the centroid of the members' positions when it was taken); rotations
 // are kept. link_group in the specs is not used: placing an item of two or more
 // objects links the copies under a new group.
@@ -276,6 +276,19 @@ message InventoryItem {
   Vec3 fit_position = 10;
   Quat fit_rotation = 11;
   Vec3 fit_scale = 12;
+  // Whether the item's script runs while the item is worn (SPEC 19.6). On for a
+  // new item; the owner changes it with InventoryRunWhileWornSet. A worn
+  // script runs only if this is on, the item has a script, and the world runs
+  // scripts (WorldInfo.scripts_enabled) and worn scripts (WorldInfo.worn_scripts).
+  bool run_while_worn = 13;
+  // The item carries a script (taken along with a scripted object, or set with
+  // InventoryScriptSet). The source itself is sent only in InventoryScript.
+  // Its script belongs to the first spec of `objects`: placing the item gives
+  // the first new object a copy of the script and of its stored values.
+  bool has_script = 14;
+  // The item is worn, its script runs and reacts to touch: ObjectTouch with
+  // this item's id touches it. Only ever true while worn.
+  bool touchable = 15;
 }
 
 // A place on an avatar's body where an item can be worn (SPEC 19.5). One item
@@ -328,6 +341,10 @@ message WorldInfo {
   // Scripts run in this world. When false, ScriptSet is refused and no
   // object is touchable.
   bool scripts_enabled = 10;
+  // Scripts of worn items run in this world (`worn_scripts` in world.toml, on
+  // by default; SPEC 19.6). Worn scripts run only when scripts_enabled is on
+  // too.
+  bool worn_scripts = 11;
 }
 
 // The limits the server enforces, so clients can validate before sending.

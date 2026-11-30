@@ -128,6 +128,11 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::InventoryWear(_) => MessageType::InventoryWear,
         C::InventoryTakeOff(_) => MessageType::InventoryTakeOff,
         C::InventoryFit(_) => MessageType::InventoryFit,
+        // An item's script shares the buckets of an object's script, and its
+        // run-while-worn switch those of the other item settings.
+        C::InventoryScriptGet(_) => MessageType::ScriptGet,
+        C::InventoryScriptSet(_) => MessageType::ScriptSet,
+        C::InventoryRunWhileWornSet(_) => MessageType::InventorySetFlags,
     })
 }
 
@@ -385,6 +390,14 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
             point: attach_point_from(x.point, "inventory_wear.point")?,
         },
         C::InventoryTakeOff(x) => Command::InventoryTakeOff { item_id: x.item_id },
+        C::InventoryScriptGet(x) => Command::InventoryScriptGet { item_id: x.item_id },
+        C::InventoryScriptSet(x) => {
+            Command::InventoryScriptSet { item_id: x.item_id, source: x.source.clone() }
+        }
+        C::InventoryRunWhileWornSet(x) => Command::InventoryRunWhileWornSet {
+            item_id: x.item_id,
+            run_while_worn: x.run_while_worn,
+        },
         C::InventoryFit(x) => Command::InventoryFit {
             item_id: x.item_id,
             position: x.position.as_ref().map_or(w::Vec3::ZERO, vec3_from),
@@ -578,6 +591,9 @@ pub fn item_to(i: &w::InventoryItem) -> v1::InventoryItem {
         fit_position: Some(vec3_to(i.fit_position)),
         fit_rotation: Some(quat_to(i.fit_rotation)),
         fit_scale: Some(vec3_to(i.fit_scale)),
+        run_while_worn: i.run_while_worn,
+        has_script: i.scripted,
+        touchable: i.touchable,
     }
 }
 
@@ -633,6 +649,7 @@ pub fn world_info(c: &WorldConfig) -> v1::WorldInfo {
         time_of_day: c.time_of_day,
         ground: c.ground.clone(),
         scripts_enabled: c.scripts_enabled,
+        worn_scripts: c.worn_scripts,
     }
 }
 
@@ -826,7 +843,12 @@ pub fn event_body(kind: &EventKind, now_ms: i64) -> Option<S> {
         | EventKind::AvatarSat { .. }
         | EventKind::AvatarStood { .. }
         | EventKind::ScriptRequested { .. }
-        | EventKind::ScriptSubmitted { .. } => return None,
+        | EventKind::ScriptSubmitted { .. }
+        | EventKind::ScriptCopied { .. }
+        | EventKind::ItemScriptRequested { .. }
+        | EventKind::ItemScriptSubmitted { .. }
+        | EventKind::WornScriptStarted { .. }
+        | EventKind::WornScriptStopped { .. } => return None,
     })
 }
 
@@ -1217,9 +1239,26 @@ mod tests {
             (C::InventoryPlace(Default::default()), MessageType::InventoryPlace),
             (C::InventoryRename(Default::default()), MessageType::InventoryRename),
             (C::InventoryDelete(Default::default()), MessageType::InventoryDelete),
+            (C::InventoryScriptGet(Default::default()), MessageType::ScriptGet),
+            (C::InventoryScriptSet(Default::default()), MessageType::ScriptSet),
+            (C::InventoryRunWhileWornSet(Default::default()), MessageType::InventorySetFlags),
         ] {
             assert_eq!(message_type(&body), Some(want));
         }
+        assert_eq!(
+            command_from(&C::InventoryScriptGet(v1::InventoryScriptGet { item_id: 8 })).unwrap(),
+            Command::InventoryScriptGet { item_id: 8 }
+        );
+        let set = v1::InventoryScriptSet { item_id: 8, source: "x = 1".into() };
+        assert_eq!(
+            command_from(&C::InventoryScriptSet(set)).unwrap(),
+            Command::InventoryScriptSet { item_id: 8, source: "x = 1".into() }
+        );
+        let run = v1::InventoryRunWhileWornSet { item_id: 8, run_while_worn: false };
+        assert_eq!(
+            command_from(&C::InventoryRunWhileWornSet(run)).unwrap(),
+            Command::InventoryRunWhileWornSet { item_id: 8, run_while_worn: false }
+        );
 
         let item = w::InventoryItem {
             id: 8,
@@ -1234,6 +1273,9 @@ mod tests {
             fit_position: w::Vec3::new(0.5, -0.25, 0.0),
             fit_rotation: w::Quat::from_rotation_y(0.5),
             fit_scale: w::Vec3::new(2.0, 2.0, 2.0),
+            run_while_worn: false,
+            scripted: true,
+            touchable: true,
         };
         let S::InventoryUpdated(u) =
             event_body(&EventKind::InventoryUpdated(item.clone()), 0).unwrap()
@@ -1248,6 +1290,7 @@ mod tests {
         assert_eq!(got.fit_position, Some(v1::Vec3 { x: 0.5, y: -0.25, z: 0.0 }));
         assert_eq!(got.fit_scale, Some(v1::Vec3 { x: 2.0, y: 2.0, z: 2.0 }));
         assert!(got.fit_rotation.is_some());
+        assert_eq!((got.run_while_worn, got.has_script, got.touchable), (false, true, true));
         assert!(matches!(
             event_body(&EventKind::InventoryRemoved { id: 8 }, 0),
             Some(S::InventoryRemoved(v1::InventoryRemoved { item_id: 8 }))
@@ -1599,6 +1642,11 @@ mod tests {
             EventKind::UserRoleChanged { user_id: "u".into(), role: w::Role::Owner },
             EventKind::AvatarSat { seat: 2, by: Box::new(a.clone()) },
             EventKind::AvatarStood { seat: 2, by: Box::new(a.clone()) },
+            EventKind::ScriptCopied { from: 2, to: 3, moved: true },
+            EventKind::ItemScriptRequested { item: 2, by: 1 },
+            EventKind::ItemScriptSubmitted { item: 2, by: 1, source: String::new() },
+            EventKind::WornScriptStarted { item: 2, wearer: Box::new(a.clone()) },
+            EventKind::WornScriptStopped { item: 2, wearer: Box::new(a.clone()) },
         ] {
             assert!(event_body(&host, 0).is_none());
             let _ = Event::new(Audience::Host, host);

@@ -26,7 +26,7 @@ impl World {
         // Worn state is never stored: nobody is in the world yet.
         self.inventories = items
             .into_iter()
-            .map(|item| (item.id, InventoryItem { worn_at: None, ..item }))
+            .map(|item| (item.id, InventoryItem { worn_at: None, touchable: false, ..item }))
             .collect();
         if let Some(max) = self.inventories.keys().next_back() {
             self.next_id = self.next_id.max(max + 1);
@@ -54,7 +54,7 @@ impl World {
 
     /// Copies the worn list of the avatar of `user` (if present) into the
     /// avatar and returns the event that announces it.
-    fn worn_changed(&mut self, user: &UserId) -> Option<Event> {
+    pub(super) fn worn_changed(&mut self, user: &UserId) -> Option<Event> {
         let worn = self.worn_by(user);
         let presence = self.avatars.values_mut().find(|p| &p.avatar.user_id == user)?;
         presence.avatar.worn = worn.clone();
@@ -67,18 +67,50 @@ impl World {
     /// When an avatar is leaving: takes off everything it wears (the items
     /// stay in the inventory) and announces the empty list. Call before the
     /// avatar is removed.
-    pub(super) fn clear_worn(&mut self, avatar: EntityId) -> Option<Event> {
-        let user = self.avatar(avatar)?.user_id.clone();
+    pub(super) fn clear_worn(&mut self, avatar: EntityId) -> Vec<Event> {
+        let Some(wearer) = self.avatar(avatar).cloned() else { return Vec::new() };
+        let user = wearer.user_id.clone();
+        let running: Vec<EntityId> = self
+            .inventories
+            .values()
+            .filter(|item| item.owner == user && self.worn_script_runs(item.id))
+            .map(|item| item.id)
+            .collect();
         let mut any = false;
         for item in self.inventories.values_mut() {
             if item.owner == user && item.worn_at.take().is_some() {
+                item.touchable = false;
                 any = true;
             }
         }
         if !any {
+            return Vec::new();
+        }
+        let mut events: Vec<Event> = running
+            .into_iter()
+            .map(|item| {
+                Event::new(
+                    Audience::Host,
+                    EventKind::WornScriptStopped { item, wearer: Box::new(wearer.clone()) },
+                )
+            })
+            .collect();
+        events.push(Event::new(Audience::All, EventKind::AvatarWorn { avatar, items: Vec::new() }));
+        events
+    }
+
+    /// The host event that stops the worn script of `item_id`, if it runs;
+    /// clears the item's `touchable`. Call before the change that stops it.
+    fn stop_worn_script(&mut self, actor: EntityId, item_id: EntityId) -> Option<Event> {
+        if !self.worn_script_runs(item_id) {
             return None;
         }
-        Some(Event::new(Audience::All, EventKind::AvatarWorn { avatar, items: Vec::new() }))
+        self.inventories.get_mut(&item_id).expect("runs, so exists").touchable = false;
+        let wearer = self.avatar(actor)?.clone();
+        Some(Event::new(
+            Audience::Host,
+            EventKind::WornScriptStopped { item: item_id, wearer: Box::new(wearer) },
+        ))
     }
 
     /// The answer to a wear command: Ack, `InventoryUpdated` to the actor and
@@ -118,7 +150,22 @@ impl World {
             return Err(WorldError::LimitExceeded(format!("an avatar wears at most {max} items")));
         }
         self.inventories.get_mut(&item_id).expect("checked above").worn_at = Some(point);
-        Ok(self.worn_events(actor, item_id))
+        let runs = self.worn_script_runs(item_id);
+        // Worn scripts count towards the limit (SPEC 19.6); this one now does.
+        let max = self.config.limits.max_scripted_objects;
+        if runs && self.scripted_count() > max {
+            self.inventories.get_mut(&item_id).expect("checked above").worn_at = None;
+            return Err(WorldError::LimitExceeded(format!("the world already runs {max} scripts")));
+        }
+        let mut events = self.worn_events(actor, item_id);
+        if runs {
+            let wearer = self.actor(actor)?.clone();
+            events.push(Event::new(
+                Audience::Host,
+                EventKind::WornScriptStarted { item: item_id, wearer: Box::new(wearer) },
+            ));
+        }
+        Ok(events)
     }
 
     pub(super) fn inventory_take_off(
@@ -132,8 +179,12 @@ impl World {
             .get_mut(&item_id)
             .filter(|item| item.owner == user && item.worn_at.is_some())
             .ok_or_else(|| WorldError::NotFound(format!("worn item {item_id}")))?;
-        item.worn_at = None;
-        Ok(self.worn_events(actor, item_id))
+        let _ = item;
+        let stopped = self.stop_worn_script(actor, item_id);
+        self.inventories.get_mut(&item_id).expect("checked above").worn_at = None;
+        let mut events: Vec<Event> = stopped.into_iter().collect();
+        events.extend(self.worn_events(actor, item_id));
+        Ok(events)
     }
 
     pub(super) fn inventory_fit(
@@ -198,11 +249,14 @@ impl World {
         for member in &members {
             may_take(&taker, &self.objects[member])?;
         }
-        if members.iter().any(|member| self.objects[member].scripted) {
+        let scripted: Vec<EntityId> =
+            members.iter().copied().filter(|member| self.objects[member].scripted).collect();
+        if scripted.len() > 1 {
             return Err(WorldError::InvalidArgument(
-                "scripted objects cannot be taken yet".to_owned(),
+                "an item holds at most one script: remove the others first".to_owned(),
             ));
         }
+        let scripted = scripted.first().copied();
         let limits = &self.config.limits;
         if members.len() > limits.max_item_objects {
             return Err(WorldError::LimitExceeded(format!(
@@ -226,7 +280,13 @@ impl World {
         };
         let centroid = members.iter().map(|m| self.objects[m].spec.position).sum::<Vec3>()
             / members.len() as f32;
-        let objects = members
+        // The script belongs to the item's first spec.
+        let mut ordered = members.clone();
+        if let Some(scripted) = scripted {
+            ordered.retain(|m| *m != scripted);
+            ordered.insert(0, scripted);
+        }
+        let objects = ordered
             .iter()
             .map(|m| {
                 let spec = &self.objects[m].spec;
@@ -234,7 +294,14 @@ impl World {
             })
             .collect();
 
+        let id = self.allocate_id();
         let mut events = Vec::new();
+        if let Some(scripted) = scripted {
+            events.push(Event::new(
+                Audience::Host,
+                EventKind::ScriptCopied { from: scripted, to: id, moved: true },
+            ));
+        }
         for member in members {
             self.objects.remove(&member);
             events.push(Event::new(
@@ -243,7 +310,6 @@ impl World {
             ));
             events.extend(self.seat_changed(member));
         }
-        let id = self.allocate_id();
         let item = InventoryItem {
             id,
             owner: taker.user_id,
@@ -257,6 +323,9 @@ impl World {
             fit_position: Vec3::ZERO,
             fit_rotation: Quat::IDENTITY,
             fit_scale: Vec3::ONE,
+            run_while_worn: true,
+            scripted: scripted.is_some(),
+            touchable: false,
         };
         self.inventories.insert(id, item.clone());
         events.push(super::ack(actor));
@@ -297,6 +366,13 @@ impl World {
                 "the world already holds {max} objects"
             )));
         }
+        let scripted = item.scripted;
+        let max = self.config.limits.max_scripted_objects;
+        if scripted && self.scripted_count() >= max {
+            return Err(WorldError::LimitExceeded(format!(
+                "the world already holds {max} scripted objects"
+            )));
+        }
         let mut specs = Vec::with_capacity(item.objects.len());
         for spec in &item.objects {
             let spec = ObjectSpec {
@@ -309,11 +385,24 @@ impl World {
         }
         let group = if specs.len() > 1 { self.allocate_id() } else { 0 };
         let mut events = Vec::new();
+        let mut first = None;
         for spec in specs {
             let id = self.allocate_id();
-            let object = Object::new(id, owner.clone(), ObjectSpec { link_group: group, ..spec });
+            let mut object =
+                Object::new(id, owner.clone(), ObjectSpec { link_group: group, ..spec });
+            if first.is_none() {
+                first = Some(id);
+                // The host compiles it and reports whether it reacts to touch.
+                object.scripted = scripted;
+            }
             self.objects.insert(id, object.clone());
             events.push(Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor }));
+        }
+        if let (true, Some(first)) = (scripted, first) {
+            events.push(Event::new(
+                Audience::Host,
+                EventKind::ScriptCopied { from: item_id, to: first, moved: moves },
+            ));
         }
         if moves {
             self.inventories.remove(&item_id);
@@ -416,8 +505,14 @@ impl World {
                 ..item.clone()
             };
             let id = self.allocate_id();
-            let copy = InventoryItem { id, ..copy };
+            let copy = InventoryItem { id, touchable: false, ..copy };
             self.inventories.insert(id, copy.clone());
+            if copy.scripted {
+                events.push(Event::new(
+                    Audience::Host,
+                    EventKind::ScriptCopied { from: item_id, to: id, moved: false },
+                ));
+            }
             copy
         };
         events.push(Event::new(Audience::Only(avatar_id), EventKind::InventoryUpdated(given)));
@@ -465,11 +560,11 @@ impl World {
         if !self.inventories.get(&item_id).is_some_and(|item| item.owner == owner) {
             return Err(no_item(item_id));
         }
+        let stopped = self.stop_worn_script(actor, item_id);
         let item = self.inventories.remove(&item_id).expect("checked above");
-        let mut events = vec![
-            super::ack(actor),
-            Event::new(Audience::Only(actor), EventKind::InventoryRemoved { id: item_id }),
-        ];
+        let mut events: Vec<Event> = stopped.into_iter().collect();
+        events.push(super::ack(actor));
+        events.push(Event::new(Audience::Only(actor), EventKind::InventoryRemoved { id: item_id }));
         if item.worn_at.is_some() {
             events.extend(self.worn_changed(&owner));
         }

@@ -193,6 +193,11 @@ pub struct WorldFile {
     /// can still be read. `run --no-scripts` does the same for one run.
     #[serde(skip_serializing_if = "is_true")]
     pub scripts: bool,
+    /// Scripts of worn items run (default; SPEC 19.6). `false` keeps them
+    /// all stopped while worn; object scripts are not affected. Only
+    /// matters while `scripts` is on.
+    #[serde(skip_serializing_if = "is_true")]
+    pub worn_scripts: bool,
     pub bounds: Bounds,
     #[serde(skip_serializing_if = "LimitOverrides::is_empty")]
     pub limits: LimitOverrides,
@@ -215,6 +220,7 @@ impl Default for WorldFile {
             chat_retention_minutes: 180,
             chat_history_max: config.chat_history_max,
             scripts: config.scripts_enabled,
+            worn_scripts: config.worn_scripts,
             bounds: Bounds { min: config.bounds_min.to_array(), max: config.bounds_max.to_array() },
             limits: LimitOverrides::default(),
         }
@@ -224,7 +230,8 @@ impl Default for WorldFile {
 const HEADER: &str = "\
 # Tinyverse world description. Read once when the server starts.
 # Every key is optional; see docs/SPEC.md section 5.1. Unknown keys are an error.
-# `scripts = false` switches object scripts off (SPEC 14.6).
+# `scripts = false` switches object scripts off (SPEC 14.6);
+# `worn_scripts = false` only those of worn items (SPEC 19.6).
 # Optional [limits] keys: max_chat_chars, max_name_chars, max_objects,
 # local_chat_radius, min_scale, max_scale, walk_speed, run_speed, fly_speed,
 # speed_tolerance, default_observe_radius, max_observe_radius, max_observed,
@@ -369,6 +376,7 @@ impl WorldFile {
         config.chat_retention_ms = (self.chat_retention_minutes as i64) * 60_000;
         config.chat_history_max = self.chat_history_max;
         config.scripts_enabled = self.scripts;
+        config.worn_scripts = self.worn_scripts;
         config
     }
 }
@@ -486,6 +494,21 @@ touch_radius = 4.5
         let off = WorldFile { scripts: false, ..WorldFile::default() };
         assert!(off.to_toml().lines().any(|l| l == "scripts = false"));
         assert_eq!(WorldFile::parse(&off.to_toml()).unwrap(), off);
+    }
+
+    #[test]
+    fn worn_scripts_are_on_unless_switched_off() {
+        let c = WorldFile::default().world_config();
+        assert!(c.worn_scripts && c.scripts_enabled);
+        assert!(!WorldFile::default().to_toml().lines().any(|l| l.starts_with("worn_scripts")));
+        let file = WorldFile::parse("worn_scripts = false\n").unwrap();
+        let c = file.world_config();
+        assert!(!c.worn_scripts);
+        assert!(c.scripts_enabled, "object scripts still run");
+        assert!(file.to_toml().lines().any(|l| l == "worn_scripts = false"));
+        assert_eq!(WorldFile::parse(&file.to_toml()).unwrap(), file);
+        let err = format!("{:#}", WorldFile::parse("worn_scripts = 1").unwrap_err());
+        assert!(err.contains("worn_scripts"), "{err}");
     }
 
     #[test]

@@ -188,6 +188,9 @@ mod tests {
             fit_position: Default::default(),
             fit_rotation: tv_world::Quat::IDENTITY,
             fit_scale: tv_world::Vec3::ONE,
+            run_while_worn: true,
+            scripted: false,
+            touchable: false,
         };
         d.note_all(&[
             ev(EventKind::InventoryUpdated(item(4))),
@@ -222,6 +225,9 @@ mod tests {
             fit_position: Default::default(),
             fit_rotation: tv_world::Quat::IDENTITY,
             fit_scale: tv_world::Vec3::ONE,
+            run_while_worn: true,
+            scripted: false,
+            touchable: false,
         };
         d.note_all(&[
             ev(EventKind::InventoryRemoved { id: 4 }),

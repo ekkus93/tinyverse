@@ -1241,7 +1241,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 8".to_owned()));
+    assert!(before.contains(&"user_version 9".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1477,6 +1477,9 @@ fn item(id: EntityId, owner: &str, objects: usize) -> InventoryItem {
         fit_position: Vec3::ZERO,
         fit_rotation: Quat::IDENTITY,
         fit_scale: Vec3::ONE,
+        run_while_worn: true,
+        scripted: false,
+        touchable: false,
         name: format!("item {id}"),
         objects: (0..objects)
             .map(|i| ObjectSpec {
@@ -1579,7 +1582,7 @@ fn migration_8_gives_existing_items_an_identity_fit() {
     }
     assert_eq!(user_version(&path), 7);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 8);
+    assert_eq!(user_version(&path), 9);
     let it = &loaded.inventories[0];
     assert_eq!(it.fit_position, Vec3::ZERO);
     assert_eq!(it.fit_rotation, Quat::IDENTITY);
@@ -1602,7 +1605,7 @@ fn migration_7_gives_existing_items_all_flags() {
     }
     assert_eq!(user_version(&path), 6);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 8);
+    assert_eq!(user_version(&path), 9);
     let it = &loaded.inventories[0];
     assert_eq!(it.name, "old");
     assert!(it.copy && it.transfer && it.modify);
@@ -1639,8 +1642,114 @@ fn a_version_5_file_is_migrated_and_gets_empty_inventories() {
     }
     assert_eq!(user_version(&path), 5);
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 8);
+    assert_eq!(user_version(&path), 9);
     assert!(store.load_world().unwrap().inventories.is_empty());
     store.save_world(&[], &[], &[item(1, "a", 2)], &[], 2).unwrap();
     assert_eq!(store.load_world().unwrap().inventories.len(), 1);
+}
+// ---- scripts of items (SPEC 19.6) ----
+
+#[test]
+fn run_while_worn_round_trips_and_script_flags_are_not_stored() {
+    let (_dir, path) = temp_db();
+    let mut a = item(5, "alice", 1);
+    a.run_while_worn = false;
+    a.scripted = true;
+    a.touchable = true;
+    let b = item(6, "bob", 1);
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_world(&[], &[], &[a.clone(), b.clone()], &[], 7).unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    let loaded = store.load_world().unwrap().inventories;
+    assert_eq!(loaded, vec![InventoryItem { scripted: false, touchable: false, ..a.clone() }, b]);
+    a.run_while_worn = true;
+    store.save_world(&[], &[], std::slice::from_ref(&a), &[], 7).unwrap();
+    assert!(store.load_world().unwrap().inventories[0].run_while_worn);
+}
+
+#[test]
+fn item_scripts_and_data_round_trip_through_disk() {
+    let (_dir, path) = temp_db();
+    let source = "function on_wear(who)\n  say('hi ' .. who.name)\nend\n";
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_objects(&[object(1)], &[], 7).unwrap();
+        store.save_world(&[], &[], &[item(5, "alice", 1), item(6, "bob", 1)], &[], 7).unwrap();
+        store.save_script(1, "object").unwrap();
+        store.save_script(5, source).unwrap();
+        store.save_script_data(5, &awkward_data()).unwrap();
+        store.save_script(6, "").unwrap();
+    }
+    let store = Store::open(&path).unwrap();
+    let items = store.load_item_scripts().unwrap();
+    assert_eq!(items, vec![script(5, source, awkward_data()), script(6, "", vec![])]);
+    assert_same_data(&items[0].data, &awkward_data());
+    // Each list holds only its own kind.
+    assert_eq!(store.load_scripts().unwrap(), vec![script(1, "object", vec![])]);
+}
+
+#[test]
+fn an_item_script_saved_before_its_item_is_loaded_once_the_item_is() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_script(5, "s").unwrap();
+    store.save_script_data(5, &data(&[("k", StoredValue::Bool(true))])).unwrap();
+    assert!(store.load_item_scripts().unwrap().is_empty());
+    assert_eq!(store.load_world().unwrap().next_entity_id, 6, "the id is never reused");
+    store.save_world(&[], &[], &[item(5, "alice", 1)], &[], 6).unwrap();
+    assert_eq!(
+        store.load_item_scripts().unwrap(),
+        vec![script(5, "s", data(&[("k", StoredValue::Bool(true))]))]
+    );
+}
+
+#[test]
+fn deleting_an_item_deletes_its_script_and_data() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_world(&[], &[], &[item(5, "alice", 1), item(6, "alice", 1)], &[], 7).unwrap();
+    store.save_script(5, "a").unwrap();
+    store.save_script(6, "b").unwrap();
+    store.save_script_data(5, &data(&[("n", StoredValue::Number(2.0))])).unwrap();
+    store.save_world(&[], &[], &[], &[5], 7).unwrap();
+    assert_eq!(store.load_item_scripts().unwrap(), vec![script(6, "b", vec![])]);
+    assert_eq!(count(&store, "SELECT count(*) FROM scripts WHERE object = 5"), 0);
+    assert_eq!(count(&store, "SELECT count(*) FROM script_data WHERE object = 5"), 0);
+}
+
+#[test]
+fn a_moved_script_keeps_its_data_under_the_new_id() {
+    // A take: the host saves the object's script and data under the item's
+    // id; the flush then deletes the object, and its script with it.
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    store.save_script(1, "src").unwrap();
+    let kept = data(&[("count", StoredValue::Number(3.0))]);
+    store.save_script_data(1, &kept).unwrap();
+    store.save_script(2, "src").unwrap();
+    store.save_script_data(2, &kept).unwrap();
+    store.save_world(&[], &[1], &[item(2, "alice", 1)], &[], 3).unwrap();
+    assert!(store.load_scripts().unwrap().is_empty());
+    assert_eq!(store.load_item_scripts().unwrap(), vec![script(2, "src", kept)]);
+}
+
+#[test]
+fn migration_9_lets_existing_items_run_while_worn() {
+    let (_dir, path) = temp_db();
+    {
+        let mut conn = raw(&path);
+        schema::migrate(&mut conn, &schema::MIGRATIONS[..8]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO inventory_items (id, owner, creator, name) VALUES (5, 'a', 'b', 'old');
+             INSERT INTO inventory_objects VALUES (5, 0, 'b', 'o', 'box', 0,0,0, 0,0,0,1, 1,1,1,
+                 1,1,1,1, 'matte', 1, 0, '', 0, 0, 0);",
+        )
+        .unwrap();
+    }
+    assert_eq!(user_version(&path), 8);
+    let store = Store::open(&path).unwrap();
+    assert_eq!(user_version(&path), 9);
+    let it = &store.load_world().unwrap().inventories[0];
+    assert!(it.run_while_worn && !it.scripted && !it.touchable);
+    assert!(store.load_item_scripts().unwrap().is_empty());
 }

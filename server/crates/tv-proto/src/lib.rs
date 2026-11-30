@@ -204,6 +204,9 @@ mod tests {
             fit_position: Some(vec3(0.0, 0.0, 0.0)),
             fit_rotation: Some(Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }),
             fit_scale: Some(vec3(1.0, 1.0, 1.0)),
+            run_while_worn: true,
+            has_script: true,
+            touchable: false,
         }
     }
 
@@ -303,6 +306,15 @@ mod tests {
             C::InventoryDelete(InventoryDelete { item_id: 9 }),
             C::InventoryWear(InventoryWear { item_id: 9, point: AttachPoint::Head as i32 }),
             C::InventoryTakeOff(InventoryTakeOff { item_id: 9 }),
+            C::InventoryScriptGet(InventoryScriptGet { item_id: 9 }),
+            C::InventoryScriptSet(InventoryScriptSet {
+                item_id: 9,
+                source: "function on_wear(who) say('hi') end".into(),
+            }),
+            C::InventoryRunWhileWornSet(InventoryRunWhileWornSet {
+                item_id: 9,
+                run_while_worn: false,
+            }),
             C::InventoryFit(InventoryFit {
                 item_id: 9,
                 position: Some(vec3(0.0, 0.1, 0.0)),
@@ -332,6 +344,7 @@ mod tests {
                     time_of_day: 13.5,
                     ground: String::new(),
                     scripts_enabled: true,
+                    worn_scripts: true,
                 }),
                 limits: Some(Limits {
                     max_message_bytes: 65536,
@@ -406,6 +419,7 @@ mod tests {
             S::InventoryUpdated(InventoryUpdated { item: Some(inventory_item()) }),
             S::InventoryRemoved(InventoryRemoved { item_id: 9 }),
             S::AvatarWorn(AvatarWorn { avatar_id: 3, items: vec![inventory_item()] }),
+            S::InventoryScript(InventoryScript { item_id: 9, source: "x = 1".into() }),
         ]
     }
 
@@ -413,7 +427,7 @@ mod tests {
     fn every_client_message_round_trips_in_both_encodings() {
         // 18 message kinds; Admin appears once per action.
         let bodies = client_bodies();
-        assert_eq!(bodies.len(), 29);
+        assert_eq!(bodies.len(), 32);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ClientMessage { seq: i as u32 + 1, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {
@@ -430,7 +444,7 @@ mod tests {
     #[test]
     fn every_server_message_round_trips_in_both_encodings() {
         let bodies = server_bodies();
-        assert_eq!(bodies.len(), 22);
+        assert_eq!(bodies.len(), 23);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ServerMessage { reply_to: i as u32, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {

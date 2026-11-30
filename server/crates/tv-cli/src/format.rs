@@ -392,6 +392,14 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
             w.avatar_id,
             w.items.len()
         )),
+        SBody::InventoryScript(s) if s.source.is_empty() => {
+            one(format!("inventory item {}: no script{reply}", s.item_id))
+        }
+        SBody::InventoryScript(s) => {
+            let mut lines = vec![format!("inventory item {} script:{reply}", s.item_id)];
+            lines.extend(s.source.lines().map(|l| format!("  {l}")));
+            lines
+        }
     }
 }
 

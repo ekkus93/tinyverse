@@ -186,7 +186,16 @@ ALTER TABLE inventory_items ADD COLUMN fit_scale_y REAL NOT NULL DEFAULT 1;
 ALTER TABLE inventory_items ADD COLUMN fit_scale_z REAL NOT NULL DEFAULT 1;
 ";
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8];
+/// Version 9: whether an item's script runs while it is worn (SPEC 19.6).
+/// Existing items run it. The script of an item lives in `scripts` and
+/// `script_data` under the item's id, like an object's: objects and items
+/// share one id counter, so an id names one or the other.
+const V9: &str = "
+ALTER TABLE inventory_items ADD COLUMN run_while_worn INTEGER NOT NULL DEFAULT 1
+    CHECK (run_while_worn IN (0, 1));
+";
+
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

@@ -202,6 +202,7 @@ pub fn welcome(id: u64, spawn: Vec3) -> Welcome {
             time_of_day: 12.0,
             ground: String::new(),
             scripts_enabled: true,
+            worn_scripts: true,
         }),
         limits: Some(limits()),
         tick_rate_hz: 20,

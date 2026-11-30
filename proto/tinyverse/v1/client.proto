@@ -46,6 +46,9 @@ message ClientMessage {
     InventoryWear inventory_wear = 38;
     InventoryTakeOff inventory_take_off = 39;
     InventoryFit inventory_fit = 40;
+    InventoryScriptGet inventory_script_get = 41;
+    InventoryScriptSet inventory_script_set = 42;
+    InventoryRunWhileWornSet inventory_run_while_worn_set = 43;
   }
 }
 
@@ -160,7 +163,9 @@ message ObjectDuplicate {
 // Touch an object, as a click does in the Unity client. Any role may touch.
 // The avatar must be within Limits.touch_radius of the object and the object
 // must be touchable (ObjectInfo.touchable). Answered by Ack or Error; what
-// happens next is up to the object's script.
+// happens next is up to the object's script. object_id may also be the id of
+// a worn item that is touchable (InventoryItem.touchable): the avatar must
+// then be within Limits.touch_radius of the wearer.
 message ObjectTouch {
   uint64 object_id = 1;
 }
@@ -202,11 +207,13 @@ message InventoryRequest {}
 
 // Move an object, with its whole linked group, into the own inventory (SPEC
 // 19.3). Allowed for the creator of every member of the group and for world
-// owners; editing rights alone are not enough. Objects with a script cannot be
-// taken yet. The members leave the world (ObjectDeleted to everyone). Answered
-// by Ack, and InventoryUpdated to this client only. Errors: NOT_FOUND,
-// PERMISSION_DENIED, INVALID_ARGUMENT (scripted), LIMIT_EXCEEDED (inventory
-// full or too many objects in the group).
+// owners; editing rights alone are not enough. A scripted object takes its
+// script, with what the script stored, into the item (InventoryItem.has_script);
+// a group may hold at most one scripted object. The members leave the world
+// (ObjectDeleted to everyone). Answered by Ack, and InventoryUpdated to this
+// client only. Errors: NOT_FOUND, PERMISSION_DENIED, INVALID_ARGUMENT (two or
+// more scripted objects), LIMIT_EXCEEDED (inventory full or too many objects in
+// the group).
 message InventoryTake {
   uint64 object_id = 1;
 }
@@ -218,8 +225,11 @@ message InventoryTake {
 // The item stays in the inventory, unless its copy flag is off and the placer
 // is not the creator: then it leaves the inventory (InventoryRemoved to this
 // client only). Answered by Ack; everyone gets ObjectCreated for each object.
-// Errors: NOT_FOUND (no such item of the user), PERMISSION_DENIED,
-// OUT_OF_BOUNDS, LIMIT_EXCEEDED (object limit).
+// An item with a script gives the first new object the same script and a copy
+// of what the script stored (the values move with the item when it leaves the
+// inventory). Errors: NOT_FOUND (no such item of the user), PERMISSION_DENIED,
+// OUT_OF_BOUNDS, LIMIT_EXCEEDED (object limit, or Limits.max_scripted_objects
+// for an item with a script).
 message InventoryPlace {
   uint64 item_id = 1;
   Vec3 position = 2;
@@ -269,16 +279,20 @@ message InventorySetFlags {
 // role, visitors included. The point must be free, the avatar must wear fewer
 // than Limits.max_worn_items items, and the item must not be worn already.
 // The item sits at the point's default place with the fit stored with it.
-// Answered by Ack and InventoryUpdated (this client only), and AvatarWorn to
-// everyone. Errors: NOT_FOUND (no such item of the user), INVALID_ARGUMENT
-// (unspecified or unknown point, the point is taken, or the item is already
-// worn), LIMIT_EXCEEDED (too many worn).
+// If the item's script is to run while worn (InventoryItem.run_while_worn,
+// WorldInfo.worn_scripts), it starts and gets on_wear; it counts towards
+// Limits.max_scripted_objects. Answered by Ack and InventoryUpdated (this
+// client only), and AvatarWorn to everyone. Errors: NOT_FOUND (no such item of
+// the user), INVALID_ARGUMENT (unspecified or unknown point, the point is
+// taken, or the item is already worn), LIMIT_EXCEEDED (too many worn, or the
+// script would exceed Limits.max_scripted_objects).
 message InventoryWear {
   uint64 item_id = 1;
   AttachPoint point = 2;
 }
 
-// Take off a worn item; it stays in the inventory. Answered by Ack and
+// Take off a worn item; it stays in the inventory. A running script gets
+// on_take_off and stops (it also does when its avatar leaves the world). Answered by Ack and
 // InventoryUpdated (this client only), and AvatarWorn to everyone. Errors:
 // NOT_FOUND (not an item of the user, or not worn).
 message InventoryTakeOff {
@@ -296,6 +310,41 @@ message InventoryFit {
   Vec3 position = 2;
   Quat rotation = 3;
   Vec3 scale = 4;
+}
+
+// Read the script of an item of the own inventory (SPEC 19.6). Owner only;
+// unless the owner is the item's creator, the item's modify flag must be on.
+// Answered by InventoryScript (empty source if the item has no script), to
+// this client only. Errors: NOT_FOUND (no such item of the user),
+// PERMISSION_DENIED (modify off).
+message InventoryScriptGet {
+  uint64 item_id = 1;
+}
+
+// Give an item of the own inventory a script, replace it, or (with an empty
+// source) remove it. Owner only, as InventoryScriptGet; the item must not be
+// worn. The values the old script stored are kept. The source is not compiled
+// until the item is worn: errors then come as ScriptInfo with the item's id.
+// Answered by InventoryScript, and InventoryUpdated (this client only) when
+// InventoryItem.has_script changes. Errors: NOT_FOUND, PERMISSION_DENIED
+// ("take it off first" while worn, or modify off), INVALID_ARGUMENT (longer
+// than Limits.max_script_bytes), SCRIPT (scripting is off in this world).
+message InventoryScriptSet {
+  uint64 item_id = 1;
+  // Lua 5.4 source, at most Limits.max_script_bytes bytes.
+  string source = 2;
+}
+
+// Switch whether the script of an item of the own inventory runs while the
+// item is worn (InventoryItem.run_while_worn). Owner only; unless the owner is
+// the item's creator, the modify flag must be on. On a worn item the script
+// starts (on_wear) or stops (on_take_off) at once. Answered by Ack and
+// InventoryUpdated (this client only), and AvatarWorn to everyone if worn.
+// Errors: NOT_FOUND, PERMISSION_DENIED (modify off), LIMIT_EXCEEDED (starting
+// the script would exceed Limits.max_scripted_objects).
+message InventoryRunWhileWornSet {
+  uint64 item_id = 1;
+  bool run_while_worn = 2;
 }
 
 // Ask what is nearby. Answered by Observation.

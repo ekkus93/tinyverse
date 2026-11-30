@@ -7,7 +7,8 @@
 //! Like `tv-world`, the engine is pure and synchronous: no sockets, no disk,
 //! no clock, no threads. The server's world task owns one [`Engine`] next to
 //! its `World`. It tells the engine what happened ([`Engine::touch`],
-//! [`Engine::heard`], [`Engine::sat`], [`Engine::stood`]), calls [`Engine::tick`] once per world tick, and
+//! [`Engine::heard`], [`Engine::sat`], [`Engine::stood`], [`Engine::wear`],
+//! [`Engine::take_off`]), calls [`Engine::tick`] once per world tick, and
 //! carries out the [`Action`]s the tick returns: object changes and chat go
 //! through `World::script_update` and `World::script_say`, stored values to
 //! the database. Time is always passed in (`now_ms`, milliseconds since the
@@ -16,6 +17,10 @@
 //! Scripts only ever *read* the world directly; everything they change comes
 //! back as an [`Action`]. Within one event a script sees its own pending
 //! changes: after `self:set{ position = p }`, `self.position` is `p`.
+//!
+//! A worn item's script (SPEC 19.6) is an ordinary script whose object is
+//! the item: the engine sees it through `World::script_subject`, which
+//! places it at its wearer, so it hears chat, watches and speaks from there.
 //!
 //! The public API of this crate is a frozen contract with `tv-server`.
 
@@ -127,6 +132,10 @@ pub struct Handlers {
     pub leave: bool,
     pub sit: bool,
     pub stand: bool,
+    /// `on_wear`, for the script of a worn item (SPEC 19.6).
+    pub wear: bool,
+    /// `on_take_off`, likewise.
+    pub take_off: bool,
 }
 
 /// What the script of one object is doing.
@@ -253,6 +262,45 @@ impl Engine {
         }
     }
 
+    /// The item `item` was put on by `who` and its script was just loaded
+    /// (SPEC 19.6): queues `on_wear(who)`, after `on_start`. Does nothing if
+    /// the script does not run or handle it.
+    pub fn wear(&mut self, item: EntityId, who: &Avatar) {
+        let max = self.limits.max_queued_events;
+        if let Some(script) = self.scripts.get_mut(&item) {
+            script.queue(Event::Wear(Who::of(who)), max);
+        }
+    }
+
+    /// The worn item `item` was taken off (or its wearer `who` left): runs
+    /// `on_take_off(who)` at once, if the script runs and handles it, drops
+    /// its other waiting events, removes the script and returns what it
+    /// asked for, as [`Engine::tick`] would. The script sees its item as it
+    /// last saw it. Nothing (and no script removed) if `item` has none.
+    ///
+    /// The returned actions are carried out like those of a tick; the world
+    /// refuses an `Update` of an item that is no longer worn, and a `Say`
+    /// is heard only while the wearer is present.
+    pub fn take_off(
+        &mut self,
+        item: EntityId,
+        who: &Avatar,
+        world: &World,
+        now_ms: i64,
+    ) -> Vec<Action> {
+        let Some(mut script) = self.scripts.remove(&item) else { return Vec::new() };
+        script.begin_tick();
+        script.run_last(Event::TakeOff(Who::of(who)), world, now_ms);
+        // Messages it sent are delivered; none can reach it any more.
+        self.mail.extend(script.take_mail());
+        script
+            .take_actions()
+            .into_iter()
+            // It is gone: a status change would only bring it back.
+            .filter(|action| !matches!(action, Action::StatusChanged { .. }))
+            .collect()
+    }
+
     /// An avatar spoke. Queues `on_chat(who, text)` for every running script
     /// that handles chat and whose object's centre lies within
     /// `Limits::local_chat_radius` of the speaker. Only local chat spoken by
@@ -268,7 +316,7 @@ impl Engine {
         let radius = world.config().limits.local_chat_radius;
         let max = self.limits.max_queued_events;
         for (id, script) in &mut self.scripts {
-            let Some(object) = world.object(*id) else { continue };
+            let Some(object) = world.script_subject(*id) else { continue };
             if object.spec.position.distance(who.position) <= radius {
                 script.queue(Event::Chat(who.clone(), entry.text.clone()), max);
             }
@@ -292,14 +340,15 @@ impl Engine {
     /// `world` if the script called `watch`, delivers messages other scripts
     /// sent it during the previous tick, and then runs up to
     /// `events_per_tick` waiting events. A script whose object is no longer
-    /// in `world` is removed.
+    /// in `world` is removed, as is the script of an item that is no longer
+    /// worn with its script running (see `World::script_subject`).
     pub fn tick(&mut self, world: &World, now_ms: i64) -> Vec<Action> {
         let avatars = Arc::new(Who::all(world));
         let deliveries = std::mem::take(&mut self.mail);
         let mut actions = Vec::new();
-        self.scripts.retain(|id, _| world.object(*id).is_some());
+        self.scripts.retain(|id, _| world.script_subject(*id).is_some());
         for (id, script) in &mut self.scripts {
-            let Some(object) = world.object(*id) else { continue };
+            let Some(object) = world.script_subject(*id) else { continue };
             script.begin_tick();
             if script.running() {
                 script.fire_timers(now_ms);

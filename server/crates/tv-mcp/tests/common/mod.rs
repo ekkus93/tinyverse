@@ -133,6 +133,7 @@ impl Default for Script {
                     time_of_day: 13.5,
                     ground: String::new(),
                     scripts_enabled: true,
+                    worn_scripts: true,
                 }),
                 limits: Some(Limits {
                     max_message_bytes: 65536,

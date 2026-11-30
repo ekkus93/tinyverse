@@ -201,7 +201,17 @@ pub async fn start_with(
     let mut scripts = Scripts::new(&config, now_ms());
     let count = stored_scripts.len();
     let failed = scripts.load_stored(stored_scripts, &mut world, now_ms());
-    tracing::info!(scripts = count, failed, enabled = config.scripts_enabled, "scripts loaded");
+    let item_scripts =
+        store.call(|s| s.load_item_scripts()).await?.context("cannot load the item scripts")?;
+    let items = scripts.load_items(item_scripts, &mut world);
+    tracing::info!(
+        scripts = count,
+        failed,
+        items,
+        enabled = config.scripts_enabled,
+        worn = config.worn_scripts,
+        "scripts loaded"
+    );
 
     let listener = tokio::net::TcpListener::bind(bind)
         .await

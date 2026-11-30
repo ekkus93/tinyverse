@@ -228,6 +228,13 @@ impl World {
             Command::InventorySetFlags { item_id, copy, transfer, modify } => {
                 self.inventory_set_flags(actor, item_id, copy, transfer, modify)
             }
+            Command::InventoryScriptGet { item_id } => self.item_script_get(actor, item_id),
+            Command::InventoryScriptSet { item_id, source } => {
+                self.item_script_set(actor, item_id, source)
+            }
+            Command::InventoryRunWhileWornSet { item_id, run_while_worn } => {
+                self.item_run_while_worn(actor, item_id, run_while_worn)
+            }
             Command::ObjectTouch { id } => self.object_touch(actor, id),
             Command::Sit { id } => self.sit(actor, id),
             Command::Stand => Ok(self.stand(actor)),
@@ -266,6 +273,12 @@ impl World {
     /// `ScriptSubmitted` it accepted, when it loads the scripts at start, and
     /// when a script fails.
     ///
+    /// `object` may also be an inventory item (SPEC 19.6): `scripted` is
+    /// whether it has a script, `touchable` whether its worn script runs and
+    /// handles touch (forced false unless the script runs, see
+    /// [`World::worn_script_runs`]). A change returns `InventoryUpdated` to
+    /// the owner, if present, and `AvatarWorn` to all if the item is worn.
+    ///
     /// Errors: `NotFound`.
     pub fn set_script_flags(
         &mut self,
@@ -283,6 +296,12 @@ impl World {
     /// `locked` in the patch are refused with `InvalidArgument`: a script may
     /// not change them. Returns `ObjectUpdated` (audience `All`, `by` 0).
     ///
+    /// `object` may also be a worn item whose script runs: the patch applies
+    /// to the item's first spec and may change only `name`, `color`,
+    /// `material`, `solid` and `text` (a worn item's place is its attachment
+    /// point); it returns `InventoryUpdated` to the owner and `AvatarWorn` to
+    /// all.
+    ///
     /// Errors: `NotFound`, `InvalidArgument`, `OutOfBounds`.
     pub fn script_update(
         &mut self,
@@ -299,6 +318,9 @@ impl World {
     /// ("Object" if empty) and `sender_kind` `Script`. The text is trimmed
     /// and limited like avatar chat.
     ///
+    /// `object` may also be an item whose owner is present: it speaks from
+    /// the owner's avatar, under the item's name.
+    ///
     /// Errors: `NotFound`, `InvalidArgument`.
     pub fn script_say(
         &mut self,
@@ -309,9 +331,54 @@ impl World {
         self.object_say(object, text, now_ms)
     }
 
-    /// The number of objects that have a script.
+    /// The number of scripts that count towards
+    /// [`crate::Limits::max_scripted_objects`]: objects that have a script,
+    /// and worn items whose script runs (SPEC 19.6).
     pub fn scripted_count(&self) -> usize {
         self.objects.values().filter(|object| object.scripted).count()
+            + self.inventories.values().filter(|item| self.worn_script_runs(item.id)).count()
+    }
+
+    /// Whether the script of the item `item` runs: it has a script, is worn,
+    /// its `run_while_worn` is on, and the world runs scripts and worn
+    /// scripts. False for an unknown id.
+    pub fn worn_script_runs(&self, item: EntityId) -> bool {
+        self.inventories.get(&item).is_some_and(|item| {
+            item.scripted
+                && item.worn_at.is_some()
+                && item.run_while_worn
+                && self.config.scripts_enabled
+                && self.config.worn_scripts
+        })
+    }
+
+    /// What a script sees as its own object: the object `id`, or, for a worn
+    /// item whose script runs, an object made up from it: the item's id and
+    /// owner, its first spec placed at the wearer's position, its `scripted`
+    /// and `touchable`. `None` for anything else.
+    pub fn script_subject(&self, id: EntityId) -> Option<Object> {
+        if let Some(object) = self.objects.get(&id) {
+            return Some(object.clone());
+        }
+        if !self.worn_script_runs(id) {
+            return None;
+        }
+        let item = &self.inventories[&id];
+        let wearer = self.avatar_of_user(&item.owner)?;
+        let first = item.objects.first().cloned().unwrap_or_default();
+        let spec = crate::types::ObjectSpec {
+            name: item.name.clone(),
+            position: wearer.transform.position,
+            link_group: 0,
+            ..first
+        };
+        Some(Object {
+            id,
+            owner: item.owner.clone(),
+            spec,
+            scripted: item.scripted,
+            touchable: item.touchable,
+        })
     }
 
     /// The avatar with this id, if present.

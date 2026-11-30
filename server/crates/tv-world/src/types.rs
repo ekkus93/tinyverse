@@ -250,7 +250,9 @@ impl Object {
 }
 
 /// An item in a user's inventory (SPEC 19.2): one object or a linked group
-/// saved together, without scripts.
+/// saved together, with at most one script (SPEC 19.6), which belongs to the
+/// first spec of `objects`. The world holds no script source: the host does,
+/// keyed by the item's id.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InventoryItem {
     /// Allocated from the world's id counter, like object ids.
@@ -283,6 +285,18 @@ pub struct InventoryItem {
     pub fit_position: Vec3,
     pub fit_rotation: Quat,
     pub fit_scale: Vec3,
+    /// The item's script runs while the item is worn (SPEC 19.6), if the
+    /// world runs worn scripts. True for a new item; stored.
+    pub run_while_worn: bool,
+    /// The item has a script. Set by the world when a scripted object is
+    /// taken or a scripted item given, and by the host with
+    /// [`crate::World::set_script_flags`]. Not stored with the item: the host
+    /// sets it again when it loads the scripts.
+    pub scripted: bool,
+    /// The item is worn and its script runs and handles touch. Set by the
+    /// host with [`crate::World::set_script_flags`]; cleared by the world
+    /// whenever the script stops. Not stored.
+    pub touchable: bool,
 }
 
 /// A place on an avatar's body where an item can be worn (SPEC 19.5).
@@ -454,6 +468,9 @@ pub struct WorldConfig {
     /// Scripts run in this world. When false, `ScriptSet` is refused and no
     /// object is touchable.
     pub scripts_enabled: bool,
+    /// Scripts of worn items run in this world (SPEC 19.6; `worn_scripts`
+    /// in `world.toml`). Only matters when `scripts_enabled` is true.
+    pub worn_scripts: bool,
 }
 
 impl Default for WorldConfig {
@@ -472,6 +489,7 @@ impl Default for WorldConfig {
             chat_retention_ms: 3 * 60 * 60 * 1000,
             chat_history_max: 1000,
             scripts_enabled: true,
+            worn_scripts: true,
         }
     }
 }

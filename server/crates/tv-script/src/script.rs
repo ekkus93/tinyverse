@@ -25,6 +25,8 @@ pub(crate) enum Event {
     Leave(Who),
     Sit(Who),
     Stand(Who),
+    Wear(Who),
+    TakeOff(Who),
 }
 
 impl Event {
@@ -39,6 +41,8 @@ impl Event {
             Event::Leave(_) => "on_leave",
             Event::Sit(_) => "on_sit",
             Event::Stand(_) => "on_stand",
+            Event::Wear(_) => "on_wear",
+            Event::TakeOff(_) => "on_take_off",
         }
     }
 
@@ -53,6 +57,8 @@ impl Event {
             Event::Leave(_) => handlers.leave,
             Event::Sit(_) => handlers.sit,
             Event::Stand(_) => handlers.stand,
+            Event::Wear(_) => handlers.wear,
+            Event::TakeOff(_) => handlers.take_off,
         }
     }
 
@@ -65,7 +71,9 @@ impl Event {
             | Event::Enter(w)
             | Event::Leave(w)
             | Event::Sit(w)
-            | Event::Stand(w) => vec![who(w)?],
+            | Event::Stand(w)
+            | Event::Wear(w)
+            | Event::TakeOff(w) => vec![who(w)?],
             Event::Chat(w, text) => vec![who(w)?, string(text)?],
             Event::Timer(name) => vec![string(name)?],
             Event::Message { from, name, text } => {
@@ -97,6 +105,9 @@ pub(crate) struct Script {
     watched: BTreeMap<EntityId, Who>,
     /// The overlay was returned by a tick, so the world has it now.
     returned: bool,
+    /// The object as the script last saw it, for a last event after its
+    /// subject has gone (`on_take_off` of a worn item).
+    last_view: Option<tv_world::ObjectSpec>,
 }
 
 fn failed(error: ScriptError) -> ScriptStatus {
@@ -114,7 +125,8 @@ impl Script {
         limits: &ScriptLimits,
         started_ms: i64,
     ) -> Script {
-        let owner = world.object(object).map(|o| o.owner.clone()).unwrap_or_else(|| "".into());
+        let owner =
+            world.script_subject(object).map(|o| o.owner.clone()).unwrap_or_else(|| "".into());
         let inner = Inner {
             object,
             owner,
@@ -146,6 +158,7 @@ impl Script {
             strikes: 0,
             watched: BTreeMap::new(),
             returned: false,
+            last_view: None,
         };
         if let Err(error) = script.start(source, world, now_ms) {
             script.lua = None;
@@ -156,7 +169,7 @@ impl Script {
 
     fn start(&mut self, source: &str, world: &World, now_ms: i64) -> Result<(), ScriptError> {
         let limits = self.shared.lock().limits.clone();
-        let Some(object) = world.object(self.object) else {
+        let Some(object) = world.script_subject(self.object) else {
             return Err(errors::tidy(&format!("object {} does not exist", self.object), None));
         };
         if source.len() > limits.max_source_bytes {
@@ -197,6 +210,7 @@ impl Script {
         }
         self.lua = Some(lua);
         let avatars = Arc::new(Who::all(world));
+        self.last_view = Some(object.spec.clone());
         let moment = Moment { now_ms, view: object.spec.clone(), avatars };
         match self.run(moment, |_lua| chunk.call::<()>(())) {
             Outcome::Clean => {}
@@ -241,6 +255,8 @@ impl Script {
             leave: has("on_leave"),
             sit: has("on_sit"),
             stand: has("on_stand"),
+            wear: has("on_wear"),
+            take_off: has("on_take_off"),
         }
     }
 
@@ -279,9 +295,37 @@ impl Script {
     /// Runs the next waiting event, if any. False if there was none.
     pub fn run_next(&mut self, world_avatars: &Arc<Vec<Who>>, world: &World, now_ms: i64) -> bool {
         let Some(event) = self.queue.pop_front() else { return false };
-        let Some(object) = world.object(self.object) else { return false };
+        let Some(object) = world.script_subject(self.object) else { return false };
+        self.last_view = Some(object.spec.clone());
         let view = self.shared.lock().overlay.clone().unwrap_or_else(|| object.spec.clone());
-        let moment = Moment { now_ms, view, avatars: world_avatars.clone() };
+        self.run_event(event, view, world_avatars.clone(), now_ms);
+        true
+    }
+
+    /// Runs `event` at once, if the script is running and handles it, with
+    /// the object as the script last saw it: its subject may be gone
+    /// already. Waiting events are dropped.
+    pub fn run_last(&mut self, event: Event, world: &World, now_ms: i64) {
+        self.queue.clear();
+        if !(self.running() && event.handled(&self.status.handlers)) {
+            return;
+        }
+        let view = match world.script_subject(self.object) {
+            Some(object) => object.spec,
+            None => self.last_view.clone().unwrap_or_default(),
+        };
+        let view = self.shared.lock().overlay.clone().unwrap_or(view);
+        self.run_event(event, view, Arc::new(Who::all(world)), now_ms);
+    }
+
+    fn run_event(
+        &mut self,
+        event: Event,
+        view: tv_world::ObjectSpec,
+        avatars: Arc<Vec<Who>>,
+        now_ms: i64,
+    ) {
+        let moment = Moment { now_ms, view, avatars };
         let handler = event.handler();
         let outcome = self.run(moment, |lua| {
             let LuaValue::Function(f) = lua.globals().raw_get::<LuaValue>(handler)? else {
@@ -292,7 +336,6 @@ impl Script {
             f.call::<()>(args)
         });
         self.after_event(outcome);
-        true
     }
 
     fn after_event(&mut self, outcome: Outcome) {
@@ -401,7 +444,7 @@ impl Script {
             self.watched.clear();
             return;
         };
-        let Some(object) = world.object(self.object) else { return };
+        let Some(object) = world.script_subject(self.object) else { return };
         let centre = object.spec.position;
         let inside: BTreeMap<EntityId, Who> = avatars
             .iter()
