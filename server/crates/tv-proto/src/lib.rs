@@ -192,6 +192,9 @@ mod tests {
             creator_id: "maker".into(),
             name: "Hat".into(),
             objects: vec![spec(), spec()],
+            copy: true,
+            transfer: true,
+            modify: true,
         }
     }
 

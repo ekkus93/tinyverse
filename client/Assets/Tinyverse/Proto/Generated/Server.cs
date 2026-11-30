@@ -6983,8 +6983,9 @@ namespace Tinyverse.Proto {
   }
 
   /// <summary>
-  /// An item was added to the own inventory (take) or changed (rename). Carries
-  /// the full item. Sent to the owner only.
+  /// An item was added to the own inventory (take, give) or changed (rename,
+  /// flags). Carries the full item. Sent to the owner only (for a give, the
+  /// recipient).
   /// </summary>
   public sealed partial class InventoryUpdated : pb::IMessage<InventoryUpdated>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -7185,7 +7186,8 @@ namespace Tinyverse.Proto {
   }
 
   /// <summary>
-  /// An item left the own inventory (delete). Sent to the owner only.
+  /// An item left the own inventory (delete, or placed or given away with the
+  /// copy flag off). Sent to the owner only.
   /// </summary>
   public sealed partial class InventoryRemoved : pb::IMessage<InventoryRemoved>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE

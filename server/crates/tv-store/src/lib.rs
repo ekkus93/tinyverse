@@ -404,7 +404,8 @@ impl Store {
         let mut items: Vec<InventoryItem> = Vec::new();
         {
             let mut stmt = tx.prepare_cached(
-                "SELECT id, owner, creator, name FROM inventory_items ORDER BY id",
+                "SELECT id, owner, creator, name, copy, transfer, modify \
+                 FROM inventory_items ORDER BY id",
             )?;
             let mut rows = stmt.query([])?;
             while let Some(row) = rows.next()? {
@@ -420,6 +421,9 @@ impl Store {
                     creator: row.get::<_, String>(2).map_err(corrupt)?.into(),
                     name: row.get(3).map_err(corrupt)?,
                     objects: Vec::new(),
+                    copy: row.get(4).map_err(corrupt)?,
+                    transfer: row.get(5).map_err(corrupt)?,
+                    modify: row.get(6).map_err(corrupt)?,
                 });
             }
         }
@@ -452,15 +456,25 @@ impl Store {
         deletes: &[EntityId],
     ) -> Result<(), StoreError> {
         let mut upsert = tx.prepare_cached(
-            "INSERT INTO inventory_items (id, owner, creator, name) VALUES (?1, ?2, ?3, ?4) \
+            "INSERT INTO inventory_items (id, owner, creator, name, copy, transfer, modify) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
              ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, \
-             creator = excluded.creator, name = excluded.name",
+             creator = excluded.creator, name = excluded.name, copy = excluded.copy, \
+             transfer = excluded.transfer, modify = excluded.modify",
         )?;
         let mut clear = tx.prepare_cached("DELETE FROM inventory_objects WHERE id = ?1")?;
         let mut insert = tx.prepare_cached(INSERT_INVENTORY_OBJECT)?;
         for item in upserts {
             let id = to_i64(item.id)?;
-            upsert.execute(params![id, item.owner.as_str(), item.creator.as_str(), item.name])?;
+            upsert.execute(params![
+                id,
+                item.owner.as_str(),
+                item.creator.as_str(),
+                item.name,
+                item.copy,
+                item.transfer,
+                item.modify
+            ])?;
             clear.execute([id])?;
             for (seq, s) in item.objects.iter().enumerate() {
                 insert.execute(params![

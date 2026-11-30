@@ -204,13 +204,15 @@ message InventoryList {
   repeated InventoryItem items = 1;
 }
 
-// An item was added to the own inventory (take) or changed (rename). Carries
-// the full item. Sent to the owner only.
+// An item was added to the own inventory (take, give) or changed (rename,
+// flags). Carries the full item. Sent to the owner only (for a give, the
+// recipient).
 message InventoryUpdated {
   InventoryItem item = 1;
 }
 
-// An item left the own inventory (delete). Sent to the owner only.
+// An item left the own inventory (delete, or placed or given away with the
+// copy flag off). Sent to the owner only.
 message InventoryRemoved {
   uint64 item_id = 1;
 }

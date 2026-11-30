@@ -41,6 +41,8 @@ message ClientMessage {
     InventoryPlace inventory_place = 33;
     InventoryRename inventory_rename = 34;
     InventoryDelete inventory_delete = 35;
+    InventoryGive inventory_give = 36;
+    InventorySetFlags inventory_set_flags = 37;
   }
 }
 
@@ -208,8 +210,11 @@ message InventoryTake {
 
 // Put a copy of an inventory item into the world, its origin at `position`.
 // Needs the builder role, as ObjectCreate. The new objects belong to the
-// placing user; two or more are linked into one new group. The item stays in
-// the inventory. Answered by Ack; everyone gets ObjectCreated for each object.
+// placing user, or to the item's creator if the item's modify flag is off and
+// the placer is not the creator; two or more are linked into one new group.
+// The item stays in the inventory, unless its copy flag is off and the placer
+// is not the creator: then it leaves the inventory (InventoryRemoved to this
+// client only). Answered by Ack; everyone gets ObjectCreated for each object.
 // Errors: NOT_FOUND (no such item of the user), PERMISSION_DENIED,
 // OUT_OF_BOUNDS, LIMIT_EXCEEDED (object limit).
 message InventoryPlace {
@@ -218,16 +223,43 @@ message InventoryPlace {
 }
 
 // Rename an item of the own inventory. Answered by Ack and InventoryUpdated
-// (this client only). Errors: NOT_FOUND, INVALID_ARGUMENT.
+// (this client only). Errors: NOT_FOUND, INVALID_ARGUMENT, PERMISSION_DENIED
+// (the item's modify flag is off and the user is not its creator).
 message InventoryRename {
   uint64 item_id = 1;
   string name = 2;
 }
 
 // Delete an item of the own inventory. Nothing changes in the world. Answered
-// by Ack and InventoryRemoved (this client only). Errors: NOT_FOUND.
+// by Ack and InventoryRemoved (this client only). Errors: NOT_FOUND. Always
+// allowed for the owner, whatever the flags.
 message InventoryDelete {
   uint64 item_id = 1;
+}
+
+// Give an item of the own inventory to another avatar (SPEC 19.4). Any role.
+// The giver must own the item; if the giver is not its creator, the transfer
+// flag must be on. If the copy flag is on (or the giver is the creator), the
+// giver keeps the item and the recipient gets a new item (new id, same
+// creator, objects, name and flags). Otherwise the item moves: same id, the
+// recipient owns it, and the giver gets InventoryRemoved. Answered by Ack to
+// the giver; the recipient gets InventoryUpdated (to that avatar only). Errors:
+// NOT_FOUND (no such item of the user, or no such avatar in the world),
+// INVALID_ARGUMENT (giving to oneself), PERMISSION_DENIED (transfer off),
+// LIMIT_EXCEEDED (the recipient's inventory is full).
+message InventoryGive {
+  uint64 item_id = 1;
+  uint64 avatar_id = 2;
+}
+
+// Set the copy, transfer and modify flags of an item of the own inventory.
+// Only the item's creator may. Answered by Ack and InventoryUpdated (this
+// client only). Errors: NOT_FOUND, PERMISSION_DENIED (not the creator).
+message InventorySetFlags {
+  uint64 item_id = 1;
+  bool copy = 2;
+  bool transfer = 3;
+  bool modify = 4;
 }
 
 // Ask what is nearby. Answered by Observation.

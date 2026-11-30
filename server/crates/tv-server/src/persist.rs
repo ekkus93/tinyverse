@@ -181,6 +181,9 @@ mod tests {
             creator: UserId("u".into()),
             name: "n".into(),
             objects: vec![ObjectSpec::default()],
+            copy: true,
+            transfer: true,
+            modify: true,
         };
         d.note_all(&[
             ev(EventKind::InventoryUpdated(item(4))),
@@ -195,6 +198,30 @@ mod tests {
         assert!(!d.is_clean(6));
         assert_eq!(d.take(6, |_| None, |id| (id == 4).then(|| item(4))), Some(batch));
         assert!(d.is_clean(6));
+    }
+
+    #[test]
+    fn a_moved_item_is_saved_with_its_new_owner() {
+        // Giving a one-of-a-kind item: the giver is told it is removed and the
+        // recipient that it is updated, but the item still exists.
+        let mut d = Dirty::new(1);
+        let moved = InventoryItem {
+            id: 4,
+            owner: UserId("recipient".into()),
+            creator: UserId("maker".into()),
+            name: "n".into(),
+            objects: vec![ObjectSpec::default()],
+            copy: false,
+            transfer: true,
+            modify: false,
+        };
+        d.note_all(&[
+            ev(EventKind::InventoryRemoved { id: 4 }),
+            ev(EventKind::InventoryUpdated(moved.clone())),
+        ]);
+        let batch = d.take(5, |_| None, |_| Some(moved.clone())).unwrap();
+        assert_eq!(batch.item_upserts, vec![moved]);
+        assert!(batch.item_deletes.is_empty());
     }
 
     #[test]

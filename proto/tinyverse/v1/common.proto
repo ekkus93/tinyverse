@@ -250,6 +250,16 @@ message InventoryItem {
   string name = 4;
   // 1..Limits.max_item_objects specs.
   repeated ObjectSpec objects = 5;
+  // The flags (SPEC 19.4) apply to every owner other than creator_id; the
+  // creator always has every right. A new item has all three on.
+  // Copy: placing or giving the item keeps it; without it, placing moves it
+  // out of the inventory and giving moves it to the recipient.
+  bool copy = 6;
+  // Transfer: the owner may give the item to another user.
+  bool transfer = 7;
+  // Modify: the owner may rename the item, and objects placed from it belong
+  // to the placer. Without it they belong to the creator.
+  bool modify = 8;
 }
 
 // One line of chat.

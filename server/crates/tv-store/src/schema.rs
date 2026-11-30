@@ -163,7 +163,14 @@ CREATE TABLE inventory_objects (
 ";
 
 /// All migrations, oldest first.
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6];
+/// Version 7: the flags of an item (SPEC 19.4). Existing items allow all three.
+const V7: &str = "
+ALTER TABLE inventory_items ADD COLUMN copy     INTEGER NOT NULL DEFAULT 1 CHECK (copy IN (0, 1));
+ALTER TABLE inventory_items ADD COLUMN transfer INTEGER NOT NULL DEFAULT 1 CHECK (transfer IN (0, 1));
+ALTER TABLE inventory_items ADD COLUMN modify   INTEGER NOT NULL DEFAULT 1 CHECK (modify IN (0, 1));
+";
+
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

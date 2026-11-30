@@ -1241,7 +1241,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 6".to_owned()));
+    assert!(before.contains(&"user_version 7".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1470,6 +1470,9 @@ fn item(id: EntityId, owner: &str, objects: usize) -> InventoryItem {
         id,
         owner: UserId::from(owner),
         creator: UserId::from("maker"),
+        copy: true,
+        transfer: true,
+        modify: true,
         name: format!("item {id}"),
         objects: (0..objects)
             .map(|i| ObjectSpec {
@@ -1514,6 +1517,50 @@ fn inventory_upserts_replace_all_objects_and_deletes_remove_them() {
 }
 
 #[test]
+fn item_flags_and_owner_round_trip_and_update() {
+    let (_dir, path) = temp_db();
+    let mut a = item(5, "alice", 1);
+    a.copy = false;
+    a.modify = false;
+    let b = item(6, "bob", 1);
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_world(&[], &[], &[a.clone(), b.clone()], &[], 7).unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(store.load_world().unwrap().inventories, vec![a.clone(), b]);
+    // The item moves to another owner and the flags change.
+    a.owner = UserId::from("carol");
+    a.copy = true;
+    a.transfer = false;
+    store.save_world(&[], &[], std::slice::from_ref(&a), &[], 7).unwrap();
+    let loaded = store.load_world().unwrap().inventories;
+    assert_eq!(loaded[0], a);
+    assert!(!loaded[0].transfer && !loaded[0].modify);
+}
+
+#[test]
+fn migration_7_gives_existing_items_all_flags() {
+    let (_dir, path) = temp_db();
+    {
+        let mut conn = raw(&path);
+        schema::migrate(&mut conn, &schema::MIGRATIONS[..6]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO inventory_items (id, owner, creator, name) VALUES (5, 'a', 'b', 'old');
+             INSERT INTO inventory_objects VALUES (5, 0, 'b', 'o', 'box', 0,0,0, 0,0,0,1, 1,1,1,
+                 1,1,1,1, 'matte', 1, 0, '', 0, 0, 0);",
+        )
+        .unwrap();
+    }
+    assert_eq!(user_version(&path), 6);
+    let loaded = Store::open(&path).unwrap().load_world().unwrap();
+    assert_eq!(user_version(&path), 7);
+    let it = &loaded.inventories[0];
+    assert_eq!(it.name, "old");
+    assert!(it.copy && it.transfer && it.modify);
+}
+
+#[test]
 fn an_item_delete_wins_over_an_upsert_in_one_batch() {
     let mut store = Store::open_in_memory().unwrap();
     store.save_world(&[], &[], &[item(5, "alice", 2)], &[5], 6).unwrap();
@@ -1544,7 +1591,7 @@ fn a_version_5_file_is_migrated_and_gets_empty_inventories() {
     }
     assert_eq!(user_version(&path), 5);
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 6);
+    assert_eq!(user_version(&path), 7);
     assert!(store.load_world().unwrap().inventories.is_empty());
     store.save_world(&[], &[], &[item(1, "a", 2)], &[], 2).unwrap();
     assert_eq!(store.load_world().unwrap().inventories.len(), 1);
