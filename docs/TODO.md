@@ -28,7 +28,7 @@ Open:
 - [ ] M4.I on a fresh machine: download, host, and a second machine joins; tag `v0.1.0`
 - [ ] Play-test with real input on a machine with a GPU (started 2026-11-28 on the AMD integrated GPU: walking, flying and swimming tried; build mode, chat, people list and settings still to try)
 - [x] An agent that flies with `MoveTo` is drawn standing in mid-air: a flight that ends or is stopped above the ground now keeps the `fly` hint, so it hovers
-- [ ] Polish from the play-tests: milestone M7 below
+- [x] Polish from the play-tests: milestone M7 below (done 2026-11-29, except long hair hanging into chair backs)
 - [ ] Only the world's ground can be water; a pond or fountain built from shapes is not swimmable (objects have no "water" property)
 - [x] TLS for LAN guests: self-signed certificates cover the LAN addresses; clients join by an address with a certificate fingerprint (`wss://…/ws#sha256=…`) or a trust prompt
 - [x] Name tags of avatars standing close together overlap
