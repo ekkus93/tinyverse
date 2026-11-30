@@ -386,6 +386,12 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
             None => one("~ inventory: (no item)".into()),
         },
         SBody::InventoryRemoved(r) => one(format!("- inventory item {} removed", r.item_id)),
+        SBody::AvatarWorn(w) => one(format!(
+            "~ worn by {} (avatar {}): {} items",
+            roster.name(w.avatar_id),
+            w.avatar_id,
+            w.items.len()
+        )),
     }
 }
 

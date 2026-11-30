@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 /// How many [`MessageType`]s there are.
-const COUNT: usize = 27;
+const COUNT: usize = 30;
 
 /// The client message types that are rate limited. `Hello` is not: it is
 /// only valid once.
@@ -36,6 +36,9 @@ pub enum MessageType {
     InventoryDelete,
     InventoryGive,
     InventorySetFlags,
+    InventoryWear,
+    InventoryTakeOff,
+    InventoryFit,
 }
 
 impl MessageType {
@@ -67,6 +70,9 @@ impl MessageType {
         MessageType::InventoryDelete,
         MessageType::InventoryGive,
         MessageType::InventorySetFlags,
+        MessageType::InventoryWear,
+        MessageType::InventoryTakeOff,
+        MessageType::InventoryFit,
     ];
 
     /// The protocol name of the message, for error texts.
@@ -99,6 +105,9 @@ impl MessageType {
             MessageType::InventoryDelete => "InventoryDelete",
             MessageType::InventoryGive => "InventoryGive",
             MessageType::InventorySetFlags => "InventorySetFlags",
+            MessageType::InventoryWear => "InventoryWear",
+            MessageType::InventoryTakeOff => "InventoryTakeOff",
+            MessageType::InventoryFit => "InventoryFit",
         }
     }
 
@@ -142,6 +151,8 @@ impl Default for RateLimits {
             MessageType::InventoryPlace,
             MessageType::InventoryGive,
             MessageType::InventorySetFlags,
+            MessageType::InventoryWear,
+            MessageType::InventoryTakeOff,
         ];
         for t in building {
             rates[t.index()] = Rate::new(20.0, 60.0);
@@ -282,6 +293,9 @@ mod tests {
         assert_eq!(l.get(MessageType::ScriptGet), Rate::new(2.0, 10.0));
         assert_eq!(l.get(MessageType::Sit), Rate::new(2.0, 5.0));
         assert_eq!(l.get(MessageType::Stand), Rate::new(2.0, 5.0));
+        assert_eq!(l.get(MessageType::InventoryWear), Rate::new(20.0, 60.0));
+        assert_eq!(l.get(MessageType::InventoryTakeOff), Rate::new(20.0, 60.0));
+        assert_eq!(l.get(MessageType::InventoryFit), Rate::new(10.0, 10.0));
     }
 
     #[test]

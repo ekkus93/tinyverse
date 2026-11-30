@@ -170,7 +170,23 @@ ALTER TABLE inventory_items ADD COLUMN transfer INTEGER NOT NULL DEFAULT 1 CHECK
 ALTER TABLE inventory_items ADD COLUMN modify   INTEGER NOT NULL DEFAULT 1 CHECK (modify IN (0, 1));
 ";
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7];
+/// Version 8: how an item fits its wearer (SPEC 19.5): an offset, a rotation
+/// and a scale on the attachment point. Where an item is worn is not stored:
+/// nobody wears anything when the world starts.
+const V8: &str = "
+ALTER TABLE inventory_items ADD COLUMN fit_x       REAL NOT NULL DEFAULT 0;
+ALTER TABLE inventory_items ADD COLUMN fit_y       REAL NOT NULL DEFAULT 0;
+ALTER TABLE inventory_items ADD COLUMN fit_z       REAL NOT NULL DEFAULT 0;
+ALTER TABLE inventory_items ADD COLUMN fit_rot_x   REAL NOT NULL DEFAULT 0;
+ALTER TABLE inventory_items ADD COLUMN fit_rot_y   REAL NOT NULL DEFAULT 0;
+ALTER TABLE inventory_items ADD COLUMN fit_rot_z   REAL NOT NULL DEFAULT 0;
+ALTER TABLE inventory_items ADD COLUMN fit_rot_w   REAL NOT NULL DEFAULT 1;
+ALTER TABLE inventory_items ADD COLUMN fit_scale_x REAL NOT NULL DEFAULT 1;
+ALTER TABLE inventory_items ADD COLUMN fit_scale_y REAL NOT NULL DEFAULT 1;
+ALTER TABLE inventory_items ADD COLUMN fit_scale_z REAL NOT NULL DEFAULT 1;
+";
+
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

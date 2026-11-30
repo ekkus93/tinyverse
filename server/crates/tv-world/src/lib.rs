@@ -22,8 +22,8 @@ pub use error::WorldError;
 pub use event::{Audience, AvatarStateUpdate, Event, EventKind};
 pub use glam::{Quat, Vec3};
 pub use types::{
-    Appearance, Avatar, AvatarTransform, ChatChannel, ChatEntry, ClientKind, Color, EntityId,
-    InventoryItem, Limits, Material, MoveMode, Object, ObjectPatch, ObjectSpec, Observation, Role,
-    Seen, Shape, UserId, WorldConfig,
+    Appearance, AttachPoint, Avatar, AvatarTransform, ChatChannel, ChatEntry, ClientKind, Color,
+    EntityId, InventoryItem, Limits, Material, MoveMode, Object, ObjectPatch, ObjectSpec,
+    Observation, Role, Seen, Shape, UserId, WorldConfig,
 };
 pub use world::World;

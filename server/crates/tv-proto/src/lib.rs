@@ -164,6 +164,11 @@ mod tests {
             role: Role::Builder as i32,
             appearance: Some(appearance()),
             transform: Some(transform()),
+            worn: vec![InventoryItem {
+                worn_at: AttachPoint::Head as i32,
+                fit_position: Some(vec3(0.0, 0.25, 0.0)),
+                ..inventory_item()
+            }],
         }
     }
 
@@ -195,6 +200,10 @@ mod tests {
             copy: true,
             transfer: true,
             modify: true,
+            worn_at: AttachPoint::Unspecified as i32,
+            fit_position: Some(vec3(0.0, 0.0, 0.0)),
+            fit_rotation: Some(Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }),
+            fit_scale: Some(vec3(1.0, 1.0, 1.0)),
         }
     }
 
@@ -292,6 +301,14 @@ mod tests {
             C::InventoryPlace(InventoryPlace { item_id: 9, position: Some(vec3(1.0, 0.0, 2.0)) }),
             C::InventoryRename(InventoryRename { item_id: 9, name: "Hat".into() }),
             C::InventoryDelete(InventoryDelete { item_id: 9 }),
+            C::InventoryWear(InventoryWear { item_id: 9, point: AttachPoint::Head as i32 }),
+            C::InventoryTakeOff(InventoryTakeOff { item_id: 9 }),
+            C::InventoryFit(InventoryFit {
+                item_id: 9,
+                position: Some(vec3(0.0, 0.1, 0.0)),
+                rotation: Some(Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }),
+                scale: Some(vec3(1.0, 1.0, 1.0)),
+            }),
         ]
     }
 
@@ -334,6 +351,7 @@ mod tests {
                     max_scripted_objects: 200,
                     max_inventory_items: 200,
                     max_item_objects: 16,
+                    max_worn_items: 5,
                 }),
                 tick_rate_hz: 20,
                 server_time_ms: 1_795_000_000_000,
@@ -387,6 +405,7 @@ mod tests {
             S::InventoryList(InventoryList { items: vec![inventory_item()] }),
             S::InventoryUpdated(InventoryUpdated { item: Some(inventory_item()) }),
             S::InventoryRemoved(InventoryRemoved { item_id: 9 }),
+            S::AvatarWorn(AvatarWorn { avatar_id: 3, items: vec![inventory_item()] }),
         ]
     }
 
@@ -394,7 +413,7 @@ mod tests {
     fn every_client_message_round_trips_in_both_encodings() {
         // 18 message kinds; Admin appears once per action.
         let bodies = client_bodies();
-        assert_eq!(bodies.len(), 26);
+        assert_eq!(bodies.len(), 29);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ClientMessage { seq: i as u32 + 1, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {
@@ -411,7 +430,7 @@ mod tests {
     #[test]
     fn every_server_message_round_trips_in_both_encodings() {
         let bodies = server_bodies();
-        assert_eq!(bodies.len(), 21);
+        assert_eq!(bodies.len(), 22);
         for (i, body) in bodies.into_iter().enumerate() {
             let msg = ServerMessage { reply_to: i as u32, body: Some(body) };
             for encoding in [Encoding::Binary, Encoding::Json] {

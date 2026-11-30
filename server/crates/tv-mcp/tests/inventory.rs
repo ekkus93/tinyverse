@@ -32,6 +32,7 @@ fn item(id: u64, name: &str, creator: &str, n: usize) -> InventoryItem {
         copy: true,
         transfer: true,
         modify: true,
+        ..Default::default()
     }
 }
 

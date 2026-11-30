@@ -24,7 +24,7 @@ use std::time::Duration;
 use rand::TryRng;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
-use tv_world::{ClientKind, EntityId, InventoryItem, Object, Role, UserId};
+use tv_world::{ClientKind, EntityId, InventoryItem, Object, Quat, Role, UserId, Vec3};
 
 use crate::codec::{OBJECT_COLUMNS, USER_COLUMNS};
 
@@ -404,7 +404,9 @@ impl Store {
         let mut items: Vec<InventoryItem> = Vec::new();
         {
             let mut stmt = tx.prepare_cached(
-                "SELECT id, owner, creator, name, copy, transfer, modify \
+                "SELECT id, owner, creator, name, copy, transfer, modify, fit_x, fit_y, fit_z, \
+                 fit_rot_x, fit_rot_y, fit_rot_z, fit_rot_w, fit_scale_x, fit_scale_y, \
+                 fit_scale_z \
                  FROM inventory_items ORDER BY id",
             )?;
             let mut rows = stmt.query([])?;
@@ -424,6 +426,23 @@ impl Store {
                     copy: row.get(4).map_err(corrupt)?,
                     transfer: row.get(5).map_err(corrupt)?,
                     modify: row.get(6).map_err(corrupt)?,
+                    worn_at: None,
+                    fit_position: Vec3::new(
+                        row.get(7).map_err(corrupt)?,
+                        row.get(8).map_err(corrupt)?,
+                        row.get(9).map_err(corrupt)?,
+                    ),
+                    fit_rotation: Quat::from_xyzw(
+                        row.get(10).map_err(corrupt)?,
+                        row.get(11).map_err(corrupt)?,
+                        row.get(12).map_err(corrupt)?,
+                        row.get(13).map_err(corrupt)?,
+                    ),
+                    fit_scale: Vec3::new(
+                        row.get(14).map_err(corrupt)?,
+                        row.get(15).map_err(corrupt)?,
+                        row.get(16).map_err(corrupt)?,
+                    ),
                 });
             }
         }
@@ -456,11 +475,18 @@ impl Store {
         deletes: &[EntityId],
     ) -> Result<(), StoreError> {
         let mut upsert = tx.prepare_cached(
-            "INSERT INTO inventory_items (id, owner, creator, name, copy, transfer, modify) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+            "INSERT INTO inventory_items (id, owner, creator, name, copy, transfer, modify, \
+             fit_x, fit_y, fit_z, fit_rot_x, fit_rot_y, fit_rot_z, fit_rot_w, \
+             fit_scale_x, fit_scale_y, fit_scale_z) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
              ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, \
              creator = excluded.creator, name = excluded.name, copy = excluded.copy, \
-             transfer = excluded.transfer, modify = excluded.modify",
+             transfer = excluded.transfer, modify = excluded.modify, \
+             fit_x = excluded.fit_x, fit_y = excluded.fit_y, fit_z = excluded.fit_z, \
+             fit_rot_x = excluded.fit_rot_x, fit_rot_y = excluded.fit_rot_y, \
+             fit_rot_z = excluded.fit_rot_z, fit_rot_w = excluded.fit_rot_w, \
+             fit_scale_x = excluded.fit_scale_x, fit_scale_y = excluded.fit_scale_y, \
+             fit_scale_z = excluded.fit_scale_z",
         )?;
         let mut clear = tx.prepare_cached("DELETE FROM inventory_objects WHERE id = ?1")?;
         let mut insert = tx.prepare_cached(INSERT_INVENTORY_OBJECT)?;
@@ -473,7 +499,17 @@ impl Store {
                 item.name,
                 item.copy,
                 item.transfer,
-                item.modify
+                item.modify,
+                item.fit_position.x,
+                item.fit_position.y,
+                item.fit_position.z,
+                item.fit_rotation.x,
+                item.fit_rotation.y,
+                item.fit_rotation.z,
+                item.fit_rotation.w,
+                item.fit_scale.x,
+                item.fit_scale.y,
+                item.fit_scale.z
             ])?;
             clear.execute([id])?;
             for (seq, s) in item.objects.iter().enumerate() {

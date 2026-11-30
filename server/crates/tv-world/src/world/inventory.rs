@@ -1,17 +1,21 @@
 //! The inventory: taking objects into it, placing items from it, renaming and
 //! deleting them (SPEC 19.3).
 
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
 use super::World;
 use super::objects::{may_take, not_found};
 use super::validate;
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
-use crate::types::{EntityId, InventoryItem, Object, ObjectSpec, Role, UserId};
+use crate::types::{AttachPoint, EntityId, InventoryItem, Object, ObjectSpec, Role, UserId};
 
 fn no_item(id: EntityId) -> WorldError {
     WorldError::NotFound(format!("inventory item {id}"))
+}
+
+fn take_off_first() -> WorldError {
+    WorldError::PermissionDenied("take it off first".to_owned())
 }
 
 impl World {
@@ -19,7 +23,11 @@ impl World {
     /// right after [`World::new`], before any avatar joins. The items replace
     /// any held so far, and the id counter is moved above every item id.
     pub fn load_inventories(&mut self, items: Vec<InventoryItem>) {
-        self.inventories = items.into_iter().map(|item| (item.id, item)).collect();
+        // Worn state is never stored: nobody is in the world yet.
+        self.inventories = items
+            .into_iter()
+            .map(|item| (item.id, InventoryItem { worn_at: None, ..item }))
+            .collect();
         if let Some(max) = self.inventories.keys().next_back() {
             self.next_id = self.next_id.max(max + 1);
         }
@@ -33,6 +41,142 @@ impl World {
     /// The item with this id, whoever holds it.
     pub fn inventory_item(&self, id: EntityId) -> Option<&InventoryItem> {
         self.inventories.get(&id)
+    }
+
+    /// The items `user` wears, in ascending id order.
+    fn worn_by(&self, user: &UserId) -> Vec<InventoryItem> {
+        self.inventories
+            .values()
+            .filter(|item| &item.owner == user && item.worn_at.is_some())
+            .cloned()
+            .collect()
+    }
+
+    /// Copies the worn list of the avatar of `user` (if present) into the
+    /// avatar and returns the event that announces it.
+    fn worn_changed(&mut self, user: &UserId) -> Option<Event> {
+        let worn = self.worn_by(user);
+        let presence = self.avatars.values_mut().find(|p| &p.avatar.user_id == user)?;
+        presence.avatar.worn = worn.clone();
+        Some(Event::new(
+            Audience::All,
+            EventKind::AvatarWorn { avatar: presence.avatar.id, items: worn },
+        ))
+    }
+
+    /// When an avatar is leaving: takes off everything it wears (the items
+    /// stay in the inventory) and announces the empty list. Call before the
+    /// avatar is removed.
+    pub(super) fn clear_worn(&mut self, avatar: EntityId) -> Option<Event> {
+        let user = self.avatar(avatar)?.user_id.clone();
+        let mut any = false;
+        for item in self.inventories.values_mut() {
+            if item.owner == user && item.worn_at.take().is_some() {
+                any = true;
+            }
+        }
+        if !any {
+            return None;
+        }
+        Some(Event::new(Audience::All, EventKind::AvatarWorn { avatar, items: Vec::new() }))
+    }
+
+    /// The answer to a wear command: Ack, `InventoryUpdated` to the actor and
+    /// the announcement.
+    fn worn_events(&mut self, actor: EntityId, item_id: EntityId) -> Vec<Event> {
+        let user = self.avatar(actor).expect("actor is present").user_id.clone();
+        let item = self.inventories[&item_id].clone();
+        let mut events = vec![
+            super::ack(actor),
+            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item)),
+        ];
+        events.extend(self.worn_changed(&user));
+        events
+    }
+
+    pub(super) fn inventory_wear(
+        &mut self,
+        actor: EntityId,
+        item_id: EntityId,
+        point: AttachPoint,
+    ) -> Result<Vec<Event>, WorldError> {
+        let user = self.actor(actor)?.user_id.clone();
+        let item = self
+            .inventories
+            .get(&item_id)
+            .filter(|item| item.owner == user)
+            .ok_or_else(|| no_item(item_id))?;
+        if item.worn_at.is_some() {
+            return Err(WorldError::InvalidArgument("the item is already worn".to_owned()));
+        }
+        let worn = self.worn_by(&user);
+        if worn.iter().any(|w| w.worn_at == Some(point)) {
+            return Err(WorldError::InvalidArgument(format!("{point:?} is already taken")));
+        }
+        let max = self.config.limits.max_worn_items;
+        if worn.len() >= max {
+            return Err(WorldError::LimitExceeded(format!("an avatar wears at most {max} items")));
+        }
+        self.inventories.get_mut(&item_id).expect("checked above").worn_at = Some(point);
+        Ok(self.worn_events(actor, item_id))
+    }
+
+    pub(super) fn inventory_take_off(
+        &mut self,
+        actor: EntityId,
+        item_id: EntityId,
+    ) -> Result<Vec<Event>, WorldError> {
+        let user = self.actor(actor)?.user_id.clone();
+        let item = self
+            .inventories
+            .get_mut(&item_id)
+            .filter(|item| item.owner == user && item.worn_at.is_some())
+            .ok_or_else(|| WorldError::NotFound(format!("worn item {item_id}")))?;
+        item.worn_at = None;
+        Ok(self.worn_events(actor, item_id))
+    }
+
+    pub(super) fn inventory_fit(
+        &mut self,
+        actor: EntityId,
+        item_id: EntityId,
+        position: Vec3,
+        rotation: Quat,
+        scale: Vec3,
+    ) -> Result<Vec<Event>, WorldError> {
+        let user = self.actor(actor)?.user_id.clone();
+        if !self
+            .inventories
+            .get(&item_id)
+            .is_some_and(|item| item.owner == user && item.worn_at.is_some())
+        {
+            return Err(WorldError::NotFound(format!("worn item {item_id}")));
+        }
+        let limits = &self.config.limits;
+        validate::finite_vec(position, "position")?;
+        validate::finite_quat(rotation, "rotation")?;
+        validate::finite_vec(scale, "scale")?;
+        let max = limits.max_fit_offset;
+        for (axis, value) in [("x", position.x), ("y", position.y), ("z", position.z)] {
+            if value.abs() > max {
+                return Err(validate::invalid(format!(
+                    "position {axis} = {value} is outside -{max}..{max} m"
+                )));
+            }
+        }
+        for (axis, value) in [("x", scale.x), ("y", scale.y), ("z", scale.z)] {
+            if !(limits.min_scale..=limits.max_scale).contains(&value) {
+                return Err(validate::invalid(format!(
+                    "scale {axis} = {value} is outside {}..{} m",
+                    limits.min_scale, limits.max_scale
+                )));
+            }
+        }
+        let item = self.inventories.get_mut(&item_id).expect("checked above");
+        item.fit_position = position;
+        item.fit_rotation = validate::normalize_rotation(rotation);
+        item.fit_scale = scale;
+        Ok(self.worn_events(actor, item_id))
     }
 
     pub(super) fn inventory_request(&self, actor: EntityId) -> Result<Vec<Event>, WorldError> {
@@ -109,6 +253,10 @@ impl World {
             copy: true,
             transfer: true,
             modify: true,
+            worn_at: None,
+            fit_position: Vec3::ZERO,
+            fit_rotation: Quat::IDENTITY,
+            fit_scale: Vec3::ONE,
         };
         self.inventories.insert(id, item.clone());
         events.push(super::ack(actor));
@@ -140,6 +288,9 @@ impl World {
         let unmodifiable = bound && !item.modify;
         let owner = if unmodifiable { item.creator.clone() } else { user };
         let moves = bound && !item.copy;
+        if moves && item.worn_at.is_some() {
+            return Err(take_off_first());
+        }
         let max = self.config.limits.max_objects;
         if self.objects.len() + item.objects.len() > max {
             return Err(WorldError::LimitExceeded(format!(
@@ -195,10 +346,15 @@ impl World {
         }
         item.name = name;
         let item = item.clone();
-        Ok(vec![
+        let mut events = vec![
             super::ack(actor),
-            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item)),
-        ])
+            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item.clone())),
+        ];
+        if item.worn_at.is_some() {
+            // Others see the name of what is worn.
+            events.extend(self.worn_changed(&owner));
+        }
+        Ok(events)
     }
 
     pub(super) fn inventory_give(
@@ -213,6 +369,9 @@ impl World {
             .get(&item_id)
             .filter(|item| item.owner == giver)
             .ok_or_else(|| no_item(item_id))?;
+        if item.worn_at.is_some() {
+            return Err(take_off_first());
+        }
         let recipient = self
             .avatar(avatar_id)
             .ok_or_else(|| WorldError::NotFound(format!("avatar {avatar_id}")))?
@@ -239,13 +398,23 @@ impl World {
             // One of a kind: it moves.
             let item = self.inventories.get_mut(&item_id).expect("checked above");
             item.owner = recipient;
+            item.fit_position = Vec3::ZERO;
+            item.fit_rotation = Quat::IDENTITY;
+            item.fit_scale = Vec3::ONE;
             events.push(Event::new(
                 Audience::Only(actor),
                 EventKind::InventoryRemoved { id: item_id },
             ));
             item.clone()
         } else {
-            let copy = InventoryItem { owner: recipient, ..item.clone() };
+            // The fit is the wearer's: a copy starts unfitted.
+            let copy = InventoryItem {
+                owner: recipient,
+                fit_position: Vec3::ZERO,
+                fit_rotation: Quat::IDENTITY,
+                fit_scale: Vec3::ONE,
+                ..item.clone()
+            };
             let id = self.allocate_id();
             let copy = InventoryItem { id, ..copy };
             self.inventories.insert(id, copy.clone());
@@ -278,6 +447,9 @@ impl World {
         item.transfer = transfer;
         item.modify = modify;
         let item = item.clone();
+        if item.worn_at.is_some() {
+            self.worn_changed(&owner);
+        }
         Ok(vec![
             super::ack(actor),
             Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item)),
@@ -293,10 +465,14 @@ impl World {
         if !self.inventories.get(&item_id).is_some_and(|item| item.owner == owner) {
             return Err(no_item(item_id));
         }
-        self.inventories.remove(&item_id);
-        Ok(vec![
+        let item = self.inventories.remove(&item_id).expect("checked above");
+        let mut events = vec![
             super::ack(actor),
             Event::new(Audience::Only(actor), EventKind::InventoryRemoved { id: item_id }),
-        ])
+        ];
+        if item.worn_at.is_some() {
+            events.extend(self.worn_changed(&owner));
+        }
+        Ok(events)
     }
 }

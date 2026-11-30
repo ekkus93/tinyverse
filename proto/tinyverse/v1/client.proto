@@ -43,6 +43,9 @@ message ClientMessage {
     InventoryDelete inventory_delete = 35;
     InventoryGive inventory_give = 36;
     InventorySetFlags inventory_set_flags = 37;
+    InventoryWear inventory_wear = 38;
+    InventoryTakeOff inventory_take_off = 39;
+    InventoryFit inventory_fit = 40;
   }
 }
 
@@ -260,6 +263,39 @@ message InventorySetFlags {
   bool copy = 2;
   bool transfer = 3;
   bool modify = 4;
+}
+
+// Wear an item of the own inventory on an attachment point (SPEC 19.5). Any
+// role, visitors included. The point must be free, the avatar must wear fewer
+// than Limits.max_worn_items items, and the item must not be worn already.
+// The item sits at the point's default place with the fit stored with it.
+// Answered by Ack and InventoryUpdated (this client only), and AvatarWorn to
+// everyone. Errors: NOT_FOUND (no such item of the user), INVALID_ARGUMENT
+// (unspecified or unknown point, the point is taken, or the item is already
+// worn), LIMIT_EXCEEDED (too many worn).
+message InventoryWear {
+  uint64 item_id = 1;
+  AttachPoint point = 2;
+}
+
+// Take off a worn item; it stays in the inventory. Answered by Ack and
+// InventoryUpdated (this client only), and AvatarWorn to everyone. Errors:
+// NOT_FOUND (not an item of the user, or not worn).
+message InventoryTakeOff {
+  uint64 item_id = 1;
+}
+
+// Fit a worn item on its point: position offset in metres (each axis within
+// +-1.0), rotation (quaternion x y z w; all-zero means none) and scale (each
+// axis within Limits.min_scale..max_scale). The fit is remembered with the
+// item. Answered by Ack and InventoryUpdated (this client only), and
+// AvatarWorn to everyone. Errors: NOT_FOUND (not an item of the user, or not
+// worn), INVALID_ARGUMENT (not finite, or out of range).
+message InventoryFit {
+  uint64 item_id = 1;
+  Vec3 position = 2;
+  Quat rotation = 3;
+  Vec3 scale = 4;
 }
 
 // Ask what is nearby. Answered by Observation.

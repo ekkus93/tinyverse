@@ -300,6 +300,10 @@ fn a_visitor_can_delete_items_it_holds() {
         copy: true,
         transfer: true,
         modify: true,
+        worn_at: None,
+        fit_position: Default::default(),
+        fit_rotation: Quat::IDENTITY,
+        fit_scale: Vec3::ONE,
     };
     w.load_inventories(vec![item]);
     assert!(w.next_entity_id() > 50, "ids stay above loaded items");
