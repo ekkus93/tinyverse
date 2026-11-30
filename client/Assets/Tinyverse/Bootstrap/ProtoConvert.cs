@@ -95,6 +95,18 @@ namespace Tinyverse.Bootstrap
         public static UI.MaterialKind ToUI(PrimMaterial m) => (UI.MaterialKind)(int)m;
         public static PrimMaterial ToPrimMaterial(UI.MaterialKind m) => (PrimMaterial)(int)m;
 
+        // ---------------------------------------------------------------- wearing
+
+        static bool Known(P.AttachPoint p) => p >= P.AttachPoint.Head && p <= P.AttachPoint.Chest;
+
+        public static AttachPoint ToAttachPoint(P.AttachPoint p) => Known(p) ? (AttachPoint)(int)p : AttachPoint.None;
+        public static UI.WearPoint ToWearPoint(P.AttachPoint p) => Known(p) ? (UI.WearPoint)(int)p : UI.WearPoint.None;
+        public static P.AttachPoint ToProto(UI.WearPoint p) => (int)p >= 1 && (int)p <= 5 ? (P.AttachPoint)(int)p : P.AttachPoint.Unspecified;
+
+        /// <summary>The fit stored with an item: no offset, no rotation and scale 1 where unset.</summary>
+        public static AttachmentPlace ToFit(P.InventoryItem i) => new AttachmentPlace(
+            ToVector3(i.FitPosition), ToQuaternion(i.FitRotation), i.FitScale == null ? Vector3.one : AttachmentRules.NormalScale(ToVector3(i.FitScale)));
+
         public static MoveKind ToMoveKind(P.MoveMode m)
         {
             switch (m)

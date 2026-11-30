@@ -180,5 +180,74 @@ namespace Tinyverse.UI.Tests
             Assert.That(list[1].AvatarId, Is.EqualTo(1UL));
             Assert.That(InventoryRules.GiveTargets(null), Is.Empty);
         }
+
+        static InventoryItemInfo Worn(ulong id, WearPoint at) =>
+            new InventoryItemInfo(id, "i" + id, 1, true, true, true, true, at, Vector3.zero, Quaternion.identity, Vector3.one);
+
+        [Test]
+        public void TheChooserDisablesThePointsAlreadyTaken()
+        {
+            var taken = InventoryRules.TakenPoints(new[] { Worn(1, WearPoint.Head), Worn(2, WearPoint.None), Worn(3, WearPoint.Back) });
+            Assert.That(taken, Is.EquivalentTo(new[] { WearPoint.Head, WearPoint.Back }));
+            Assert.That(InventoryRules.TakenPoints(null), Is.Empty);
+            Assert.That(InventoryRules.WearPoints, Is.EqualTo(new[] { WearPoint.Head, WearPoint.LeftHand, WearPoint.RightHand, WearPoint.Back, WearPoint.Chest }));
+            Assert.That(InventoryRules.PointName(WearPoint.LeftHand), Is.EqualTo("Left hand"));
+        }
+
+        [Test]
+        public void ARowOffersWearWhenNotWornAndTakeOffAndAdjustWhenWorn()
+        {
+            var off = InventoryRules.RowWearButtons(false, 1, 4, 4);
+            Assert.That(off.ShowWear && off.WearEnabled && !off.ShowTakeOff && !off.ShowAdjust, Is.True);
+            var on = InventoryRules.RowWearButtons(true, 1, 4, 4);
+            Assert.That(!on.ShowWear && on.ShowTakeOff && on.ShowAdjust, Is.True);
+        }
+
+        [Test]
+        public void WearIsOffAtTheLimitOrWithNoFreePointButTakeOffStaysOn()
+        {
+            Assert.That(InventoryRules.RowWearButtons(false, 4, 4, 1).WearEnabled, Is.False);
+            Assert.That(InventoryRules.RowWearButtons(false, 1, 4, 0).WearEnabled, Is.False);
+            Assert.That(InventoryRules.RowWearButtons(false, 9, 0, 3).WearEnabled, Is.True, "no limit announced");
+            Assert.That(InventoryRules.RowWearButtons(true, 4, 4, 0).ShowTakeOff, Is.True);
+            Assert.That(InventoryRules.WearBlockedText(4, 4, 1), Does.Contain("as many"));
+            Assert.That(InventoryRules.WearBlockedText(1, 4, 0), Does.Contain("taken"));
+        }
+
+        [Test]
+        public void TheLimitText()
+        {
+            Assert.That(InventoryRules.WornText(2, 4), Is.EqualTo("2 of 4 worn"));
+            Assert.That(InventoryRules.WornText(0, 4), Is.EqualTo("0 of 4 worn"));
+            Assert.That(InventoryRules.WornText(2, 0), Is.EqualTo("2 worn"));
+            Assert.That(InventoryRules.WornCount(new[] { Worn(1, WearPoint.Head), Worn(2, WearPoint.None) }), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TheFitFieldsParseAndRoundTrip()
+        {
+            Assert.That(InventoryRules.TryParseFit(new[] { "0.1", "-0,2", " 0 ", "0", "90", "0", "1", "2", "0.5" }, out var v), Is.True);
+            Assert.That(v.Position, Is.EqualTo(new Vector3(0.1f, -0.2f, 0f)));
+            Assert.That(v.EulerDegrees, Is.EqualTo(new Vector3(0f, 90f, 0f)));
+            Assert.That(v.Scale, Is.EqualTo(new Vector3(1f, 2f, 0.5f)));
+            Assert.That(Quaternion.Angle(Quaternion.Euler(0f, 90f, 0f), v.Rotation), Is.LessThan(1e-3f));
+            Assert.That(InventoryRules.TryParseFit(new[] { "x", "0", "0", "0", "0", "0", "1", "1", "1" }, out _), Is.False);
+            Assert.That(InventoryRules.TryParseFit(new[] { "NaN", "0", "0", "0", "0", "0", "1", "1", "1" }, out _), Is.False);
+            Assert.That(InventoryRules.TryParseFit(new[] { "0", "0" }, out _), Is.False);
+        }
+
+        [Test]
+        public void TheFitFieldsStartFromTheItemsFit()
+        {
+            var item = new InventoryItemInfo(1, "a", 1, true, true, true, true, WearPoint.Head, new Vector3(0.1f, 0f, 0f), Quaternion.Euler(0f, 270f, 0f), new Vector3(2f, 2f, 2f));
+            var v = FitValues.Of(item);
+            Assert.That(v.Position.x, Is.EqualTo(0.1f));
+            Assert.That(v.EulerDegrees.y, Is.EqualTo(-90f).Within(0.05f), "angles are shown in -180..180");
+            Assert.That(v.Scale, Is.EqualTo(new Vector3(2f, 2f, 2f)));
+            var unset = new InventoryItemInfo(1, "a", 1, true, true, true, true, WearPoint.Head, Vector3.zero, new Quaternion(0, 0, 0, 0), Vector3.zero);
+            Assert.That(FitValues.Of(unset).Scale, Is.EqualTo(Vector3.one));
+            Assert.That(InventoryRules.FieldText(0.5f), Is.EqualTo("0.5"));
+            Assert.That(InventoryRules.FieldText(1f), Is.EqualTo("1"));
+        }
     }
 }

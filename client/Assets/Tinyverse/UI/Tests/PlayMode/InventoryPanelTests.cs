@@ -149,6 +149,108 @@ namespace Tinyverse.UI.Tests
             Assert.That(n, Is.EqualTo(1));
         }
 
+        static InventoryItemInfo Worn(ulong id, string name, WearPoint at) =>
+            new InventoryItemInfo(id, name, 1, true, true, true, true, at, UnityEngine.Vector3.zero, UnityEngine.Quaternion.identity, UnityEngine.Vector3.one);
+
+        [Test]
+        public void RowsOfWornAndUnwornItemsHaveTheRightButtons()
+        {
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            Assert.That(Panel.RowButton(1, "inventoryWear"), Is.Not.Null);
+            Assert.That(Panel.RowButton(1, "inventoryTakeOff"), Is.Null);
+            Assert.That(Panel.RowButton(1, "inventoryAdjust"), Is.Null);
+            Assert.That(Panel.RowButton(3, "inventoryWear"), Is.Null);
+            Assert.That(Panel.RowButton(3, "inventoryTakeOff").enabledSelf, Is.True);
+            Assert.That(Panel.RowButton(3, "inventoryAdjust"), Is.Not.Null);
+        }
+
+        [Test]
+        public void VisitorsCanWearButNotPlace()
+        {
+            Panel.SetRole(Role.Visitor);
+            Assert.That(Panel.RowButton(1, "inventoryPlace"), Is.Null);
+            Assert.That(Panel.RowButton(1, "inventoryWear").enabledSelf, Is.True);
+        }
+
+        [Test]
+        public void WearOpensTheChooserWithTakenPointsDisabledAndSendsThePick()
+        {
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            (ulong, WearPoint)? got = null;
+            Panel.WearRequested += (id, p) => got = (id, p);
+            Click(Panel.RowButton(1, "inventoryWear"));
+            Assert.That(Panel.IsChoosingPoint, Is.True);
+            Assert.That(Panel.Root.Q<Button>("inventoryWearAtHead").enabledSelf, Is.False);
+            Assert.That(Panel.Root.Q<Button>("inventoryWearAtChest").enabledSelf, Is.True);
+            Click(Panel.Root.Q<Button>("inventoryWearAtHead"));
+            Assert.That(got, Is.Null, "a taken point does nothing");
+            Click(Panel.Root.Q<Button>("inventoryWearAtLeftHand"));
+            Assert.That(got, Is.EqualTo((1UL, WearPoint.LeftHand)));
+            Assert.That(Panel.IsChoosingPoint, Is.False);
+        }
+
+        [Test]
+        public void TakeOffRaises()
+        {
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            ulong got = 0;
+            Panel.TakeOffRequested += id => got = id;
+            Click(Panel.RowButton(3, "inventoryTakeOff"));
+            Assert.That(got, Is.EqualTo(3UL));
+        }
+
+        [Test]
+        public void TheCountOfWornItemsShowsAgainstTheLimit()
+        {
+            Assert.That(Panel.WornText, Is.EqualTo("0 worn"));
+            Panel.SetWornLimit(3);
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            Assert.That(Panel.WornText, Is.EqualTo("1 of 3 worn"));
+            Panel.AddOrUpdate(Worn(4, "Cape", WearPoint.Back));
+            Panel.AddOrUpdate(Worn(5, "Bag", WearPoint.Chest));
+            Assert.That(Panel.WornText, Is.EqualTo("3 of 3 worn"));
+            Assert.That(Panel.RowButton(1, "inventoryWear").enabledSelf, Is.False, "at the limit");
+        }
+
+        [Test]
+        public void AdjustSendsTheFieldsAndAWrongNumberKeepsItOpen()
+        {
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            (ulong, UnityEngine.Vector3, UnityEngine.Quaternion, UnityEngine.Vector3)? got = null;
+            Panel.FitRequested += (id, p, r, s) => got = (id, p, r, s);
+            Click(Panel.RowButton(3, "inventoryAdjust"));
+            Assert.That(Panel.IsAdjusting, Is.True);
+            Assert.That(Panel.FitField("sx").value, Is.EqualTo("1"));
+            Panel.FitField("py").value = "0.25";
+            Panel.FitField("ry").value = "90";
+            Panel.FitField("sz").value = "oops";
+            Click(Panel.Root.Q<Button>("inventoryFitSave"));
+            Assert.That(got, Is.Null);
+            Assert.That(Panel.IsAdjusting, Is.True);
+            Assert.That(Panel.FitErrorText, Is.Not.Empty);
+            Assert.That(Panel.FitField("py").value, Is.EqualTo("0.25"), "what was typed stays");
+            Panel.FitField("sz").value = "2";
+            Click(Panel.Root.Q<Button>("inventoryFitSave"));
+            Assert.That(got.HasValue, Is.True);
+            Assert.That(got.Value.Item1, Is.EqualTo(3UL));
+            Assert.That(got.Value.Item2, Is.EqualTo(new UnityEngine.Vector3(0f, 0.25f, 0f)));
+            Assert.That(UnityEngine.Quaternion.Angle(UnityEngine.Quaternion.Euler(0f, 90f, 0f), got.Value.Item3), Is.LessThan(1e-3f));
+            Assert.That(got.Value.Item4, Is.EqualTo(new UnityEngine.Vector3(1f, 1f, 2f)));
+            Assert.That(Panel.IsAdjusting, Is.False);
+        }
+
+        [Test]
+        public void AdjustCancelSendsNothing()
+        {
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            bool sent = false;
+            Panel.FitRequested += (a, b, c, d) => sent = true;
+            Click(Panel.RowButton(3, "inventoryAdjust"));
+            Click(Panel.Root.Q<Button>("inventoryFitCancel"));
+            Assert.That(Panel.IsAdjusting, Is.False);
+            Assert.That(sent, Is.False);
+        }
+
         [Test]
         public void FullInventoryShowsInTheCount()
         {

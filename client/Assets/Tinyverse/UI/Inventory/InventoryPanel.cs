@@ -28,6 +28,15 @@ namespace Tinyverse.UI
         ulong _renaming;
         ulong _giving;
         ulong _rights;
+        ulong _wearing;
+        ulong _adjusting;
+        int _maxWorn; // 0 until Welcome announces Limits.max_worn_items
+        readonly Label _worn;
+        readonly TextField[] _fitFields = new TextField[9];
+        readonly string[] _fitDraft = new string[9];
+        int _rowWorn, _rowFree = 5;
+        Label _fitError;
+        static readonly string[] FitNames = { "px", "py", "pz", "rx", "ry", "rz", "sx", "sy", "sz" };
         bool _rightsCopy, _rightsTransfer, _rightsModify;
         readonly VisualElement _dialog;
 
@@ -43,6 +52,19 @@ namespace Tinyverse.UI
         public event Action<ulong, bool, bool, bool> FlagsRequested;
         /// <summary>The "Take into inventory" button was pressed.</summary>
         public event Action TakeRequested;
+        /// <summary>Wear an item (id) on a point.</summary>
+        public event Action<ulong, WearPoint> WearRequested;
+        /// <summary>Take a worn item (id) off.</summary>
+        public event Action<ulong> TakeOffRequested;
+        /// <summary>Save the fit of a worn item: id, position, rotation, scale.</summary>
+        public event Action<ulong, Vector3, Quaternion, Vector3> FitRequested;
+
+        public int MaxWorn => _maxWorn;
+        public int WornCount => InventoryRules.WornCount(_model.Sorted());
+        public string WornText => _worn.text;
+        public bool IsChoosingPoint => _wearing != 0;
+        public bool IsAdjusting => _adjusting != 0;
+        public string FitErrorText => _fitError?.text ?? "";
 
         public InventoryModel Model => _model;
         public int Count => _model.Count;
@@ -69,7 +91,7 @@ namespace Tinyverse.UI
             s.position = Position.Absolute;
             s.top = 60;
             s.left = 332;
-            s.width = 340;
+            s.width = 440;
             s.maxHeight = new Length(60, LengthUnit.Percent);
             s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = 10;
 
@@ -89,6 +111,10 @@ namespace Tinyverse.UI
             _note.name = "inventoryNote";
             _note.style.whiteSpace = WhiteSpace.Normal;
             root.Add(_note);
+
+            _worn = UIUtil.PlainLabel("", "tv-hint-text");
+            _worn.name = "inventoryWorn";
+            root.Add(_worn);
 
             _dialog = new VisualElement { name = "inventoryDialog" };
             _dialog.AddToClassList("tv-panel");
@@ -163,7 +189,7 @@ namespace Tinyverse.UI
 
         protected override void OnShown() => RefreshRequested?.Invoke();
 
-        protected override void OnHidden() => _renaming = _giving = _rights = 0;
+        protected override void OnHidden() => _renaming = _giving = _rights = _wearing = _adjusting = 0;
 
         // ---------------------------------------------------------------- state from the glue
 
@@ -178,6 +204,8 @@ namespace Tinyverse.UI
             _model.AddOrUpdate(item);
             if (_renaming == item.Id) _renaming = 0;
             if (_rights == item.Id) _rights = 0;
+            if (_wearing == item.Id) _wearing = 0;
+            if (_adjusting == item.Id) _adjusting = 0;
             Rebuild();
         }
 
@@ -187,13 +215,22 @@ namespace Tinyverse.UI
             if (_renaming == id) _renaming = 0;
             if (_giving == id) _giving = 0;
             if (_rights == id) _rights = 0;
+            if (_wearing == id) _wearing = 0;
+            if (_adjusting == id) _adjusting = 0;
             Rebuild();
         }
 
         public void Clear()
         {
             _model.Clear();
-            _renaming = _giving = _rights = 0;
+            _renaming = _giving = _rights = _wearing = _adjusting = 0;
+            Rebuild();
+        }
+
+        /// <summary>The most items an avatar may wear (Limits.max_worn_items); 0 while unknown.</summary>
+        public void SetWornLimit(int maxWorn)
+        {
+            _maxWorn = maxWorn > 0 ? maxWorn : 0;
             Rebuild();
         }
 
@@ -253,7 +290,84 @@ namespace Tinyverse.UI
         {
             if (!_model.TryGet(id, out var it) || !InventoryRules.CanGive(it.IsCreator, it.Transfer)) return;
             _giving = id;
-            _rights = 0;
+            _rights = _wearing = _adjusting = 0;
+            Rebuild();
+        }
+
+        /// <summary>Opens the point chooser, as the Wear button does. Visitors may wear.</summary>
+        public void BeginWear(ulong id)
+        {
+            if (!_model.TryGet(id, out var it) || it.IsWorn) return;
+            if (!InventoryRules.CanWearMore(WornCount, _maxWorn)) return;
+            if (InventoryRules.TakenPoints(_model.Sorted()).Count >= InventoryRules.WearPoints.Length) return;
+            _wearing = id;
+            _giving = _rights = _adjusting = 0;
+            Rebuild();
+        }
+
+        /// <summary>The points of the chooser that can not be picked: the ones already taken.</summary>
+        public HashSet<WearPoint> DisabledPoints => InventoryRules.TakenPoints(_model.Sorted());
+
+        /// <summary>Wears the item on a point, as picking one does. A taken point is refused.</summary>
+        public void Wear(ulong id, WearPoint point)
+        {
+            _wearing = 0;
+            bool ok = point != WearPoint.None && _model.TryGet(id, out var it) && !it.IsWorn &&
+                      !InventoryRules.TakenPoints(_model.Sorted()).Contains(point);
+            Rebuild();
+            if (ok) WearRequested?.Invoke(id, point);
+        }
+
+        /// <summary>Takes a worn item off, as the Take off button does.</summary>
+        public void TakeOff(ulong id)
+        {
+            if (_model.TryGet(id, out var it) && it.IsWorn) TakeOffRequested?.Invoke(id);
+        }
+
+        /// <summary>Opens the fit fields of a worn item, as the Adjust button does.</summary>
+        public void BeginAdjust(ulong id)
+        {
+            if (!_model.TryGet(id, out var it) || !it.IsWorn) return;
+            _adjusting = id;
+            _giving = _rights = _wearing = 0;
+            Rebuild();
+            var v = FitValues.Of(it);
+            SetFitFields(v);
+            if (_fitError != null) _fitError.text = "";
+        }
+
+        /// <summary>Puts numbers into the nine fields of the open Adjust dialog.</summary>
+        public void SetFitFields(FitValues v)
+        {
+            float[] n = { v.Position.x, v.Position.y, v.Position.z, v.EulerDegrees.x, v.EulerDegrees.y, v.EulerDegrees.z, v.Scale.x, v.Scale.y, v.Scale.z };
+            for (int i = 0; i < 9; i++)
+                if (_fitFields[i] != null) _fitFields[i].value = InventoryRules.FieldText(n[i]);
+        }
+
+        /// <summary>One of the nine fields of the Adjust dialog: px py pz (position), rx ry rz (degrees), sx sy sz (scale).</summary>
+        public TextField FitField(string name) => _dialog.Q<TextField>("inventoryFit_" + name);
+
+        /// <summary>Sends the fit of the open Adjust dialog; a field that is not a number keeps it open with a note.</summary>
+        public void SaveFit()
+        {
+            ulong id = _adjusting;
+            if (id == 0 || !_model.TryGet(id, out _)) return;
+            var texts = new string[9];
+            for (int i = 0; i < 9; i++) texts[i] = _fitFields[i]?.value ?? "";
+            if (!InventoryRules.TryParseFit(texts, out var v))
+            {
+                if (_fitError != null) _fitError.text = "Every field must be a number.";
+                return;
+            }
+            _adjusting = 0;
+            Rebuild();
+            FitRequested?.Invoke(id, v.Position, v.Rotation, v.Scale);
+        }
+
+        /// <summary>Closes the Adjust dialog without sending.</summary>
+        public void CancelAdjust()
+        {
+            _adjusting = 0;
             Rebuild();
         }
 
@@ -271,7 +385,7 @@ namespace Tinyverse.UI
         {
             if (!_model.TryGet(id, out var it) || !InventoryRules.CanSetRights(it.IsCreator)) return;
             _rights = id;
-            _giving = 0;
+            _giving = _wearing = _adjusting = 0;
             _rightsCopy = it.Copy;
             _rightsTransfer = it.Transfer;
             _rightsModify = it.Modify;
@@ -308,6 +422,12 @@ namespace Tinyverse.UI
         {
             _count.text = InventoryRules.CountText(_model.Count, _maxItems);
             UIUtil.SetClass(_count, "tv-error-text", IsFull);
+            var sorted = _model.Sorted();
+            int wornNow = InventoryRules.WornCount(sorted);
+            _rowWorn = wornNow;
+            _rowFree = InventoryRules.WearPoints.Length - InventoryRules.TakenPoints(sorted).Count;
+            _worn.text = InventoryRules.WornText(wornNow, _maxWorn);
+            UIUtil.SetClass(_worn, "tv-error-text", !InventoryRules.CanWearMore(wornNow, _maxWorn));
             bool canPlace = InventoryRules.CanPlace(_role);
             _note.text = canPlace ? "" : "Visitors can't place items. Ask an owner to make you a builder.";
             UIUtil.SetShown(_note, !canPlace);
@@ -320,10 +440,71 @@ namespace Tinyverse.UI
 
         void BuildDialog()
         {
+            // Keep what the user typed in the fit fields while the list refreshes around them.
+            if (_adjusting != 0 && _fitFields[0] != null)
+                for (int i = 0; i < 9; i++) _fitDraft[i] = _fitFields[i].value;
             _dialog.Clear();
+            for (int i = 0; i < 9; i++) _fitFields[i] = null;
+            _fitError = null;
             bool giving = _giving != 0 && _model.TryGet(_giving, out _);
             bool rights = _rights != 0 && _model.TryGet(_rights, out _);
-            UIUtil.SetShown(_dialog, giving || rights);
+            bool wearing = _wearing != 0 && _model.TryGet(_wearing, out _);
+            bool adjusting = _adjusting != 0 && _model.TryGet(_adjusting, out _);
+            UIUtil.SetShown(_dialog, giving || rights || wearing || adjusting);
+            if (!giving && !rights && wearing)
+            {
+                _model.TryGet(_wearing, out var item);
+                ulong id = _wearing;
+                _dialog.Add(UIUtil.PlainLabel($"Wear \"{item.Name}\" on:", "tv-person__name"));
+                var taken = InventoryRules.TakenPoints(_model.Sorted());
+                foreach (var point in InventoryRules.WearPoints)
+                {
+                    var p = point;
+                    var b = UIUtil.Button(InventoryRules.PointName(p), null, () => Wear(id, p));
+                    b.name = "inventoryWearAt" + p;
+                    bool free = !taken.Contains(p);
+                    b.SetEnabled(free);
+                    b.tooltip = free ? "" : "Something is worn here already.";
+                    _dialog.Add(b);
+                }
+                var cancel = UIUtil.Button("Cancel", null, () => { _wearing = 0; Rebuild(); });
+                cancel.name = "inventoryWearCancel";
+                _dialog.Add(cancel);
+            }
+            else if (!giving && !rights && adjusting)
+            {
+                _model.TryGet(_adjusting, out var item);
+                _dialog.Add(UIUtil.PlainLabel($"Adjust \"{item.Name}\" on the {InventoryRules.PointName(item.WornAt).ToLowerInvariant()}:", "tv-person__name"));
+                var start = FitValues.Of(item);
+                float[] n = { start.Position.x, start.Position.y, start.Position.z, start.EulerDegrees.x, start.EulerDegrees.y, start.EulerDegrees.z, start.Scale.x, start.Scale.y, start.Scale.z };
+                string[] titles = { "Position (m)", "Rotation (degrees)", "Size (scale)" };
+                for (int set = 0; set < 3; set++)
+                {
+                    _dialog.Add(UIUtil.Label(titles[set], "tv-hint-text"));
+                    var line = new VisualElement();
+                    line.AddToClassList("tv-row");
+                    for (int axis = 0; axis < 3; axis++)
+                    {
+                        int i = set * 3 + axis;
+                        var f = new TextField { name = "inventoryFit_" + FitNames[i], value = _fitDraft[i] ?? InventoryRules.FieldText(n[i]) };
+                        f.style.flexGrow = 1;
+                        f.style.minWidth = 50;
+                        _fitFields[i] = f;
+                        line.Add(f);
+                    }
+                    _dialog.Add(line);
+                }
+                _fitError = UIUtil.Label("", "tv-error-text");
+                _fitError.name = "inventoryFitError";
+                _dialog.Add(_fitError);
+                var save = UIUtil.Button("Save", null, SaveFit);
+                save.name = "inventoryFitSave";
+                _dialog.Add(save);
+                var cancel = UIUtil.Button("Cancel", null, CancelAdjust);
+                cancel.name = "inventoryFitCancel";
+                _dialog.Add(cancel);
+            }
+            if (_adjusting == 0) System.Array.Clear(_fitDraft, 0, 9);
             if (giving)
             {
                 _model.TryGet(_giving, out var item);
@@ -418,6 +599,12 @@ namespace Tinyverse.UI
                 pn.style.whiteSpace = WhiteSpace.Normal;
                 text.Add(pn);
             }
+            if (item.IsWorn)
+            {
+                var wornAt = UIUtil.Label(InventoryRules.WornAtText(item.WornAt), "tv-hint-text");
+                wornAt.name = "inventoryWornAt";
+                text.Add(wornAt);
+            }
             row.Add(text);
 
             if (_renaming == id)
@@ -429,6 +616,30 @@ namespace Tinyverse.UI
             }
             else
             {
+                int worn = _rowWorn;
+                int free = _rowFree;
+                var wb = InventoryRules.RowWearButtons(item.IsWorn, worn, _maxWorn, free);
+                if (wb.ShowWear)
+                {
+                    var wear = UIUtil.Button("Wear", null, () => BeginWear(id));
+                    wear.name = "inventoryWear";
+                    wear.SetEnabled(wb.WearEnabled);
+                    wear.tooltip = InventoryRules.WearBlockedText(worn, _maxWorn, free);
+                    row.Add(wear);
+                }
+                if (wb.ShowTakeOff)
+                {
+                    var off = UIUtil.Button("Take off", null, () => TakeOff(id));
+                    off.name = "inventoryTakeOff";
+                    row.Add(off);
+                }
+                if (wb.ShowAdjust)
+                {
+                    var adj = UIUtil.Button("Adjust", null, () => BeginAdjust(id));
+                    adj.name = "inventoryAdjust";
+                    adj.tooltip = "Move, turn and resize it on your body.";
+                    row.Add(adj);
+                }
                 if (canPlace)
                 {
                     var place = UIUtil.Button("Place", null, () => Place(id));

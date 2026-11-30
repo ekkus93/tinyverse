@@ -25,8 +25,25 @@ namespace Tinyverse.Bootstrap
         /// <summary>InventoryRequests sent so far.</summary>
         public int InventoryRequestsSent { get; private set; }
 
+        /// <summary>What every avatar wears and the shapes drawn for it (SPEC 19.5).</summary>
+        public WornAvatars Worn { get; } = new WornAvatars();
+
         void WireInventory()
         {
+            Worn.Resolve = id => id == OwnAvatarId
+                ? (LocalAvatar != null ? LocalAvatar.Attachments : null)
+                : (remotes.TryGetValue(id, out var r) && r != null ? r.Attachments : null);
+            On<System.Action<P.AvatarWorn, uint>>(h => conn.AvatarWorn += h, h => conn.AvatarWorn -= h, (m, _) => Worn.Set(m.AvatarId, m.Items));
+            // The owner's own list also follows what the inventory says, as the brief asks; both agree.
+            On<System.Action<P.InventoryUpdated, uint>>(h => conn.InventoryUpdated += h, h => conn.InventoryUpdated -= h, (m, _) =>
+            {
+                if (OwnAvatarId != 0 && m.Item != null) Worn.Update(OwnAvatarId, m.Item);
+            });
+            On<System.Action<P.InventoryRemoved, uint>>(h => conn.InventoryRemoved += h, h => conn.InventoryRemoved -= h, (m, _) =>
+            {
+                if (OwnAvatarId != 0) Worn.RemoveItem(OwnAvatarId, m.ItemId);
+            });
+
             if (ui == null) return;
             inventory = InventoryPanel.Create(ui);
             inventory.SetRole(ProtoConvert.ToUI(Role));
@@ -47,6 +64,15 @@ namespace Tinyverse.Bootstrap
             inventory.FlagsRequested += (id, copy, transfer, modify) =>
                 Request(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = id, Copy = copy, Transfer = transfer, Modify = modify } }, _ => RequestInventory());
             inventory.TakeRequested += () => build?.TakeSelection();
+            inventory.WearRequested += (id, point) =>
+                Request(new P.ClientMessage { InventoryWear = new P.InventoryWear { ItemId = id, Point = ProtoConvert.ToProto(point) } }, null);
+            inventory.TakeOffRequested += id =>
+                Request(new P.ClientMessage { InventoryTakeOff = new P.InventoryTakeOff { ItemId = id } }, null);
+            inventory.FitRequested += (id, pos, rot, scale) =>
+                Request(new P.ClientMessage
+                {
+                    InventoryFit = new P.InventoryFit { ItemId = id, Position = ProtoConvert.ToProto(pos), Rotation = ProtoConvert.ToProto(rot), Scale = ProtoConvert.ToProto(scale) },
+                }, null);
 
             if (build != null)
             {
@@ -57,12 +83,20 @@ namespace Tinyverse.Bootstrap
             }
         }
 
+        /// <summary>A new Welcome: the previous connection's avatars are gone; the own avatar's worn list comes with the Welcome.</summary>
+        void WornWelcomed(P.Welcome w) => Worn.Set(w.AvatarId, w.Avatar?.Worn);
+
+        /// <summary>An avatar joined, or was in the snapshot: draw what it wears.</summary>
+        void WornJoined(P.AvatarInfo a) => Worn.Set(a.Id, a.Worn);
+
         void InventoryWelcomed(P.Welcome w)
         {
+            WornWelcomed(w);
             if (inventory == null) return;
             // The list of the previous connection may be stale: clear it and ask again (the server does not push it on join).
             inventory.Clear();
             inventory.SetLimits(w.Limits != null ? (int)w.Limits.MaxInventoryItems : 0, w.Limits != null ? (int)w.Limits.MaxNameChars : 0);
+            inventory.SetWornLimit(w.Limits != null ? (int)w.Limits.MaxWornItems : 0);
             inventory.SetRole(ProtoConvert.ToUI(w.Role));
             lastPlacePoint = null;
             RequestInventory();
@@ -87,7 +121,9 @@ namespace Tinyverse.Bootstrap
         }
 
         InventoryItemInfo ToInfo(P.InventoryItem i) =>
-            new InventoryItemInfo(i.Id, i.Name ?? "", i.Objects.Count, !string.IsNullOrEmpty(UserId) && i.CreatorId == UserId, i.Copy, i.Transfer, i.Modify);
+            new InventoryItemInfo(i.Id, i.Name ?? "", i.Objects.Count, !string.IsNullOrEmpty(UserId) && i.CreatorId == UserId, i.Copy, i.Transfer, i.Modify,
+                ProtoConvert.ToWearPoint(i.WornAt), ProtoConvert.ToVector3(i.FitPosition), ProtoConvert.ToQuaternion(i.FitRotation),
+                i.FitScale == null ? Vector3.one : ProtoConvert.ToVector3(i.FitScale));
 
         void OnInventoryPlace(ulong itemId)
         {
@@ -144,6 +180,7 @@ namespace Tinyverse.Bootstrap
 
         void InventoryDispose()
         {
+            Worn.Clear();
             inventory?.Detach();
             inventory = null;
         }

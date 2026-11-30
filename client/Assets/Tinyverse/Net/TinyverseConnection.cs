@@ -55,6 +55,8 @@ namespace Tinyverse.Net
         public event Action<P.InventoryList, uint> InventoryList;
         public event Action<P.InventoryUpdated, uint> InventoryUpdated;
         public event Action<P.InventoryRemoved, uint> InventoryRemoved;
+        /// <summary>What an avatar wears changed: the avatar's full worn list (SPEC 19.5).</summary>
+        public event Action<P.AvatarWorn, uint> AvatarWorn;
 
         /// <summary>Raised after the Snapshot event of the chunk flagged <c>last</c>.</summary>
         public event Action<SnapshotState> SnapshotComplete;
@@ -669,6 +671,7 @@ namespace Tinyverse.Net
                 case P.ServerMessage.BodyOneofCase.InventoryList: InventoryList?.Invoke(msg.InventoryList, r); break;
                 case P.ServerMessage.BodyOneofCase.InventoryUpdated: InventoryUpdated?.Invoke(msg.InventoryUpdated, r); break;
                 case P.ServerMessage.BodyOneofCase.InventoryRemoved: InventoryRemoved?.Invoke(msg.InventoryRemoved, r); break;
+                case P.ServerMessage.BodyOneofCase.AvatarWorn: AvatarWorn?.Invoke(msg.AvatarWorn, r); break;
             }
         }
 
@@ -825,6 +828,18 @@ namespace Tinyverse.Net
         /// <summary>Set the copy, transfer and modify flags of an item; the creator only. Answered by Ack and InventoryUpdated, or Error.</summary>
         public uint SetItemFlags(ulong itemId, bool copy, bool transfer, bool modify) =>
             Send(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = itemId, Copy = copy, Transfer = transfer, Modify = modify } });
+
+        /// <summary>Wear an item on a point. Answered by Ack and InventoryUpdated, and AvatarWorn to everyone, or Error.</summary>
+        public uint WearItem(ulong itemId, P.AttachPoint point) =>
+            Send(new P.ClientMessage { InventoryWear = new P.InventoryWear { ItemId = itemId, Point = point } });
+
+        /// <summary>Take a worn item off. Answered by Ack and InventoryUpdated, and AvatarWorn to everyone, or Error.</summary>
+        public uint TakeOffItem(ulong itemId) =>
+            Send(new P.ClientMessage { InventoryTakeOff = new P.InventoryTakeOff { ItemId = itemId } });
+
+        /// <summary>Fit a worn item on its point. Answered by Ack and InventoryUpdated, and AvatarWorn to everyone, or Error.</summary>
+        public uint FitItem(ulong itemId, P.Vec3 position, P.Quat rotation, P.Vec3 scale) =>
+            Send(new P.ClientMessage { InventoryFit = new P.InventoryFit { ItemId = itemId, Position = position, Rotation = rotation, Scale = scale } });
 
         /// <summary>Sit on a seat (an object with Spec.Seat). Answered by Ack or Error; the seated
         /// state then arrives in AvatarStates with Transform.SeatedOn set.</summary>
