@@ -19,7 +19,11 @@
       "skin": "young_caucasian_male/young_caucasian_male.mhmat",
       "suit": "male_casualsuit06/male_casualsuit06.mhclo",
       "shoes": "shoes06/shoes06.mhclo",
-      "default_hair": "short"
+      "default_hair": "short",
+      "outfits": {
+        "sweater": {"label": "Long sleeves", "suit": "male_casualsuit02/male_casualsuit02.mhclo"},
+        "formal": {"label": "Formal", "suit": "male_elegantsuit01/male_elegantsuit01.mhclo", "top_from": "diffuse"}
+      }
     },
     "feminine": {
       "label": "Feminine",
@@ -27,7 +31,11 @@
       "skin": "young_caucasian_female/young_caucasian_female.mhmat",
       "suit": "female_casualsuit01/female_casualsuit01.mhclo",
       "shoes": "shoes06/shoes06.mhclo",
-      "default_hair": "long"
+      "default_hair": "long",
+      "outfits": {
+        "shorts": {"label": "Shorts", "suit": "female_casualsuit02/female_casualsuit02.mhclo"},
+        "formal": {"label": "Blouse and skirt", "suit": "female_elegantsuit01/female_elegantsuit01.mhclo"}
+      }
     },
     "masculine_heavy": {
       "label": "Masculine, heavier",
@@ -35,7 +43,11 @@
       "skin": "young_caucasian_male/young_caucasian_male.mhmat",
       "suit": "male_casualsuit06/male_casualsuit06.mhclo",
       "shoes": "shoes06/shoes06.mhclo",
-      "default_hair": "short"
+      "default_hair": "short",
+      "outfits": {
+        "sweater": {"label": "Long sleeves", "suit": "male_casualsuit02/male_casualsuit02.mhclo"},
+        "formal": {"label": "Formal", "suit": "male_elegantsuit01/male_elegantsuit01.mhclo", "top_from": "diffuse"}
+      }
     },
     "feminine_slim": {
       "label": "Feminine, slimmer",
@@ -43,7 +55,11 @@
       "skin": "young_caucasian_female/young_caucasian_female.mhmat",
       "suit": "female_casualsuit01/female_casualsuit01.mhclo",
       "shoes": "shoes06/shoes06.mhclo",
-      "default_hair": "long"
+      "default_hair": "long",
+      "outfits": {
+        "shorts": {"label": "Shorts", "suit": "female_casualsuit02/female_casualsuit02.mhclo"},
+        "formal": {"label": "Blouse and skirt", "suit": "female_elegantsuit01/female_elegantsuit01.mhclo"}
+      }
     }
   },
   "eyes": { "mesh": "low-poly/low-poly.mhclo", "texture": "materials/brown_eye.png" },
@@ -55,6 +71,8 @@
     "long":   { "masculine": ["long01/long01.mhclo"], "feminine": ["long01/long01.mhclo"] },
     "buns":   { "masculine": ["ponytail01/ponytail01.mhclo"], "feminine": ["ponytail01/ponytail01.mhclo"] },
     "beard":  { "masculine": ["short02/short02.mhclo", "clothes:rehmanpolanski_beard_viking/rehmanpolanski_beard_viking.mhclo"], "feminine": ["short02/short02.mhclo", "clothes:rehmanpolanski_beard_viking/rehmanpolanski_beard_viking.mhclo"] },
+    "afro":   { "masculine": ["afro01/afro01.mhclo"], "feminine": ["afro01/afro01.mhclo"] },
+    "braid":  { "masculine": ["braid01/braid01.mhclo"], "feminine": ["braid01/braid01.mhclo"] },
     "bald":   { "masculine": [], "feminine": [] }
   }
 }

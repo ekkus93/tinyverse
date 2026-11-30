@@ -74,6 +74,52 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void TheOutfit_IsStored_SentInHello_AndComesBackAsTheSameChoice()
+        {
+            var choice = Choice;
+            choice.Outfit = "shorts";
+            var store = new SettingsStore(dir);
+            store.Load();
+            store.Current.appearance = AppearanceController.ToStored(choice);
+            store.Save();
+            var loaded = new SettingsStore(dir).Load();
+            Assert.AreEqual("shorts", loaded.appearance.outfit);
+            var hello = ProtoConvert.ToAppearance(loaded.appearance, SettingsStore.ParseBodyColor(loaded.bodyColor));
+            Assert.AreEqual("shorts", hello.Outfit);
+            var look = ProtoConvert.ToLook(hello, "someone");
+            Assert.AreEqual("shorts", look.Outfit);
+            Assert.AreEqual("shorts", AppearanceController.ToChoice(look).Outfit);
+            Assert.AreEqual("shorts", AppearanceController.ToLook(choice, AvatarLook.Default).Outfit);
+
+            // An outfit the body does not have, an unknown one and the default all show as the default (empty).
+            foreach (var name in new[] { "", "casual", "nonsense" })
+            {
+                var l = look;
+                l.Outfit = name;
+                Assert.AreEqual("", AppearanceController.ToChoice(l).Outfit, $"'{name}'");
+            }
+            var masculine = look;
+            masculine.BodyPreset = "masculine";
+            Assert.AreEqual("", AppearanceController.ToChoice(masculine).Outfit, "shorts are for the feminine bodies");
+            masculine.Outfit = "formal";
+            Assert.AreEqual("formal", AppearanceController.ToChoice(masculine).Outfit);
+        }
+
+        [Test]
+        public void TheEditorOffersTheOutfitsOfTheBody_TheDefaultFirstWithAnEmptyId()
+        {
+            foreach (var preset in HumanCatalog.ModernPresets)
+            {
+                var options = AppearanceController.OutfitOptionsFor(preset.Id);
+                Assert.GreaterOrEqual(options.Count, 3, preset.Id);
+                Assert.AreEqual("", options[0].Id, "the default first");
+                Assert.AreEqual(options.Count, options.Select(o => o.Id).Distinct().Count());
+                Assert.IsTrue(options.All(o => !string.IsNullOrEmpty(o.Label)));
+            }
+            Assert.AreEqual(AppearanceController.OutfitOptionsFor("nonsense").Count, AppearanceController.OutfitOptionsFor(HumanCatalog.DefaultPreset).Count, "an unknown body is offered the default body's outfits");
+        }
+
+        [Test]
         public void OldSettingsFile_WithoutAppearance_ReadsAsUnchosen()
         {
             Directory.CreateDirectory(dir);

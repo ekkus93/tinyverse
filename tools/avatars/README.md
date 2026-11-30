@@ -32,6 +32,18 @@ standing idle (every figure front and side, hands close up, walking to standing 
 also a before/after of the line-up). The idle clip itself is written by `IdleClipAuthor.Author` (see
 `client/Assets/Tinyverse/Avatar/THIRD_PARTY.md`).
 
+## Outfits and hair styles
+
+`presets.json` lists per preset the `outfits` (a suit asset each, optional `top_from: "diffuse"` for a suit without an
+ambient-occlusion map). `generate.sh` runs `generate.py --outfit NAME` for each: it writes only
+`Body_<preset>__<outfit>.fbx`, the suit's textures and `manifests/manifest_<preset>__<outfit>.json`, since skin and
+hair are the same. To add an outfit: choose a MakeHuman suit asset that is CC0 and made of one top part and one
+trouser or skirt part (no dresses: the split is by the height of each UV island), add it to `presets.json`, add its
+id and label to `HumanCatalog` (`MasculineOutfits` or `FeminineOutfits`), run `generate.sh` and the Unity step, and
+record the licence in `THIRD_PARTY.md`. A hair style is one more entry under `hair` plus a `HairStyle` in
+`HumanCatalog`. `AvatarGallery.RenderLooks` renders every outfit, hair style, a long-haired person on a chair and
+low seats at tables (`-galleryOnly outfits|hair|chair|table`).
+
 ## What a preset becomes
 
 One `Body_<preset>.fbx` (skeleton in T-pose; meshes `Body` with the eyes, `Top`, `Bottom` with the shoes) and one

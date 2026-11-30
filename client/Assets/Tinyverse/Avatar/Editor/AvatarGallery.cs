@@ -206,6 +206,177 @@ namespace Tinyverse.Avatars.Editor
         }
 
         /// <summary>
+        /// Review images of the looks (M11.B): every outfit on every modern preset (front, back), every hair style on
+        /// every modern preset (front, back, side), a long-haired person on a chair with a back, and low seats at
+        /// tables. <c>-galleryOnly</c> names a part (outfits, hair, chair, table); default all.
+        /// <code>Unity -batchmode -projectPath client -executeMethod Tinyverse.Avatars.Editor.AvatarGallery.RenderLooks -galleryOut DIR [-galleryOnly hair]</code>
+        /// </summary>
+        public static void RenderLooks()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-galleryOut");
+            outDir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Logs/looks";
+            int o = Array.IndexOf(args, "-galleryOnly");
+            string only = o >= 0 && o + 1 < args.Length ? args[o + 1] : "";
+            Directory.CreateDirectory(outDir);
+            var before = HumanCatalog.Style;
+            try
+            {
+                SetUpScene();
+                if (only == "" || only == "outfits") OutfitShots();
+                if (only == "" || only == "hair") HairShots();
+                if (only == "" || only == "chair") ChairShots();
+                if (only == "" || only == "table") TableShots();
+                if (only == "" || only == "closechair") CloseChairShots();
+            }
+            finally
+            {
+                HumanFigure.LowSeatSlideEnabled = true;
+                HumanCatalog.Style = before;
+                Clear();
+            }
+            Debug.Log("[AvatarGallery] wrote " + outDir);
+        }
+
+        private static void OutfitShots()
+        {
+            var tops = new[] { Hex("#3b6ea8"), Hex("#b8452f"), Hex("#d9d2c0"), Hex("#4a7a4f") };
+            foreach (var preset in HumanCatalog.ModernPresets)
+            {
+                var outfits = HumanCatalog.OutfitsFor(preset);
+                for (int k = 0; k < outfits.Count; k++)
+                {
+                    var f = Figure(AvatarStyle.Modern, preset.Id, new Vector3((k - (outfits.Count - 1) * 0.5f) * 0.95f, 0f, 0f), 180f, null, "", null, outfits[k].Id);
+                    // The colours apply to every outfit: a different top and trousers colour on each figure.
+                    var look = AvatarLook.Default;
+                    look.BodyPreset = preset.Id;
+                    look.Outfit = outfits[k].Id;
+                    look.TopColor = tops[k % tops.Length];
+                    look.BottomColor = k == 0 ? Hex("#3a4a66") : Hex("#2b2b30");
+                    f.ApplyLook(look);
+                }
+                Shoot($"outfits-{preset.Id}-front", new Vector3(0f, 1.0f, -4.6f), new Vector3(0f, 0.9f, 0f), 40f, 1100, 800);
+                Shoot($"outfits-{preset.Id}-back", new Vector3(0f, 1.0f, 4.6f), new Vector3(0f, 0.9f, 0f), 40f, 1100, 800);
+                Clear();
+            }
+        }
+
+        private static void HairShots()
+        {
+            var colors = new[] { Hex("#2c1f17"), Hex("#6e4a2e"), Hex("#c9a36a"), Hex("#151210"), Hex("#8f3c1e"), Hex("#4a3122"), Hex("#9a9a9a"), Hex("#d8c08a") };
+            foreach (var preset in HumanCatalog.ModernPresets)
+            {
+                var hairs = HumanCatalog.HairStyles;
+                for (int i = 0; i < hairs.Count; i++)
+                    Figure(AvatarStyle.Modern, preset.Id, new Vector3((i - (hairs.Count - 1) * 0.5f) * 0.7f, 0f, 0f), 180f, null, hairs[i].Id, colors[i % colors.Length]);
+                Shoot($"hair-{preset.Id}-front", new Vector3(0f, 1.5f, -4.0f), new Vector3(0f, 1.35f, 0f), 34f, 1400, 600);
+                Shoot($"hair-{preset.Id}-back", new Vector3(0f, 1.5f, 4.0f), new Vector3(0f, 1.35f, 0f), 34f, 1400, 600);
+                Clear();
+                for (int i = 0; i < hairs.Count; i++)
+                    Figure(AvatarStyle.Modern, preset.Id, new Vector3(0f, 0f, (i - (hairs.Count - 1) * 0.5f) * 0.7f), 90f, null, hairs[i].Id, colors[i % colors.Length]);
+                Shoot($"hair-{preset.Id}-side", new Vector3(-4.0f, 1.5f, 0f), new Vector3(0f, 1.35f, 0f), 34f, 1400, 600);
+                Clear();
+                // Close-ups of the heads: three-quarter front, side and back, one column per style.
+                var columns = new List<string>();
+                for (int i = 0; i < hairs.Count; i++)
+                {
+                    var f = Figure(AvatarStyle.Modern, preset.Id, Vector3.zero, 180f, null, hairs[i].Id, colors[i % colors.Length]);
+                    var head = f.Animator.GetBoneTransform(HumanBodyBones.Head).position + new Vector3(0f, 0.05f, 0f);
+                    var tiles = new List<string>();
+                    foreach (var (tag, offset) in new[] { ("34", new Vector3(-0.45f, 0.05f, -0.8f)), ("side", new Vector3(-1.0f, 0.1f, 0f)), ("back", new Vector3(0.3f, 0.2f, 1.0f)) })
+                    {
+                        string name = $"hairhead-{preset.Id}-{hairs[i].Id}-{tag}";
+                        Shoot(name, head + offset, head + new Vector3(0f, -0.1f, 0f), 30f, 300, 400);
+                        tiles.Add(Path.Combine(outDir, name + ".png"));
+                    }
+                    Stack(Path.Combine(outDir, $"hairhead-{preset.Id}-{hairs[i].Id}.png"), tiles.ToArray());
+                    columns.Add(Path.Combine(outDir, $"hairhead-{preset.Id}-{hairs[i].Id}.png"));
+                    foreach (var t in tiles) File.Delete(t);
+                    Clear();
+                }
+                Stack(Path.Combine(outDir, $"hairheads-{preset.Id}.png"), true, columns.ToArray());
+                foreach (var c in columns) File.Delete(c);
+            }
+        }
+
+        private static void ChairShots()
+        {
+            var wood = new Color(0.55f, 0.38f, 0.24f);
+            foreach (var preset in HumanCatalog.ModernPresets)
+            {
+                foreach (var hair in new[] { "long", "buns" })
+                {
+                    Seat(Vector3.zero, 0.45f, 0.45f, 0.45f, 90f, true, wood);
+                    Seated(AvatarStyle.Modern, preset.Id, Vector3.up * 0.45f, 90f, 1.5f, hair, Hex("#6e4a2e"));
+                    Shoot($"chair-{hair}-{preset.Id}-side", new Vector3(0f, 0.95f, -2.2f), new Vector3(-0.1f, 0.85f, 0f), 45f, 900, 900);
+                    Shoot($"chair-{hair}-{preset.Id}-back34", new Vector3(-1.1f, 1.35f, 1.5f), new Vector3(-0.1f, 0.95f, 0f), 45f, 900, 900);
+                    Clear();
+                }
+            }
+        }
+
+        /// <summary>A long-haired person on a seat whose back is close behind: hair as skinned (before) and lying flat (after).</summary>
+        private static void CloseChairShots()
+        {
+            var wood = new Color(0.55f, 0.38f, 0.24f);
+            foreach (var preset in new[] { HumanCatalog.Feminine, HumanCatalog.MasculineHeavy })
+                foreach (bool fit in new[] { false, true })
+                {
+                    HumanFigure.HairSeatFitEnabled = fit;
+                    Seat(Vector3.zero, 0.45f, 0.45f, 0.30f, 90f, true, wood); // back right behind the seat point
+                    Seated(AvatarStyle.Modern, preset, Vector3.up * 0.45f, 90f, 1.5f, "long", Hex("#6e4a2e"));
+                    string tag = fit ? "after" : "before";
+                    Shoot($"closechair-{preset}-{tag}-side", new Vector3(0f, 0.95f, -2.2f), new Vector3(-0.1f, 0.85f, 0f), 45f, 900, 900);
+                    Shoot($"closechair-{preset}-{tag}-back34", new Vector3(-1.2f, 1.4f, 1.6f), new Vector3(-0.1f, 0.95f, 0f), 45f, 900, 900);
+                    Clear();
+                }
+            HumanFigure.HairSeatFitEnabled = true;
+        }
+
+        private static void TableShots()
+        {
+            var wood = new Color(0.55f, 0.38f, 0.24f);
+            foreach (bool solid in new[] { false, true })
+            {
+                var all = new List<(AvatarStyle, string)>();
+                foreach (var p in HumanCatalog.ModernPresets) all.Add((AvatarStyle.Modern, p.Id));
+                for (int k = 0; k < all.Count; k++)
+                {
+                    var c = Vector3.zero;
+                    Seat(c, 0.3f, 0.42f, 0.42f, 0f, false, wood);
+                    // A table 0.4 m in front of the seat's middle: a top on four legs, or a solid block.
+                    var table = new GameObject("Table");
+                    spawned.Add(table);
+                    table.transform.position = new Vector3(c.x, 0f, c.z + 0.85f);
+                    var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                    mat.SetColor("_BaseColor", new Color(0.72f, 0.62f, 0.45f));
+                    void Part(Vector3 pos, Vector3 size)
+                    {
+                        var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        b.transform.SetParent(table.transform, false);
+                        b.transform.localPosition = pos;
+                        b.transform.localScale = size;
+                        b.GetComponent<Renderer>().sharedMaterial = mat;
+                    }
+                    if (solid) Part(new Vector3(0f, 0.375f, 0f), new Vector3(1.2f, 0.75f, 0.9f));
+                    else
+                    {
+                        Part(new Vector3(0f, 0.72f, 0f), new Vector3(1.2f, 0.05f, 0.9f));
+                        foreach (var sx in new[] { -0.55f, 0.55f })
+                            foreach (var sz in new[] { -0.4f, 0.4f })
+                                Part(new Vector3(sx, 0.35f, sz), new Vector3(0.06f, 0.7f, 0.06f));
+                    }
+                    Physics.SyncTransforms();
+                    Seated(all[k].Item1, all[k].Item2, c + Vector3.up * 0.3f, 0f);
+                    string kind = solid ? "solid" : "legs";
+                    Shoot($"table-{kind}-{all[k].Item2}-side", new Vector3(-3.0f, 0.55f, 0.35f), new Vector3(0f, 0.5f, 0.35f), 40f, 900, 700);
+                    Shoot($"table-{kind}-{all[k].Item2}-high", new Vector3(-1.3f, 1.5f, -1.2f), new Vector3(0f, 0.3f, 0.5f), 45f, 900, 700);
+                    Clear();
+                }
+            }
+        }
+
+        /// <summary>
         /// Review images of low seats only: every body on seats of 0.3, 0.35, 0.4 and 0.45 m from the side, and all
         /// six on 0.3 m seats from the front and the three-quarter view, each once with the feet sliding forward
         /// (<c>after</c>) and once with the knees simply raised as before M10 (<c>before</c>).
@@ -377,9 +548,9 @@ namespace Tinyverse.Avatars.Editor
         }
 
         /// <summary>A figure seated on the seat point <paramref name="seatTop"/> (the middle of a seat's top), facing <paramref name="yaw"/>.</summary>
-        private static HumanFigure Seated(AvatarStyle style, string preset, Vector3 seatTop, float yaw, float seconds = 1.5f, string hair = "", Color? hairColor = null)
+        private static HumanFigure Seated(AvatarStyle style, string preset, Vector3 seatTop, float yaw, float seconds = 1.5f, string hair = "", Color? hairColor = null, string outfit = "")
         {
-            var f = Figure(style, preset, seatTop, yaw, null, hair, hairColor);
+            var f = Figure(style, preset, seatTop, yaw, null, hair, hairColor, outfit);
             var pose = new AvatarPose(seatTop, yaw, Vector3.zero, MoveKind.Walk, AvatarAnimations.Sit) { SeatedOn = 1 };
             int frames = Mathf.Max(1, Mathf.RoundToInt(seconds * 60f));
             for (int k = 0; k < frames; k++) f.Animate(pose, 1f / 60f);
@@ -701,16 +872,17 @@ namespace Tinyverse.Avatars.Editor
             cam.allowHDR = true;
         }
 
-        private static HumanFigure Figure(AvatarStyle style, string preset, Vector3 pos, float yaw, Color? skin = null, string hair = "", Color? hairColor = null)
+        private static HumanFigure Figure(AvatarStyle style, string preset, Vector3 pos, float yaw, Color? skin = null, string hair = "", Color? hairColor = null, string outfit = "")
         {
             HumanCatalog.Style = style;
             var root = new GameObject($"{style} {preset}");
             root.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
             spawned.Add(root);
-            var f = HumanFigure.Create(root.transform, HumanCatalog.FindPreset(preset, style));
+            var f = HumanFigure.Create(root.transform, HumanCatalog.FindPreset(preset, style), HumanCatalog.FindOutfit(outfit, HumanCatalog.FindPreset(preset, style)));
             var look = AvatarLook.Default;
             look.BodyPreset = preset;
             look.HairStyle = hair;
+            look.Outfit = outfit;
             if (skin.HasValue) look.SkinColor = skin.Value;
             if (hairColor.HasValue) look.HairColor = hairColor.Value;
             f.ApplyLook(look);

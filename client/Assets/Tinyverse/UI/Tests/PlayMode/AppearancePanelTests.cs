@@ -36,6 +36,9 @@ namespace Tinyverse.UI.Tests
             panel.SetOptions(
                 new[] { new AppearanceOption("masculine", "Masculine"), new AppearanceOption("feminine", "Feminine") },
                 new[] { new AppearanceOption("short", "Short"), new AppearanceOption("long", "Long"), new AppearanceOption("bald", "Bald") });
+            panel.OutfitOptions = body => body == "feminine"
+                ? new[] { new AppearanceOption("", "Casual"), new AppearanceOption("shorts", "Shorts"), new AppearanceOption("formal", "Blouse and skirt") }
+                : new[] { new AppearanceOption("", "Casual"), new AppearanceOption("sweater", "Long sleeves"), new AppearanceOption("formal", "Formal") };
             panel.Changed += changed.Add;
             panel.Saved += saved.Add;
             panel.Cancelled += cancelled.Add;
@@ -87,6 +90,33 @@ namespace Tinyverse.UI.Tests
             Assert.That(saved.Count, Is.EqualTo(1));
             Assert.That(saved[0].BodyPreset, Is.EqualTo("feminine"));
             Assert.That(saved[0].Top, Is.EqualTo(AppearancePanel.ClothColors[10]));
+        }
+
+        [UnityTest]
+        public IEnumerator TheOutfitRowFollowsTheBody_AndAnOutfitTheNewBodyLacksFallsBackToTheDefault()
+        {
+            panel.Open(Start);
+            yield return null;
+            Assert.That(panel.OutfitRowShown, Is.True);
+            Assert.That(panel.OutfitOptionCount, Is.EqualTo(3));
+            Assert.That(UIUtil.Require<Button>(panel.Root, "appearanceOutfit-default").ClassListContains("tv-toggle-button--on"), Is.True, "no outfit chosen: the default is marked");
+
+            panel.PickOutfit("sweater");
+            Assert.That(panel.Choice.Outfit, Is.EqualTo("sweater"));
+            Assert.That(changed[changed.Count - 1].Outfit, Is.EqualTo("sweater"), "previewed");
+            Assert.That(UIUtil.Require<Button>(panel.Root, "appearanceOutfit-sweater").ClassListContains("tv-toggle-button--on"), Is.True);
+            Assert.That(UIUtil.Require<Button>(panel.Root, "appearanceOutfit-default").ClassListContains("tv-toggle-button--on"), Is.False);
+
+            panel.PickBody("feminine");
+            Assert.That(panel.Choice.Outfit, Is.EqualTo(""), "the feminine bodies have no sweater");
+            Assert.That(changed[changed.Count - 1].Outfit, Is.EqualTo(""), "and the preview says so");
+            Assert.That(UIUtil.Require<Button>(panel.Root, "appearanceOutfit-shorts"), Is.Not.Null, "their own outfits are listed");
+            panel.PickOutfit("formal");
+            panel.PickBody("masculine");
+            Assert.That(panel.Choice.Outfit, Is.EqualTo("formal"), "an outfit both bodies have stays");
+
+            Click(UIUtil.Require<Button>(panel.Root, "appearanceDone"));
+            Assert.That(saved[0].Outfit, Is.EqualTo("formal"));
         }
 
         [UnityTest]
