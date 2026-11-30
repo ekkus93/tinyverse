@@ -262,6 +262,14 @@ pub struct InventoryItem {
     /// item's origin (the centroid of the members' positions when taken);
     /// rotations are kept; `link_group` is always 0.
     pub objects: Vec<ObjectSpec>,
+    /// Copy flag (SPEC 19.4). The flags bind every owner but the creator.
+    /// Without it, placing or giving the item moves it.
+    pub copy: bool,
+    /// Transfer flag: the owner may give the item away.
+    pub transfer: bool,
+    /// Modify flag: the owner may rename the item; objects placed from it
+    /// belong to the placer, not to the creator.
+    pub modify: bool,
 }
 
 /// A partial change to an object. `None` leaves the property as it is.

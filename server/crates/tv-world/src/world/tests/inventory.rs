@@ -297,6 +297,9 @@ fn a_visitor_can_delete_items_it_holds() {
         creator: "z".into(),
         name: "gift".into(),
         objects: vec![ObjectSpec::default()],
+        copy: true,
+        transfer: true,
+        modify: true,
     };
     w.load_inventories(vec![item]);
     assert!(w.next_entity_id() > 50, "ids stay above loaded items");
@@ -312,4 +315,241 @@ fn item_ids_come_from_the_world_counter() {
     let i1 = the_item(&take(&mut w, b, x).unwrap()).id;
     let i2 = the_item(&take(&mut w, b, y).unwrap()).id;
     assert!(i1 > y && i2 > i1);
+}
+// ---- permissions and giving (SPEC 19.4) ----
+
+type Flags = (bool, bool, bool);
+
+fn flags(
+    w: &mut World,
+    actor: EntityId,
+    item: EntityId,
+    (copy, transfer, modify): Flags,
+) -> Result<Vec<Event>, WorldError> {
+    w.apply(actor, Command::InventorySetFlags { item_id: item, copy, transfer, modify }, T0)
+}
+
+fn give(
+    w: &mut World,
+    actor: EntityId,
+    item: EntityId,
+    to: EntityId,
+) -> Result<Vec<Event>, WorldError> {
+    w.apply(actor, Command::InventoryGive { item_id: item, avatar_id: to }, T0)
+}
+
+/// `maker` takes a fresh object into the inventory and sets the flags.
+fn made_item(w: &mut World, maker: EntityId, f: Flags) -> EntityId {
+    let spec = ObjectSpec { name: "hat".into(), ..spec_at(Vec3::new(2.0, 0.0, 0.0)) };
+    let x = create(w, maker, spec);
+    let item = the_item(&take(w, maker, x).unwrap());
+    assert!(item.copy && item.transfer && item.modify, "a new item allows everything");
+    flags(w, maker, item.id, f).unwrap();
+    item.id
+}
+
+/// The creator gives a copy of a new item to `to`; returns the recipient's item.
+fn gifted(w: &mut World, maker: EntityId, to: EntityId, f: Flags) -> EntityId {
+    let id = made_item(w, maker, f);
+    the_item(&give(w, maker, id, to).unwrap()).id
+}
+
+#[test]
+fn only_the_creator_sets_flags() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let id = made_item(&mut w, a, (true, true, true));
+    let events = flags(&mut w, a, id, (false, true, false)).unwrap();
+    let item = the_item(&events);
+    assert_eq!((item.copy, item.transfer, item.modify), (false, true, false));
+    assert!(events.contains(&Event::new(Audience::Only(a), EventKind::Ack)));
+    assert_eq!(w.inventory_item(id).unwrap(), &item);
+    // b holds a copy with the same flags and may not change them.
+    let held = the_item(&give(&mut w, a, id, b).unwrap()).id;
+    assert!(matches!(
+        flags(&mut w, b, held, (true, true, true)),
+        Err(WorldError::PermissionDenied(_))
+    ));
+    assert!(!w.inventory_item(held).unwrap().copy);
+    // Items of someone else, and unknown ones, are not found.
+    assert!(matches!(flags(&mut w, a, held, (true, true, true)), Err(WorldError::NotFound(_))));
+    assert!(matches!(flags(&mut w, a, 9999, (true, true, true)), Err(WorldError::NotFound(_))));
+}
+
+#[test]
+fn give_with_copy_on_keeps_the_item_and_makes_a_new_one() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Visitor);
+    let id = made_item(&mut w, a, (true, true, true));
+    let events = give(&mut w, a, id, b).unwrap();
+    assert!(events.contains(&Event::new(Audience::Only(a), EventKind::Ack)));
+    assert!(!events.iter().any(|e| matches!(e.kind, EventKind::InventoryRemoved { .. })));
+    let got = the_item(&events);
+    assert!(
+        events.iter().any(|e| e.audience == Audience::Only(b)
+            && e.kind == EventKind::InventoryUpdated(got.clone()))
+    );
+    assert_ne!(got.id, id);
+    assert_eq!(got.owner, "b".into());
+    assert_eq!(got.creator, "a".into());
+    assert_eq!(got.name, "hat");
+    assert_eq!(got.objects, w.inventory_item(id).unwrap().objects);
+    assert_eq!((got.copy, got.transfer, got.modify), (true, true, true));
+    assert_eq!(w.inventory(&"a".into()).len(), 1);
+    assert_eq!(w.inventory(&"b".into()).len(), 1);
+    assert_eq!(w.inventory_item(id).unwrap().owner, "a".into());
+}
+
+#[test]
+fn give_with_copy_off_moves_the_item() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let c = join(&mut w, "c", Role::Builder);
+    // The creator always has the right to copy, so giving makes a copy.
+    let id = made_item(&mut w, a, (false, true, true));
+    let to_b = the_item(&give(&mut w, a, id, b).unwrap());
+    assert_ne!(to_b.id, id);
+    assert_eq!(w.inventory_item(id).unwrap().owner, "a".into());
+    assert!(!to_b.copy);
+    // b is not the creator: with copy off the item moves on.
+    let events = give(&mut w, b, to_b.id, c).unwrap();
+    assert!(events.contains(&Event::new(Audience::Only(b), EventKind::Ack)));
+    assert!(
+        events
+            .contains(&Event::new(Audience::Only(b), EventKind::InventoryRemoved { id: to_b.id }))
+    );
+    let moved = the_item(&events);
+    assert_eq!(moved.id, to_b.id);
+    assert!(
+        events.iter().any(|e| e.audience == Audience::Only(c)
+            && e.kind == EventKind::InventoryUpdated(moved.clone()))
+    );
+    assert_eq!(moved.owner, "c".into());
+    assert_eq!(moved.creator, "a".into());
+    assert!(w.inventory(&"b".into()).is_empty());
+    assert_eq!(w.inventory(&"c".into()).len(), 1);
+    assert_eq!(w.inventory_item(to_b.id).unwrap().owner, "c".into());
+}
+
+#[test]
+fn give_needs_transfer_unless_creator() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let c = join(&mut w, "c", Role::Builder);
+    let id = made_item(&mut w, a, (true, true, true));
+    let early = the_item(&give(&mut w, a, id, b).unwrap()).id;
+    flags(&mut w, a, id, (true, false, true)).unwrap();
+    assert!(give(&mut w, a, id, c).is_ok(), "the creator may always give");
+    let late = the_item(&give(&mut w, a, id, b).unwrap()).id;
+    assert!(matches!(give(&mut w, b, late, c), Err(WorldError::PermissionDenied(_))));
+    assert_eq!(w.inventory_item(late).unwrap().owner, "b".into());
+    assert!(give(&mut w, b, early, c).is_ok(), "the earlier copy still has transfer on");
+}
+
+#[test]
+fn give_checks_item_recipient_and_limits() {
+    let mut w = world_with(|c| c.limits.max_inventory_items = 1);
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let id = made_item(&mut w, a, (true, true, true));
+    assert!(matches!(give(&mut w, a, 9999, b), Err(WorldError::NotFound(_))));
+    assert!(matches!(give(&mut w, b, id, a), Err(WorldError::NotFound(_))), "not b's item");
+    assert!(matches!(give(&mut w, a, id, 9999), Err(WorldError::NotFound(_))));
+    assert!(matches!(give(&mut w, a, id, a), Err(WorldError::InvalidArgument(_))));
+    assert!(give(&mut w, a, id, b).is_ok());
+    assert!(matches!(give(&mut w, a, id, b), Err(WorldError::LimitExceeded(_))));
+    assert_eq!(w.inventory(&"b".into()).len(), 1);
+}
+
+#[test]
+fn place_with_copy_off_moves_the_item_out() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let held = gifted(&mut w, a, b, (false, true, true));
+    let events = place_item(&mut w, b, held, Vec3::new(1.0, 0.0, 1.0)).unwrap();
+    assert!(
+        events.contains(&Event::new(Audience::Only(b), EventKind::InventoryRemoved { id: held }))
+    );
+    assert!(events.contains(&Event::new(Audience::Only(b), EventKind::Ack)));
+    assert!(events.iter().any(|e| matches!(e.kind, EventKind::ObjectCreated { .. })));
+    assert!(w.inventory_item(held).is_none());
+    assert!(w.inventory(&"b".into()).is_empty());
+    assert!(matches!(place_item(&mut w, b, held, Vec3::ZERO), Err(WorldError::NotFound(_))));
+}
+
+#[test]
+fn place_with_copy_on_keeps_the_item() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let held = gifted(&mut w, a, b, (true, true, true));
+    let events = place_item(&mut w, b, held, Vec3::ZERO).unwrap();
+    assert!(!events.iter().any(|e| matches!(e.kind, EventKind::InventoryRemoved { .. })));
+    assert!(w.inventory_item(held).is_some());
+}
+
+#[test]
+fn the_creator_is_not_bound_by_the_flags() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let id = made_item(&mut w, a, (false, false, false));
+    assert!(
+        the_item(
+            &w.apply(a, Command::InventoryRename { item_id: id, name: "x".into() }, T0).unwrap()
+        )
+        .name
+            == "x"
+    );
+    let events = place_item(&mut w, a, id, Vec3::ZERO).unwrap();
+    assert!(!events.iter().any(|e| matches!(e.kind, EventKind::InventoryRemoved { .. })));
+    assert!(w.inventory_item(id).is_some(), "the creator keeps a copy-off item when placing");
+    let owner = events.iter().find_map(|e| match &e.kind {
+        EventKind::ObjectCreated { object, .. } => Some(object.owner.clone()),
+        _ => None,
+    });
+    assert_eq!(owner, Some("a".into()));
+}
+
+#[test]
+fn place_with_modify_off_credits_the_creator() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let held = gifted(&mut w, a, b, (true, true, false));
+    let events = place_item(&mut w, b, held, Vec3::new(1.0, 0.0, 1.0)).unwrap();
+    let placed: Vec<_> = events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::ObjectCreated { object, .. } => Some(object.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(placed.len(), 1);
+    assert_eq!(placed[0].owner, "a".into());
+    // The placer is no longer the owner, so cannot take it back.
+    assert!(matches!(take(&mut w, b, placed[0].id), Err(WorldError::PermissionDenied(_))));
+    // With modify on, the placer owns the objects and may take them.
+    let held = gifted(&mut w, a, b, (true, true, true));
+    let events = place_item(&mut w, b, held, Vec3::new(5.0, 0.0, 5.0)).unwrap();
+    let EventKind::ObjectCreated { object, .. } = &events[0].kind else { panic!() };
+    assert_eq!(object.owner, "b".into());
+    assert!(take(&mut w, b, object.id).is_ok());
+}
+
+#[test]
+fn rename_needs_modify_but_delete_is_always_allowed() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let held = gifted(&mut w, a, b, (false, false, false));
+    let rename = Command::InventoryRename { item_id: held, name: "mine".into() };
+    assert!(matches!(w.apply(b, rename, T0), Err(WorldError::PermissionDenied(_))));
+    assert_eq!(w.inventory_item(held).unwrap().name, "hat");
+    assert!(w.apply(b, Command::InventoryDelete { item_id: held }, T0).is_ok());
+    assert!(w.inventory_item(held).is_none());
 }

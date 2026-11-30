@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 /// How many [`MessageType`]s there are.
-const COUNT: usize = 25;
+const COUNT: usize = 27;
 
 /// The client message types that are rate limited. `Hello` is not: it is
 /// only valid once.
@@ -34,6 +34,8 @@ pub enum MessageType {
     InventoryPlace,
     InventoryRename,
     InventoryDelete,
+    InventoryGive,
+    InventorySetFlags,
 }
 
 impl MessageType {
@@ -63,6 +65,8 @@ impl MessageType {
         MessageType::InventoryPlace,
         MessageType::InventoryRename,
         MessageType::InventoryDelete,
+        MessageType::InventoryGive,
+        MessageType::InventorySetFlags,
     ];
 
     /// The protocol name of the message, for error texts.
@@ -93,6 +97,8 @@ impl MessageType {
             MessageType::InventoryPlace => "InventoryPlace",
             MessageType::InventoryRename => "InventoryRename",
             MessageType::InventoryDelete => "InventoryDelete",
+            MessageType::InventoryGive => "InventoryGive",
+            MessageType::InventorySetFlags => "InventorySetFlags",
         }
     }
 
@@ -134,6 +140,8 @@ impl Default for RateLimits {
             MessageType::ObjectDuplicate,
             MessageType::InventoryTake,
             MessageType::InventoryPlace,
+            MessageType::InventoryGive,
+            MessageType::InventorySetFlags,
         ];
         for t in building {
             rates[t.index()] = Rate::new(20.0, 60.0);

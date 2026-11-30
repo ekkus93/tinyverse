@@ -127,9 +127,36 @@ pub enum Command {
         name: String,
     },
     /// Delete an item of the actor's. Events: `Ack`, then `InventoryRemoved`
-    /// to the actor. Any role. Errors: `NotFound`.
+    /// to the actor. Any role. Always allowed for the owner, whatever the
+    /// flags. Errors: `NotFound`.
     InventoryDelete {
         item_id: EntityId,
+    },
+    /// Give an item of the actor's to the avatar `avatar_id` (SPEC 19.4). Any
+    /// role. If the actor is not the item's creator, its transfer flag must be
+    /// on. If the copy flag is on, or the actor is the creator, the actor
+    /// keeps the item and the recipient gets a new one (new id; same creator,
+    /// objects, name and flags). Otherwise the item moves: same id, the
+    /// recipient owns it. Events: `Ack` to the actor; `InventoryUpdated` to
+    /// the recipient (`Audience::Only` of `avatar_id`); `InventoryRemoved` to
+    /// the actor if the item moved.
+    ///
+    /// Errors: `NotFound` (no such item of the actor, or no such avatar);
+    /// `InvalidArgument` (the recipient is the actor's own user);
+    /// `PermissionDenied` (transfer off); `LimitExceeded` (the recipient's
+    /// inventory is full).
+    InventoryGive {
+        item_id: EntityId,
+        avatar_id: EntityId,
+    },
+    /// Set the flags of an item of the actor's. Only the item's creator may.
+    /// Events: `Ack`, then `InventoryUpdated` to the actor. Errors:
+    /// `NotFound`; `PermissionDenied`.
+    InventorySetFlags {
+        item_id: EntityId,
+        copy: bool,
+        transfer: bool,
+        modify: bool,
     },
     /// Touch an object, as a click does. Any role. The actor receives `Ack`
     /// and the host receives [`crate::EventKind::ObjectTouched`], which it

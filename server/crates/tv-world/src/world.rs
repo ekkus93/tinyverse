@@ -216,6 +216,12 @@ impl World {
                 self.inventory_rename(actor, item_id, name)
             }
             Command::InventoryDelete { item_id } => self.inventory_delete(actor, item_id),
+            Command::InventoryGive { item_id, avatar_id } => {
+                self.inventory_give(actor, item_id, avatar_id)
+            }
+            Command::InventorySetFlags { item_id, copy, transfer, modify } => {
+                self.inventory_set_flags(actor, item_id, copy, transfer, modify)
+            }
             Command::ObjectTouch { id } => self.object_touch(actor, id),
             Command::Sit { id } => self.sit(actor, id),
             Command::Stand => Ok(self.stand(actor)),

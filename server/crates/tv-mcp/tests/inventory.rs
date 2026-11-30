@@ -22,6 +22,9 @@ fn item(id: u64, name: &str, creator: &str, n: usize) -> InventoryItem {
         creator_id: creator.into(),
         name: name.into(),
         objects: vec![spec; n],
+        copy: true,
+        transfer: true,
+        modify: true,
     }
 }
 

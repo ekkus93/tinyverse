@@ -100,7 +100,16 @@ impl World {
             events.extend(self.seat_changed(member));
         }
         let id = self.allocate_id();
-        let item = InventoryItem { id, owner: taker.user_id, creator, name, objects };
+        let item = InventoryItem {
+            id,
+            owner: taker.user_id,
+            creator,
+            name,
+            objects,
+            copy: true,
+            transfer: true,
+            modify: true,
+        };
         self.inventories.insert(id, item.clone());
         events.push(super::ack(actor));
         events.push(Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item)));
@@ -117,13 +126,18 @@ impl World {
         if placer.role < Role::Builder {
             return Err(WorldError::PermissionDenied("visitors cannot build".to_owned()));
         }
-        let owner = placer.user_id.clone();
+        let user = placer.user_id.clone();
         validate::finite_vec(position, "position")?;
         let item = self
             .inventories
             .get(&item_id)
-            .filter(|item| item.owner == owner)
+            .filter(|item| item.owner == user)
             .ok_or_else(|| no_item(item_id))?;
+        // The flags bind everyone but the creator (SPEC 19.4).
+        let bound = item.creator != user;
+        // Without modify, the placed objects stay the creator's.
+        let owner = if bound && !item.modify { item.creator.clone() } else { user };
+        let moves = bound && !item.copy;
         let max = self.config.limits.max_objects;
         if self.objects.len() + item.objects.len() > max {
             return Err(WorldError::LimitExceeded(format!(
@@ -144,6 +158,13 @@ impl World {
             self.objects.insert(id, object.clone());
             events.push(Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor }));
         }
+        if moves {
+            self.inventories.remove(&item_id);
+            events.push(Event::new(
+                Audience::Only(actor),
+                EventKind::InventoryRemoved { id: item_id },
+            ));
+        }
         events.push(super::ack(actor));
         Ok(events)
     }
@@ -161,7 +182,95 @@ impl World {
             .get_mut(&item_id)
             .filter(|item| item.owner == owner)
             .ok_or_else(|| no_item(item_id))?;
+        if item.creator != owner && !item.modify {
+            return Err(WorldError::PermissionDenied(
+                "the creator of the item does not allow changes".to_owned(),
+            ));
+        }
         item.name = name;
+        let item = item.clone();
+        Ok(vec![
+            super::ack(actor),
+            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item)),
+        ])
+    }
+
+    pub(super) fn inventory_give(
+        &mut self,
+        actor: EntityId,
+        item_id: EntityId,
+        avatar_id: EntityId,
+    ) -> Result<Vec<Event>, WorldError> {
+        let giver = self.actor(actor)?.user_id.clone();
+        let item = self
+            .inventories
+            .get(&item_id)
+            .filter(|item| item.owner == giver)
+            .ok_or_else(|| no_item(item_id))?;
+        let recipient = self
+            .avatar(avatar_id)
+            .ok_or_else(|| WorldError::NotFound(format!("avatar {avatar_id}")))?
+            .user_id
+            .clone();
+        if recipient == giver {
+            return Err(WorldError::InvalidArgument("cannot give an item to yourself".to_owned()));
+        }
+        // The flags bind everyone but the creator (SPEC 19.4).
+        let bound = item.creator != giver;
+        if bound && !item.transfer {
+            return Err(WorldError::PermissionDenied(
+                "the creator of the item does not allow giving it away".to_owned(),
+            ));
+        }
+        if self.inventory(&recipient).len() >= self.config.limits.max_inventory_items {
+            return Err(WorldError::LimitExceeded(format!(
+                "the recipient's inventory already holds {} items",
+                self.config.limits.max_inventory_items
+            )));
+        }
+        let mut events = vec![super::ack(actor)];
+        let given = if bound && !item.copy {
+            // One of a kind: it moves.
+            let item = self.inventories.get_mut(&item_id).expect("checked above");
+            item.owner = recipient;
+            events.push(Event::new(
+                Audience::Only(actor),
+                EventKind::InventoryRemoved { id: item_id },
+            ));
+            item.clone()
+        } else {
+            let copy = InventoryItem { owner: recipient, ..item.clone() };
+            let id = self.allocate_id();
+            let copy = InventoryItem { id, ..copy };
+            self.inventories.insert(id, copy.clone());
+            copy
+        };
+        events.push(Event::new(Audience::Only(avatar_id), EventKind::InventoryUpdated(given)));
+        Ok(events)
+    }
+
+    pub(super) fn inventory_set_flags(
+        &mut self,
+        actor: EntityId,
+        item_id: EntityId,
+        copy: bool,
+        transfer: bool,
+        modify: bool,
+    ) -> Result<Vec<Event>, WorldError> {
+        let owner = self.actor(actor)?.user_id.clone();
+        let item = self
+            .inventories
+            .get_mut(&item_id)
+            .filter(|item| item.owner == owner)
+            .ok_or_else(|| no_item(item_id))?;
+        if item.creator != owner {
+            return Err(WorldError::PermissionDenied(
+                "only the creator of an item may change its flags".to_owned(),
+            ));
+        }
+        item.copy = copy;
+        item.transfer = transfer;
+        item.modify = modify;
         let item = item.clone();
         Ok(vec![
             super::ack(actor),

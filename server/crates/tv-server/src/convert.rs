@@ -123,6 +123,8 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::InventoryPlace(_) => MessageType::InventoryPlace,
         C::InventoryRename(_) => MessageType::InventoryRename,
         C::InventoryDelete(_) => MessageType::InventoryDelete,
+        C::InventoryGive(_) => MessageType::InventoryGive,
+        C::InventorySetFlags(_) => MessageType::InventorySetFlags,
     })
 }
 
@@ -344,6 +346,15 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
             Command::InventoryRename { item_id: r.item_id, name: r.name.clone() }
         }
         C::InventoryDelete(d) => Command::InventoryDelete { item_id: d.item_id },
+        C::InventoryGive(g) => {
+            Command::InventoryGive { item_id: g.item_id, avatar_id: g.avatar_id }
+        }
+        C::InventorySetFlags(f) => Command::InventorySetFlags {
+            item_id: f.item_id,
+            copy: f.copy,
+            transfer: f.transfer,
+            modify: f.modify,
+        },
         C::Observe(o) => Command::Observe { radius: o.radius },
         C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
         C::Sit(s) => Command::Sit { id: s.object_id },
@@ -522,6 +533,9 @@ pub fn item_to(i: &w::InventoryItem) -> v1::InventoryItem {
         creator_id: i.creator.0.clone(),
         name: i.name.clone(),
         objects: i.objects.iter().map(spec_to).collect(),
+        copy: i.copy,
+        transfer: i.transfer,
+        modify: i.modify,
     }
 }
 
@@ -1134,7 +1148,19 @@ mod tests {
             command_from(&C::InventoryDelete(v1::InventoryDelete { item_id: 8 })).unwrap(),
             Command::InventoryDelete { item_id: 8 }
         );
+        assert_eq!(
+            command_from(&C::InventoryGive(v1::InventoryGive { item_id: 8, avatar_id: 3 }))
+                .unwrap(),
+            Command::InventoryGive { item_id: 8, avatar_id: 3 }
+        );
+        let flags = v1::InventorySetFlags { item_id: 8, copy: true, transfer: false, modify: true };
+        assert_eq!(
+            command_from(&C::InventorySetFlags(flags)).unwrap(),
+            Command::InventorySetFlags { item_id: 8, copy: true, transfer: false, modify: true }
+        );
         for (body, want) in [
+            (C::InventoryGive(Default::default()), MessageType::InventoryGive),
+            (C::InventorySetFlags(Default::default()), MessageType::InventorySetFlags),
             (C::InventoryRequest(Default::default()), MessageType::InventoryRequest),
             (C::InventoryTake(Default::default()), MessageType::InventoryTake),
             (C::InventoryPlace(Default::default()), MessageType::InventoryPlace),
@@ -1150,6 +1176,9 @@ mod tests {
             creator: "c".into(),
             name: "hat".into(),
             objects: vec![w::ObjectSpec::default()],
+            copy: true,
+            transfer: false,
+            modify: true,
         };
         let S::InventoryUpdated(u) =
             event_body(&EventKind::InventoryUpdated(item.clone()), 0).unwrap()
@@ -1159,6 +1188,7 @@ mod tests {
         let got = u.item.unwrap();
         assert_eq!((got.id, got.owner_id.as_str(), got.creator_id.as_str()), (8, "o", "c"));
         assert_eq!(got.objects.len(), 1);
+        assert_eq!((got.copy, got.transfer, got.modify), (true, false, true));
         assert!(matches!(
             event_body(&EventKind::InventoryRemoved { id: 8 }, 0),
             Some(S::InventoryRemoved(v1::InventoryRemoved { item_id: 8 }))

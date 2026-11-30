@@ -448,7 +448,9 @@ impl World {
             | C::InventoryTake(_)
             | C::InventoryPlace(_)
             | C::InventoryRename(_)
-            | C::InventoryDelete(_) => {
+            | C::InventoryDelete(_)
+            | C::InventoryGive(_)
+            | C::InventorySetFlags(_) => {
                 self.send(me, seq, err(ErrorCode::BadRequest, "inventories are not faked"));
             }
             C::ScriptSet(s) => {
