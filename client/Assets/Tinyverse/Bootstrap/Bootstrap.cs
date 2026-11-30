@@ -94,6 +94,97 @@ namespace Tinyverse.Bootstrap
 
             if (args.ScreenshotViews.Count > 0 && args.ScreenshotDirectory != null)
                 yield return Views();
+
+            if (args.DemoCamera)
+                yield return DemoCamera();
+        }
+
+        /// <summary>
+        /// <c>--demo-camera</c>: drives the view cube as a pointer would (SPEC 20) and takes a shot after each step:
+        /// at rest, dragged, after clicking the W face and the corner between W, N and Top, zoomed in and out with the
+        /// buttons, after clicking Top, after the home button, with the build panel open, and with the cube hidden by the setting.
+        /// </summary>
+        IEnumerator DemoCamera()
+        {
+            float waited = 0f;
+            while ((app.Session == null || !app.Session.SnapshotComplete || app.Session.Orbit == null) && waited < 60f)
+            {
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            var session = app.Session;
+            if (session == null) yield break;
+            var cube = app.UI.ViewCube;
+            var orbit = session.Orbit;
+            yield return new WaitForSecondsRealtime(3f);
+
+            void Log(string what) => Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                "[DemoCamera] {0}: yaw {1:0.0}, pitch {2:0.0}, distance {3:0.00}", what, orbit.Yaw, orbit.Pitch, orbit.Distance));
+            IEnumerator Settle(string label)
+            {
+                yield return new WaitForSecondsRealtime(2f);
+                Log(label);
+                if (args.ScreenshotDirectory != null) yield return Shot(label);
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+            IEnumerator ClickFace(int face, Vector2 towards = default)
+            {
+                var c = cube.FaceCentre(face, out bool visible);
+                if (!visible) Debug.LogWarning($"[DemoCamera] face {ViewCubeGeometry.Faces[face].Label} is not visible");
+                c += towards;
+                cube.PointerMoveTo(c);
+                yield return null;
+                cube.PointerDownAt(c);
+                yield return null;
+                cube.PointerUpAt(c);
+            }
+
+            yield return Settle("cube-rest");
+
+            // A drag across the cube, as a touchpad would, over half a second.
+            var from = new Vector2(30f, 46f);
+            cube.PointerDownAt(from);
+            for (int i = 1; i <= 30; i++)
+            {
+                cube.PointerMoveTo(from + new Vector2(2.5f * i, -0.4f * i));
+                yield return null;
+            }
+            cube.PointerUpAt(from + new Vector2(75f, -12f));
+            yield return Settle("cube-dragged");
+
+            yield return ClickFace(4); // W
+            yield return Settle("cube-face-w");
+
+            // The top left corner of the W face: the corner between W, N and Top.
+            yield return ClickFace(4, new Vector2(-20f, -19f));
+            yield return Settle("cube-corner");
+
+            cube.PressZoom(1);
+            yield return new WaitForSecondsRealtime(1.0f);
+            cube.ReleaseZoom();
+            yield return Settle("zoom-in");
+
+            cube.PressZoom(-1);
+            yield return new WaitForSecondsRealtime(2.0f);
+            cube.ReleaseZoom();
+            yield return Settle("zoom-out");
+
+            yield return ClickFace(0); // Top
+            yield return Settle("cube-face-top");
+
+            cube.ClickHome();
+            yield return Settle("reset");
+
+            session.SetBuildMode(true);
+            yield return Settle("build-panel");
+            session.SetBuildMode(false);
+
+            var s = app.UI.Settings.Settings;
+            s.HideViewCube = true;
+            app.ApplySettings(s);
+            yield return Settle("cube-hidden");
+            s.HideViewCube = false;
+            app.ApplySettings(s);
         }
 
         /// <summary>

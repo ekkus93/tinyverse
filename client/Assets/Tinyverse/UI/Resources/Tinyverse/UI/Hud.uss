@@ -487,3 +487,64 @@
     width: 10px;
     height: 10px;
 }
+
+/* ---------- View cube (SPEC 20) ---------- */
+
+/* Top right, under the HUD buttons; moved left of the build panel by code while that is open. */
+.tv-viewcube {
+    position: absolute;
+    top: 58px;
+    right: var(--tv-space-4);
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.tv-viewcube__buttons {
+    flex-direction: column;
+    margin-top: var(--tv-space-3);
+    margin-right: var(--tv-space-2);
+    padding: var(--tv-space-1);
+    background-color: var(--tv-surface);
+    border-width: 1px;
+    border-color: var(--tv-edge);
+    border-radius: var(--tv-radius-pill-l);
+}
+
+.tv-root .tv-viewcube__button {
+    margin: 1px 0;
+}
+
+.tv-viewcube__cube {
+    width: 92px;
+    height: 92px;
+}
+
+.tv-viewcube__label-box {
+    position: absolute;
+}
+
+.tv-viewcube__label-turn {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.tv-viewcube__label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+    font-size: 26px;
+    color: rgb(26, 31, 44);
+}
+
+.tv-viewcube__label--long {
+    font-size: 17px;
+}

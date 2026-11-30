@@ -22,7 +22,8 @@ namespace Tinyverse.Bootstrap
     /// --demo-script                                         (house template) open the front door, then show and break its script
     /// --demo-sit                                            walk to the nearest seat, sit on it, stand up again
     /// --demo-pond                                           (house template) swim in the pond, stand on a stepping stone, show its Water flag
-    /// --token-file &lt;file&gt;                                  with --connect: join with the token in that file (an owner.token)
+    /// --demo-camera                                         drive the view cube (drag, face clicks, zoom, reset, build panel, hidden) with a shot after each
+    /// --token-file &lt;file&gt;                                with --connect: join with the token in that file (an owner.token)
     /// --fresh-profile &lt;dir&gt;                                use this instead of persistentDataPath
     /// </code>
     /// </summary>
@@ -46,6 +47,7 @@ namespace Tinyverse.Bootstrap
         public bool DemoScript;
         public bool DemoSit;
         public bool DemoPond;
+        public bool DemoCamera;
         public string TokenFile;
         public string ProfileDirectory;
 
@@ -103,6 +105,7 @@ namespace Tinyverse.Bootstrap
                     case "--demo-script": c.DemoScript = true; break;
                     case "--demo-sit": c.DemoSit = true; break;
                     case "--demo-pond": c.DemoPond = true; break;
+                    case "--demo-camera": c.DemoCamera = true; break;
                     case "--token-file": c.TokenFile = Next(); break;
                     case "--fresh-profile": c.ProfileDirectory = Next(); break;
                 }

@@ -332,7 +332,7 @@ SPEC 19. Each step is useful on its own and starts with the coordinator changing
 
 SPEC 20. Client only, no contract changes; independent of M12.
 
-- [ ] **M13.A View cube and keys** — C#; owns `OrbitCamera` in `Avatar`, the view cube in `UI/Hud`, the settings entry, and the glue in `Bootstrap`. Done when both Unity suites pass and screenshots show the cube tracking the view, a view after a face click, a zoomed view, and the view after reset.
+- [x] **M13.A View cube and keys** — C#; owns `OrbitCamera` in `Avatar`, the view cube in `UI/Hud`, the settings entry, and the glue in `Bootstrap`. Done when both Unity suites pass and screenshots show the cube tracking the view, a view after a face click, a zoomed view, and the view after reset.
 - [ ] **M13.B Integration** (coordinator) — merged, checks pass, player rebuilt, tried on a touchpad by the user.
 
 ## Decisions

@@ -244,7 +244,11 @@ namespace Tinyverse.Bootstrap
 
             if (camera != null)
             {
-                if (Orbit == null) Orbit = OrbitCamera.Create(camera);
+                if (Orbit == null)
+                {
+                    Orbit = OrbitCamera.Create(camera);
+                    Orbit.ViewApplied += OnViewApplied;
+                }
                 Orbit.Follow(LocalAvatar);
                 // The demo walk steers in world space; its camera looks back at the spawn point (below).
                 if (demo != null) LocalAvatar.ViewYaw = () => 0f;
@@ -404,6 +408,7 @@ namespace Tinyverse.Bootstrap
                 bool blocked = ui != null && (ui.IsTextInputFocused || ui.IsModalOpen);
                 LocalAvatar.InputEnabled = !blocked;
                 if (Orbit != null) Orbit.InputEnabled = !blocked;
+                if (ui != null) ui.ViewCube.Interactive = !blocked;
                 demo?.Tick(dt, LocalAvatar.IsFlying);
                 if (demo != null && Orbit != null)
                 {
@@ -476,6 +481,8 @@ namespace Tinyverse.Bootstrap
             waterSurface = null;
             if (Orbit != null)
             {
+                Orbit.ViewApplied -= OnViewApplied;
+                Orbit.EndZoom();
                 Orbit.Follow(null);
                 UnityEngine.Object.Destroy(Orbit);
                 Orbit = null;

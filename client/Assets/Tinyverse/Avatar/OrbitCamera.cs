@@ -8,6 +8,9 @@ namespace Tinyverse.Avatars
     /// Third-person camera around a target. Hold the right mouse button and drag to orbit (the cursor is free
     /// otherwise, so UI works); scroll to zoom from first person out to <see cref="MaxDistance"/>. Pulls in when
     /// geometry is between the camera and the target, and follows smoothly.
+    /// The keys of SPEC 20.3 do the same without a mouse: Q and E turn, Page Up and Page Down tilt, plus and minus
+    /// zoom (one step per press, on while held), Home resets the view. The view cube drives it through
+    /// <see cref="LookFrom"/>, <see cref="ResetView"/>, <see cref="BeginZoom"/> and <see cref="OrbitByPointer"/>.
     /// </summary>
     [DefaultExecutionOrder(100)]
     [DisallowMultipleComponent]
@@ -35,13 +38,19 @@ namespace Tinyverse.Avatars
         public float Yaw { get; set; }
 
         /// <summary>Downward tilt, degrees; positive looks down.</summary>
-        public float Pitch { get; set; } = 15f;
+        public float Pitch { get; set; } = DefaultPitch;
+
+        /// <summary>The tilt a session starts with and <see cref="ResetView"/> returns to, degrees.</summary>
+        public const float DefaultPitch = 15f;
+
+        /// <summary>The zoom distance a session starts with and <see cref="ResetView"/> returns to, metres.</summary>
+        public const float DefaultDistance = 5f;
 
         public float MinPitch { get; set; } = -80f;
         public float MaxPitch { get; set; } = 85f;
 
         /// <summary>Zoom distance the camera aims for, metres; 0 is first person.</summary>
-        public float Distance { get; set; } = 5f;
+        public float Distance { get; set; } = DefaultDistance;
 
         public float MaxDistance { get; set; } = 15f;
 
@@ -60,6 +69,18 @@ namespace Tinyverse.Avatars
         /// <summary>Zoom factor per scroll notch.</summary>
         public float ZoomFactor { get; set; } = 1.2f;
 
+        /// <summary>Turning speed of the turn keys, degrees per second.</summary>
+        public float TurnRate { get; set; } = 100f;
+
+        /// <summary>Tilting speed of the tilt keys, degrees per second.</summary>
+        public float TiltRate { get; set; } = 60f;
+
+        /// <summary>Zoom speed of a held zoom key or button, in scroll notches per second.</summary>
+        public float ZoomRate { get; set; } = 5f;
+
+        /// <summary>How long a view-cube swing or a reset takes, seconds.</summary>
+        public float EaseDuration { get; set; } = 0.4f;
+
         /// <summary>Time constant of the pivot following the target, seconds.</summary>
         public float FollowSmoothTime { get; set; } = 0.06f;
 
@@ -69,7 +90,7 @@ namespace Tinyverse.Avatars
         /// <summary>Layers that block the camera. Triggers (remote avatars) never block.</summary>
         public LayerMask CollisionMask { get; set; } = Physics.DefaultRaycastLayers;
 
-        /// <summary>When false, mouse orbit and zoom are ignored.</summary>
+        /// <summary>When false, mouse orbit and zoom and the camera keys are ignored.</summary>
         public bool InputEnabled { get; set; } = true;
 
         /// <summary>When set and true, starting an orbit and zooming are suppressed (the pointer is over UI).</summary>
@@ -83,10 +104,22 @@ namespace Tinyverse.Avatars
         public bool IsFirstPerson { get; private set; }
         public bool IsOrbiting => orbiting;
 
+        /// <summary>True while a view-cube swing or a reset is under way.</summary>
+        public bool IsEasing => easing;
+
         /// <summary>Raised when the view enters or leaves first person.</summary>
         public event Action<bool> FirstPersonChanged;
 
+        /// <summary>Raised at the end of every LateUpdate with the heading and tilt the camera now has (for the view cube).</summary>
+        public event Action<float, float> ViewApplied;
+
         private InputAction orbitButton, lookDelta, scroll;
+        private InputAction turnLeft, turnRight, tiltUp, tiltDown, zoomIn, zoomOut, reset;
+        private readonly HoldRepeat keyZoomIn = new HoldRepeat(), keyZoomOut = new HoldRepeat(), buttonZoom = new HoldRepeat();
+        private int buttonZoomSign;
+        private bool easing;
+        private float easeTime, easeFromYaw, easeToYaw, easeFromPitch, easeToPitch, easeFromDistance, easeToDistance;
+        private bool easeDistance;
         private bool orbiting;
         private bool initialised;
         private Vector3 pivot, pivotVelocity;
@@ -128,6 +161,7 @@ namespace Tinyverse.Avatars
             }
             Target = avatar.transform;
             avatar.ViewYaw = () => Yaw;
+            StopEasing();
             Yaw = avatar.CurrentPose.Yaw;
             avatar.Visual.SetVisible(!IsFirstPerson);
             SnapToTarget();
@@ -144,11 +178,120 @@ namespace Tinyverse.Avatars
             Apply(snap: true);
         }
 
-        /// <summary>Rotates the view: x adds to yaw, y adds to pitch (degrees).</summary>
+        /// <summary>Rotates the view: x adds to yaw, y adds to pitch (degrees). Stops a swing under way.</summary>
         public void Orbit(Vector2 degrees)
         {
+            if (degrees == Vector2.zero) return;
+            StopEasing();
             Yaw = AvatarMotion.NormalizeYaw(Yaw + degrees.x);
             Pitch = Mathf.Clamp(Pitch + degrees.y, MinPitch, MaxPitch);
+        }
+
+        /// <summary>
+        /// Rotates the view as a right-button drag of <paramref name="pixels"/> would (screen pixels, y up): with the
+        /// mouse sensitivity and the invert setting. The view cube's drag uses this.
+        /// </summary>
+        public void OrbitByPointer(Vector2 pixels) =>
+            Orbit(new Vector2(pixels.x, InvertY ? pixels.y : -pixels.y) * OrbitSensitivity);
+
+        /// <summary>
+        /// Swings the view, eased, to look at the pivot from <paramref name="direction"/> (world space): a view-cube
+        /// face, edge or corner. See <see cref="CameraView.LookFrom"/>.
+        /// </summary>
+        public void LookFrom(Vector3 direction)
+        {
+            var (yaw, pitch) = CameraView.LookFrom(direction, Yaw, Pitch, MinPitch, MaxPitch);
+            EaseTo(yaw, pitch, null);
+        }
+
+        /// <summary>
+        /// The view a session starts with, eased: behind the followed avatar (or the target), at the default tilt and
+        /// zoom distance.
+        /// </summary>
+        public void ResetView()
+        {
+            float yaw = followed != null ? followed.CurrentPose.Yaw : Target != null ? Target.eulerAngles.y : Yaw;
+            EaseTo(yaw, DefaultPitch, DefaultDistance);
+        }
+
+        /// <summary>Starts an eased swing to the given heading, tilt and (when given) zoom distance, within the limits.</summary>
+        public void EaseTo(float yaw, float pitch, float? distance)
+        {
+            easeFromYaw = Yaw;
+            easeToYaw = AvatarMotion.NormalizeYaw(yaw);
+            easeFromPitch = Pitch;
+            easeToPitch = Mathf.Clamp(pitch, MinPitch, MaxPitch);
+            easeDistance = distance.HasValue;
+            easeFromDistance = Distance;
+            easeToDistance = distance.HasValue ? Mathf.Clamp(distance.Value, 0f, MaxDistance) : Distance;
+            easeTime = 0f;
+            easing = true;
+            if (EaseDuration <= 0f) StepEase(0f);
+        }
+
+        /// <summary>Advances a swing by <paramref name="dt"/> seconds (LateUpdate calls this).</summary>
+        public void StepEase(float dt)
+        {
+            if (!easing) return;
+            easeTime += Mathf.Max(0f, dt);
+            float t = EaseDuration <= 0f ? 1f : easeTime / EaseDuration;
+            Yaw = CameraView.EaseYaw(easeFromYaw, easeToYaw, t);
+            Pitch = Mathf.Lerp(easeFromPitch, easeToPitch, CameraView.Ease(t));
+            if (easeDistance) Distance = Mathf.Lerp(easeFromDistance, easeToDistance, CameraView.Ease(t));
+            if (t >= 1f)
+            {
+                Yaw = easeToYaw;
+                Pitch = easeToPitch;
+                if (easeDistance) Distance = easeToDistance;
+                easing = false;
+            }
+        }
+
+        private void StopEasing() => easing = false;
+
+        /// <summary>
+        /// Turns, tilts and zooms at the held-key rates for <paramref name="dt"/> seconds: <paramref name="turn"/> +1
+        /// turns right (the heading grows), <paramref name="tilt"/> +1 tilts the view up, <paramref name="zoom"/> +1
+        /// zooms in; each from -1 to +1. Within the same limits as the mouse.
+        /// </summary>
+        public void Nudge(float turn, float tilt, float zoom, float dt)
+        {
+            if (dt <= 0f) return;
+            if (turn != 0f || tilt != 0f) Orbit(new Vector2(turn * TurnRate * dt, -tilt * TiltRate * dt));
+            if (zoom != 0f) ZoomBy(zoom * ZoomRate * dt);
+        }
+
+        /// <summary>
+        /// The on-screen zoom button <paramref name="sign"/> (+1 in, -1 out) went down: zooms one step now and on
+        /// while held, until <see cref="EndZoom"/>.
+        /// </summary>
+        public void BeginZoom(int sign)
+        {
+            if (sign == 0) return;
+            buttonZoomSign = sign > 0 ? 1 : -1;
+            ZoomBy(buttonZoomSign * buttonZoom.Press());
+        }
+
+        /// <summary>The on-screen zoom button was released.</summary>
+        public void EndZoom()
+        {
+            buttonZoom.Release();
+            buttonZoomSign = 0;
+        }
+
+        /// <summary>Advances the held zoom buttons and keys by <paramref name="dt"/> seconds (LateUpdate calls this).</summary>
+        public void StepHeldZoom(float dt)
+        {
+            float notches = buttonZoomSign * buttonZoom.Tick(dt, ZoomRate)
+                            + keyZoomIn.Tick(dt, ZoomRate) - keyZoomOut.Tick(dt, ZoomRate);
+            if (notches != 0f) ZoomBy(notches);
+        }
+
+        private void ZoomBy(float notches)
+        {
+            if (notches == 0f) return;
+            if (easing && easeDistance) StopEasing();
+            Zoom(notches);
         }
 
         /// <summary>Zooms by scroll notches: positive zooms in, toward first person.</summary>
@@ -177,6 +320,21 @@ namespace Tinyverse.Avatars
             orbitButton.Enable();
             lookDelta.Enable();
             scroll.Enable();
+            turnLeft = Key("CameraTurnLeft", "<Keyboard>/q");
+            turnRight = Key("CameraTurnRight", "<Keyboard>/e");
+            tiltUp = Key("CameraTiltUp", "<Keyboard>/pageUp");
+            tiltDown = Key("CameraTiltDown", "<Keyboard>/pageDown");
+            zoomIn = Key("CameraZoomIn", "<Keyboard>/equals", "<Keyboard>/numpadPlus");
+            zoomOut = Key("CameraZoomOut", "<Keyboard>/minus", "<Keyboard>/numpadMinus");
+            reset = Key("CameraReset", "<Keyboard>/home");
+        }
+
+        private static InputAction Key(string name, params string[] bindings)
+        {
+            var a = new InputAction(name, InputActionType.Button);
+            foreach (var b in bindings) a.AddBinding(b);
+            a.Enable();
+            return a;
         }
 
         private void OnDestroy()
@@ -185,14 +343,54 @@ namespace Tinyverse.Avatars
             orbitButton?.Dispose();
             lookDelta?.Dispose();
             scroll?.Dispose();
+            turnLeft?.Dispose();
+            turnRight?.Dispose();
+            tiltUp?.Dispose();
+            tiltDown?.Dispose();
+            zoomIn?.Dispose();
+            zoomOut?.Dispose();
+            reset?.Dispose();
         }
 
         private void LateUpdate()
         {
+            float dt = Time.deltaTime;
             ReadInput();
+            ReadKeys(dt);
+            StepHeldZoom(dt);
+            StepEase(dt);
             if (Target == null) return;
             if (!initialised) SnapToTarget();
             Apply(snap: false);
+            ViewApplied?.Invoke(Yaw, Pitch);
+        }
+
+        /// <summary>
+        /// The camera keys (SPEC 20.3). Ignored while input is off (typing, menus) and while Ctrl, Alt or the system
+        /// key is held (the build tools' chords).
+        /// </summary>
+        private void ReadKeys(float dt)
+        {
+            var kb = Keyboard.current;
+            bool chord = kb != null && (kb.ctrlKey.isPressed || kb.altKey.isPressed || kb.leftMetaKey.isPressed || kb.rightMetaKey.isPressed);
+            if (!InputEnabled || chord)
+            {
+                keyZoomIn.Release();
+                keyZoomOut.Release();
+                return;
+            }
+            float turn = (turnRight.IsPressed() ? 1f : 0f) - (turnLeft.IsPressed() ? 1f : 0f);
+            float tilt = (tiltUp.IsPressed() ? 1f : 0f) - (tiltDown.IsPressed() ? 1f : 0f);
+            Nudge(turn, tilt, 0f, dt);
+            KeyZoom(zoomIn, keyZoomIn, 1f);
+            KeyZoom(zoomOut, keyZoomOut, -1f);
+            if (reset.WasPressedThisFrame()) ResetView();
+        }
+
+        private void KeyZoom(InputAction key, HoldRepeat hold, float sign)
+        {
+            if (key.WasPressedThisFrame()) ZoomBy(sign * hold.Press());
+            else if (!key.IsPressed()) hold.Release();
         }
 
         private void ReadInput()
@@ -200,6 +398,7 @@ namespace Tinyverse.Avatars
             if (!InputEnabled)
             {
                 if (orbiting) ReleaseCursor();
+                EndZoom();
                 return;
             }
             bool overUI = IsPointerOverUI != null && IsPointerOverUI();
@@ -225,7 +424,7 @@ namespace Tinyverse.Avatars
                 float s = scroll.ReadValue<Vector2>().y;
                 // Older Input System versions report 120 per notch on some platforms; newer ones about 1.
                 if (Mathf.Abs(s) >= 20f) s /= 120f;
-                if (Mathf.Abs(s) > 0.01f) Zoom(Mathf.Clamp(s, -3f, 3f));
+                if (Mathf.Abs(s) > 0.01f) ZoomBy(Mathf.Clamp(s, -3f, 3f));
             }
         }
 

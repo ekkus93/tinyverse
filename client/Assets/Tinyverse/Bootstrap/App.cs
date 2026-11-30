@@ -569,6 +569,7 @@ namespace Tinyverse.Bootstrap
                 Screen.fullScreenMode = s.Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
             AudioListener.volume = s.MasterVolume;
             UI.UIScale = s.UIScale;
+            UI.ViewCube.SetVisible(!s.HideViewCube);
         }
 
         // ---------------------------------------------------------------- frame and shutdown

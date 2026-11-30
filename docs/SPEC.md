@@ -978,8 +978,14 @@ the coordinator changing them.
 
 ## 20. Camera controls on screen: the view cube
 
-Status: proposed on 2026-11-30, not built. Planned as milestone M13 in
-`docs/TODO.md`.
+Status: built on 2026-11-30 (M13.A in `docs/TODO.md`). The cube sits in the
+top right corner under the people, build and menu buttons, and moves left of
+the build panel while that is open. Keys as proposed below, all of them free:
+Q and E turn, Page Up and Page Down tilt (Page Up looks up, as moving the
+mouse up does), plus (`=` or keypad `+`) and minus (`-` or keypad `-`) zoom,
+Home resets; ignored while typing, in menus and with Ctrl or Alt held. The
+cube is drawn with Painter2D in the UI (no camera, texture or material), and
+"Show the view cube" in the settings hides it.
 
 ### 20.1 Why
 

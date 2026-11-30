@@ -185,6 +185,11 @@ namespace Tinyverse.UI
         public float MasterVolume;
         /// <summary>Multiplier on the reference-resolution scale, 0.75 to 1.5.</summary>
         public float UIScale;
+        /// <summary>
+        /// The view cube (SPEC 20) is hidden. Stored as "hide" so that a settings file written before the cube
+        /// existed, which lacks the field, still shows it.
+        /// </summary>
+        public bool HideViewCube;
 
         public static ClientSettings Default => new ClientSettings
         {
@@ -195,6 +200,7 @@ namespace Tinyverse.UI
             Fullscreen = false,
             MasterVolume = 0.8f,
             UIScale = 1f,
+            HideViewCube = false,
         };
     }
 }

@@ -35,6 +35,10 @@
                             <ui:Slider name="settingsFov" class="tv-setting__slider" />
                             <ui:Label name="settingsFovValue" class="tv-setting__value" />
                         </ui:VisualElement>
+                        <ui:VisualElement class="tv-setting">
+                            <ui:Label text="Show the view cube" class="tv-setting__label" />
+                            <ui:Toggle name="settingsViewCube" />
+                        </ui:VisualElement>
 
                         <ui:Label text="DISPLAY" class="tv-section__title tv-section" />
                         <ui:VisualElement class="tv-setting">

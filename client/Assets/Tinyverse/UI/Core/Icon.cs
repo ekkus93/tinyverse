@@ -9,6 +9,7 @@ namespace Tinyverse.UI
         Box, Sphere, Cylinder, Cone, Wedge, Plane,
         Place, Select, Move, Rotate, Scale,
         People, Build, Menu, More, Close, Undo, Redo, Copy, Chat, Grid, Duplicate, Trash, Lock,
+        Home, Plus, Minus,
     }
 
     /// <summary>
@@ -175,6 +176,18 @@ namespace Tinyverse.UI
                 case IconKind.Lock:
                     p.Poly(true, 3, 7, 13, 7, 13, 14.5f, 3, 14.5f);
                     p.ArcStroke(8, 7, 3.5f, 180f, 360f);
+                    break;
+                case IconKind.Home:
+                    p.Poly(false, 1.5f, 8, 8, 2, 14.5f, 8);
+                    p.Poly(false, 3.5f, 6.5f, 3.5f, 14, 12.5f, 14, 12.5f, 6.5f);
+                    p.Poly(false, 6.5f, 14, 6.5f, 10, 9.5f, 10, 9.5f, 14);
+                    break;
+                case IconKind.Plus:
+                    p.Poly(false, 8, 3, 8, 13);
+                    p.Poly(false, 3, 8, 13, 8);
+                    break;
+                case IconKind.Minus:
+                    p.Poly(false, 3, 8, 13, 8);
                     break;
             }
         }
