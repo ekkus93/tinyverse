@@ -41,10 +41,35 @@ namespace Tinyverse.World
         public float FadeEnd { get; set; } = 32f;
 
         /// <summary>
-        /// Labels that overlap on screen: the farther one is nudged up by at most this many of its own heights to
-        /// clear the nearer; if that is not enough it fades out until there is room. Zero only fades.
+        /// Labels that overlap on screen: the farther one may be lifted by at most this many of its own heights
+        /// (3: room for a cluster of three or four from afar, where a two-line label sits among one-line ones) to clear the nearer ones. Zero never lifts.
         /// </summary>
-        public float MaxNudge { get; set; } = 0.75f;
+        public float MaxNudge { get; set; } = 3f;
+
+        /// <summary>The most a crowded label slides sideways, as a fraction of its width. Zero never slides.</summary>
+        public float MaxSideways { get; set; } = 0.6f;
+
+        /// <summary>A crowded label that finds no room at full size tries this size. One never shrinks.</summary>
+        public float CrowdedScale { get; set; } = 0.8f;
+
+        /// <summary>Whether a label hidden for want of room leaves a small marker ("…") where it would be.</summary>
+        public bool HiddenMarkers { get; set; } = true;
+
+        /// <summary>
+        /// The viewer's own position (the local avatar's): the nearest labelled object in front of it, within
+        /// <see cref="FocusRadius"/>, is drawn first, so its label is never the one that makes way. Null: none.
+        /// Set every frame by <see cref="TouchController"/>.
+        /// </summary>
+        public Vector3? FocusPosition { get; set; }
+
+        /// <summary>How near (level distance, metres) an object must be to <see cref="FocusPosition"/> to take the focus.</summary>
+        public float FocusRadius { get; set; } = 2.5f;
+
+        /// <summary>
+        /// The pointer on screen (pixels, y up), or null. A hidden label's marker under it brings that label to the
+        /// front, and the label stays in front while the pointer is on it. Set every frame by <see cref="TouchController"/>.
+        /// </summary>
+        public Vector2? Pointer { get; set; }
 
         /// <summary>Opacity of the dark plate behind the text, 0..1 (0: none).</summary>
         public float BackingOpacity { get; set; } = 0.5f;
@@ -69,16 +94,38 @@ namespace Tinyverse.World
         internal Vector4 Box; // backing in label-local units: centre x, centre y, half width, half height
         internal float AppliedAlpha = -1f;
         internal float DistanceAlpha;
-        internal float Declutter = 1f;  // 1 shown, 0 hidden behind a nearer label
-        internal float ShiftPixels;     // upward nudge on screen
-        internal float TargetShift;
+        internal float Declutter = 1f;  // 1 shown, 0 hidden for want of room
+        internal Vector2 Offset;        // eased move on screen, pixels (x right, y up)
+        internal float CrowdScale = 1f; // eased size relative to normal
+        internal Vector2 TargetOffset;
+        internal float TargetScale = 1f;
         internal bool TargetHidden;
+        internal int Candidate = DeclutterLabel.WasNew;
         internal bool WasShown;         // drawn in the previous refresh (else it takes its place at once)
         internal float Depth;
+        internal float Scale;           // world scale for the camera, before CrowdScale
         internal Rect ScreenRect;
+        internal Rect PlacedRect;       // where it was drawn in the last refresh
+        internal Vector2 AnchorScreen;  // its foot on screen, where the marker goes
+        internal int Rank;              // 0 pointer, 1 hovered, 2 focus, 3 the rest
         internal int FontBucket = -1;
         internal bool Active;
         internal int Index;
+
+        // The marker left where the label would be while it is hidden.
+        internal GameObject MarkerGo;
+        internal Transform MarkerTf;
+        internal TextMesh MarkerText;
+        internal MeshRenderer MarkerTextRenderer;
+        internal Mesh MarkerMesh;
+        internal MeshRenderer MarkerBacking;
+        internal Vector4 MarkerBox = new Vector4(float.NaN, 0f, 0f, 0f);
+        internal float MarkerVisibility; // eased 0..1
+        internal Vector2 MarkerOffset;   // eased, pixels from the label's foot
+        internal int MarkerCandidate = -1;
+        internal bool MarkerTarget;
+        internal float MarkerApplied = -1f;
+        internal Rect MarkerRect;
 
         /// <summary>The text shown (line breaks included).</summary>
         public string Text => Main.text;
@@ -95,93 +142,295 @@ namespace Tinyverse.World
         /// <summary>Opacity after the last refresh, 0..1: distance fading times <see cref="Declutter"/>.</summary>
         public float Alpha => Mathf.Max(0f, AppliedAlpha);
 
-        /// <summary>1 when free, falling to 0 while a nearer label covers it on screen.</summary>
+        /// <summary>1 when it has room, falling to 0 while no room is left for it on screen.</summary>
         public float DeclutterAlpha => Declutter;
 
-        /// <summary>How far (pixels) the label is lifted to clear a nearer one.</summary>
-        public float NudgePixels => ShiftPixels;
+        /// <summary>How far (pixels) the label is lifted to clear others.</summary>
+        public float NudgePixels => Offset.y;
 
-        /// <summary>The label's rectangle on screen in the last refresh (pixels, y up), before any nudge.</summary>
+        /// <summary>How far (pixels) the label is moved to clear others: x to the right, y up.</summary>
+        public Vector2 OffsetPixels => Offset;
+
+        /// <summary>Its size relative to normal: below 1 while crowded.</summary>
+        public float CrowdedScale => CrowdScale;
+
+        /// <summary>The label's rectangle on screen in the last refresh (pixels, y up), before any move.</summary>
         public Rect ScreenRectangle => ScreenRect;
+
+        /// <summary>Where the label was drawn in the last refresh (pixels, y up), after moving and shrinking.</summary>
+        public Rect PlacedRectangle => PlacedRect;
 
         /// <summary>Font size the text is rasterised at now (smaller when the text is small on screen, so it stays crisp).</summary>
         public int FontSize => Main.fontSize;
 
         /// <summary>True when drawn at all after the last refresh.</summary>
         public bool IsShown => Active && AppliedAlpha > 0.001f;
+
+        /// <summary>True while the small marker that stands in for the hidden label is drawn.</summary>
+        public bool MarkerShown => MarkerGo != null && MarkerGo.activeSelf && MarkerApplied > 0.001f;
+
+        /// <summary>The marker's rectangle on screen (pixels, y up) in the last refresh, when it is drawn.</summary>
+        public Rect MarkerRectangle => MarkerRect;
+
+        /// <summary>Which of <see cref="FloatingTextDeclutter"/>'s candidate places it has (-1 hidden, -2 not placed yet).</summary>
+        public int Placement => Candidate;
+
+        /// <summary>The marker's root object.</summary>
+        public Transform Marker => MarkerTf;
+    }
+
+    /// <summary>One label for <see cref="FloatingTextDeclutter"/>: where it would be, and what it was last time.</summary>
+    public struct DeclutterLabel
+    {
+        /// <summary>Candidate <see cref="Previous"/> for a label hidden last time.</summary>
+        public const int WasHidden = -1;
+
+        /// <summary>Candidate <see cref="Previous"/> for a label not shown last time (it takes its place at once).</summary>
+        public const int WasNew = -2;
+
+        /// <summary>The label's plate on screen where its object puts it, pixels (y up).</summary>
+        public Rect Rect;
+
+        /// <summary>The placement chosen last time (a candidate index), or <see cref="WasHidden"/> or <see cref="WasNew"/>.</summary>
+        public int Previous;
+
+        /// <summary>Size of the marker drawn for it while hidden, pixels; zero for none.</summary>
+        public Vector2 MarkerSize;
+
+        /// <summary>Where its marker was drawn last time (see <see cref="DeclutterPlacement.MarkerCandidate"/>), or -1.</summary>
+        public int MarkerPrevious;
+
+        public DeclutterLabel(Rect rect, int previous = WasNew, Vector2 markerSize = default, int markerPrevious = -1)
+        {
+            Rect = rect;
+            Previous = previous;
+            MarkerSize = markerSize;
+            MarkerPrevious = markerPrevious;
+        }
+    }
+
+    /// <summary>Where <see cref="FloatingTextDeclutter"/> put a label.</summary>
+    public struct DeclutterPlacement
+    {
+        /// <summary>The candidate used (see <see cref="FloatingTextDeclutter.CandidateCount"/>), or -1 when hidden.</summary>
+        public int Candidate;
+
+        /// <summary>How far the label moves from where its object puts it, pixels (x right, y up).</summary>
+        public Vector2 Offset;
+
+        /// <summary>Its size relative to normal (smaller when crowded), about its bottom centre.</summary>
+        public float Scale;
+
+        /// <summary>For a hidden label: whether its marker is drawn.</summary>
+        public bool Marker;
+
+        /// <summary>Where the marker went: 0 on the spot, 1 just right of the label's place, 2 just left; -1 none.</summary>
+        public int MarkerCandidate;
+
+        /// <summary>How far the marker moved from the label's foot to clear the labels around it, pixels (x right, y up).</summary>
+        public Vector2 MarkerOffset;
+
+        public bool Hidden => Candidate < 0;
     }
 
     /// <summary>
-    /// Keeps floating text from piling up: labels are taken nearest first; one that overlaps a label already placed
-    /// is nudged upward (a little: <see cref="FloatingTextSettings.MaxNudge"/>), and if that is not enough it is
-    /// hidden. Pure and allocation-free (the caller passes the lists), so it is tested without rendering.
+    /// Keeps floating text from piling up. Labels are taken in the order given (the caller puts the ones that matter
+    /// most first, then nearest first); each takes the cheapest free place among a few candidates: where its object
+    /// puts it, lifted (up to <c>maxLift</c> of its height), slid sideways (up to <c>maxSide</c> of its width), and
+    /// all of these again a little smaller (<c>crowdScale</c>). A label that fits nowhere is hidden, and a small
+    /// marker is left where it would be if there is room for that, so the viewer knows something is there. To stay
+    /// calm, a label keeps last time's candidate unless another is clearly better, and a hidden label needs
+    /// <see cref="ShowAgainMargin"/> more room to come back. Pure and allocation-free (the caller passes the lists),
+    /// so it is tested without rendering.
     /// </summary>
     public static class FloatingTextDeclutter
     {
         /// <summary>Gap kept between labels, pixels.</summary>
         public const float GapPixels = 2f;
 
-        /// <summary>Extra clearance a hidden label needs before it shows again, pixels (no flicker at the edge).</summary>
+        /// <summary>Extra clearance a label needs to move to a new place or to show again, pixels (no flicker at the edge).</summary>
         public const float ShowAgainMargin = 4f;
 
+        /// <summary>How much cheaper (in label heights) another candidate must be before a label leaves its place.</summary>
+        public const float StayBonus = 0.6f;
+
+        /// <summary>Cost of the smaller size, in label heights, so a label moves before it shrinks.</summary>
+        public const float ShrinkCost = 1.25f;
+
+        /// <summary>Cost of sliding sideways per pixel, relative to lifting, so a label prefers to go up.</summary>
+        public const float SideCost = 1.2f;
+
+        // Sideways steps as fractions of maxSide: centred, half way, all the way, both sides.
+        static readonly float[] Sides = { 0f, 0.5f, -0.5f, 1f, -1f };
+
+        /// <summary>Number of candidate places (sideways steps times the two sizes).</summary>
+        public static int CandidateCount => 2 * Sides.Length;
+
+        /// <summary>Sideways step (fraction of maxSide) and whether it is the smaller size, for a candidate.</summary>
+        public static (float Side, bool Small) Candidate(int index) => (Sides[index % Sides.Length], index >= Sides.Length);
+
         /// <summary>
-        /// For rectangles given nearest first (screen pixels, y up): the upward shift of each and whether it is
-        /// hidden. <paramref name="wasHidden"/> (may be null) marks those hidden last time; they need
-        /// <see cref="ShowAgainMargin"/> more room to come back. <paramref name="placed"/> is scratch space.
+        /// Places <paramref name="labels"/> in order into <paramref name="result"/>. <paramref name="placed"/> is
+        /// scratch space. With <paramref name="maxSide"/> 0 and <paramref name="crowdScale"/> 1 labels only go up.
         /// </summary>
-        public static void Resolve(IReadOnlyList<Rect> nearestFirst, IReadOnlyList<bool> wasHidden, float maxNudge,
-            List<float> shifts, List<bool> hidden, List<Rect> placed, float gap = GapPixels)
+        public static void Resolve(IReadOnlyList<DeclutterLabel> labels, float maxLift, float maxSide, float crowdScale,
+            List<DeclutterPlacement> result, List<Rect> placed, float gap = GapPixels)
         {
-            shifts.Clear();
-            hidden.Clear();
+            result.Clear();
             placed.Clear();
-            for (int i = 0; i < nearestFirst.Count; i++)
+            maxLift = Mathf.Max(0f, maxLift);
+            maxSide = Mathf.Max(0f, maxSide);
+            crowdScale = Mathf.Clamp(crowdScale, 0.1f, 1f);
+            int n = CandidateCount;
+            for (int i = 0; i < labels.Count; i++)
             {
-                var r = nearestFirst[i];
-                float margin = wasHidden != null && i < wasHidden.Count && wasHidden[i] ? ShowAgainMargin : 0f;
-                float limit = Mathf.Max(0f, maxNudge) * r.height;
-                float shift = 0f;
-                bool blocked = false;
-                // Each pass lifts the rectangle above one blocker; at most one pass per placed rectangle.
-                for (int pass = 0; pass <= placed.Count; pass++)
+                var item = labels[i];
+                var r = item.Rect;
+                float w = r.width, h = r.height;
+                int prev = item.Previous;
+                bool fresh = prev == DeclutterLabel.WasNew;
+                int best = -1;
+                float bestCost = float.PositiveInfinity, bestLift = 0f;
+                Rect bestRect = default;
+                for (int c = 0; c < n; c++)
                 {
-                    bool moved = false;
-                    for (int k = 0; k < placed.Count; k++)
+                    var (side, small) = Candidate(c);
+                    if (side != 0f && maxSide <= 0f) continue;
+                    if (small && crowdScale >= 0.999f) continue;
+                    float s = small ? crowdScale : 1f;
+                    float dx = side * maxSide * w;
+                    float baseCost = Mathf.Abs(dx) * SideCost + (small ? ShrinkCost * h : 0f);
+                    float bonus = c == prev ? StayBonus * h : 0f;
+                    if (baseCost - bonus >= bestCost) continue;
+                    var cr = new Rect(r.center.x - 0.5f * w * s + dx, r.y, w * s, h * s);
+                    float clear = gap + (fresh || c == prev ? 0f : ShowAgainMargin);
+                    if (!Lift(cr, clear, maxLift * h * s, placed, out float lift)) continue;
+                    float cost = baseCost + lift - bonus;
+                    if (cost < bestCost)
                     {
-                        var p = placed[k];
-                        float yMin = r.yMin + shift, yMax = r.yMax + shift;
-                        bool overlaps = r.xMin < p.xMax + gap + margin && r.xMax > p.xMin - gap - margin
-                                        && yMin < p.yMax + gap + margin && yMax > p.yMin - gap - margin;
-                        if (!overlaps) continue;
-                        shift = p.yMax + gap + margin - r.yMin;
-                        moved = true;
-                    }
-                    if (!moved) break;
-                    if (shift > limit + 1e-3f)
-                    {
-                        blocked = true;
-                        break;
+                        bestCost = cost;
+                        best = c;
+                        bestLift = lift;
+                        bestRect = cr;
                     }
                 }
-                if (blocked)
+                if (best < 0)
                 {
-                    shifts.Add(0f);
-                    hidden.Add(true);
+                    result.Add(new DeclutterPlacement { Candidate = -1, Scale = 1f, MarkerCandidate = -1 });
                     continue;
                 }
-                shifts.Add(shift);
-                hidden.Add(false);
-                placed.Add(new Rect(r.x, r.y + shift, r.width, r.height));
+                var (bs, bsmall) = Candidate(best);
+                bestRect.y += bestLift;
+                placed.Add(bestRect);
+                result.Add(new DeclutterPlacement
+                {
+                    Candidate = best,
+                    Offset = new Vector2(bs * maxSide * w, bestLift),
+                    Scale = bsmall ? crowdScale : 1f,
+                    MarkerCandidate = -1,
+                });
+            }
+
+            // Markers for the hidden ones, where there is room for them, after every label has its place: on the spot
+            // (lifted if need be), else just beside where the label would be (the end of the label in front of it).
+            for (int i = 0; i < labels.Count; i++)
+            {
+                var p = result[i];
+                var item = labels[i];
+                if (!p.Hidden || item.MarkerSize.x <= 0f || item.MarkerSize.y <= 0f) continue;
+                var r = item.Rect;
+                var size = item.MarkerSize;
+                int prev = item.MarkerPrevious;
+                for (int t = -1; t < 3; t++)
+                {
+                    int c = t < 0 ? prev : t;
+                    if (c < 0 || (t >= 0 && c == prev)) continue;
+                    float clear = gap + (c == prev ? 0f : ShowAgainMargin);
+                    float dx = 0f, lift = 0f;
+                    var m = new Rect(r.center.x - 0.5f * size.x, r.y, size.x, size.y);
+                    if (c == 0)
+                    {
+                        if (!Lift(m, clear, maxLift * r.height, placed, out lift)) continue;
+                    }
+                    else
+                    {
+                        // Beside: from the label's own end outwards, past whatever label is in the way, not too far.
+                        float dir = c == 1 ? 1f : -1f;
+                        float start = dir * (0.5f * (r.width + size.x) + gap);
+                        if (!Slide(m, start, dir, clear, 0.5f * r.width, placed, out dx)) continue;
+                    }
+                    m.x += dx;
+                    m.y += lift;
+                    placed.Add(m);
+                    p.Marker = true;
+                    p.MarkerCandidate = c;
+                    p.MarkerOffset = new Vector2(dx, lift);
+                    result[i] = p;
+                    break;
+                }
             }
         }
 
-        /// <summary>Convenience for tests: <see cref="Resolve(IReadOnlyList{Rect}, IReadOnlyList{bool}, float, List{float}, List{bool}, List{Rect}, float)"/> into new lists.</summary>
-        public static (List<float> Shifts, List<bool> Hidden) Resolve(IReadOnlyList<Rect> nearestFirst, float maxNudge, IReadOnlyList<bool> wasHidden = null)
+        /// <summary>
+        /// The least upward shift that keeps <paramref name="r"/> <paramref name="clear"/> pixels clear of every
+        /// placed rectangle; false if it is more than <paramref name="limit"/>.
+        /// </summary>
+        static bool Lift(Rect r, float clear, float limit, List<Rect> placed, out float shift)
         {
-            var shifts = new List<float>();
-            var hidden = new List<bool>();
-            Resolve(nearestFirst, wasHidden, maxNudge, shifts, hidden, new List<Rect>());
-            return (shifts, hidden);
+            shift = 0f;
+            // Each pass lifts the rectangle above one blocker; at most one pass per placed rectangle.
+            for (int pass = 0; pass <= placed.Count; pass++)
+            {
+                bool moved = false;
+                for (int k = 0; k < placed.Count; k++)
+                {
+                    var p = placed[k];
+                    float yMin = r.yMin + shift, yMax = r.yMax + shift;
+                    bool overlaps = r.xMin < p.xMax + clear && r.xMax > p.xMin - clear
+                                    && yMin < p.yMax + clear && yMax > p.yMin - clear;
+                    if (!overlaps) continue;
+                    shift = p.yMax + clear - r.yMin;
+                    moved = true;
+                    if (shift > limit + 1e-3f) return false;
+                }
+                if (!moved) return true;
+            }
+            return shift <= limit + 1e-3f;
+        }
+
+        /// <summary>
+        /// The sideways shift, from <paramref name="start"/> on in direction <paramref name="dir"/> (1 right, -1
+        /// left), that keeps <paramref name="r"/> clear of every placed rectangle; false if it goes more than
+        /// <paramref name="limit"/> past the start.
+        /// </summary>
+        static bool Slide(Rect r, float start, float dir, float clear, float limit, List<Rect> placed, out float shift)
+        {
+            shift = start;
+            for (int pass = 0; pass <= placed.Count; pass++)
+            {
+                bool moved = false;
+                for (int k = 0; k < placed.Count; k++)
+                {
+                    var p = placed[k];
+                    float xMin = r.xMin + shift, xMax = r.xMax + shift;
+                    bool overlaps = xMin < p.xMax + clear && xMax > p.xMin - clear
+                                    && r.yMin < p.yMax + clear && r.yMax > p.yMin - clear;
+                    if (!overlaps) continue;
+                    shift = dir > 0f ? p.xMax + clear - r.xMin : p.xMin - clear - r.xMax;
+                    moved = true;
+                    if (Mathf.Abs(shift - start) > limit + 1e-3f) return false;
+                }
+                if (!moved) return true;
+            }
+            return Mathf.Abs(shift - start) <= limit + 1e-3f;
+        }
+
+        /// <summary>Convenience for tests: <see cref="Resolve(IReadOnlyList{DeclutterLabel}, float, float, float, List{DeclutterPlacement}, List{Rect}, float)"/> into a new list.</summary>
+        public static List<DeclutterPlacement> Resolve(IReadOnlyList<DeclutterLabel> labels, float maxLift, float maxSide = 0f, float crowdScale = 1f)
+        {
+            var result = new List<DeclutterPlacement>();
+            Resolve(labels, maxLift, maxSide, crowdScale, result, new List<Rect>());
+            return result;
         }
     }
 
@@ -191,9 +440,11 @@ namespace Tinyverse.World
     /// facing the camera, sized in screen terms (never smaller than <see cref="FloatingTextSettings.MinScreenFraction"/>
     /// of the screen until <see cref="FloatingTextSettings.MaxWorldScale"/>) and faded by distance. The font is
     /// rasterised near the size it shows at, so small far text stays crisp instead of shimmering. Labels that would
-    /// overlap on screen are sorted out by <see cref="FloatingTextDeclutter"/>, the nearest winning, with the changes
-    /// eased so nothing jumps. One component updates every label in a single LateUpdate, with no allocation per
-    /// frame; a label beyond <see cref="FloatingTextSettings.FadeEnd"/> is deactivated and costs one distance check.
+    /// overlap on screen are sorted out by <see cref="FloatingTextDeclutter"/>: the label under the pointer, that of
+    /// the hovered object and that of the object in front of the viewer first, then nearest first; the others move
+    /// up or aside, shrink a little, or make way and leave a small marker. The changes are eased so nothing jumps.
+    /// One component updates every label in a single LateUpdate, with no allocation per frame; a label beyond
+    /// <see cref="FloatingTextSettings.FadeEnd"/> is deactivated and costs one distance check.
     /// Created by <see cref="ObjectRegistry"/> when the first text appears.
     /// </summary>
     [DefaultExecutionOrder(200)]
@@ -213,13 +464,23 @@ namespace Tinyverse.World
         // The plate around the text, in label-local units (one line is BaseLineHeight high).
         const float PadX = 0.07f, PadY = 0.025f, CornerRadius = 0.05f;
 
+        /// <summary>The marker shown for a hidden label.</summary>
+        public const string MarkerText = "…";
+
+        // The marker's size relative to the label's, and its plate's padding.
+        const float MarkerScale = 0.8f, MarkerPadX = 0.035f, MarkerPadY = 0.02f;
+
+        /// <summary>How near the pointer must come to a marker to bring its label forward, pixels.</summary>
+        public const float PointerReach = 8f;
+
         /// <summary>Resource path of the plate's material.</summary>
         public const string BackingResourcePath = PrimMaterials.ResourceFolder + "TextBacking";
 
-        /// <summary>How quickly nudges and declutter fades follow their targets (1/s).</summary>
+        /// <summary>How quickly moves and declutter fades follow their targets (1/s).</summary>
         const float EaseRate = 10f;
 
         static readonly Color TextColor = Color.white;
+        static readonly Color MarkerColor = new Color(1f, 1f, 1f, 0.85f);
         static readonly Color OutlineColor = new Color(0.05f, 0.06f, 0.09f, 0.9f);
         static readonly Color BackingColor = new Color(0.04f, 0.05f, 0.08f, 1f);
         static readonly Vector2[] OutlineOffsets =
@@ -239,13 +500,14 @@ namespace Tinyverse.World
         readonly List<FloatingTextLabel> labels = new List<FloatingTextLabel>();
         readonly Dictionary<ulong, FloatingTextLabel> byId = new Dictionary<ulong, FloatingTextLabel>();
         readonly List<FloatingTextLabel> shown = new List<FloatingTextLabel>();
-        readonly List<Rect> rects = new List<Rect>();
-        readonly List<bool> wasHidden = new List<bool>();
-        readonly List<float> shifts = new List<float>();
-        readonly List<bool> hidden = new List<bool>();
+        readonly List<DeclutterLabel> items = new List<DeclutterLabel>();
+        readonly List<DeclutterPlacement> placements = new List<DeclutterPlacement>();
         readonly List<Rect> placed = new List<Rect>();
-        // Insertion sort, nearest first: no allocation (List.Sort with a comparer allocates a delegate), and the
-        // order barely changes from one frame to the next, so it is close to linear.
+        ulong hovered, focus, pointed;
+
+        // Insertion sort, the ones that matter first and then nearest first: no allocation (List.Sort with a
+        // comparer allocates a delegate), and the order barely changes from one frame to the next, so it is close
+        // to linear.
         static void SortByDepth(List<FloatingTextLabel> list)
         {
             for (int i = 1; i < list.Count; i++)
@@ -261,12 +523,22 @@ namespace Tinyverse.World
             }
         }
 
-        static bool Before(FloatingTextLabel a, FloatingTextLabel b) => a.Depth < b.Depth || (a.Depth == b.Depth && a.Id < b.Id);
+        static bool Before(FloatingTextLabel a, FloatingTextLabel b) =>
+            a.Rank != b.Rank ? a.Rank < b.Rank : a.Depth < b.Depth || (a.Depth == b.Depth && a.Id < b.Id);
 
         /// <summary>Sizing and fading; shared with the registry.</summary>
         public FloatingTextSettings Settings { get; set; } = new FloatingTextSettings();
 
         public int Count => labels.Count;
+
+        /// <summary>The object whose label is drawn first because it is in front of the viewer, or 0.</summary>
+        public ulong FocusId => focus;
+
+        /// <summary>The object whose label is drawn first because the pointer is on it (or on its marker), or 0.</summary>
+        public ulong PointerId => pointed;
+
+        /// <summary>The hovered object (its label is drawn first), or 0.</summary>
+        public ulong HoveredId => hovered;
 
         internal static Font BuiltinFont
         {
@@ -308,6 +580,13 @@ namespace Tinyverse.World
         }
 
         public bool TryGet(ulong id, out FloatingTextLabel label) => byId.TryGetValue(id, out label);
+
+        /// <summary>Marks the object under the pointer (touchable or a seat); its label is drawn first.</summary>
+        internal void SetHovered(ulong id, bool on)
+        {
+            if (on) hovered = id;
+            else if (hovered == id) hovered = 0;
+        }
 
         /// <summary>Shows, changes or (for null or empty text) removes an object's label.</summary>
         internal void Set(ulong id, Transform target, PrimShape shape, string text)
@@ -360,13 +639,21 @@ namespace Tinyverse.World
                 moved.Index = l.Index;
             }
             labels.RemoveAt(last);
+            if (focus == id) focus = 0;
+            if (pointed == id) pointed = 0;
             ObjectRegistry.DestroyObject(l.BackingMesh);
+            ObjectRegistry.DestroyObject(l.MarkerMesh);
+            ObjectRegistry.DestroyObject(l.MarkerGo);
             ObjectRegistry.DestroyObject(l.Go);
         }
 
         void OnDestroy()
         {
-            foreach (var l in labels) ObjectRegistry.DestroyObject(l.BackingMesh);
+            foreach (var l in labels)
+            {
+                ObjectRegistry.DestroyObject(l.BackingMesh);
+                ObjectRegistry.DestroyObject(l.MarkerMesh);
+            }
         }
 
         Camera ViewCamera => Settings.Camera != null ? Settings.Camera : Camera.main;
@@ -383,10 +670,11 @@ namespace Tinyverse.World
         /// </summary>
         public void Refresh(Camera cam) => Refresh(cam, float.PositiveInfinity);
 
-        /// <summary>Places, turns, sizes and fades every label; nudges and declutter fades move <paramref name="dt"/> seconds on.</summary>
+        /// <summary>Places, turns, sizes and fades every label; moves and declutter fades go <paramref name="dt"/> seconds on.</summary>
         public void Refresh(Camera cam, float dt)
         {
             if (cam == null) return;
+            var s = Settings;
             // Room for every label up front: the scratch lists never grow (and allocate) mid-walk.
             if (shown.Capacity < labels.Count) ReserveScratch(labels.Count);
             shown.Clear();
@@ -403,50 +691,148 @@ namespace Tinyverse.World
                 else
                 {
                     l.WasShown = false;
-                    l.ShiftPixels = 0f;
+                    l.Offset = Vector2.zero;
+                    l.CrowdScale = 1f;
+                    l.Candidate = DeclutterLabel.WasNew;
                     if (l.Active) ApplyAlpha(l, l.DistanceAlpha * l.Declutter);
+                    HideMarker(l);
                 }
             }
 
-            // Nearest first: a near label stays where it is, farther ones make way.
+            // The ones that matter first (the pointer's, the hovered object's, the one in front of the viewer), then
+            // nearest first: a label placed earlier stays where it is, later ones make way.
+            ChooseFocus(cam);
+            ChoosePointed();
+            foreach (var l in shown)
+                l.Rank = l.Id == pointed ? 0 : l.Id == hovered ? 1 : l.Id == focus ? 2 : 3;
             SortByDepth(shown);
-            rects.Clear();
-            wasHidden.Clear();
+            items.Clear();
             foreach (var l in shown)
             {
-                rects.Add(l.ScreenRect);
-                wasHidden.Add(l.WasShown && l.TargetHidden);
+                int previous = !l.WasShown ? DeclutterLabel.WasNew : l.TargetHidden ? DeclutterLabel.WasHidden : l.Candidate;
+                var marker = s.HiddenMarkers ? MarkerSize(l, cam) : Vector2.zero;
+                items.Add(new DeclutterLabel(l.ScreenRect, previous, marker, l.MarkerTarget && l.WasShown ? l.MarkerCandidate : -1));
             }
-            FloatingTextDeclutter.Resolve(rects, wasHidden, Settings.MaxNudge, shifts, hidden, placed);
+            FloatingTextDeclutter.Resolve(items, s.MaxNudge, s.MaxSideways, s.CrowdedScale, placements, placed);
 
             float k = float.IsPositiveInfinity(dt) ? 1f : 1f - Mathf.Exp(-EaseRate * Mathf.Max(0f, dt));
-            var camUp = cam.transform.up;
+            cam.transform.GetPositionAndRotation(out _, out var camRot);
+            var camUp = camRot * Vector3.up;
+            var camRight = camRot * Vector3.right;
             for (int i = 0; i < shown.Count; i++)
             {
                 var l = shown[i];
-                l.TargetHidden = hidden[i];
-                l.TargetShift = shifts[i];
+                var p = placements[i];
+                l.TargetHidden = p.Hidden;
+                l.Candidate = p.Hidden ? DeclutterLabel.WasHidden : p.Candidate;
+                if (!p.Hidden)
+                {
+                    // A hidden label fades out where it was; a shown one goes to its place.
+                    l.TargetOffset = p.Offset;
+                    l.TargetScale = p.Scale;
+                }
                 // A label that just appeared takes its place at once; one already shown glides.
                 float kk = l.WasShown ? k : 1f;
-                l.ShiftPixels = Mathf.Lerp(l.ShiftPixels, l.TargetShift, kk);
+                l.Offset = Vector2.Lerp(l.Offset, l.TargetOffset, kk);
+                l.CrowdScale = Mathf.Lerp(l.CrowdScale, l.TargetScale, kk);
                 l.Declutter = Mathf.Lerp(l.Declutter, l.TargetHidden ? 0f : 1f, kk);
                 if (l.Declutter < 0.01f) l.Declutter = 0f;
                 else if (l.Declutter > 0.99f) l.Declutter = 1f;
-                l.WasShown = true;
-                if (l.ShiftPixels > 0.01f) l.Tf.position += camUp * (l.ShiftPixels * WorldPerPixel(cam, l.Depth));
+                float wpp = WorldPerPixel(cam, l.Depth);
+                if (l.Offset.sqrMagnitude > 1e-4f) l.Tf.position += (camRight * l.Offset.x + camUp * l.Offset.y) * wpp;
+                if (Mathf.Abs(l.CrowdScale - 1f) > 1e-4f) l.Tf.localScale = Vector3.one * (l.Scale * l.CrowdScale);
+                var r = l.ScreenRect;
+                float sw = r.width * l.CrowdScale, sh = r.height * l.CrowdScale;
+                l.PlacedRect = new Rect(r.center.x - 0.5f * sw + l.Offset.x, r.y + l.Offset.y, sw, sh);
                 ApplyAlpha(l, l.DistanceAlpha * l.Declutter);
+
+                // The marker: in when the label is hidden and there is room for it, out as the label comes back.
+                bool markerOn = p.Hidden && p.Marker;
+                l.MarkerTarget = markerOn;
+                if (markerOn)
+                {
+                    // A marker that just appeared (or changed sides) takes its place at once; one that stays glides.
+                    bool glide = l.WasShown && l.MarkerVisibility > 0f && l.MarkerCandidate == p.MarkerCandidate;
+                    l.MarkerOffset = glide ? Vector2.Lerp(l.MarkerOffset, p.MarkerOffset, k) : p.MarkerOffset;
+                    l.MarkerCandidate = p.MarkerCandidate;
+                }
+                l.MarkerVisibility = Mathf.Lerp(l.MarkerVisibility, markerOn ? 1f : 0f, kk);
+                if (l.MarkerVisibility < 0.01f) l.MarkerVisibility = 0f;
+                else if (l.MarkerVisibility > 0.99f) l.MarkerVisibility = 1f;
+                PlaceMarker(l, cam, camRot, camUp, wpp);
+                l.WasShown = true;
             }
         }
+
+        // The object nearest the viewer's position in front of it (within FocusRadius, level distance), kept while
+        // another is not clearly nearer.
+        void ChooseFocus(Camera cam)
+        {
+            var at = Settings.FocusPosition;
+            if (!at.HasValue)
+            {
+                focus = 0;
+                return;
+            }
+            var fwd = cam.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
+            fwd.Normalize();
+            float radius = Settings.FocusRadius;
+            ulong best = 0;
+            float bestD = float.PositiveInfinity, currentD = float.PositiveInfinity;
+            foreach (var l in shown)
+            {
+                var v = l.Target.position - at.Value;
+                v.y = 0f;
+                float d = v.magnitude;
+                if (d > radius) continue;
+                if (d > 0.15f && Vector3.Dot(v, fwd) < 0.5f * d) continue; // within 60 degrees of straight ahead
+                if (l.Id == focus) currentD = d;
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = l.Id;
+                }
+            }
+            if (focus != 0 && !float.IsPositiveInfinity(currentD) && currentD <= bestD * 1.25f + 0.05f) return;
+            focus = best;
+        }
+
+        // The label the pointer is on: kept while the pointer stays on it; taken when the pointer is on a marker.
+        void ChoosePointed()
+        {
+            var at = Settings.Pointer;
+            if (!at.HasValue)
+            {
+                pointed = 0;
+                return;
+            }
+            var p = at.Value;
+            if (pointed != 0 && byId.TryGetValue(pointed, out var cur) && cur.Active && cur.WasShown
+                && (Inside(cur.PlacedRect, p, PointerReach) || Inside(cur.MarkerRect, p, PointerReach)))
+                return;
+            pointed = 0;
+            foreach (var l in shown)
+            {
+                if (l.MarkerVisibility > 0.5f && Inside(l.MarkerRect, p, PointerReach))
+                {
+                    pointed = l.Id;
+                    return;
+                }
+            }
+        }
+
+        static bool Inside(Rect r, Vector2 p, float margin) =>
+            p.x >= r.xMin - margin && p.x <= r.xMax + margin && p.y >= r.yMin - margin && p.y <= r.yMax + margin;
 
         void ReserveScratch(int n)
         {
             n = Mathf.Max(n, 2 * shown.Capacity);
             shown.Capacity = n;
-            rects.Capacity = n;
-            wasHidden.Capacity = n;
-            shifts.Capacity = n;
-            hidden.Capacity = n;
-            placed.Capacity = n;
+            items.Capacity = n;
+            placements.Capacity = n;
+            placed.Capacity = 2 * n;
         }
 
         static float WorldPerPixel(Camera cam, float depth) => cam.orthographic
@@ -462,7 +848,46 @@ namespace Tinyverse.World
             var b = l.Box;
             float w = 2f * b.z * ppl, h = 2f * b.w * ppl;
             l.ScreenRect = new Rect(sp.x + (b.x - b.z) * ppl, sp.y + (b.y - b.w) * ppl, w, h);
+            l.AnchorScreen = new Vector2(sp.x, sp.y);
             return sp.x + w > 0f && sp.x - w < cam.pixelWidth && sp.y + h > 0f && sp.y - h < cam.pixelHeight;
+        }
+
+        // The marker's size on screen, pixels.
+        Vector2 MarkerSize(FloatingTextLabel l, Camera cam)
+        {
+            if (float.IsNaN(l.MarkerBox.x)) FitMarker(l);
+            float ppl = l.Scale * MarkerScale / WorldPerPixel(cam, l.Depth);
+            return new Vector2(2f * l.MarkerBox.z * ppl, 2f * l.MarkerBox.w * ppl);
+        }
+
+        void PlaceMarker(FloatingTextLabel l, Camera cam, Quaternion camRot, Vector3 camUp, float wpp)
+        {
+            float a = l.DistanceAlpha * l.MarkerVisibility;
+            if (a <= 0.001f)
+            {
+                HideMarker(l);
+                return;
+            }
+            if (!l.MarkerGo.activeSelf) l.MarkerGo.SetActive(true);
+            FitMarker(l); // the dots' real bounds once the text mesh exists (an estimate before)
+            // The label's foot (Tf was moved by the label's offset: go back to its object), lifted as the marker needs.
+            var foot = l.Tf.position - (cam.transform.right * l.Offset.x + camUp * l.Offset.y) * wpp;
+            float scale = l.Scale * MarkerScale;
+            l.MarkerTf.SetPositionAndRotation(foot + (cam.transform.right * l.MarkerOffset.x + camUp * l.MarkerOffset.y) * wpp, camRot);
+            l.MarkerTf.localScale = new Vector3(scale, scale, scale);
+            float ppl = scale / wpp;
+            var b = l.MarkerBox;
+            l.MarkerRect = new Rect(l.AnchorScreen.x + l.MarkerOffset.x + (b.x - b.z) * ppl, l.AnchorScreen.y + l.MarkerOffset.y + (b.y - b.w) * ppl, 2f * b.z * ppl, 2f * b.w * ppl);
+            ApplyMarkerAlpha(l, a);
+        }
+
+        static void HideMarker(FloatingTextLabel l)
+        {
+            l.MarkerVisibility = 0f;
+            l.MarkerTarget = false;
+            l.MarkerCandidate = -1;
+            if (l.MarkerGo != null && l.MarkerGo.activeSelf) l.MarkerGo.SetActive(false);
+            l.MarkerApplied = -1f;
         }
 
         void RefreshOne(FloatingTextLabel l, Camera cam)
@@ -499,6 +924,7 @@ namespace Tinyverse.World
             l.Depth = depth;
             l.DistanceAlpha = a;
             float scale = cam.orthographic ? 1f : ScaleFor(depth, cam.fieldOfView, s.MinScreenFraction, s.MaxScreenFraction, s.MaxWorldScale);
+            l.Scale = scale;
             l.Tf.SetPositionAndRotation(anchor, camRot);
             l.Tf.localScale = new Vector3(scale, scale, scale);
             SetFontBucket(l, scale * BaseLineHeight / WorldPerPixel(cam, depth));
@@ -520,7 +946,10 @@ namespace Tinyverse.World
             if (!active)
             {
                 l.WasShown = false;
-                l.ShiftPixels = 0f;
+                l.Offset = Vector2.zero;
+                l.CrowdScale = 1f;
+                l.Candidate = DeclutterLabel.WasNew;
+                HideMarker(l);
             }
         }
 
@@ -557,7 +986,21 @@ namespace Tinyverse.World
         // Fits the plate to the text: the text mesh's bounds once it has been built, an estimate until then.
         void UpdateBox(FloatingTextLabel l)
         {
-            var b = l.MainRenderer.localBounds;
+            if (!FitPlate(l.MainRenderer, l.Value, l.BackingMesh, PadX, PadY, ref l.Box)) return;
+            SetQuadColor(l.BackingMesh, Mathf.Max(0f, l.AppliedAlpha));
+        }
+
+        // The marker's plate, from the dots' bounds.
+        void FitMarker(FloatingTextLabel l)
+        {
+            if (FitPlate(l.MarkerTextRenderer, MarkerText, l.MarkerMesh, MarkerPadX, MarkerPadY, ref l.MarkerBox))
+                SetQuadColor(l.MarkerMesh, Mathf.Max(0f, l.MarkerApplied));
+        }
+
+        // Sizes a rounded plate around a text; false if it is the same as before.
+        static bool FitPlate(MeshRenderer text, string value, Mesh mesh, float padX, float padY, ref Vector4 current)
+        {
+            var b = text.localBounds;
             float w, h, cx, cy;
             if (b.size.x > 1e-4f && b.size.y > 1e-4f)
             {
@@ -568,13 +1011,13 @@ namespace Tinyverse.World
             }
             else
             {
-                EstimateTextSize(l.Value, out w, out h);
+                EstimateTextSize(value, out w, out h);
                 cx = 0f;
                 cy = 0.5f * h;
             }
-            var box = new Vector4(cx, cy + PadY, 0.5f * w + PadX, 0.5f * h + PadY);
-            if ((box - l.Box).sqrMagnitude < 1e-8f && l.BackingMesh.vertexCount == 4) return;
-            l.Box = box;
+            var box = new Vector4(cx, cy + padY, 0.5f * w + padX, 0.5f * h + padY);
+            if ((box - current).sqrMagnitude < 1e-8f && mesh.vertexCount == 4) return false;
+            current = box;
             float r = Mathf.Min(CornerRadius, Mathf.Min(box.z, box.w));
             for (int i = 0; i < 4; i++)
             {
@@ -584,14 +1027,13 @@ namespace Tinyverse.World
                 quadLocal[i] = local;
                 quadBox[i] = new Vector4(box.z, box.w, r, 0f);
             }
-            var m = l.BackingMesh;
-            m.Clear();
-            m.SetVertices(quadVerts);
-            m.SetUVs(0, quadLocal);
-            m.SetUVs(1, quadBox);
-            SetQuadColor(l, Mathf.Max(0f, l.AppliedAlpha));
-            m.SetTriangles(quadTris, 0, false);
-            m.RecalculateBounds();
+            mesh.Clear();
+            mesh.SetVertices(quadVerts);
+            mesh.SetUVs(0, quadLocal);
+            mesh.SetUVs(1, quadBox);
+            mesh.SetTriangles(quadTris, 0, false);
+            mesh.RecalculateBounds();
+            return true;
         }
 
         static void EstimateTextSize(string text, out float width, out float height)
@@ -615,13 +1057,13 @@ namespace Tinyverse.World
             height = BaseLineHeight * 0.9f * lines;
         }
 
-        void SetQuadColor(FloatingTextLabel l, float a)
+        void SetQuadColor(Mesh mesh, float a)
         {
             var c = BackingColor;
             c.a = Mathf.Clamp01(Settings.BackingOpacity * a);
             Color32 c32 = c;
             for (int i = 0; i < 4; i++) quadColors[i] = c32;
-            if (l.BackingMesh.vertexCount == 4) l.BackingMesh.SetColors(quadColors);
+            if (mesh.vertexCount == 4) mesh.SetColors(quadColors);
         }
 
         void ApplyAlpha(FloatingTextLabel l, float a)
@@ -635,9 +1077,19 @@ namespace Tinyverse.World
             var o = OutlineColor;
             o.a *= a;
             foreach (var t in l.Outline) t.color = o;
-            SetQuadColor(l, a);
+            SetQuadColor(l.BackingMesh, a);
             bool visible = a > 0.001f;
             if (l.BackingRenderer.enabled != visible) l.BackingRenderer.enabled = visible;
+        }
+
+        void ApplyMarkerAlpha(FloatingTextLabel l, float a)
+        {
+            if (Mathf.Abs(a - l.MarkerApplied) < 0.02f && !(a >= 1f && l.MarkerApplied < 1f)) return;
+            l.MarkerApplied = a;
+            var c = MarkerColor;
+            c.a *= a;
+            l.MarkerText.color = c;
+            SetQuadColor(l.MarkerMesh, a);
         }
 
         /// <summary>
@@ -687,6 +1139,24 @@ namespace Tinyverse.World
             l.MainRenderer = l.Main.GetComponent<MeshRenderer>();
             l.FontBucket = FontSize;
             l.Box = new Vector4(float.NaN, 0f, 0f, 0f);
+
+            // The marker: a small plate with an ellipsis, made now so that hiding a label never allocates.
+            l.MarkerGo = new GameObject("Marker " + id);
+            l.MarkerTf = l.MarkerGo.transform;
+            l.MarkerTf.SetParent(transform, false);
+            var mplate = new GameObject("Backing");
+            mplate.transform.SetParent(l.MarkerTf, false);
+            l.MarkerMesh = new Mesh { name = "FloatingTextMarker" };
+            mplate.AddComponent<MeshFilter>().sharedMesh = l.MarkerMesh;
+            l.MarkerBacking = mplate.AddComponent<MeshRenderer>();
+            l.MarkerBacking.sharedMaterial = BackingMaterial;
+            NoLighting(l.MarkerBacking);
+            l.MarkerText = MakeText(l.MarkerTf, "Text", new Vector3(0f, MarkerPadY, 0f), MarkerColor);
+            l.MarkerText.fontSize = 32;
+            l.MarkerText.characterSize = CharacterSize * FontSize / 32f;
+            l.MarkerText.text = MarkerText;
+            l.MarkerTextRenderer = l.MarkerText.GetComponent<MeshRenderer>();
+            l.MarkerGo.SetActive(false);
             return l;
         }
 

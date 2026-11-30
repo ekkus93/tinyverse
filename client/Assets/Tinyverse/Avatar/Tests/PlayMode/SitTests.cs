@@ -176,6 +176,80 @@ namespace Tinyverse.Avatars.Tests
             }
         }
 
+        /// <summary>Knee and ankle of the left leg, relative to the left hip joint, for a figure facing +Z.</summary>
+        private static (Vector3 knee, Vector3 ankle) LeftLeg(HumanFigure f)
+        {
+            var a = f.Animator;
+            var hip = a.GetBoneTransform(HumanBodyBones.LeftUpperLeg).position;
+            return (a.GetBoneTransform(HumanBodyBones.LeftLowerLeg).position - hip, a.GetBoneTransform(HumanBodyBones.LeftFoot).position - hip);
+        }
+
+        [Test]
+        public void OnALowSeatTheFeetSlideForwardInsteadOfTheKneesComingUp()
+        {
+            scene.Ground();
+            try
+            {
+                foreach (var preset in AllPresets())
+                {
+                    string who = $"{preset.Style} {preset.Id}";
+                    var legs = new Dictionary<(float, bool), (Vector3 knee, Vector3 ankle)>();
+                    foreach (float h in new[] { 0.3f, 0.45f })
+                    {
+                        var seat = new Vector3(2f, h, -1f);
+                        var box = scene.Box(new Vector3(seat.x, h * 0.5f, seat.z), new Vector3(0.45f, h, 0.45f), "Seat");
+                        foreach (bool slide in new[] { false, true })
+                        {
+                            HumanFigure.LowSeatSlideEnabled = slide;
+                            var f = SeatedFigure(preset, seat, 0f);
+                            legs[(h, slide)] = LeftLeg(f);
+                            Object.DestroyImmediate(f.transform.parent.gameObject);
+                        }
+                        Object.DestroyImmediate(box);
+                    }
+                    HumanFigure.LowSeatSlideEnabled = true;
+                    var (knee, ankle) = legs[(0.3f, true)];
+                    var (oldKnee, oldAnkle) = legs[(0.3f, false)];
+                    Debug.Log($"[SitTests] {who} on 0.3 m: knee {knee.y * 100f:0.0} cm above the hip (raised straight up: {oldKnee.y * 100f:0.0}), " +
+                              $"ankle {(ankle.z - knee.z) * 100f:0.0} cm ahead of the knee (was {(oldAnkle.z - oldKnee.z) * 100f:0.0})");
+                    Assert.That(knee.y, Is.LessThan(oldKnee.y - 0.02f), $"{who}: the knee stays lower than when the foot is just raised");
+                    Assert.That(knee.y, Is.LessThan(0.09f), $"{who}: the knee well below the chest");
+                    Assert.That(ankle.z - knee.z, Is.GreaterThan(oldAnkle.z - oldKnee.z + 0.05f), $"{who}: the shin slopes forward, the foot out in front");
+                    Assert.That(ankle.z, Is.LessThan(0.9f), $"{who}: but not stretched out flat");
+                    // From 0.45 m the pose is as it was.
+                    var (k45, a45) = legs[(0.45f, true)];
+                    var (ok45, oa45) = legs[(0.45f, false)];
+                    Assert.That(Vector3.Distance(k45, ok45), Is.LessThan(0.002f), $"{who}: a chair-height seat unchanged (knee)");
+                    Assert.That(Vector3.Distance(a45, oa45), Is.LessThan(0.002f), $"{who}: a chair-height seat unchanged (foot)");
+                }
+            }
+            finally
+            {
+                HumanFigure.LowSeatSlideEnabled = true;
+            }
+        }
+
+        [Test]
+        public void LowSeatSlideGrowsSmoothlyAsTheSeatGetsLower()
+        {
+            // A leg like the clip's: thigh level 0.45 m forward, shin straight down 0.45 m.
+            var hip = new Vector3(0f, 0.5f, 0f);
+            var knee = new Vector3(0f, 0.5f, 0.45f);
+            var ankle = new Vector3(0f, 0.05f, 0.45f);
+            Assert.That(HumanFigure.LowSeatSlide(hip, knee, ankle, 0f), Is.EqualTo(0f));
+            Assert.That(HumanFigure.LowSeatSlide(hip, knee, ankle, HumanFigure.LowSeatKneeRise), Is.EqualTo(0f), "a little: the knee takes it");
+            float last = 0f;
+            for (float raise = 0.04f; raise <= 0.2f; raise += 0.01f)
+            {
+                float s = HumanFigure.LowSeatSlide(hip, knee, ankle, raise);
+                Assert.That(s, Is.GreaterThanOrEqualTo(last), "more as the seat gets lower");
+                Assert.That(s, Is.LessThanOrEqualTo(HumanFigure.LowSeatMaxSlide));
+                last = s;
+            }
+            Assert.That(last, Is.GreaterThan(0.15f));
+            Assert.That(HumanFigure.LowSeatKneeLift(0.15f), Is.LessThan(0.08f), "the knee comes up only a little");
+        }
+
         [UnityTest]
         public IEnumerator RemoteAvatarsSitOnTheirSeatWithTheTagOverTheSeatedHead()
         {
