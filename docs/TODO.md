@@ -327,7 +327,7 @@ SPEC 19. Each step is useful on its own and starts with the coordinator changing
 
 - [ ] **M12.A Linked objects** — objects linked into a group that is selected, moved, duplicated and deleted as a whole.
 - [x] **M12.B Inventory** — per-user items on the server; take, place, rename, delete; an inventory panel in the client; agent tools.
-- [ ] **M12.C Permissions and giving** — creator and owner on items; the copy, transfer and modify flags; giving an item to another user.
+- [x] **M12.C Permissions and giving** — creator and owner on items; the copy, transfer and modify flags; giving an item to another user.
 - [ ] **M12.D Wearing** — attachment points, fitting, worn items sent with the avatar and drawn by every client.
 - [ ] **M12.E Scripts on worn items** — worn scripts run, the per-item and per-world settings, `on_wear` and `on_take_off`.
 - [ ] **M12.F Integration** (coordinator).
