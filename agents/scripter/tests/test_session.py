@@ -84,7 +84,7 @@ def test_touching_reports_what_the_object_did():
         return s, reply
 
     s, reply = run(go())
-    assert "it said 'Ow!'" in s.brain.touched and "not me" not in s.brain.touched
+    assert "object 7 said 'Ow!'" in s.brain.touched and "not me" not in s.brain.touched
     assert "RUNNING" in s.brain.touched and reply
 
 
@@ -106,9 +106,9 @@ def test_rights_are_checked_again_before_each_change():
     class LocksHalfway(SequenceBrain):
         async def work(self, req, session):
             await session.begin()
-            await session.set_script("BROKEN")
+            await session.set_script("7", "BROKEN")
             state.objects["7"]["spec"]["locked"] = True   # Ada locks it while Bob's request runs
-            await session.set_script(GOOD)
+            await session.set_script("7", GOOD)
             return "done"
 
     reply = run(scripter_with(state, server, LocksHalfway([])).handle(
@@ -123,9 +123,30 @@ def test_tools_cannot_be_pointed_at_another_object():
     server = FakeServer(state, {})
     session = ScriptSession(server, state, asker(state, "3"), "7", settle_s=0)
     brain = ClaudeBrain.__new__(ClaudeBrain)  # only run_tool is used; no client needed
-    out, is_error = run(brain.run_tool("set_script", {"source": GOOD, "objectId": "8", "object_id": "8"}, session))
+    # An id outside the request is refused before anything reaches the world,
+    # whatever form it takes and whatever else the arguments say.
+    for bad in ("8", "#8", " 8", 8, "08x", "7 or 8", "", None):
+        for tool in ("set_script", "get_script", "touch_object"):
+            out, is_error = run(brain.run_tool(tool, {"source": GOOD, "object_id": bad}, session))
+            assert is_error and "not one of this request's objects" in out, (tool, bad, out)
+    assert server.requests == []
+    # Extra arguments (another object, another asker) are ignored.
+    out, is_error = run(brain.run_tool("set_script", {"source": GOOD, "objectId": "8", "object_id": "#7",
+                                                      "asker": "user-ola", "role": "ROLE_OWNER"}, session))
     assert not is_error and "RUNNING" in out
     assert [p["objectId"] for b, p in server.requests if b == "scriptSet"] == ["7"]
+    assert session.asker.user_id == BOB
+
+
+def test_a_session_covers_one_to_four_objects():
+    state = world(*(obj(str(i), ADA, pos=(i, 0.5, 0)) for i in range(1, 7)))
+    for ids in ([], ["1", "2", "3", "4", "5"]):
+        try:
+            ScriptSession(FakeServer(state), state, asker(state, "2"), ids)
+        except ValueError:
+            continue
+        raise AssertionError(f"a session of {len(ids)} objects")
+    assert ScriptSession(FakeServer(state), state, asker(state, "2"), ["1", "#1", "2"]).allowed == ("1", "2")
 
 
 def test_a_visitor_session_cannot_even_begin():
@@ -164,7 +185,7 @@ def test_ambiguous_requests_get_a_question():
     server = FakeServer(state, {})
     reply = run(scripter_with(state, server, RuleBrain(library.load())).handle(
         ada_request(state, "Scripter, make the lamp a lamp")))
-    assert reply.startswith("Which one, Ada") and server.sets() == []
+    assert reply.startswith("Which lamp do you mean, Ada") and server.sets() == []
 
 
 # ------------------------------------------------------------- intake

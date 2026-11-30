@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from scripter.permissions import Asker
-from scripter.session import ScriptSession, SessionError
+from scripter.session import NotAllowed, ScriptSession, SessionError
 from tvagent.connection import ServerError
 from tvagent.world import Avatar, WorldState
 
@@ -107,7 +107,7 @@ class SequenceBrain:
         await session.begin()
         for src in self.sources:
             try:
-                info = await session.set_script(src)
+                info = await session.set_script(session.object_id, src)
             except SessionError:
                 break
             if info["state"] == "SCRIPT_STATE_RUNNING":
@@ -117,10 +117,33 @@ class SequenceBrain:
         return "All fixed, it works now!"
 
 
+class PlanBrain:
+    """Follows a plan of (object id, source) sets on several objects, then
+    claims success. `between` maps a step number to something to do before
+    it (lock an object, ...). A refusal of the permission check ends it."""
+
+    def __init__(self, plan, between=None):
+        self.plan = plan
+        self.between = between or {}
+
+    async def work(self, req, session: ScriptSession) -> str | None:
+        await session.begin()
+        for i, (oid, src) in enumerate(self.plan):
+            if i in self.between:
+                self.between[i]()
+            try:
+                await session.set_script(oid, src)
+            except NotAllowed:
+                raise
+            except SessionError:
+                pass
+        return "All done, it works!"
+
+
 class CrashingBrain:
     """Sets a broken script, then fails with an exception."""
 
     async def work(self, req, session: ScriptSession) -> str | None:
         await session.begin()
-        await session.set_script("BROKEN")
+        await session.set_script(session.object_id, "BROKEN")
         raise RuntimeError("the brain fell over")

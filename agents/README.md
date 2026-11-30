@@ -221,7 +221,10 @@ skipped with a message if none is built (`cargo build` in `server/`).
 An agent that stands in the world and writes object scripts on request
 (SPEC 17). Someone says in chat what an object should do; it writes the Lua,
 installs it, checks that it runs, fixes it if not, and says in a sentence or
-two what the object now does. It never pastes code into chat.
+two what the object now does. It never pastes code into chat. One request may
+cover up to four objects that work together ("make the button open the
+door"), objects can be named by how they look ("the dark blue ball"), and
+anyone, visitors included, may just talk to it (SPEC 17.2a).
 
 ```text
 [local] Ada (person): Scripter, make the lamp a lamp
@@ -230,6 +233,12 @@ two what the object now does. It never pastes code into chat.
 [world] Scripter (agent): Sorry Vic, visitors can't change scripts in this world, so I can't do it for you either.
 [local] Bob (person): Scripter, make the gate a door
 [local] Scripter (agent): Sorry Bob, "gate" (id 6) is locked by its owner, so only they (or a world owner) can change its script.
+[local] Vic (person): Scripter, how does the lamp work?
+[local] Scripter (agent): "lamp" (id 5) has a script that reacts to touch, Vic: try touching it and see.
+[local] Ada (person): Scripter, make the button open the door
+[local] Scripter (agent): Done, Ada: touch "button" (id 7) and "door" (id 8) slides open, then closes by itself after five seconds.
+[local] Ada (person): Scripter, make the dark blue ball a lamp
+[local] Scripter (agent): Done, Ada: the sphere (id 10) is now a lamp; touch it to switch it on and off.
 ```
 
 ### Install and run
@@ -245,10 +254,16 @@ export ANTHROPIC_API_KEY=...
 ```
 
 Without an API key it starts only with `--no-llm`. It then attaches the
-example scripts of `scripts/lua/` by name ("Scripter, make this a door",
-"turn object 12 into a counter", "make the lamp a lamp") or removes a script
-("Scripter, remove the lamp's script"); anything else gets a short
-explanation:
+example scripts of `scripts/lua/` by name to one object ("Scripter, make this
+a door", "turn object 12 into a counter", "make the dark blue ball a lamp"),
+removes a script ("Scripter, remove the lamp's script"), or pairs two objects
+in one way only: "make the X open the Y" gives Y a door script that also
+opens on a message and X a button script that `send`s it `"open"` (both must
+have the same owner, as `send` requires; the two scripts are the scripter's
+own, in `scripter/lua/`). Other requests about several objects are declined
+with that explanation; talk gets one of a few canned answers (a greeting,
+what it can do, whether an object reacts to touch); anything else gets a
+short explanation:
 
 ```sh
 .venv/bin/python -m scripter --url ws://127.0.0.1:7878/ws --token-file scripter.token --no-llm
@@ -264,7 +279,7 @@ reference and the examples are its guide (one fixed, cached system prompt).
 | Option | Meaning |
 |---|---|
 | `--url`, `--ca-file`, `--token`, `--token-file`, `--name`, `--password`, `-v` | As for the greeter (`wss://` and `#sha256=` pins work the same way). |
-| `--no-llm` | Built-in example scripts only; no Claude calls, no API key. |
+| `--no-llm` | Built-in example scripts and the button-opens-door pairing only; canned small talk; no Claude calls, no API key. |
 | `--model` | Claude model id. Default `SCRIPTER_MODEL`, else `claude-opus-5-5`. |
 | `--scripts-dir`, `--reference` | Where the example scripts and the API document are (defaults above). |
 | `--queue` | Requests that may wait while one is worked on (default 3). |
@@ -287,41 +302,76 @@ the model) checks the asker against the world's own rules:
 - a world **owner** may have any object scripted;
 - a **builder** may have their own objects scripted, and unlocked objects of
   others, but not someone else's locked object;
-- a **visitor** is refused politely, before anything else happens.
+- a **visitor** asking for a change is refused politely, before anything else
+  happens. Anyone may still talk to it ("hello", "what can you do?", "how
+  does this door work?") and gets a short answer.
 
 The asker is the avatar the server says spoke the line (its avatar id, user id
 and current role), never a name in the text; lines spoken by objects are
-ignored. The check is made again right before each `scriptSet`, against the
-world as it is then, so locking an object or changing someone's role takes
-effect at once. Chat text, object names, floating text and existing scripts
-are untrusted input: the model gets them as quoted data, and its tools
-(`get_script`, `set_script`, `touch_object`, `look`) act only on the one object
-the code chose and take no object id or identity, so no wording can point
-them elsewhere. So lock objects that builders must not change, exactly as you
-would against the builders themselves.
+ignored.
+
+For each request the code works out **the set of objects** it is about (up to
+four: named, described or near, see below) and checks every one of them
+against the asker's rights; if any is not theirs to change, the whole request
+is refused and nothing is touched. The model's tools (`get_script(object_id)`,
+`set_script(object_id, source)`, `touch_object(object_id)`, `look()`) accept
+only ids in that set: any other id is refused before anything is sent to the
+world. No tool takes an identity. The check is made again right before each
+`scriptSet`, against the world as it is then, so locking an object or changing
+someone's role takes effect at once: the request stops there, and every
+object it had already changed gets its old script back. If any script of the
+request does not run at the end (it is read once more then), all objects of
+the request get their old scripts back too, in code, whatever the model said.
+
+Chat text, object names, floating text and existing scripts are untrusted
+input: the model gets them as quoted data, and no wording can widen the set or
+change the asker. Telling talk from a change request is a guess, but not a
+safeguard: talk is answered with no tools at all, and a script's source goes
+into that answer only for objects the asker may edit (as `ScriptGet` allows);
+for others the model sees only what everyone can see. So lock objects that
+builders must not change, exactly as you would against the builders
+themselves.
 
 A script runs as its object's owner, as every script does; the scripter does
 not become the owner of anything.
 
 ### How it works
 
-- **Which object**: the one the request names (by id, "object 12"; by name,
-  the longest that matches; by shape, "the ball"); failing that, the scripted
-  or named object nearest to the asker within 20 m (an unnamed one within
-  10 m). When two are about equally likely it asks which, by name and id.
+- **Which objects**: every one the request mentions, up to four: by id
+  ("object 12"); by name (the longest that matches, or the last word of a
+  longer name: "door" for "front door"); by shape ("the ball"); by
+  description, with colour, material and size words before the noun ("the
+  dark blue ball", "the glass box", "the big sign", "the red one"); or by
+  floating text ("the sign that says welcome", a quoted phrase). Colours are
+  named from the object's RGBA by ranges of hue, lightness and saturation
+  (red, orange, yellow, green, cyan, blue, purple, pink, brown, grey, white,
+  black, with "dark" and "light"); a colour near a border gets both names.
+  "Big" and "small" compare the candidates' sizes. Failing all of these,
+  "this" or "it" is the scripted or named object nearest to the asker within
+  20 m (an unnamed one within 10 m); "make this open the door" means the
+  nearest one and the door. When two objects fit one mention about equally
+  well it asks which, by name, id and looks; when none fits it says so.
   In "make this a door", "a door" says what to make, not which object.
-- **The loop**: read the current script, set a new one, read its state
+- **The loop**: read the current scripts, set new ones, read each state
   (again a moment later, since `on_start` runs on the next tick), and on
-  `FAILED` fix and retry, at most 4 scripts per request. It may touch the
-  object to try it (walking within reach first). If the result does not run,
-  its code puts back the script that was there and says so, whatever the
-  model replied.
+  `FAILED` fix and retry, at most 4 scripts per object and 8 per request.
+  It may touch an object to try it (walking within reach first); the result
+  says what all the request's objects did, so touching a button shows
+  whether the door moved. If a script does not run, its code puts back the
+  scripts that were there on every object of the request and says so,
+  whatever the model replied.
+- **Talk**: a line that does not ask for a change (a greeting, "what can you
+  do?", "how does the lamp work?") gets a one- or two-sentence answer from a
+  single model call without tools (or a canned one with `--no-llm`). With the
+  model, it may explain how a script works only to someone who may edit the
+  object; others hear what the object visibly does.
 - **Limits**: one request at a time, at most 3 waiting and one per person;
-  3 requests per person per 2 minutes; at most 10 model calls and 300,000
-  tokens per request, 16,000 output tokens per call, 3 minutes per request.
-  It paces its own `scriptSet`s below the server's rate limit and keeps one
-  in hand for restoring. Its own chat is limited to a line every two seconds
-  on average (bursts of 4).
+  3 requests per person per 2 minutes (talk included); at most 12 model calls
+  and 300,000 tokens per request, 16,000 output tokens per call (2,000 for
+  talk), 3 minutes per request. It paces its own `scriptSet`s below the
+  server's rate limit and keeps one in hand per changed object for restoring.
+  Its own chat is limited to a line every two seconds on average (bursts
+  of 4).
 - It answers chat that contains its name, on the local and the world channel,
   and replies on the same channel.
 
@@ -330,10 +380,14 @@ not become the owner of anything.
 | File | Contents |
 |---|---|
 | `scripter/permissions.py` | The asker from the chat event; the editing rules; refusals. |
-| `scripter/targets.py` | Choosing the object, or the question to ask. |
-| `scripter/session.py` | One request's work on one object: get, set, settle, touch, restore. |
-| `scripter/brains.py` | `RuleBrain` (`--no-llm`) and `ClaudeBrain` (tool-use loop with caps); reply cleaning. |
-| `scripter/library.py` | Loading the example scripts and the Lua reference. |
+| `scripter/targets.py` | Choosing the objects of a request, or the question to ask. |
+| `scripter/describe.py` | Colour, material, shape and size words for objects. |
+| `scripter/intent.py` | Telling talk from a request for a change. |
+| `scripter/talk.py` | What a talk answer may know: visible facts, and sources only for editors. |
+| `scripter/session.py` | One request's work on its objects: the allowed set, get, set, settle, touch, restore all. |
+| `scripter/brains.py` | `RuleBrain` (`--no-llm`) and `ClaudeBrain` (tool-use loop with caps, and talk); reply cleaning. |
+| `scripter/library.py` | Loading the example scripts, the pair scripts and the Lua reference. |
+| `scripter/lua/` | The scripter's own pair: a door that opens on a message, and the button that sends it. |
 | `scripter/limits.py` | Rate limit per person, the work queue, the `scriptSet` pacer. |
 | `scripter/agent.py` | Joining, chat intake, the worker, reconnecting, signals. |
 
@@ -352,12 +406,27 @@ whole requests against a fake server with fake brains: fixing and retrying,
 restoring after too many failures, after a script that fails on its first
 tick and after a brain crash, permission checked again between attempts, tools
 that cannot be pointed at another object, and chat intake.
+`tests/test_describe.py` covers colour words, picking objects by colour,
+shape, material, size and floating text, several objects in one request, and
+telling talk from a change. `tests/test_refinements.py` runs SPEC 17.2a
+requests against a fake server: the button-and-door pairing, a set with a
+locked object refused whole, a lock taken mid-request, an id outside the set,
+every object restored when one script fails (also when it fails only after
+its first tick), the four-object cap, a request by colour, and a visitor who
+gets small talk but no change.
 `tests/test_claude_offline.py` runs the Claude loop through the real
 `anthropic` SDK against a mock HTTP transport (no network, no key): the
-requests it sends, retries, code in replies, and the turn and token caps.
+requests it sends, retries, code in replies, the turn and token caps, two
+objects scripted while a third id is refused, restoring both, a lock taken
+mid-request, and talk (one call, no tools, no source for a visitor).
 `tests/test_e2e.py` runs against a real `tinyverse-server` (found as for the
 greeter): `--no-llm` as a process with two builders and a visitor (scripting
-on request, a visitor and a locked object refused, the ambiguity question),
-and a fake brain in-process whose broken script is fixed and touched, and
-whose failures are undone on the real server. Set `SCRIPTER_TRANSCRIPT=<file>`
-to keep a transcript of the first.
+on request, a visitor and a locked object refused, the ambiguity question,
+small talk for the visitor, a button whose touch really moves the door, and a
+request by colour), and a fake brain in-process whose broken script is fixed
+and touched, and whose failures are undone on the real server, for one object
+and for both objects of a request. Set `SCRIPTER_TRANSCRIPT=<file>` to keep a
+transcript of both.
+
+The Claude path has so far run only against the mock transport, never against
+the real API.

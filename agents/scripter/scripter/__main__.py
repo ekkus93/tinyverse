@@ -28,7 +28,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--password", default=os.environ.get("TINYVERSE_PASSWORD", ""),
                    help="the world's join password, when joining without a token")
     p.add_argument("--no-llm", action="store_true",
-                   help="no model: attach the built-in example scripts by name; no API key needed")
+                   help="no model: attach the built-in example scripts by name, pair a button with a door; no API key needed")
     p.add_argument("--model", default=None, help="Claude model id (default: SCRIPTER_MODEL or claude-opus-5-5)")
     p.add_argument("--scripts-dir", default=None,
                    help="folder of example .lua scripts (default: SCRIPTER_SCRIPTS_DIR or the repository's scripts/lua)")

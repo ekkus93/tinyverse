@@ -295,7 +295,7 @@ An agent that writes object scripts on request in chat (SPEC 17). Runs in parall
 
 Known flaws left after M7 to M9. No protocol change; a task that needs one stops and reports.
 
-- [ ] **M10.A Scripter refinements** — Python, owns `agents/`. SPEC 17.2a: several objects in one request, picking objects by description, small talk for everyone. Done when the tests pass, including an end-to-end run where a button opens a door, and the transcript shows each refinement.
+- [x] **M10.A Scripter refinements** — Python, owns `agents/`. SPEC 17.2a: several objects in one request, picking objects by description, small talk for everyone. Done when the tests pass, including an end-to-end run where a button opens a door, and the transcript shows each refinement.
 - [ ] **M10.B Client flaws** — C#, owns `client/`.
   - [ ] Floating text: the farther label of an overlapping pair is hidden until the viewer moves; find a way to keep crowded labels readable (or reachable)
   - [ ] The Seat checkbox in the build panel at its narrow width: confirm it shows, fix if not

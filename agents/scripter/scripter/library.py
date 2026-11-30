@@ -8,6 +8,9 @@ reads the same files the server and the docs use instead of keeping copies:
   into its `EXAMPLE_SCRIPTS`; the file name without `.lua` is the name);
 * the Lua reference: section 13 of `docs/AGENT_API.md`.
 
+Scripts that work in pairs (a button that opens a door, for `--no-llm`) are
+the scripter's own and live next to this file, in `lua/`.
+
 Both are found relative to this file (`agents/scripter/scripter/` is three
 levels below the repository root), or where `--scripts-dir` / `--reference`
 or `SCRIPTER_SCRIPTS_DIR` / `SCRIPTER_REFERENCE` say.
@@ -17,12 +20,15 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 DEFAULT_SCRIPTS_DIR = REPO / "scripts" / "lua"
 DEFAULT_REFERENCE = REPO / "docs" / "AGENT_API.md"
+#: The scripter's own scripts: a door that opens on a message, and the button
+#: that sends it (with {{DOOR_ID}} to fill in).
+PAIR_DIR = Path(__file__).resolve().parent / "lua"
 
 #: Words that pick an example in --no-llm mode, and how to use the result.
 EXAMPLES: dict[str, tuple[tuple[str, ...], str]] = {
@@ -42,6 +48,14 @@ class LibraryError(Exception):
 class Library:
     examples: dict[str, str]
     reference: str
+    #: "door_on_message", "button_opens"
+    pairs: dict[str, str] = field(default_factory=dict)
+
+    def button_for(self, door_id: str) -> str:
+        """The button script, sending "open" to the object with `door_id`."""
+        if not door_id.isdigit():
+            raise ValueError("an object id is a whole number")
+        return self.pairs["button_opens"].replace("{{DOOR_ID}}", door_id)
 
     def example_for(self, text: str) -> str | None:
         """The example a request asks for ("make this a door" -> "door"), or
@@ -94,4 +108,5 @@ def load(scripts_dir: str | None = None, reference: str | None = None) -> Librar
     examples = load_examples(sdir)
     if not ref.is_file():
         raise LibraryError(f"no Lua reference at {ref} (use --reference or SCRIPTER_REFERENCE)")
-    return Library(examples=examples, reference=extract_lua_reference(ref.read_text(encoding="utf-8")))
+    pairs = {p.stem: p.read_text(encoding="utf-8") for p in sorted(PAIR_DIR.glob("*.lua"))}
+    return Library(examples=examples, reference=extract_lua_reference(ref.read_text(encoding="utf-8")), pairs=pairs)
