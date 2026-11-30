@@ -65,6 +65,7 @@ Asset packs: https://static.makehumancommunity.org/assets/assetpacks.html, downl
 | `eyebrow001`, `eyelashes01` | eyebrows, eyelashes | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-27 |
 | `male_casualsuit06`, `female_casualsuit01` | T-shirt and jeans (split into top and trousers; shirt from the AO map, no logo) | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-27 |
 | `shoes06` | shoes | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-27 |
+| `shoes02`, `shoes04` | low shoes for the women's "Shorts" and "Blouse and skirt" outfits (their sock shaft is cut off) | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-30 |
 | `short02`, `bob02`, `short04`, `long01`, `ponytail01` | hair styles short (m), short (f), buzzed, long, tied back | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-27 |
 | `male_casualsuit02`, `male_elegantsuit01`, `female_casualsuit02`, `female_elegantsuit01` | the outfits "Long sleeves" and "Formal" (men), "Shorts" and "Blouse and skirt" (women), split into top and trousers or skirt the same way | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (pack metadata `packs/makehuman_system_assets.json` field `license`, and the file header "explicitly released as CC0 in september 2020") | 2026-11-30 |
 | `afro01`, `braid01` | hair styles afro and braid | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-30 |

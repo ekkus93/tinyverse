@@ -183,6 +183,30 @@ def decimate(obj, budget):
     log(f"  decimated {obj.name}: {tris} -> {tri_count(obj)} triangles")
 
 
+def radial_normals(obj, centre, blend):
+    """Hair normals pointing away from the head's centre, mixed with the mesh's own by `blend` (1: all radial).
+    Layered, decimated hair cards have normals that vary from card to card; lit, that reads as lumps, streaks and
+    blocks. Radial normals light the hair like one smooth shape."""
+    me = obj.data
+    c = Vector(centre)
+    own = {}
+    for p in me.polygons:
+        for li in p.loop_indices:
+            own.setdefault(me.loops[li].vertex_index, Vector((0, 0, 0)))
+            own[me.loops[li].vertex_index] += p.normal
+    normals = []
+    for v in me.vertices:
+        r = (obj.matrix_world @ v.co - c).normalized()
+        o = own.get(v.index, r)
+        o = o.normalized() if o.length > 1e-6 else r
+        n = (r * blend + o * (1.0 - blend)).normalized()
+        normals.append(n)
+    for p in me.polygons:
+        p.use_smooth = True
+    me.normals_split_custom_set_from_vertices(normals)
+    log(f"  radial normals ({blend}) on {obj.name}")
+
+
 def clean_weights(obj, rig):
     """At most four bone weights per vertex, normalised; groups that are not bones removed."""
     bones = bone_name_set(rig)
@@ -406,6 +430,65 @@ def split_suit(suit, waist_z):
     return top, bottom
 
 
+def split_shirt(top, diffuse_png, threshold=0.3):
+    """Takes the pale islands of the top (a shirt and a tie under a dark jacket) out into their own object, so the
+    client can tint the jacket and leave the shirt and tie in their own colours. Returns the shirt object."""
+    px = load_rgba(diffuse_png, (2048, 2048))
+    lum = luminance(px)
+    islands = uv_islands(top)
+    uv = top.data.uv_layers.active.data
+    sums = {}
+    for p in top.data.polygons:
+        u = sum(uv[l].uv[0] for l in p.loop_indices) / p.loop_total
+        v = sum(uv[l].uv[1] for l in p.loop_indices) / p.loop_total
+        x, y = min(2047, max(0, int(u * 2048))), min(2047, max(0, int(v * 2048)))
+        sums.setdefault(islands[p.index], []).append(lum[y, x])
+    shirt_islands = {i for i, l in sums.items() if sum(l) / len(l) > threshold}
+    log(f"  shirt: {len(shirt_islands)} of {len(sums)} top islands; mean luminance " +
+        ", ".join(f"{sum(l) / len(l):.2f}" for l in sums.values()))
+    shirt = top.copy()
+    shirt.data = top.data.copy()
+    bpy.context.collection.objects.link(shirt)
+    shirt.name = "ShirtPart"
+    for obj, keep_shirt in ((shirt, True), (top, False)):
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bm.faces.ensure_lookup_table()
+        dead = [f for f in bm.faces if (islands[f.index] in shirt_islands) != keep_shirt]
+        bmesh.ops.delete(bm, geom=dead, context="FACES")
+        bm.to_mesh(obj.data)
+        bm.free()
+    delete_loose(shirt)
+    delete_loose(top)
+    return shirt
+
+
+def cut_socks(shoes, diffuse_png, above_z):
+    """Deletes the faces of a shoe mesh that are the sock (pale, blue-grey texels) above `above_z` metres, so a low
+    shoe is left and no sock shaft reads as a boot."""
+    px = load_rgba(diffuse_png, (1024, 1024))
+    uv = shoes.data.uv_layers.active.data
+    bm = bmesh.new()
+    bm.from_mesh(shoes.data)
+    bm.faces.ensure_lookup_table()
+    dead = []
+    zs = []
+    for f in bm.faces:
+        u = sum(uv[l.index].uv[0] for l in f.loops) / len(f.loops)
+        v = sum(uv[l.index].uv[1] for l in f.loops) / len(f.loops)
+        r, g, b, al = px[min(1023, max(0, int(v * 1024))), min(1023, max(0, int(u * 1024)))]
+        z = f.calc_center_median().z
+        if al > 0.5 and b - r > 0.05 and (r + g + b) / 3 > 0.45 or z > above_z:
+            zs.append(z)
+            if z > above_z:
+                dead.append(f)
+    log(f"  socks: {len(zs)} sock faces, z {min(zs, default=0):.3f}..{max(zs, default=0):.3f}, cut {len(dead)} above {above_z}")
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    bm.to_mesh(shoes.data)
+    bm.free()
+    delete_loose(shoes)
+
+
 def delete_loose(obj):
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -537,6 +620,8 @@ def build_cloth_atlases(a, preset, size):
     return top, bottom, normal
 
 
+HAIR_HIGHPASS = {"afro_diffuse.png"}  # strand textures with baked broad shadow blotches
+HAIR_ALPHA_GAIN = {"BeardViking.png": 1.8}  # thin strands that vanish at a distance
 HAIR_FLATTEN = 0.5  # share of the strand texture's light-dark contrast kept (1.0: all of it)
 
 
@@ -550,6 +635,18 @@ def hair_texture(path, darken=1.0, alpha_gain=1.0, flatten=1.0):
     if flatten < 1.0:
         level = 0.92 * darken
         v = np.clip(level + (v - level) * flatten, 0.0, 1.0)
+    if os.path.basename(path) in HAIR_HIGHPASS:
+        # The source has dark blotches in a regular grid (a baked shadow map) that, tinted, read as a coarse dark
+        # pattern: keep only the fine strand detail and put the broad level back to the typical one.
+        m = (alpha > 0.5).astype(np.float32)
+        low = blur(v * m, 24) / np.maximum(blur(m, 24), 1e-3)
+        level = 0.92 * darken * 0.8
+        v = np.clip(level + (v - low) * 0.6, 0.0, 1.0)
+        # Holes in the strand coverage inside the cap (a grid of them) show the dark scalp through; close them.
+        inside = blur(m, 28) > 0.6
+        holes = inside & (alpha < 0.5)
+        alpha = np.where(inside, np.maximum(alpha, 1.0), alpha)
+        v = np.where(holes, level, v)
     return grey(v, np.clip(alpha * alpha_gain, 0.0, 1.0))
 
 
@@ -558,7 +655,7 @@ def build_hair_atlas(a, parts, brow_tex, lash_tex, size):
     n = max(1, len(parts))
     for i, tex in enumerate(parts):
         rect = (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3])
-        place(atlas, rect, hair_texture(tex, flatten=HAIR_FLATTEN))
+        place(atlas, rect, hair_texture(tex, flatten=HAIR_FLATTEN, alpha_gain=HAIR_ALPHA_GAIN.get(os.path.basename(tex), 1.0)))
     # Eyebrows and eyelashes are faint, thin strokes: darker, and opaque enough to survive the alpha cut-off.
     place(atlas, HAIR_BROW_RECT, hair_texture(brow_tex, 0.55, 2.2))
     place(atlas, HAIR_LASH_RECT, hair_texture(lash_tex, 0.25, 1.8))
@@ -684,6 +781,9 @@ def main():
         hair_objs[style] = objs
     # Only the outfit hides skin; hair and beards must not delete the chin or scalp.
     keep_masks = {"Hide helpers"} | {f"Delete.{os.path.splitext(os.path.basename(p))[0]}" for p in (preset["suit"], preset["shoes"])}
+    if preset.get("sock_cut") is not None:
+        # The shoe's own delete mask also hides the ankle skin its sock covered; with the sock cut off the ankle shows.
+        keep_masks.discard(f"Delete.{os.path.splitext(os.path.basename(preset['shoes']))[0]}")
     for m in list(body.modifiers):
         if m.type == "MASK" and m.name not in keep_masks:
             body.modifiers.remove(m)
@@ -706,8 +806,11 @@ def main():
     apply_pose_as_rest(rig, meshes)
 
     waist = rig.data.bones["pelvis"].head_local.z + 0.12
+    if preset.get("sock_cut") is not None:
+        cut_socks(shoes, a.mhclo_texture(a.path(preset["shoes"], "clothes")), preset["sock_cut"])
     hide_skin_under(body, [suit, shoes], rig)
     top, bottom = split_suit(suit, waist)
+    shirt = split_shirt(top, a.mhclo_texture(a.path(preset["suit"], "clothes"))) if preset.get("shirt_split") else None
 
     # Textures, and the UVs moved into their atlas rects.
     skin_atlas, emission = build_skin_atlas(a, preset, a.path(config["eyes"]["texture"], "eyes"), textures, sizes)
@@ -720,6 +823,8 @@ def main():
 
     decimate(body, budget["body"] - tri_count(eyes))
     decimate(top, budget["top"])
+    if shirt is not None:
+        decimate(shirt, budget["shirt"])
     tris_shoes = min(tri_count(shoes), budget["bottom"] // 3)
     decimate(shoes, tris_shoes)
     decimate(bottom, budget["bottom"] - tri_count(shoes))
@@ -727,7 +832,10 @@ def main():
     body_mesh = join("Body", [body, eyes])
     top_mesh = join("Top", [top])
     bottom_mesh = join("Bottom", [bottom, shoes])
-    for o in (body_mesh, top_mesh, bottom_mesh):
+    shirt_mesh = join("Shirt", [shirt]) if shirt is not None else None
+    for o in (body_mesh, top_mesh, bottom_mesh, shirt_mesh):
+        if o is None:
+            continue
         clean_weights(o, rig)
 
     # An outfit run changes the clothes (and the skin hidden under them), nothing else: no skin, no hair.
@@ -746,6 +854,11 @@ def main():
         save_image(emission, os.path.join(textures, names["eyes"]))
     save_image(top_px, os.path.join(textures, names["top"]))
     save_image(bottom_px, os.path.join(textures, names["bottom"]))
+    if shirt is not None:
+        # Fixed colours (white shirt, striped tie): the shirt's own texture, never tinted by the client.
+        names["shirt"] = f"Shirt_{cloth_key}.jpg"
+        save_image(box_down(load_rgba(a.mhclo_texture(a.path(preset["suit"], "clothes")), (2048, 2048)), 2),
+                   os.path.join(textures, names["shirt"]))
     has_normal = a.mhclo_texture(a.path(preset["suit"], "clothes"), "normalmapTexture") is not None
     if has_normal:
         save_image(normal_px, os.path.join(textures, names["cloth_normal"]))
@@ -760,7 +873,8 @@ def main():
         "body_model": f"Body_{args.preset}{suffix}",
         "outfit": args.outfit or "",
         "textures": names,
-        "triangles": {"Body": tri_count(body_mesh), "Top": tri_count(top_mesh), "Bottom": tri_count(bottom_mesh)},
+        "triangles": {"Body": tri_count(body_mesh), "Top": tri_count(top_mesh), "Bottom": tri_count(bottom_mesh),
+                      **({"Shirt": tri_count(shirt_mesh)} if shirt_mesh else {})},
         "hair": {},
         "materials": ([] if args.outfit else [
             {"name": f"Skin_{args.preset}", "kind": "skin", "baseMap": stem(names["skin"]), "emissionMap": stem(names["eyes"])},
@@ -769,9 +883,10 @@ def main():
                  **({"normalMap": stem(names["cloth_normal"])} if has_normal else {})),
             dict({"name": f"Bottom_{args.preset}{suffix}", "kind": "bottom", "baseMap": stem(names["bottom"])},
                  **({"normalMap": stem(names["cloth_normal"])} if has_normal else {})),
-        ],
+        ] + ([{"name": f"Shirt_{args.preset}{suffix}", "kind": "shirt", "baseMap": stem(names["shirt"])}] if shirt is not None else []),
     }
-    export_fbx(os.path.join(models, f"Body_{args.preset}{suffix}.fbx"), [rig, body_mesh, top_mesh, bottom_mesh])
+    export_fbx(os.path.join(models, f"Body_{args.preset}{suffix}.fbx"),
+               [rig, body_mesh, top_mesh, bottom_mesh] + ([shirt_mesh] if shirt_mesh else []))
 
     # Hair: each style with its own copy of the eyebrows and eyelashes, one mesh and one atlas.
     brow_tex = a.mhclo_texture(a.path(config["eyebrows"], "eyebrows"))
@@ -784,7 +899,14 @@ def main():
             n = len(objs)
             remap_uvs(o, (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3]))
             parts.append(o["texture"])
-            decimate(o, (budget["hair"] - tri_count(brows) - tri_count(lashes)) // n)
+            share = config.get("hair_share", {}).get(style, [1.0 / n] * n)[i]
+            decimate(o, int((budget["hair"] - tri_count(brows) - tri_count(lashes)) * share))
+            blend = config.get("hair_radial_normals", {}).get(style)
+            if blend and not (style in config.get("hair_radial_masculine_only", []) and gender != "masculine"):
+                head = rig.data.bones["head"].head_local
+                beard = "beard" in o.name.split(":", 1)[-1]
+                # A beard is lit as a shape around the jaw, hair as one around the skull.
+                radial_normals(o, (head.x, head.y, head.z + (0.0 if beard else 0.1)), blend)
         b2, l2 = brows.copy(), lashes.copy()
         b2.data, l2.data = brows.data.copy(), lashes.data.copy()
         for c in (b2, l2):
