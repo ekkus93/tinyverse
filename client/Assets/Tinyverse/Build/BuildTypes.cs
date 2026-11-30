@@ -13,6 +13,30 @@ namespace Tinyverse.Building
         Scale,
     }
 
+    /// <summary>What stops the selection being taken into the inventory.</summary>
+    public enum TakeBlock
+    {
+        None,
+        NothingSelected,
+        /// <summary>Not created by the user, who is not an owner either.</summary>
+        NotYours,
+        /// <summary>A script on it; the server refuses these for now.</summary>
+        Scripted,
+        InventoryFull,
+    }
+
+    public static class BuildTypes
+    {
+        public static string TakeBlockText(TakeBlock b) => b switch
+        {
+            TakeBlock.NothingSelected => "Select an object first.",
+            TakeBlock.NotYours => "Only its creator or a world owner can take this.",
+            TakeBlock.Scripted => "Objects with a script can't be taken yet.",
+            TakeBlock.InventoryFull => "Your inventory is full.",
+            _ => "",
+        };
+    }
+
     /// <summary>A gizmo part under the pointer or being dragged.</summary>
     public enum BuildHandle
     {

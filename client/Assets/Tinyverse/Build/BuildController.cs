@@ -56,6 +56,8 @@ namespace Tinyverse.Building
         /// it is given, so a group is asked for by one of its members only.
         /// </summary>
         public event Action<ulong> DeleteRequested;
+        /// <summary>Take this prim, with its whole group, into the inventory (M12.B). The server removes the members.</summary>
+        public event Action<ulong> TakeRequested;
         /// <summary>Link these (two or more) prims into one group.</summary>
         public event Action<IReadOnlyList<ulong>> LinkRequested;
         /// <summary>Dissolve the group this prim is in.</summary>
@@ -102,6 +104,10 @@ namespace Tinyverse.Building
         public bool CanBuild { get; set; } = true;
         /// <summary>Whether this user may edit a prim. Null means yes. False keeps it selectable but read-only.</summary>
         public Func<PrimData, bool> CanEdit { get; set; }
+        /// <summary>Whether the user may take this prim into the inventory (its creator, or a world owner); null allows all.</summary>
+        public Func<PrimData, bool> CanTake { get; set; }
+        /// <summary>Whether the inventory has room for another item; null means yes.</summary>
+        public Func<bool> InventoryHasRoom { get; set; }
 
         /// <summary>
         /// The link group of a prim (0: not linked). Prims with the same non-zero value are one group: picking one
@@ -1419,6 +1425,36 @@ namespace Tinyverse.Building
         /// Deletes the selected prims (undoable): one request per group or loose prim, and every member is recorded for
         /// undo. The selection clears when the server removes them.
         /// </summary>
+        /// <summary>Why the selection can not be taken into the inventory, or <see cref="TakeBlock.None"/>.</summary>
+        public TakeBlock SelectionTakeBlock
+        {
+            get
+            {
+                if (!selected.HasValue || !registry.TryGet(selected.Value, out _)) return TakeBlock.NothingSelected;
+                foreach (var id in members)
+                {
+                    if (!registry.TryGet(id, out var d)) continue;
+                    if (CanTake != null && !CanTake(d)) return TakeBlock.NotYours;
+                    if (d.Scripted) return TakeBlock.Scripted;
+                }
+                if (InventoryHasRoom != null && !InventoryHasRoom()) return TakeBlock.InventoryFull;
+                return TakeBlock.None;
+            }
+        }
+
+        /// <summary>Asks the server to move the selected prim, with its group, into the inventory.</summary>
+        public void TakeSelection()
+        {
+            if (dragging || !selected.HasValue) return;
+            var block = SelectionTakeBlock;
+            if (block != TakeBlock.None)
+            {
+                Refuse(BuildTypes.TakeBlockText(block));
+                return;
+            }
+            TakeRequested?.Invoke(selected.Value);
+        }
+
         public void DeleteSelection()
         {
             if (dragging) return;
