@@ -339,6 +339,7 @@ fn expand(entry: ObjectEntry, out: &mut Vec<ObjectSpec>) -> anyhow::Result<()> {
         text: entry.text,
         seat: entry.seat,
         water: entry.water,
+        link_group: 0,
     };
     let step = Vec3::from(entry.step);
     for p in positions {

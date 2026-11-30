@@ -99,6 +99,7 @@ pub fn default_spec(shape: Shape, position: Vec3) -> ObjectSpec {
         text: String::new(),
         seat: false,
         water: false,
+        link_group: 0,
     }
 }
 

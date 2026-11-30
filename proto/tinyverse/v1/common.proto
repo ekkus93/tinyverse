@@ -215,6 +215,10 @@ message ObjectSpec {
   // where their feet are inside it or just above its top (SPEC 18). Does not
   // change how the object looks.
   bool water = 12;
+  // Linked group (SPEC 19.2): objects with the same non-zero id form one group
+  // that is deleted and duplicated as a whole. Set by the server only, with
+  // ObjectLink and ObjectUnlink; 0 means not linked.
+  uint64 link_group = 13;
 }
 
 // An object that exists in the world.

@@ -33,6 +33,9 @@ message ClientMessage {
     ScriptGet script_get = 25;
     Sit sit = 26;
     Stand stand = 27;
+    ObjectLink object_link = 28;
+    ObjectUnlink object_unlink = 29;
+    ObjectDuplicate object_duplicate = 30;
   }
 }
 
@@ -114,9 +117,34 @@ message ObjectUpdate {
   optional bool water = 13;
 }
 
-// Remove an object. Answered by ObjectDeleted (to everyone) or Error.
+// Remove an object. If it is linked (ObjectInfo.spec.link_group), the whole
+// group is removed. Answered by ObjectDeleted (to everyone, one per object) or
+// Error.
 message ObjectDelete {
   uint64 id = 1;
+}
+
+// Link objects into one group, which is then duplicated and deleted as a
+// whole. Needs at least two distinct objects, each one editable by the sender
+// (as ObjectUpdate). Objects already in another group leave it. Answered by
+// ObjectUpdated for each object (to everyone) or Error.
+message ObjectLink {
+  repeated uint64 object_ids = 1;
+}
+
+// Take the object's whole group apart: every member's link_group becomes 0.
+// Answered by ObjectUpdated for each member (to everyone) or Error.
+message ObjectUnlink {
+  uint64 object_id = 1;
+}
+
+// Copy an object's whole group (or the object alone, if it is not linked) and
+// move the copy by offset metres. Scripts are not copied. Copies of a linked
+// group are linked together under a new group id. Answered by ObjectCreated
+// for each copy (to everyone; reply_to is set on the sender's copy) or Error.
+message ObjectDuplicate {
+  uint64 object_id = 1;
+  Vec3 offset = 2;
 }
 
 // Touch an object, as a click does in the Unity client. Any role may touch.

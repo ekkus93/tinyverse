@@ -106,6 +106,9 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::ObjectCreate(_) => MessageType::ObjectCreate,
         C::ObjectUpdate(_) => MessageType::ObjectUpdate,
         C::ObjectDelete(_) => MessageType::ObjectDelete,
+        C::ObjectLink(_) => MessageType::ObjectLink,
+        C::ObjectUnlink(_) => MessageType::ObjectUnlink,
+        C::ObjectDuplicate(_) => MessageType::ObjectDuplicate,
         C::Observe(_) => MessageType::Observe,
         C::SetAppearance(_) => MessageType::SetAppearance,
         C::Admin(_) => MessageType::Admin,
@@ -268,6 +271,7 @@ pub fn spec_from(s: Option<&v1::ObjectSpec>, field: &str) -> Result<w::ObjectSpe
         text: s.text.clone(),
         seat: s.seat,
         water: s.water,
+        link_group: 0,
     })
 }
 
@@ -319,6 +323,12 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
         }
         C::ObjectUpdate(u) => Command::ObjectUpdate { id: u.id, patch: patch_from(u)? },
         C::ObjectDelete(d) => Command::ObjectDelete { id: d.id },
+        C::ObjectLink(l) => Command::ObjectLink { ids: l.object_ids.clone() },
+        C::ObjectUnlink(u) => Command::ObjectUnlink { id: u.object_id },
+        C::ObjectDuplicate(d) => Command::ObjectDuplicate {
+            id: d.object_id,
+            offset: required_vec3(d.offset.as_ref(), "object_duplicate.offset")?,
+        },
         C::Observe(o) => Command::Observe { radius: o.radius },
         C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
         C::Sit(s) => Command::Sit { id: s.object_id },
@@ -476,6 +486,7 @@ pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
         text: s.text.clone(),
         seat: s.seat,
         water: s.water,
+        link_group: s.link_group,
     }
 }
 
@@ -769,6 +780,7 @@ mod tests {
                 text: String::new(),
                 seat: true,
                 water: true,
+                link_group: 0,
             },
         }
     }
@@ -1056,6 +1068,27 @@ mod tests {
             command_from(&C::ObjectDelete(v1::ObjectDelete { id: 9 })).unwrap(),
             Command::ObjectDelete { id: 9 }
         );
+    }
+
+    #[test]
+    fn link_messages_become_link_commands() {
+        assert_eq!(
+            command_from(&C::ObjectLink(v1::ObjectLink { object_ids: vec![3, 4] })).unwrap(),
+            Command::ObjectLink { ids: vec![3, 4] }
+        );
+        assert_eq!(
+            command_from(&C::ObjectUnlink(v1::ObjectUnlink { object_id: 3 })).unwrap(),
+            Command::ObjectUnlink { id: 3 }
+        );
+        let offset = v1::Vec3 { x: 0.0, y: 0.0, z: 2.0 };
+        let duplicate = v1::ObjectDuplicate { object_id: 5, offset: Some(offset) };
+        assert_eq!(
+            command_from(&C::ObjectDuplicate(duplicate)).unwrap(),
+            Command::ObjectDuplicate { id: 5, offset: w::Vec3::new(0.0, 0.0, 2.0) }
+        );
+        let missing = v1::ObjectDuplicate { object_id: 5, offset: None };
+        let err = command_from(&C::ObjectDuplicate(missing)).unwrap_err();
+        assert!(err.message.contains("object_duplicate.offset"));
     }
 
     #[test]

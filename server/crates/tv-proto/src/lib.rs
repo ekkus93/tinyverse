@@ -181,6 +181,7 @@ mod tests {
             text: "Push".into(),
             seat: false,
             water: true,
+            link_group: 0,
         }
     }
 

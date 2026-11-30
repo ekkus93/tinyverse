@@ -867,6 +867,7 @@ impl Ctx<'_> {
             text: String::new(),
             seat: false,
             water: false,
+            link_group: 0,
         };
         let m = req(
             self.a()?,
@@ -1163,6 +1164,7 @@ impl Ctx<'_> {
             text: SMOKE_TEXT.into(),
             seat: false,
             water: false,
+            link_group: 0,
         };
         let body = CBody::ObjectCreate(ObjectCreate { spec: Some(spec) });
         let m = req(self.a()?, "A", "ObjectCreate", body, t).await?;
@@ -1444,6 +1446,7 @@ impl Ctx<'_> {
             text: String::new(),
             seat: true,
             water: false,
+            link_group: 0,
         };
         let body = CBody::ObjectCreate(ObjectCreate { spec: Some(spec) });
         let m = req(self.a()?, "A", "ObjectCreate (a seat)", body, t).await?;

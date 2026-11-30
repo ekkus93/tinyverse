@@ -92,7 +92,8 @@ fn parse_kind(name: &str) -> Option<ClientKind> {
 /// Columns read by [`object_from_row`], in order.
 pub(crate) const OBJECT_COLUMNS: &str = "id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
-     color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water";
+     color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water, \
+     link_group";
 
 /// Decodes one `objects` row selected with [`OBJECT_COLUMNS`].
 pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
@@ -104,6 +105,9 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
     let real =
         |i: usize| row.get::<_, f64>(i).map(|v| v as f32).map_err(|e| corrupt(e.to_string()));
     let flag = |i: usize| row.get::<_, bool>(i).map_err(|e| corrupt(e.to_string()));
+    let link_group: i64 = row.get(24).map_err(|e| corrupt(e.to_string()))?;
+    let link_group = u64::try_from(link_group)
+        .map_err(|_| corrupt(format!("link group {link_group} is negative")))?;
 
     let shape = text(3)?;
     let shape = parse_shape(&shape).ok_or_else(|| corrupt(format!("unknown shape {shape:?}")))?;
@@ -127,6 +131,7 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
             text: text(21)?,
             seat: flag(22)?,
             water: flag(23)?,
+            link_group,
         },
     ))
 }

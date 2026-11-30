@@ -2,6 +2,7 @@
 
 mod admin;
 mod chat;
+mod linking;
 mod movement;
 mod objects;
 mod observe;

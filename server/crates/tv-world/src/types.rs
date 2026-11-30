@@ -195,6 +195,11 @@ pub struct ObjectSpec {
     /// Water: never blocks avatars, whatever `solid` says, and avatars swim
     /// in it (SPEC 18). Clients decide who swims; the world only keeps it.
     pub water: bool,
+    /// Linked group (SPEC 19.2): objects with the same non-zero id form one
+    /// group. 0 means not linked. Set only by [`crate::Command::ObjectLink`]
+    /// and [`crate::Command::ObjectUnlink`]; `ObjectCreate` and `ObjectUpdate`
+    /// cannot set it.
+    pub link_group: EntityId,
 }
 
 impl Default for ObjectSpec {
@@ -212,6 +217,7 @@ impl Default for ObjectSpec {
             text: String::new(),
             seat: false,
             water: false,
+            link_group: 0,
         }
     }
 }
