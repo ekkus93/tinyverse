@@ -312,6 +312,10 @@ M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`
   - [x] Better hair
   - [x] Sitting: long hair hangs into the back of a chair
   - [x] Sitting on a low seat: feet that slide forward go under a table in front
+  - [x] Women's shorts and skirt outfits: low shoes instead of the default's boot shaft
+  - [x] Men's formal outfit: shirt and tie keep their own colours, the top colour tints the jacket only
+  - [x] Afro hair: no dark blocks and streaks when tinted
+  - [ ] Male short hair and beard: smoother normals and a fuller beard, still plain (no better beard asset under CC0)
 - [x] **M11.C Floating labels** — C#; owns the floating text code in `client/Assets/Tinyverse/World` and its materials.
   - [x] A lifted label has no line back to its object
   - [x] Labels still hidden at 8 to 15 m; a "…" marker can look as if it belongs to the neighbouring label
