@@ -868,9 +868,10 @@ outfit, through a further migration.
 
 ## 19. Inventory and wearing
 
-Status: proposed on 2026-11-30, not approved and not built. Planned as
-milestone M12 in `docs/TODO.md`. The choices marked "open" need a decision
-before the part they belong to is built.
+Status: proposed on 2026-11-30, not built. Planned as milestone M12 in
+`docs/TODO.md`. Decided on 2026-11-30: no money; creators keep rights over
+what they make; the three flags are copy, transfer and modify; a new item
+allows all three until its creator restricts them.
 
 ### 19.1 What it is
 
@@ -914,14 +915,13 @@ carries flags that apply to every owner other than the creator:
 - **Transfer.** With it, the owner may give the item to another user.
   Without it the item stays with its owner. Giving an item that may not be
   copied moves it; giving one that may be copied gives a copy.
-- **Modify** (open: the user named copy and transfer; this third flag is how
-  Second Life completes the set). Without it the owner may not edit the
-  shapes or the script, and may not read the script.
+- **Modify.** Without it the owner may not edit the shapes or the script,
+  and may not read the script. This is what keeps a script from being copied
+  out by hand.
 
-The creator always has every right over their own items. Open: the defaults
-for a new item. Proposed: all three allowed, since most things in a small
-world are shared freely, and a creator who sells or guards their work
-switches them off.
+The creator always has every right over their own items. A new item allows
+all three: most things in a small world are shared freely, and a creator who
+guards their work switches flags off.
 
 What the flags can and cannot protect: the server enforces them, so a script
 and a finished build cannot be copied through the client or the agent API.
