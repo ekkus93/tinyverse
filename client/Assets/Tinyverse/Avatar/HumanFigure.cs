@@ -42,6 +42,8 @@ namespace Tinyverse.Avatars
         private bool visible = true;
 
         public BodyPreset Preset { get; private set; }
+        /// <summary>The clothes worn (the preset's default for the classic figures).</summary>
+        public Outfit Outfit { get; private set; }
         public HairStyle Hair { get; private set; }
         public HumanColors Colors { get; private set; }
         public Animator Animator => animator;
@@ -55,11 +57,19 @@ namespace Tinyverse.Avatars
         private readonly List<string> hairNames = new List<string>();
 
         /// <summary>Builds a figure of <paramref name="preset"/> under <paramref name="parent"/>; null if its assets are missing.</summary>
-        public static HumanFigure Create(Transform parent, BodyPreset preset)
+        public static HumanFigure Create(Transform parent, BodyPreset preset, Outfit outfit = null)
         {
             if (preset == null) return null;
             bool modern = preset.Style == AvatarStyle.Modern;
-            var skeleton = Resources.Load<GameObject>((modern ? HumanCatalog.ModernModelsFolder : HumanCatalog.ModelsFolder) + preset.SkeletonModel);
+            outfit = outfit ?? HumanCatalog.FindOutfit(null, preset);
+            var skeleton = Resources.Load<GameObject>((modern ? HumanCatalog.ModernModelsFolder : HumanCatalog.ModelsFolder) + (modern ? outfit.BodyModel(preset) : preset.SkeletonModel));
+            if (skeleton == null && modern && !outfit.IsDefault)
+            {
+                // An outfit whose model is missing: the preset's default clothes.
+                Debug.LogWarning($"[Avatar] outfit {outfit.Id} of '{preset.Id}' is missing; wearing the default");
+                outfit = HumanCatalog.FindOutfit(null, preset);
+                skeleton = Resources.Load<GameObject>(HumanCatalog.ModernModelsFolder + outfit.BodyModel(preset));
+            }
             var head = modern ? null : Resources.Load<GameObject>(HumanCatalog.ModelsFolder + preset.HeadModel);
             if (skeleton == null || (!modern && head == null) || !HumanAnimationPlayer.ClipsAvailable)
             {
@@ -69,8 +79,8 @@ namespace Tinyverse.Avatars
             var go = Instantiate(skeleton, parent, false);
             go.name = "Human " + preset.Id;
             var figure = go.AddComponent<HumanFigure>();
-            if (modern) figure.BuildModern(preset);
-            else figure.Build(preset, head);
+            if (modern) figure.BuildModern(preset, outfit);
+            else figure.Build(preset, head, outfit);
             figure.SetUpAnimator();
             return figure;
         }
@@ -80,14 +90,15 @@ namespace Tinyverse.Avatars
         /// Body (skin and eyes), Top and Bottom (trousers and shoes), each with its own material. The hair model
         /// (hair, eyebrows, eyelashes) is added by <see cref="SetHair"/>.
         /// </summary>
-        private void BuildModern(BodyPreset preset)
+        private void BuildModern(BodyPreset preset, Outfit outfit)
         {
             Preset = preset;
+            Outfit = outfit;
             foreach (var t in GetComponentsInChildren<Transform>(true))
                 if (!bones.ContainsKey(t.name)) bones[t.name] = t;
             var skin = Instance(preset.SkinMaterial, HumanCatalog.ModernMaterialsFolder);
-            var top = Instance(preset.TopMaterial, HumanCatalog.ModernMaterialsFolder);
-            var bottom = Instance(preset.BottomMaterial, HumanCatalog.ModernMaterialsFolder);
+            var top = Instance(outfit.TopMaterial(preset), HumanCatalog.ModernMaterialsFolder);
+            var bottom = Instance(outfit.BottomMaterial(preset), HumanCatalog.ModernMaterialsFolder);
             materials[HumanPart.Skin] = skin;
             materials[HumanPart.Hands] = skin;
             materials[HumanPart.Top] = top;
@@ -135,9 +146,10 @@ namespace Tinyverse.Avatars
             }
         }
 
-        private void Build(BodyPreset preset, GameObject headModel)
+        private void Build(BodyPreset preset, GameObject headModel, Outfit outfit)
         {
             Preset = preset;
+            Outfit = outfit;
             foreach (var t in GetComponentsInChildren<Transform>(true))
                 if (!bones.ContainsKey(t.name)) bones[t.name] = t;
 
@@ -379,9 +391,52 @@ namespace Tinyverse.Avatars
             var target = ankle + Vector3.down * leg;
             // A low seat: the foot would go through the floor. Raised straight up the knee would come up towards the
             // chest; instead the foot slides forward along the floor and the knee opens, as on a low stool.
-            if (leg < 0f && LowSeatSlideEnabled) target += Forward() * (sit * LowSeatSlide(hip.position, knee.position, ankle, -leg / Mathf.Max(sit, 1e-4f)));
+            if (leg < 0f && LowSeatSlideEnabled)
+            {
+                float slide = sit * LowSeatSlide(hip.position, knee.position, ankle, -leg / Mathf.Max(sit, 1e-4f));
+                // Something solid in front (a table, its legs, a wall): stop short of it. With no room to slide the
+                // foot is only raised and the knee comes up, as before the feet learned to slide.
+                if (slide > 1e-4f) slide = ClearSlide(ankle + Vector3.down * leg, slide);
+                target += Forward() * slide;
+            }
             if ((target - ankle).sqrMagnitude > 1e-8f) TwoBoneReach(hip, knee, foot, target);
             if (point > 1e-4f) PointToes(foot, toes, point);
+        }
+
+        /// <summary>Radius of the sphere swept ahead of the shoe to find what is in the way of a sliding foot, metres.</summary>
+        public const float SlideProbeRadius = 0.05f;
+
+        /// <summary>How far the toe tip is ahead of the ankle, metres: the sweep starts there.</summary>
+        public const float ToeAhead = 0.16f;
+
+        /// <summary>Space kept between the toe and the thing in front, metres.</summary>
+        public const float SlideMargin = 0.03f;
+
+        private static readonly RaycastHit[] slideHits = new RaycastHit[8];
+
+        /// <summary>
+        /// How far (at most <paramref name="slide"/>) a foot whose ankle will be at <paramref name="ankle"/> can slide
+        /// forward before its toes meet something solid: a sphere swept forward from the toe tip. Surfaces facing up
+        /// (the floor, a step) and the avatar's own colliders do not count. Something already touching the toes
+        /// allows no slide at all.
+        /// </summary>
+        public float ClearSlide(Vector3 ankle, float slide)
+        {
+            var forward = Forward();
+            var origin = ankle + forward * ToeAhead;
+            float reach = slide + SlideMargin;
+            int n = Physics.SphereCastNonAlloc(origin, SlideProbeRadius, forward, slideHits, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float nearest = reach;
+            for (int i = 0; i < n; i++)
+            {
+                var h = slideHits[i];
+                var c = h.collider;
+                if (c == null || c is CharacterController || transform.IsChildOf(c.transform)) continue;
+                // A sphere that starts inside a collider reports distance 0 and a zero normal: it is touching.
+                if (h.distance > 0f && h.normal.y > 0.7f) continue;
+                nearest = Mathf.Min(nearest, h.distance);
+            }
+            return Mathf.Clamp(nearest - SlideMargin, 0f, slide);
         }
 
         /// <summary>The way the seated figure faces, level.</summary>

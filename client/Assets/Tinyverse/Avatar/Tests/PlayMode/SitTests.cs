@@ -229,6 +229,89 @@ namespace Tinyverse.Avatars.Tests
             }
         }
 
+        /// <summary>The farthest point ahead (+Z) of the shoes: Bottom mesh vertices within 12 cm of the floor (at y = 0).</summary>
+        private static float FootFront(HumanFigure f, Mesh scratch)
+        {
+            float front = float.MinValue;
+            foreach (var smr in Skins(f))
+            {
+                if (smr.name != "Bottom") continue;
+                smr.BakeMesh(scratch, true);
+                var m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                foreach (var v in scratch.vertices)
+                {
+                    var w = m.MultiplyPoint3x4(v);
+                    if (w.y < 0.12f) front = Mathf.Max(front, w.z);
+                }
+            }
+            return front;
+        }
+
+        [Test]
+        public void ASolidThingInFrontOfALowSeatStopsTheFeetSlidingIntoIt()
+        {
+            scene.Ground();
+            var scratch = new Mesh();
+            try
+            {
+                foreach (var preset in HumanCatalog.ModernPresets)
+                {
+                    const float h = 0.3f;
+                    var seat = new Vector3(2f, h, -1f);
+                    var seatBox = scene.Box(new Vector3(seat.x, h * 0.5f, seat.z), new Vector3(0.45f, h, 0.45f), "Seat");
+                    var free = SeatedFigure(preset, seat, 0f);
+                    float freeFront = FootFront(free, scratch);
+                    var freeAnkle = free.Animator.GetBoneTransform(HumanBodyBones.LeftFoot).position;
+                    Object.DestroyImmediate(free.transform.parent.gameObject);
+                    HumanFigure.LowSeatSlideEnabled = false;
+                    var raised = SeatedFigure(preset, seat, 0f);
+                    float raisedFront = FootFront(raised, scratch);
+                    Object.DestroyImmediate(raised.transform.parent.gameObject);
+                    HumanFigure.LowSeatSlideEnabled = true;
+                    Assert.That(freeFront - raisedFront, Is.GreaterThan(0.1f), $"{preset.Id}: the foot slides a good way in the open");
+
+                    // A solid block (a table with a modesty panel) whose face is half way along the slide.
+                    float face = raisedFront + 0.5f * (freeFront - raisedFront);
+                    var block = scene.Box(new Vector3(seat.x, 0.4f, face + 0.5f), new Vector3(2f, 0.8f, 1f), "Block");
+                    Physics.SyncTransforms();
+                    var blocked = SeatedFigure(preset, seat, 0f);
+                    float front = FootFront(blocked, scratch);
+                    var ankle = blocked.Animator.GetBoneTransform(HumanBodyBones.LeftFoot).position;
+                    Debug.Log($"[SitTests] {preset.Id}: free toe front {freeFront:0.000}, block face {face:0.000}, blocked toe front {front:0.000}");
+                    Assert.That(front, Is.LessThanOrEqualTo(face + 0.01f), $"{preset.Id}: the toes stop at the block, not inside it");
+                    Assert.That(ankle.z, Is.LessThan(freeAnkle.z), $"{preset.Id}: the foot slid less than in the open");
+                    Assert.That(ankle.y, Is.GreaterThanOrEqualTo(freeAnkle.y - 1e-3f), $"{preset.Id}: with no room to slide the foot is raised, not sunk");
+                    Object.DestroyImmediate(blocked.transform.parent.gameObject);
+                    Object.DestroyImmediate(block);
+                    Object.DestroyImmediate(seatBox);
+                }
+            }
+            finally
+            {
+                HumanFigure.LowSeatSlideEnabled = true;
+                Object.Destroy(scratch);
+            }
+        }
+
+        [Test]
+        public void ATableTopWellAboveTheShoesLeavesTheFeetSlidingFreely()
+        {
+            scene.Ground();
+            var preset = HumanCatalog.ModernPresets[0];
+            const float h = 0.3f;
+            var seat = new Vector3(2f, h, -1f);
+            scene.Box(new Vector3(seat.x, h * 0.5f, seat.z), new Vector3(0.45f, h, 0.45f), "Seat");
+            var free = SeatedFigure(preset, seat, 0f);
+            var freeAnkle = free.Animator.GetBoneTransform(HumanBodyBones.LeftFoot).position;
+            Object.DestroyImmediate(free.transform.parent.gameObject);
+            // A table top 60 cm above the floor, well above the shoes.
+            scene.Box(new Vector3(seat.x, 0.65f, seat.z + 0.6f), new Vector3(2f, 0.1f, 1.6f), "Top");
+            Physics.SyncTransforms();
+            var under = SeatedFigure(preset, seat, 0f);
+            var ankle = under.Animator.GetBoneTransform(HumanBodyBones.LeftFoot).position;
+            Assert.That(Vector3.Distance(ankle, freeAnkle), Is.LessThan(0.005f), "feet slide under a table top as in the open");
+        }
+
         [Test]
         public void LowSeatSlideGrowsSmoothlyAsTheSeatGetsLower()
         {

@@ -18,6 +18,7 @@ namespace Tinyverse.Avatars
         private AvatarPose lastPose;
         private bool hasLook;
         private BodyPreset requestedPreset;
+        private Outfit requestedOutfit;
         private bool visible = true;
 
         public Transform Root => transform;
@@ -47,23 +48,25 @@ namespace Tinyverse.Avatars
         public void SetLook(AvatarLook newLook)
         {
             var preset = HumanCatalog.FindPreset(newLook.BodyPreset);
-            bool rebuild = !hasLook || preset != requestedPreset;
+            var outfit = preset != null ? HumanCatalog.FindOutfit(newLook.Outfit, preset) : null;
+            bool rebuild = !hasLook || preset != requestedPreset || outfit != requestedOutfit;
             requestedPreset = preset;
+            requestedOutfit = outfit;
             look = newLook;
             hasLook = true;
-            if (rebuild) Rebuild(preset);
+            if (rebuild) Rebuild(preset, outfit);
             if (figure != null) figure.ApplyLook(look);
             else if (placeholder != null) placeholder.SetLook(look);
             nameTag.AnchorHeight = Height + TagGap;
         }
 
-        private void Rebuild(BodyPreset preset)
+        private void Rebuild(BodyPreset preset, Outfit outfit)
         {
             if (figure != null) DestroyNow(figure.gameObject);
             if (placeholder != null) DestroyNow(placeholder.gameObject);
             figure = null;
             placeholder = null;
-            if (preset != null) figure = HumanFigure.Create(transform, preset);
+            if (preset != null) figure = HumanFigure.Create(transform, preset, outfit);
             if (figure == null) placeholder = PlaceholderAvatarVisual.CreateBody(transform);
             if (figure != null) figure.SetVisible(visible);
             else placeholder.SetVisible(visible);
