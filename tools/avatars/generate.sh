@@ -29,17 +29,24 @@ else
 fi
 
 stamp="$(mktemp)"
-for p in "${presets[@]}"; do
-  log="$(mktemp)"
+run() {  # run PRESET [OUTFIT]
+  local log; log="$(mktemp)"
+  local extra=(); [ -n "${2:-}" ] && extra=(--outfit "$2")
   if ! "$blender" -b --python-exit-code 1 --python "$here/generate.py" -- \
-      --presets "$here/presets.json" --preset "$p" --out "$out" --manifests "$manifests" >"$log" 2>&1; then
+      --presets "$here/presets.json" --preset "$1" "${extra[@]}" --out "$out" --manifests "$manifests" >"$log" 2>&1; then
     cat "$log" >&2
     rm -f "$log"
-    echo "generating $p failed" >&2
+    echo "generating $1 ${2:-} failed" >&2
     exit 1
   fi
   grep '^\[avatars\]' "$log" | grep -v '  wrote ' || true
   rm -f "$log"
+}
+for p in "${presets[@]}"; do
+  run "$p"
+  # The outfits of the preset (presets.json "outfits"): the same body in other clothes.
+  mapfile -t outfits < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["presets"][sys.argv[2]].get("outfits", {})))' "$here/presets.json" "$p")
+  for o in "${outfits[@]}"; do [ -n "$o" ] && run "$p" "$o"; done
 done
 # After a full run, models and textures nothing wrote any more are stale (with their .meta files).
 if [ $# -eq 0 ]; then

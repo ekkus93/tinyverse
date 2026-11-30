@@ -123,6 +123,84 @@ namespace Tinyverse.Avatars.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator EveryOutfitOfEveryModernPresetBuildsAndTakesTheColours()
+        {
+            HumanCatalog.Style = AvatarStyle.Modern;
+            var remote = scene.Remote(7, "Dresser");
+            var visual = (HumanAvatarVisual)remote.Visual;
+            var top = new Color(0.8f, 0.1f, 0.2f);
+            var bottom = new Color(0.1f, 0.6f, 0.3f);
+            foreach (var preset in HumanCatalog.ModernPresets)
+            {
+                Assert.That(HumanCatalog.OutfitsFor(preset).Count, Is.GreaterThanOrEqualTo(3), $"{preset.Id}: the default and at least two more");
+                var shapes = new System.Collections.Generic.List<int>();
+                foreach (var outfit in HumanCatalog.OutfitsFor(preset))
+                {
+                    var look = Look(preset.Id, "short");
+                    look.Outfit = outfit.IsDefault ? "" : outfit.Id;
+                    look.TopColor = top;
+                    look.BottomColor = bottom;
+                    remote.SetLook(look);
+                    var f = visual.Figure;
+                    Assert.That(f, Is.Not.Null, $"{preset.Id} {outfit.Id}");
+                    Assert.That(f.Outfit, Is.SameAs(outfit), $"{preset.Id} {outfit.Id}");
+                    Assert.That(f.name, Is.EqualTo("Human " + preset.Id), "a figure of the preset");
+                    var renderers = f.Renderers.ToList();
+                    Assert.That(renderers.Count, Is.EqualTo(4), $"{preset.Id} {outfit.Id}: body, top, bottom, hair");
+                    int tris = renderers.Sum(r => Triangles(((SkinnedMeshRenderer)r).sharedMesh));
+                    Assert.That(tris, Is.LessThanOrEqualTo(15000), $"{preset.Id} {outfit.Id}: {tris} triangles");
+                    AssertColor(top, f.ColorOf(HumanPart.Top), $"{preset.Id} {outfit.Id}: top colour");
+                    AssertColor(bottom, f.ColorOf(HumanPart.Bottom), $"{preset.Id} {outfit.Id}: trousers colour");
+                    shapes.Add(renderers.Where(r => r.name == "Bottom").Sum(r => Triangles(((SkinnedMeshRenderer)r).sharedMesh)));
+                    Assert.That(f.Height, Is.InRange(1.55f, 1.95f), $"{preset.Id} {outfit.Id}: height");
+                    // Still animates: walking for a moment moves the figure's legs.
+                    var pose = new AvatarPose(Vector3.zero, 0f, Vector3.forward * 2f, MoveKind.Walk, AvatarAnimations.Walk);
+                    for (int i = 0; i < 10; i++) f.Animate(pose, 0.05f);
+                }
+                Assert.That(shapes.Distinct().Count(), Is.GreaterThan(1), $"{preset.Id}: the outfits differ in shape");
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AnUnknownOrEmptyOutfitIsTheDefaultAndAnotherBodysOutfitToo()
+        {
+            HumanCatalog.Style = AvatarStyle.Modern;
+            var remote = scene.Remote(8, "Odd");
+            var visual = (HumanAvatarVisual)remote.Visual;
+            foreach (var name in new[] { "", "nonsense", "  ", "SHORTS-not-there" })
+            {
+                var look = Look(HumanCatalog.Masculine);
+                look.Outfit = name;
+                remote.SetLook(look);
+                Assert.That(visual.Figure.Outfit.IsDefault, Is.True, $"'{name}'");
+            }
+            var m = Look(HumanCatalog.Masculine);
+            m.Outfit = "shorts"; // only the feminine bodies have it
+            remote.SetLook(m);
+            Assert.That(visual.Figure.Outfit.IsDefault, Is.True);
+            var f = Look(HumanCatalog.Feminine);
+            f.Outfit = "SHORTS";
+            remote.SetLook(f);
+            Assert.That(visual.Figure.Outfit.Id, Is.EqualTo("shorts"), "names match without case");
+            // A change of outfit alone swaps the figure; the same look again does not.
+            var before = visual.Figure;
+            remote.SetLook(f);
+            Assert.That(visual.Figure, Is.SameAs(before));
+            f.Outfit = "formal";
+            remote.SetLook(f);
+            Assert.That(visual.Figure, Is.Not.SameAs(before).And.Not.Null);
+            // The classic figures have one outfit; any name draws it.
+            HumanCatalog.Style = AvatarStyle.Classic;
+            var c = Look(HumanCatalog.Feminine);
+            c.Outfit = "formal";
+            remote.SetLook(c);
+            Assert.That(visual.Figure, Is.Not.Null);
+            Assert.That(visual.Figure.Outfit.IsDefault, Is.True);
+            yield return null;
+        }
+
         private static int Triangles(Mesh m)
         {
             long n = 0;

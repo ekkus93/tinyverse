@@ -174,6 +174,9 @@ namespace Tinyverse.Avatars
             new HairStyle("buzzed", "Buzzed", new[] { "Hair_Buzzed" }, new[] { "Hair_BuzzedFemale" }),
             new HairStyle("long", "Long", new[] { "Hair_Long" }, new[] { "Hair_Long" }),
             new HairStyle("buns", "Tied back", new[] { "Hair_Buns" }, new[] { "Hair_Buns" }),
+            // Modern only have their own models; the classic figures draw the nearest of theirs.
+            new HairStyle("afro", "Afro", new[] { "Hair_SimpleParted" }, new[] { "Hair_SimpleParted" }),
+            new HairStyle("braid", "Braid", new[] { "Hair_Buns" }, new[] { "Hair_Buns" }),
             new HairStyle("beard", "Short + beard", new[] { "Hair_SimpleParted", "Hair_Beard" }, new[] { "Hair_SimpleParted", "Hair_Beard" }),
             new HairStyle("bald", "Bald", new string[0], new string[0]),
         };

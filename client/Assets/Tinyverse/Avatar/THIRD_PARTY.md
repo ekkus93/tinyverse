@@ -66,7 +66,15 @@ Asset packs: https://static.makehumancommunity.org/assets/assetpacks.html, downl
 | `male_casualsuit06`, `female_casualsuit01` | T-shirt and jeans (split into top and trousers; shirt from the AO map, no logo) | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-27 |
 | `shoes06` | shoes | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-27 |
 | `short02`, `bob02`, `short04`, `long01`, `ponytail01` | hair styles short (m), short (f), buzzed, long, tied back | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-27 |
+| `male_casualsuit02`, `male_elegantsuit01`, `female_casualsuit02`, `female_elegantsuit01` | the outfits "Long sleeves" and "Formal" (men), "Shorts" and "Blouse and skirt" (women), split into top and trousers or skirt the same way | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (pack metadata `packs/makehuman_system_assets.json` field `license`, and the file header "explicitly released as CC0 in september 2020") | 2026-11-30 |
+| `afro01`, `braid01` | hair styles afro and braid | makehuman_system_assets | http://www.makehumancommunity.org | CC0 (same) | 2026-11-30 |
 | `rehmanpolanski_beard_viking` (by Rehman Polanski) | beard of the "short + beard" style | bodyparts05 | http://www.makehumancommunity.org/node/2614 | CC0 (pack metadata and file header "license CC0") | 2026-11-27 |
+
+Outfits: besides the default (T-shirt and jeans), each body preset has the outfits listed in `presets.json`
+("outfits"): `Body_<preset>__<outfit>.fbx` is the same body wearing other clothes, with the skin under them deleted,
+plus its own top and bottom materials; skin and hair are shared. The suits' textures are reduced to greyscale
+like the default one (the jacket of "Formal" for men from its colour texture, the others from their ambient-occlusion
+maps), so the avatar's top and trouser colours tint them.
 
 What was changed: the generator fits the clothes, hair and eyes to each body, poses the skeleton in a T-pose,
 deletes the skin under the clothes, decimates every part, merges the parts into one mesh per material and packs

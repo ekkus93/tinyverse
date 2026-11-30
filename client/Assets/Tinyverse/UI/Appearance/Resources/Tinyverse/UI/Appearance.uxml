@@ -12,6 +12,9 @@
             <ui:Label text="HAIR STYLE" class="tv-section__title tv-section" />
             <ui:VisualElement name="appearanceHairStyle" class="tv-appearance__chips" />
 
+            <ui:Label name="appearanceOutfitTitle" text="OUTFIT" class="tv-section__title tv-section" />
+            <ui:VisualElement name="appearanceOutfit" class="tv-appearance__chips" />
+
             <ui:Label text="SKIN TONE" class="tv-section__title tv-section" />
             <ui:VisualElement name="appearanceSkin" class="tv-appearance__swatches" />
 

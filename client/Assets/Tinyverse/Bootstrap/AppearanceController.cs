@@ -38,11 +38,22 @@ namespace Tinyverse.Bootstrap
             Panel.SetOptions(
                 HumanCatalog.Presets.Select(p => new AppearanceOption(p.Id, p.Label)).ToList(),
                 HumanCatalog.HairStyles.Select(h => new AppearanceOption(h.Id, h.Label)).ToList());
+            Panel.OutfitOptions = OutfitOptionsFor;
             Panel.OpenRequested += Open;
             Panel.Changed += c => Avatar?.SetLook(ToLook(c, lookBefore));
             Panel.Cancelled += _ => Avatar?.SetLook(lookBefore);
             Panel.Saved += Save;
             Panel.VisibilityChanged += shown => { if (!shown) RestoreCamera(); };
+        }
+
+        /// <summary>
+        /// The outfits the editor offers for a body preset: the default first with an empty id (as the look and the
+        /// wire carry it), then the others by name. Nothing to choose (one outfit) gives a single option.
+        /// </summary>
+        public static System.Collections.Generic.IReadOnlyList<AppearanceOption> OutfitOptionsFor(string bodyPreset)
+        {
+            var preset = HumanCatalog.FindPreset(bodyPreset) ?? HumanCatalog.FindPreset(HumanCatalog.DefaultPreset);
+            return HumanCatalog.OutfitsFor(preset).Select(o => new AppearanceOption(o.IsDefault ? "" : o.Id, o.Label)).ToList();
         }
 
         LocalAvatar Avatar => session()?.LocalAvatar;
@@ -104,11 +115,19 @@ namespace Tinyverse.Bootstrap
             {
                 BodyPreset = preset.Id,
                 HairStyle = HumanCatalog.FindHairStyle(look.HairStyle, preset).Id,
+                Outfit = ResolvedOutfit(look.Outfit, preset),
                 Skin = colors.Skin,
                 Hair = colors.Hair,
                 Top = colors.Top,
                 Bottom = colors.Bottom,
             };
+        }
+
+        /// <summary>The outfit name an outfit field resolves to for a preset: empty for the default (or an unknown name).</summary>
+        static string ResolvedOutfit(string name, BodyPreset preset)
+        {
+            var o = HumanCatalog.FindOutfit(name, preset);
+            return o.IsDefault ? "" : o.Id;
         }
 
         /// <summary>The look for a choice; the body colour (drawn by clients that only know the placeholder) follows the top.</summary>
@@ -117,6 +136,7 @@ namespace Tinyverse.Bootstrap
             var look = basis;
             look.BodyPreset = c.BodyPreset ?? "";
             look.HairStyle = c.HairStyle ?? "";
+            look.Outfit = c.Outfit ?? "";
             look.SkinColor = c.Skin;
             look.HairColor = c.Hair;
             look.TopColor = c.Top;
@@ -129,6 +149,7 @@ namespace Tinyverse.Bootstrap
         {
             bodyPreset = c.BodyPreset ?? "",
             hairStyle = c.HairStyle ?? "",
+            outfit = c.Outfit ?? "",
             skin = Hex(c.Skin),
             hair = Hex(c.Hair),
             top = Hex(c.Top),

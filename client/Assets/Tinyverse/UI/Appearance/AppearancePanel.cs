@@ -23,17 +23,19 @@ namespace Tinyverse.UI
     {
         public string BodyPreset;
         public string HairStyle;
+        /// <summary>The outfit name; empty is the body preset's default.</summary>
+        public string Outfit;
         public Color Skin;
         public Color Hair;
         public Color Top;
         public Color Bottom;
 
         public override string ToString() =>
-            $"{BodyPreset} {HairStyle} skin {ColorMath.ToHex(Skin)} hair {ColorMath.ToHex(Hair)} top {ColorMath.ToHex(Top)} bottom {ColorMath.ToHex(Bottom)}";
+            $"{BodyPreset} {HairStyle} outfit '{Outfit}' skin {ColorMath.ToHex(Skin)} hair {ColorMath.ToHex(Hair)} top {ColorMath.ToHex(Top)} bottom {ColorMath.ToHex(Bottom)}";
     }
 
     /// <summary>
-    /// The appearance editor: body preset, hair style, skin tone, hair colour, top and trouser colours. It sits on
+    /// The appearance editor: body preset, hair style, outfit, skin tone, hair colour, top and trouser colours. It sits on
     /// the right so the own avatar stays visible; every change raises <see cref="Changed"/> for a live preview,
     /// Done raises <see cref="Saved"/>, Cancel (or Escape, which opens the menu) raises <see cref="Cancelled"/>
     /// with the choice the panel was opened with. Storing and sending is the glue's job.
@@ -62,10 +64,12 @@ namespace Tinyverse.UI
             Hex("#c9b28d"),
         };
 
-        readonly VisualElement _body, _hairStyle, _skin, _hairColor, _top, _bottom;
+        readonly VisualElement _body, _hairStyle, _outfit, _skin, _hairColor, _top, _bottom;
         readonly TextField _topHex, _bottomHex;
         readonly List<(Button button, string id)> _bodyButtons = new List<(Button, string)>();
         readonly List<(Button button, string id)> _hairButtons = new List<(Button, string)>();
+        readonly List<(Button button, string id)> _outfitButtons = new List<(Button, string)>();
+        string _outfitsBuiltFor;
         AppearanceChoice _choice;
         AppearanceChoice _original;
 
@@ -82,6 +86,7 @@ namespace Tinyverse.UI
         {
             _body = Q<VisualElement>("appearanceBody");
             _hairStyle = Q<VisualElement>("appearanceHairStyle");
+            _outfit = Q<VisualElement>("appearanceOutfit");
             _skin = Q<VisualElement>("appearanceSkin");
             _hairColor = Q<VisualElement>("appearanceHairColor");
             _top = Q<VisualElement>("appearanceTop");
@@ -134,6 +139,12 @@ namespace Tinyverse.UI
         /// <summary>The button added to the in-world menu by <see cref="Attach"/>.</summary>
         public Button MenuButton { get; private set; }
 
+        /// <summary>
+        /// The outfits offered for a body preset (its id), the default first with an empty id. Set by the glue, which
+        /// knows the models; the editor lists them again whenever the body changes. Null: no outfit row.
+        /// </summary>
+        public Func<string, IReadOnlyList<AppearanceOption>> OutfitOptions { get; set; }
+
         /// <summary>Lists the body presets and hair styles to offer.</summary>
         public void SetOptions(IReadOnlyList<AppearanceOption> bodyPresets, IReadOnlyList<AppearanceOption> hairStyles)
         {
@@ -159,7 +170,31 @@ namespace Tinyverse.UI
                 _hairStyle.Add(b);
                 _hairButtons.Add((b, id));
             }
+            _outfitsBuiltFor = null;
             Refresh();
+        }
+
+        /// <summary>Lists the outfits of the body preset the choice has now (see <see cref="OutfitOptions"/>).</summary>
+        void RebuildOutfits()
+        {
+            _outfitsBuiltFor = _choice.BodyPreset ?? "";
+            _outfit.Clear();
+            _outfitButtons.Clear();
+            var options = OutfitOptions?.Invoke(_outfitsBuiltFor) ?? new AppearanceOption[0];
+            foreach (var o in options)
+            {
+                string id = o.Id;
+                var b = UIUtil.Button(o.Label, "tv-appearance__chip", () => Change(x => { x.Outfit = id; return x; }));
+                b.name = "appearanceOutfit-" + (id.Length == 0 ? "default" : id);
+                _outfit.Add(b);
+                _outfitButtons.Add((b, id));
+            }
+            // An outfit the new body does not have is the default (the figure would draw the default anyway).
+            if (!_outfitButtons.Exists(x => Same(x.id, _choice.Outfit))) _choice.Outfit = "";
+            var display = options.Count > 1 ? DisplayStyle.Flex : DisplayStyle.None;
+            _outfit.style.display = display;
+            var title = Q<Label>("appearanceOutfitTitle");
+            if (title != null) title.style.display = display;
         }
 
         /// <summary>Shows <paramref name="current"/> and remembers it for Cancel.</summary>
@@ -237,6 +272,8 @@ namespace Tinyverse.UI
 
         void Refresh()
         {
+            if (_outfitsBuiltFor == null || !Same(_outfitsBuiltFor, _choice.BodyPreset)) RebuildOutfits();
+            foreach (var (b, id) in _outfitButtons) UIUtil.SetClass(b, "tv-toggle-button--on", Same(id, _choice.Outfit));
             foreach (var (b, id) in _bodyButtons) UIUtil.SetClass(b, "tv-toggle-button--on", Same(id, _choice.BodyPreset));
             foreach (var (b, id) in _hairButtons) UIUtil.SetClass(b, "tv-toggle-button--on", Same(id, _choice.HairStyle));
             Mark(_skin, _choice.Skin);
@@ -261,6 +298,9 @@ namespace Tinyverse.UI
         // Test hooks: act as a user would.
         internal void PickBody(string id) => Click(_body, "appearanceBody-" + id);
         internal void PickHairStyle(string id) => Click(_hairStyle, "appearanceHair-" + id);
+        internal void PickOutfit(string id) => Click(_outfit, "appearanceOutfit-" + (string.IsNullOrEmpty(id) ? "default" : id));
+        internal int OutfitOptionCount => _outfitButtons.Count;
+        internal bool OutfitRowShown => _outfit.style.display != DisplayStyle.None;
         internal void PickSkin(int index) => ClickAt(_skin, index);
         internal void PickHairColor(int index) => ClickAt(_hairColor, index);
         internal void PickTop(int index) => ClickAt(_top, index);

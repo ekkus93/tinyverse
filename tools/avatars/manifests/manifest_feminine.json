@@ -58,6 +58,11 @@
   "default_hair": "long",
   "gender": "feminine",
   "hair": {
+    "afro": {
+      "model": "Hair_feminine_afro",
+      "texture": "Hair_afro_diffuse.png",
+      "triangles": 2752
+    },
     "bald": {
       "model": "Hair_feminine_bald",
       "texture": "Hair_none.png",
@@ -67,6 +72,11 @@
       "model": "Hair_feminine_beard",
       "texture": "Hair_short02_diffuse_BeardViking.png",
       "triangles": 3145
+    },
+    "braid": {
+      "model": "Hair_feminine_braid",
+      "texture": "Hair_braid01_diffuse.png",
+      "triangles": 3147
     },
     "buns": {
       "model": "Hair_feminine_buns",
@@ -141,11 +151,22 @@
       "name": "Hair_feminine_beard"
     },
     {
+      "baseMap": "Hair_afro_diffuse",
+      "kind": "hair",
+      "name": "Hair_feminine_afro"
+    },
+    {
+      "baseMap": "Hair_braid01_diffuse",
+      "kind": "hair",
+      "name": "Hair_feminine_braid"
+    },
+    {
       "baseMap": "Hair_none",
       "kind": "hair",
       "name": "Hair_feminine_bald"
     }
   ],
+  "outfit": "",
   "preset": "feminine",
   "textures": {
     "bottom": "Bottom_female_casualsuit01.jpg",

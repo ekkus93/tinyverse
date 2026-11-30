@@ -267,7 +267,7 @@ Small flaws seen while playing. No contract changes; a task that needs one stops
   - [x] Flying forward low over the ground shows a gap of about half a metre under the body
   - [x] Idle pose: arms hang slightly away from the body and the fingers look curled
   - [x] Sitting: fingers look clawed; feet hang above the ground or go through it when the seat height does not suit the body
-  - [ ] Sitting: long hair hangs into the back of a chair (only if there is a cheap fix)
+  - [x] Sitting: long hair hangs into the back of a chair (only if there is a cheap fix)
 - [x] **M7.B Touch, text and panels** — C#, owns `client/Assets/Tinyverse/{World,UI,Build,Bootstrap}/`. Done when EditMode and PlayMode tests pass and screenshots show each visible fix.
   - [x] The hover outline of touchable objects and seats is faint
   - [x] Floating text is hard to read from far away, and labels close together overlap
@@ -308,10 +308,10 @@ M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`
 
 - [x] **M11.A Water objects** — Rust, C# and Python; SPEC 18. Owns `proto/`, `server/`, `agents/tvagent/`, `docs/AGENT_API.md`, and in the client `Proto/Generated`, `Net`, `Bootstrap`, `World`, `Build`, `UI/Build`, and the swimming code of `Avatar` (`AvatarWater`, `LocalAvatar`, remote avatar placement). Done when `scripts/check.sh` and both Unity suites pass, and screenshots show an avatar swimming in a pond built from shapes and standing on a stepping stone in it.
 - [ ] **M11.B Avatar looks** — C# and `tools/avatars/`; owns `client/Assets/Tinyverse/Avatar` (not its swimming code), `UI/Appearance`, and the appearance glue in `Bootstrap`.
-  - [ ] More clothing choices, picked in the appearance editor and carried in `Appearance.outfit`
-  - [ ] Better hair
-  - [ ] Sitting: long hair hangs into the back of a chair
-  - [ ] Sitting on a low seat: feet that slide forward go under a table in front
+  - [x] More clothing choices, picked in the appearance editor and carried in `Appearance.outfit`
+  - [x] Better hair
+  - [x] Sitting: long hair hangs into the back of a chair
+  - [x] Sitting on a low seat: feet that slide forward go under a table in front
 - [ ] **M11.C Floating labels** — C#; owns the floating text code in `client/Assets/Tinyverse/World` and its materials.
   - [ ] A lifted label has no line back to its object
   - [ ] Labels still hidden at 8 to 15 m; a "…" marker can look as if it belongs to the neighbouring label

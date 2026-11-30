@@ -410,7 +410,7 @@ namespace Tinyverse.Avatars.Editor
                 importer.importCameras = false;
                 importer.importLights = false;
                 importer.importVisibility = false;
-                importer.isReadable = false;
+                importer.isReadable = !body; // the hair is baked at run time to lie flat against a seat back (HumanFigure.FitHairToSeatBack)
                 importer.meshCompression = ModelImporterMeshCompression.Off;
                 importer.importNormals = ModelImporterNormals.Import;
                 importer.importTangents = ModelImporterTangents.CalculateMikk;

@@ -58,6 +58,11 @@
   "default_hair": "short",
   "gender": "masculine",
   "hair": {
+    "afro": {
+      "model": "Hair_masculine_heavy_afro",
+      "texture": "Hair_afro_diffuse.png",
+      "triangles": 2752
+    },
     "bald": {
       "model": "Hair_masculine_heavy_bald",
       "texture": "Hair_none.png",
@@ -67,6 +72,11 @@
       "model": "Hair_masculine_heavy_beard",
       "texture": "Hair_short02_diffuse_BeardViking.png",
       "triangles": 3145
+    },
+    "braid": {
+      "model": "Hair_masculine_heavy_braid",
+      "texture": "Hair_braid01_diffuse.png",
+      "triangles": 3146
     },
     "buns": {
       "model": "Hair_masculine_heavy_buns",
@@ -141,11 +151,22 @@
       "name": "Hair_masculine_heavy_beard"
     },
     {
+      "baseMap": "Hair_afro_diffuse",
+      "kind": "hair",
+      "name": "Hair_masculine_heavy_afro"
+    },
+    {
+      "baseMap": "Hair_braid01_diffuse",
+      "kind": "hair",
+      "name": "Hair_masculine_heavy_braid"
+    },
+    {
       "baseMap": "Hair_none",
       "kind": "hair",
       "name": "Hair_masculine_heavy_bald"
     }
   ],
+  "outfit": "",
   "preset": "masculine_heavy",
   "textures": {
     "bottom": "Bottom_male_casualsuit06.jpg",

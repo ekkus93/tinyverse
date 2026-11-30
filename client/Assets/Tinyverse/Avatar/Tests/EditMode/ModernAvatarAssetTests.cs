@@ -43,6 +43,48 @@ namespace Tinyverse.Avatars.Tests
         }
 
         [Test]
+        public void EveryOutfitHasItsBodyModelAndMaterialsAndKeepsToTheBudget()
+        {
+            foreach (var p in HumanCatalog.ModernPresets)
+            {
+                Assert.That(HumanCatalog.OutfitsFor(p).Count, Is.GreaterThanOrEqualTo(3), p.Id + ": the default and at least two more");
+                Assert.That(HumanCatalog.OutfitsFor(p)[0].IsDefault, Is.True);
+                foreach (var o in HumanCatalog.OutfitsFor(p))
+                {
+                    var model = Model(o.BodyModel(p));
+                    foreach (var mat in new[] { o.TopMaterial(p), o.BottomMaterial(p) })
+                        Assert.That(Resources.Load<Material>(HumanCatalog.ModernMaterialsFolder + mat), Is.Not.Null, mat);
+                    var meshes = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                    Assert.That(meshes.Select(m => m.name).OrderBy(n => n), Is.EqualTo(new[] { "Body", "Bottom", "Top" }), $"{p.Id} {o.Id}");
+                    Assert.That(meshes.All(m => m.sharedMesh.subMeshCount == 1), Is.True, "one material per mesh");
+                    int tris = meshes.Sum(m => Triangles(m.sharedMesh));
+                    foreach (var h in HumanCatalog.HairStyles)
+                    {
+                        var hair = Model(HumanCatalog.ModernHairModel(p, h)).GetComponentInChildren<SkinnedMeshRenderer>(true);
+                        Assert.That(tris + Triangles(hair.sharedMesh), Is.LessThanOrEqualTo(15000), $"{p.Id} {o.Id} {h.Id}");
+                    }
+                    var avatar = AssetDatabase.LoadAllAssetsAtPath($"{Root}/Models/{o.BodyModel(p)}.fbx").OfType<UnityEngine.Avatar>().Single();
+                    Assert.That(avatar.isHuman && avatar.isValid, Is.True, $"{p.Id} {o.Id}: a humanoid, so the clips retarget");
+                }
+            }
+        }
+
+        [Test]
+        public void OutfitNamesFallBackToTheDefault()
+        {
+            var feminine = HumanCatalog.FindPreset(HumanCatalog.Feminine);
+            var masculine = HumanCatalog.FindPreset(HumanCatalog.Masculine);
+            foreach (var name in new string[] { null, "", " ", "casual", "CASUAL", "nonsense", "sweater" })
+                Assert.That(HumanCatalog.FindOutfit(name, feminine).IsDefault, Is.True, $"feminine '{name}'");
+            Assert.That(HumanCatalog.FindOutfit("shorts", masculine).IsDefault, Is.True, "the masculine bodies have no shorts outfit");
+            Assert.That(HumanCatalog.FindOutfit(" Shorts ", feminine).Id, Is.EqualTo("shorts"));
+            Assert.That(HumanCatalog.FindOutfit("formal", masculine).Id, Is.EqualTo("formal"));
+            Assert.That(HumanCatalog.FindOutfit("formal", null).IsDefault, Is.True, "no body: the default");
+            var classic = HumanCatalog.FindPreset(HumanCatalog.Feminine, AvatarStyle.Classic);
+            Assert.That(HumanCatalog.OutfitsFor(classic).Count, Is.EqualTo(1), "the classic figures have the one outfit");
+        }
+
+        [Test]
         public void DressedAvatarsKeepToTheTriangleBudget()
         {
             foreach (var p in HumanCatalog.ModernPresets)

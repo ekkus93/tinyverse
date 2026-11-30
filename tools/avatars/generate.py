@@ -44,6 +44,8 @@ def parse_args():
     p.add_argument("--preset", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--manifests", help="folder for manifest_<preset>.json (default: --out)")
+    p.add_argument("--outfit", help="an outfit of the preset's \"outfits\" (default: the preset's own suit); makes only "
+                                    "Body_<preset>__<outfit>.fbx, the hair is the same")
     p.add_argument("--blend", help="also save the scene as this .blend (for debugging)")
     return p.parse_args(argv)
 
@@ -493,9 +495,12 @@ def build_skin_atlas(a, preset, eyes_tex, out_dir, sizes):
 
 
 def build_cloth_atlases(a, preset, size):
+    """Top, bottom and normal atlases of the preset's suit. A suit whose "top_from" is "diffuse" draws the top from
+    its colour texture (for suits without an ambient-occlusion map: the jacket stays darker than shirt and tie)."""
     suit = a.path(preset["suit"], "clothes")
     shoes = a.path(preset["shoes"], "clothes")
     ao = load_rgba(a.mhclo_texture(suit, "aomapTexture") or a.mhclo_texture(suit), (2048, 2048))
+    from_diffuse = preset.get("top_from") == "diffuse"
     diffuse = load_rgba(a.mhclo_texture(suit), (2048, 2048))
     normal_path = a.mhclo_texture(suit, "normalmapTexture")
     shoe_px = load_rgba(a.mhclo_texture(shoes), (1024, 1024))
@@ -505,9 +510,15 @@ def build_cloth_atlases(a, preset, size):
     top = np.zeros((size, size, 4), dtype=np.float32)
     top[...] = grey(np.full((size, size), 0.9, dtype=np.float32))
     # Blurred and flattened: soft folds only, no printed labels, no near-black corners on the sleeves.
-    ao_l = blur(ao_l, 6)
-    ao_v = normalise(ao_l, ao_l > 0.2, target=1.0, percentile=60)
-    place(top, CLOTH_SUIT_RECT, grey(0.93 * (0.78 + 0.22 * ao_v)))
+    if from_diffuse:
+        # The colour texture itself (a jacket, a shirt, a tie): lightly blurred, its contrast kept.
+        t_l = blur(luminance(box_down(diffuse, 2048 // size)), 1)
+        t_v = normalise(t_l, t_l > 0.02, target=1.0, percentile=90)
+        place(top, CLOTH_SUIT_RECT, grey(0.15 + 0.8 * t_v))
+    else:
+        ao_l = blur(ao_l, 6)
+        ao_v = normalise(ao_l, ao_l > 0.2, target=1.0, percentile=60)
+        place(top, CLOTH_SUIT_RECT, grey(0.93 * (0.78 + 0.22 * ao_v)))
 
     # Bottom: the denim's own light and dark, and the shoes much darker, so they read as dark shoes in any colour.
     d_l = luminance(box_down(diffuse, 2048 // size))
@@ -526,11 +537,19 @@ def build_cloth_atlases(a, preset, size):
     return top, bottom, normal
 
 
-def hair_texture(path, darken=1.0, alpha_gain=1.0):
+HAIR_FLATTEN = 0.5  # share of the strand texture's light-dark contrast kept (1.0: all of it)
+
+
+def hair_texture(path, darken=1.0, alpha_gain=1.0, flatten=1.0):
+    """Hair as a greyscale map the client tints. `flatten` < 1 pulls the texels toward the typical level: the source
+    textures have dark roots, bright streaks and banding that, tinted blond or red, look like dirt and stripes."""
     px = load_rgba(path, (1024, 1024))
     lum = luminance(px)
     alpha = px[..., 3]
     v = normalise(lum, alpha > 0.5, target=0.92 * darken, percentile=70)
+    if flatten < 1.0:
+        level = 0.92 * darken
+        v = np.clip(level + (v - level) * flatten, 0.0, 1.0)
     return grey(v, np.clip(alpha * alpha_gain, 0.0, 1.0))
 
 
@@ -539,7 +558,7 @@ def build_hair_atlas(a, parts, brow_tex, lash_tex, size):
     n = max(1, len(parts))
     for i, tex in enumerate(parts):
         rect = (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3])
-        place(atlas, rect, hair_texture(tex))
+        place(atlas, rect, hair_texture(tex, flatten=HAIR_FLATTEN))
     # Eyebrows and eyelashes are faint, thin strokes: darker, and opaque enough to survive the alpha cut-off.
     place(atlas, HAIR_BROW_RECT, hair_texture(brow_tex, 0.55, 2.2))
     place(atlas, HAIR_LASH_RECT, hair_texture(lash_tex, 0.25, 1.8))
@@ -592,6 +611,8 @@ def main():
     with open(args.presets, encoding="utf-8") as f:
         config = json.load(f)
     preset = config["presets"][args.preset]
+    if args.outfit:
+        preset = {**preset, **preset["outfits"][args.outfit]}
     budget = config["budget"]
     sizes = config["atlas"]
     gender = "feminine" if preset["phenotype"]["gender"] < 0.5 else "masculine"
@@ -646,7 +667,7 @@ def main():
 
     # Every hair style's assets, fitted now while the body still has all its vertices.
     hair_objs = {}
-    for style, by_gender in config["hair"].items():
+    for style, by_gender in ({} if args.outfit else config["hair"]).items():
         objs = []
         for frag in by_gender[gender]:
             subdir = "hair"
@@ -709,6 +730,8 @@ def main():
     for o in (body_mesh, top_mesh, bottom_mesh):
         clean_weights(o, rig)
 
+    # An outfit run changes the clothes (and the skin hidden under them), nothing else: no skin, no hair.
+    suffix = f"__{args.outfit}" if args.outfit else ""
     skin_name = f"Skin_{gender}.jpg"
     cloth_key = os.path.splitext(os.path.basename(preset["suit"]))[0]
     names = {
@@ -718,28 +741,37 @@ def main():
         "bottom": f"Bottom_{cloth_key}.jpg",
         "cloth_normal": f"ClothNormal_{cloth_key}.png",
     }
-    save_image(skin_atlas, os.path.join(textures, names["skin"]))
-    save_image(emission, os.path.join(textures, names["eyes"]))
+    if not args.outfit:
+        save_image(skin_atlas, os.path.join(textures, names["skin"]))
+        save_image(emission, os.path.join(textures, names["eyes"]))
     save_image(top_px, os.path.join(textures, names["top"]))
     save_image(bottom_px, os.path.join(textures, names["bottom"]))
-    save_image(normal_px, os.path.join(textures, names["cloth_normal"]))
+    has_normal = a.mhclo_texture(a.path(preset["suit"], "clothes"), "normalmapTexture") is not None
+    if has_normal:
+        save_image(normal_px, os.path.join(textures, names["cloth_normal"]))
+    else:
+        del names["cloth_normal"]
 
     manifest = {
         "preset": args.preset,
         "label": preset["label"],
         "gender": gender,
         "default_hair": preset["default_hair"],
-        "body_model": f"Body_{args.preset}",
+        "body_model": f"Body_{args.preset}{suffix}",
+        "outfit": args.outfit or "",
         "textures": names,
         "triangles": {"Body": tri_count(body_mesh), "Top": tri_count(top_mesh), "Bottom": tri_count(bottom_mesh)},
         "hair": {},
-        "materials": [
+        "materials": ([] if args.outfit else [
             {"name": f"Skin_{args.preset}", "kind": "skin", "baseMap": stem(names["skin"]), "emissionMap": stem(names["eyes"])},
-            {"name": f"Top_{args.preset}", "kind": "top", "baseMap": stem(names["top"]), "normalMap": stem(names["cloth_normal"])},
-            {"name": f"Bottom_{args.preset}", "kind": "bottom", "baseMap": stem(names["bottom"]), "normalMap": stem(names["cloth_normal"])},
+        ]) + [
+            dict({"name": f"Top_{args.preset}{suffix}", "kind": "top", "baseMap": stem(names["top"])},
+                 **({"normalMap": stem(names["cloth_normal"])} if has_normal else {})),
+            dict({"name": f"Bottom_{args.preset}{suffix}", "kind": "bottom", "baseMap": stem(names["bottom"])},
+                 **({"normalMap": stem(names["cloth_normal"])} if has_normal else {})),
         ],
     }
-    export_fbx(os.path.join(models, f"Body_{args.preset}.fbx"), [rig, body_mesh, top_mesh, bottom_mesh])
+    export_fbx(os.path.join(models, f"Body_{args.preset}{suffix}.fbx"), [rig, body_mesh, top_mesh, bottom_mesh])
 
     # Hair: each style with its own copy of the eyebrows and eyelashes, one mesh and one atlas.
     brow_tex = a.mhclo_texture(a.path(config["eyebrows"], "eyebrows"))
@@ -777,7 +809,7 @@ def main():
     manifest["height"] = round(max(v.co.z for v in body_mesh.data.vertices), 4)
     manifest["head_bone"] = rest["head"]
     os.makedirs(args.manifests or args.out, exist_ok=True)
-    with open(os.path.join(args.manifests or args.out, f"manifest_{args.preset}.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(args.manifests or args.out, f"manifest_{args.preset}{suffix}.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, sort_keys=True)
         f.write("\n")
     log("  triangles:", manifest["triangles"], {k: v["triangles"] for k, v in manifest["hair"].items()})
