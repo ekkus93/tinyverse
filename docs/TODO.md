@@ -29,6 +29,7 @@ Open:
 - [ ] Play-test with real input on a machine with a GPU (started 2026-11-28 on the AMD integrated GPU: walking, flying and swimming tried; build mode, chat, people list and settings still to try)
 - [x] An agent that flies with `MoveTo` is drawn standing in mid-air: a flight that ends or is stopped above the ground now keeps the `fly` hint, so it hovers
 - [x] Polish from the play-tests: milestone M7 below (done 2026-11-29, except long hair hanging into chair backs)
+- [ ] Undecided (noted 2026-11-29): GPU rendering over RDP on the dev machine, for smooth README clips and play-tests. Everything over RDP renders in software (about 6 to 11 fps), because the session cannot use the AMD GPU: `/dev/dri/renderD128` belongs to the `render` group and the user is not in it. Proposed: `sudo usermod -aG render <user>` and a new login, install VirtualGL (the `virtualgl` package if Debian has it, else the project's `.deb`), then start the player with `vglrun`. Not verified: that the package exists, and that the Unity player runs under VirtualGL. The alternative, a fixed-step capture option in the player, was rejected: the server keeps real time, so agents and scripts would look sped up in the clip.
 - [ ] Only the world's ground can be water; a pond or fountain built from shapes is not swimmable (objects have no "water" property)
 - [x] TLS for LAN guests: self-signed certificates cover the LAN addresses; clients join by an address with a certificate fingerprint (`wss://…/ws#sha256=…`) or a trust prompt
 - [x] Name tags of avatars standing close together overlap
