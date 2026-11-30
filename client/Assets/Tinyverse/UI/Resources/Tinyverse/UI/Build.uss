@@ -396,8 +396,11 @@
     padding: 0;
 }
 
+/* min-width 0: a long name scrolls inside the field instead of widening it past the panel's edge. */
 .tv-inspector__name {
     flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
 }
 
 .tv-vec {
@@ -450,9 +453,15 @@
     font-size: var(--tv-font-s);
 }
 
+/* The three flags start at the panel's edge, not under the values: in the narrow panel the key column's width
+   pushed Seat onto a line of its own. They still wrap if a larger font needs it. */
 .tv-inspector__flags {
     margin-top: 0;
     flex-wrap: wrap;
+}
+
+.tv-inspector__flags .tv-inspector__key {
+    display: none;
 }
 
 .tv-inspector__flag {

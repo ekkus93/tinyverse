@@ -206,6 +206,64 @@ namespace Tinyverse.Avatars.Editor
         }
 
         /// <summary>
+        /// Review images of low seats only: every body on seats of 0.3, 0.35, 0.4 and 0.45 m from the side, and all
+        /// six on 0.3 m seats from the front and the three-quarter view, each once with the feet sliding forward
+        /// (<c>after</c>) and once with the knees simply raised as before M10 (<c>before</c>).
+        /// <code>Unity -batchmode -projectPath client -executeMethod Tinyverse.Avatars.Editor.AvatarGallery.RenderLowSeats -galleryOut DIR</code>
+        /// </summary>
+        public static void RenderLowSeats()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-galleryOut");
+            outDir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Logs/low-seats";
+            Directory.CreateDirectory(outDir);
+            var before = HumanCatalog.Style;
+            try
+            {
+                SetUpScene();
+                foreach (bool slide in new[] { false, true })
+                {
+                    HumanFigure.LowSeatSlideEnabled = slide;
+                    string tag = slide ? "after" : "before";
+                    var wood = new Color(0.55f, 0.38f, 0.24f);
+                    var everyone = new List<(AvatarStyle, string)>(Everyone());
+                    var heights = new[] { 0.3f, 0.35f, 0.4f, 0.45f };
+                    var rows = new List<string>();
+                    foreach (var (style, preset) in everyone)
+                    {
+                        for (int k = 0; k < heights.Length; k++)
+                        {
+                            var c = new Vector3((k - 1.5f) * 1.3f, 0f, 0f);
+                            Seat(c, heights[k], 0.42f, 0.42f, 90f, false, wood);
+                            Seated(style, preset, c + Vector3.up * heights[k], 90f);
+                        }
+                        string name = $"lowseat-{tag}-heights-{style}-{preset}";
+                        Shoot(name, new Vector3(0f, 0.7f, -5.4f), new Vector3(0f, 0.5f, 0f), 30f, 1400, 520);
+                        rows.Add(Path.Combine(outDir, name + ".png"));
+                        Clear();
+                    }
+                    Stack(Path.Combine(outDir, $"lowseat-{tag}-heights.png"), rows.ToArray());
+                    for (int k = 0; k < everyone.Count; k++)
+                    {
+                        var c = new Vector3((k - (everyone.Count - 1) * 0.5f) * 1.0f, 0f, 0f);
+                        Seat(c, 0.3f, 0.42f, 0.42f, 180f, false, wood);
+                        Seated(everyone[k].Item1, everyone[k].Item2, c + Vector3.up * 0.3f, 180f, 1.5f + 0.7f * k);
+                    }
+                    Shoot($"lowseat-{tag}-lineup-0.3-front", new Vector3(0f, 0.8f, -5.5f), new Vector3(0f, 0.5f, 0f), 45f);
+                    Shoot($"lowseat-{tag}-lineup-0.3-34", new Vector3(-3.5f, 1.4f, -4.5f), new Vector3(-0.5f, 0.45f, 0f), 45f);
+                    Clear();
+                }
+            }
+            finally
+            {
+                HumanFigure.LowSeatSlideEnabled = true;
+                HumanCatalog.Style = before;
+                Clear();
+            }
+            Debug.Log("[AvatarGallery] wrote " + outDir);
+        }
+
+        /// <summary>
         /// Finds, for every body of both styles, how far to turn the arms in (<see cref="HumanFigure.IdleArmInFor"/>)
         /// so that in the standing idle the hands and forearms hang <see cref="ArmGap"/> clear of the hips and thighs at
         /// their closest over the loop, and logs the values to put in HumanFigure.

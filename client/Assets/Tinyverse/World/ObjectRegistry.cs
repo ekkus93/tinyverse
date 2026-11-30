@@ -233,6 +233,7 @@ namespace Tinyverse.World
             if (!entries.TryGetValue(id, out var e) || e.Hovered == hovered) return;
             e.Hovered = hovered;
             ApplyOutline(e);
+            if (texts != null) texts.SetHovered(id, hovered);
         }
 
         public bool IsHovered(ulong id) => entries.TryGetValue(id, out var e) && e.Hovered;
@@ -349,6 +350,7 @@ namespace Tinyverse.World
             }
             if (texts == null) texts = FloatingTextLayer.Create(parent, textSettings);
             texts.Set(e.Data.Id, e.Tf, e.Data.Shape, e.Data.Text);
+            if (e.Hovered) texts.SetHovered(e.Data.Id, true);
         }
 
         void ApplyMaterial(Entry e)

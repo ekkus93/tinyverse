@@ -182,8 +182,13 @@ namespace Tinyverse.World
         {
             if (!enabled || registry == null) return;
             ulong? target = null;
-            if (f.HasPointer && !(IsPointerBlocked?.Invoke() ?? false) && TryRay(f.Pointer, out var ray))
+            bool free = f.HasPointer && !(IsPointerBlocked?.Invoke() ?? false);
+            if (free && TryRay(f.Pointer, out var ray))
                 target = Pick(ray);
+            // Floating text: the label under the pointer and the one in front of the viewer are drawn first.
+            var text = registry.TextSettings;
+            text.Pointer = free ? f.Pointer : (Vector2?)null;
+            text.FocusPosition = ReferencePosition != null ? ReferencePosition() : (Vector3?)null;
             SetHover(target);
             // The click that switched build mode off (or one queued meanwhile) does not also touch.
             bool click = f.PrimaryPressed && !ignoreNextClick;
@@ -282,6 +287,11 @@ namespace Tinyverse.World
         void OnDisable()
         {
             ClearHover();
+            if (registry != null)
+            {
+                registry.TextSettings.Pointer = null;
+                registry.TextSettings.FocusPosition = null;
+            }
             ignoreNextClick = true;
         }
 
