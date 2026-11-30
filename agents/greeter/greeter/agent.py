@@ -41,6 +41,8 @@ class Options:
     ca_file: str | None = None
     no_llm: bool = False
     model: str | None = None
+    #: Base URL of an Ollama server to use in place of Claude, or None.
+    ollama_url: str | None = None
     greet_radius: float = 4.0
     hear_radius: float = 10.0
     greet_agents: bool = False
@@ -211,7 +213,7 @@ class Greeter:
         self.proximity.reset()
         self.tools = ToolBox(conn, self.state, self.speak)
         if self.brain is None:
-            self.brain = RuleBrain(me.name) if self.opts.no_llm else ClaudeBrain(me.name, self.opts.model)
+            self.brain = RuleBrain(me.name) if self.opts.no_llm else ClaudeBrain(me.name, self.opts.model, base_url=self.opts.ollama_url)
         self.memory.add(f"You joined {self.state.world_name} as {me.name}.")
 
         worker = asyncio.create_task(self._worker())

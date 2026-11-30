@@ -127,6 +127,8 @@ DEFAULT_MODEL = "claude-opus-5-5"
 #: Models that accept server-side refusal fallbacks (beta).
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-5"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+#: Seconds one call to a local model may take (it may have to be loaded first).
+LOCAL_TIMEOUT = 600.0
 MAX_TOOL_ROUNDS = 10
 SILENT = "(silent)"
 
@@ -154,11 +156,15 @@ def _content_text(content: list[Any]) -> str:
 class ClaudeBrain:
     """Answers with Claude through the Messages API and a manual tool-use loop."""
 
-    def __init__(self, my_name: str, model: str | None = None, effort: str | None = None) -> None:
+    def __init__(self, my_name: str, model: str | None = None, effort: str | None = None,
+                 base_url: str | None = None) -> None:
         import anthropic  # imported here so --no-llm runs without the package configured
 
         self.anthropic = anthropic
-        self.client = anthropic.AsyncAnthropic()  # reads ANTHROPIC_API_KEY
+        # A base_url means a local Ollama server, which speaks the same Messages API and needs no key.
+        self.local = bool(base_url)
+        self.client = (anthropic.AsyncAnthropic(base_url=base_url, api_key="ollama", timeout=LOCAL_TIMEOUT)
+                       if base_url else anthropic.AsyncAnthropic())  # reads ANTHROPIC_API_KEY
         self.my_name = my_name
         self.model = model or os.environ.get("GREETER_MODEL", DEFAULT_MODEL)
         self.effort = effort or os.environ.get("GREETER_EFFORT", "low")
@@ -186,6 +192,9 @@ class ClaudeBrain:
             messages=messages,
             output_config={"effort": self.effort},
         )
+        if self.local:
+            del params["output_config"]      # Claude-only
+            return await self.client.messages.create(**params)
         if self.model in FALLBACK_MODELS:
             return await self.client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **params)
         return await self.client.messages.create(**params)
@@ -198,13 +207,13 @@ class ClaudeBrain:
             try:
                 response = await self._create(messages)
             except a.RateLimitError:
-                log.warning("Claude rate limit; not answering this one")
+                log.warning("model rate limit; not answering this one")
                 return
             except a.APIStatusError as e:
-                log.error("Claude API error %s: %s", e.status_code, e.message)
+                log.error("model API error %s: %s", e.status_code, e.message)
                 return
             except a.APIConnectionError as e:
-                log.error("cannot reach the Claude API: %s", e)
+                log.error("cannot reach the model API: %s", e)
                 return
             if response.stop_reason == "refusal":
                 log.info("model declined to answer")

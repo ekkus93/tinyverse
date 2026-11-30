@@ -126,3 +126,11 @@ def test_api_errors_do_not_crash(monkeypatch, status):
         raise AssertionError("should not speak")
 
     asyncio.run(brain.handle(Trigger("greet", "Ada", False), FakeTools(), speak, Memory(), WorldState()))
+
+
+def test_ollama_needs_a_model_name_and_no_api_key(monkeypatch, capsys):
+    from greeter.__main__ import main
+    for name in ("ANTHROPIC_API_KEY", "GREETER_MODEL", "OLLAMA_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    assert main(["--ollama"]) == 2
+    assert "--ollama needs a model" in capsys.readouterr().err
