@@ -640,7 +640,11 @@ impl Hub {
 
     fn take_batch(&mut self) -> Option<SaveBatch> {
         let world = &self.world;
-        self.dirty.take(world.next_entity_id(), |id| world.object(id).cloned())
+        self.dirty.take(
+            world.next_entity_id(),
+            |id| world.object(id).cloned(),
+            |id| world.inventory_item(id).cloned(),
+        )
     }
 
     /// Hands the changes to the store thread without waiting for the disk.
@@ -648,7 +652,13 @@ impl Hub {
         let Some(batch) = self.take_batch() else { return };
         let failed = self.failed_tx.clone();
         self.store.submit(move |s| {
-            match s.save_objects(&batch.upserts, &batch.deletes, batch.next_entity_id) {
+            match s.save_world(
+                &batch.upserts,
+                &batch.deletes,
+                &batch.item_upserts,
+                &batch.item_deletes,
+                batch.next_entity_id,
+            ) {
                 Ok(()) => tracing::debug!(
                     upserts = batch.upserts.len(),
                     deletes = batch.deletes.len(),
@@ -673,7 +683,15 @@ impl Hub {
         };
         let saved = self
             .store
-            .call(move |s| s.save_objects(&batch.upserts, &batch.deletes, batch.next_entity_id))
+            .call(move |s| {
+                s.save_world(
+                    &batch.upserts,
+                    &batch.deletes,
+                    &batch.item_upserts,
+                    &batch.item_deletes,
+                    batch.next_entity_id,
+                )
+            })
             .await;
         match saved {
             Ok(Ok(())) => tracing::info!("world saved"),

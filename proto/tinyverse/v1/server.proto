@@ -32,6 +32,9 @@ message ServerMessage {
     Pong pong = 25;
     Ack ack = 26;
     ScriptInfo script_info = 27;
+    InventoryList inventory_list = 28;
+    InventoryUpdated inventory_updated = 29;
+    InventoryRemoved inventory_removed = 30;
   }
 }
 
@@ -194,4 +197,20 @@ message ScriptInfo {
   string error = 4;
   // The line of the source the error points at, or 0 if unknown.
   uint32 error_line = 5;
+}
+
+// All items of the receiving user, in reply to InventoryRequest.
+message InventoryList {
+  repeated InventoryItem items = 1;
+}
+
+// An item was added to the own inventory (take) or changed (rename). Carries
+// the full item. Sent to the owner only.
+message InventoryUpdated {
+  InventoryItem item = 1;
+}
+
+// An item left the own inventory (delete). Sent to the owner only.
+message InventoryRemoved {
+  uint64 item_id = 1;
 }

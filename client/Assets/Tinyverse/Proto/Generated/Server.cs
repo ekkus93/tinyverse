@@ -25,7 +25,7 @@ namespace Tinyverse.Proto {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
             "Chl0aW55dmVyc2UvdjEvc2VydmVyLnByb3RvEgx0aW55dmVyc2UudjEaGXRp",
-            "bnl2ZXJzZS92MS9jb21tb24ucHJvdG8ikAcKDVNlcnZlck1lc3NhZ2USEAoI",
+            "bnl2ZXJzZS92MS9jb21tb24ucHJvdG8iwQgKDVNlcnZlck1lc3NhZ2USEAoI",
             "cmVwbHlfdG8YASABKA0SKAoHd2VsY29tZRgKIAEoCzIVLnRpbnl2ZXJzZS52",
             "MS5XZWxjb21lSAASKgoIc25hcHNob3QYCyABKAsyFi50aW55dmVyc2UudjEu",
             "U25hcHNob3RIABIzCg1hdmF0YXJfam9pbmVkGAwgASgLMhoudGlueXZlcnNl",
@@ -45,53 +45,60 @@ namespace Tinyverse.Proto {
             "cnJvckgAEiYKBmtpY2tlZBgYIAEoCzIULnRpbnl2ZXJzZS52MS5LaWNrZWRI",
             "ABIiCgRwb25nGBkgASgLMhIudGlueXZlcnNlLnYxLlBvbmdIABIgCgNhY2sY",
             "GiABKAsyES50aW55dmVyc2UudjEuQWNrSAASLwoLc2NyaXB0X2luZm8YGyAB",
-            "KAsyGC50aW55dmVyc2UudjEuU2NyaXB0SW5mb0gAQgYKBGJvZHkivgIKB1dl",
-            "bGNvbWUSGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIPCgd1c2VyX2lkGAIg",
-            "ASgJEhEKCWF2YXRhcl9pZBgDIAEoBBIgCgRyb2xlGAQgASgOMhIudGlueXZl",
-            "cnNlLnYxLlJvbGUSFQoNc2Vzc2lvbl90b2tlbhgFIAEoCRImCgV3b3JsZBgG",
-            "IAEoCzIXLnRpbnl2ZXJzZS52MS5Xb3JsZEluZm8SJAoGbGltaXRzGAcgASgL",
-            "MhQudGlueXZlcnNlLnYxLkxpbWl0cxIUCgx0aWNrX3JhdGVfaHoYCCABKA0S",
-            "FgoOc2VydmVyX3RpbWVfbXMYCSABKAMSFgoOc2VydmVyX3ZlcnNpb24YCiAB",
-            "KAkSKAoGYXZhdGFyGAsgASgLMhgudGlueXZlcnNlLnYxLkF2YXRhckluZm8i",
-            "bgoIU25hcHNob3QSKQoHYXZhdGFycxgBIAMoCzIYLnRpbnl2ZXJzZS52MS5B",
-            "dmF0YXJJbmZvEikKB29iamVjdHMYAiADKAsyGC50aW55dmVyc2UudjEuT2Jq",
-            "ZWN0SW5mbxIMCgRsYXN0GAMgASgIIjgKDEF2YXRhckpvaW5lZBIoCgZhdmF0",
-            "YXIYASABKAsyGC50aW55dmVyc2UudjEuQXZhdGFySW5mbyIfCgpBdmF0YXJM",
-            "ZWZ0EhEKCWF2YXRhcl9pZBgBIAEoBCKmAQoMQXZhdGFyU3RhdGVzEhYKDnNl",
-            "cnZlcl90aW1lX21zGAEgASgDEjAKBnN0YXRlcxgCIAMoCzIgLnRpbnl2ZXJz",
-            "ZS52MS5BdmF0YXJTdGF0ZXMuRW50cnkaTAoFRW50cnkSEQoJYXZhdGFyX2lk",
-            "GAEgASgEEjAKCXRyYW5zZm9ybRgCIAEoCzIdLnRpbnl2ZXJzZS52MS5BdmF0",
-            "YXJUcmFuc2Zvcm0iVAoQQXZhdGFyQ29ycmVjdGlvbhIwCgl0cmFuc2Zvcm0Y",
-            "ASABKAsyHS50aW55dmVyc2UudjEuQXZhdGFyVHJhbnNmb3JtEg4KBnJlYXNv",
-            "bhgCIAEoCSI5Cg1BdmF0YXJVcGRhdGVkEigKBmF2YXRhchgBIAEoCzIYLnRp",
-            "bnl2ZXJzZS52MS5BdmF0YXJJbmZvIjUKC0NoYXRNZXNzYWdlEiYKBWVudHJ5",
-            "GAEgASgLMhcudGlueXZlcnNlLnYxLkNoYXRFbnRyeSI3CgtDaGF0SGlzdG9y",
-            "eRIoCgdlbnRyaWVzGAEgAygLMhcudGlueXZlcnNlLnYxLkNoYXRFbnRyeSJP",
-            "Cg1PYmplY3RDcmVhdGVkEigKBm9iamVjdBgBIAEoCzIYLnRpbnl2ZXJzZS52",
-            "MS5PYmplY3RJbmZvEhQKDGJ5X2F2YXRhcl9pZBgCIAEoBCJPCg1PYmplY3RV",
-            "cGRhdGVkEigKBm9iamVjdBgBIAEoCzIYLnRpbnl2ZXJzZS52MS5PYmplY3RJ",
-            "bmZvEhQKDGJ5X2F2YXRhcl9pZBgCIAEoBCIxCg1PYmplY3REZWxldGVkEgoK",
-            "AmlkGAEgASgEEhQKDGJ5X2F2YXRhcl9pZBgCIAEoBCKNAwoLT2JzZXJ2YXRp",
-            "b24SJgoEc2VsZhgBIAEoCzIYLnRpbnl2ZXJzZS52MS5BdmF0YXJJbmZvEjUK",
-            "B2F2YXRhcnMYAiADKAsyJC50aW55dmVyc2UudjEuT2JzZXJ2YXRpb24uU2Vl",
-            "bkF2YXRhchI1CgdvYmplY3RzGAMgAygLMiQudGlueXZlcnNlLnYxLk9ic2Vy",
-            "dmF0aW9uLlNlZW5PYmplY3QSDwoHc3VtbWFyeRgEIAEoCRIRCgl0cnVuY2F0",
-            "ZWQYBSABKAgSDgoGcmFkaXVzGAYgASgCGlkKClNlZW5BdmF0YXISKAoGYXZh",
-            "dGFyGAEgASgLMhgudGlueXZlcnNlLnYxLkF2YXRhckluZm8SEAoIZGlzdGFu",
-            "Y2UYAiABKAISDwoHYmVhcmluZxgDIAEoAhpZCgpTZWVuT2JqZWN0EigKBm9i",
-            "amVjdBgBIAEoCzIYLnRpbnl2ZXJzZS52MS5PYmplY3RJbmZvEhAKCGRpc3Rh",
-            "bmNlGAIgASgCEg8KB2JlYXJpbmcYAyABKAIiPwoFRXJyb3ISJQoEY29kZRgB",
-            "IAEoDjIXLnRpbnl2ZXJzZS52MS5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEo",
-            "CSIYCgZLaWNrZWQSDgoGcmVhc29uGAEgASgJIjYKBFBvbmcSFgoOY2xpZW50",
-            "X3RpbWVfbXMYASABKAMSFgoOc2VydmVyX3RpbWVfbXMYAiABKAMiBQoDQWNr",
-            "InwKClNjcmlwdEluZm8SEQoJb2JqZWN0X2lkGAEgASgEEg4KBnNvdXJjZRgC",
-            "IAEoCRIoCgVzdGF0ZRgDIAEoDjIZLnRpbnl2ZXJzZS52MS5TY3JpcHRTdGF0",
-            "ZRINCgVlcnJvchgEIAEoCRISCgplcnJvcl9saW5lGAUgASgNQhKqAg9UaW55",
-            "dmVyc2UuUHJvdG9iBnByb3RvMw=="));
+            "KAsyGC50aW55dmVyc2UudjEuU2NyaXB0SW5mb0gAEjUKDmludmVudG9yeV9s",
+            "aXN0GBwgASgLMhsudGlueXZlcnNlLnYxLkludmVudG9yeUxpc3RIABI7ChFp",
+            "bnZlbnRvcnlfdXBkYXRlZBgdIAEoCzIeLnRpbnl2ZXJzZS52MS5JbnZlbnRv",
+            "cnlVcGRhdGVkSAASOwoRaW52ZW50b3J5X3JlbW92ZWQYHiABKAsyHi50aW55",
+            "dmVyc2UudjEuSW52ZW50b3J5UmVtb3ZlZEgAQgYKBGJvZHkivgIKB1dlbGNv",
+            "bWUSGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEoDRIPCgd1c2VyX2lkGAIgASgJ",
+            "EhEKCWF2YXRhcl9pZBgDIAEoBBIgCgRyb2xlGAQgASgOMhIudGlueXZlcnNl",
+            "LnYxLlJvbGUSFQoNc2Vzc2lvbl90b2tlbhgFIAEoCRImCgV3b3JsZBgGIAEo",
+            "CzIXLnRpbnl2ZXJzZS52MS5Xb3JsZEluZm8SJAoGbGltaXRzGAcgASgLMhQu",
+            "dGlueXZlcnNlLnYxLkxpbWl0cxIUCgx0aWNrX3JhdGVfaHoYCCABKA0SFgoO",
+            "c2VydmVyX3RpbWVfbXMYCSABKAMSFgoOc2VydmVyX3ZlcnNpb24YCiABKAkS",
+            "KAoGYXZhdGFyGAsgASgLMhgudGlueXZlcnNlLnYxLkF2YXRhckluZm8ibgoI",
+            "U25hcHNob3QSKQoHYXZhdGFycxgBIAMoCzIYLnRpbnl2ZXJzZS52MS5BdmF0",
+            "YXJJbmZvEikKB29iamVjdHMYAiADKAsyGC50aW55dmVyc2UudjEuT2JqZWN0",
+            "SW5mbxIMCgRsYXN0GAMgASgIIjgKDEF2YXRhckpvaW5lZBIoCgZhdmF0YXIY",
+            "ASABKAsyGC50aW55dmVyc2UudjEuQXZhdGFySW5mbyIfCgpBdmF0YXJMZWZ0",
+            "EhEKCWF2YXRhcl9pZBgBIAEoBCKmAQoMQXZhdGFyU3RhdGVzEhYKDnNlcnZl",
+            "cl90aW1lX21zGAEgASgDEjAKBnN0YXRlcxgCIAMoCzIgLnRpbnl2ZXJzZS52",
+            "MS5BdmF0YXJTdGF0ZXMuRW50cnkaTAoFRW50cnkSEQoJYXZhdGFyX2lkGAEg",
+            "ASgEEjAKCXRyYW5zZm9ybRgCIAEoCzIdLnRpbnl2ZXJzZS52MS5BdmF0YXJU",
+            "cmFuc2Zvcm0iVAoQQXZhdGFyQ29ycmVjdGlvbhIwCgl0cmFuc2Zvcm0YASAB",
+            "KAsyHS50aW55dmVyc2UudjEuQXZhdGFyVHJhbnNmb3JtEg4KBnJlYXNvbhgC",
+            "IAEoCSI5Cg1BdmF0YXJVcGRhdGVkEigKBmF2YXRhchgBIAEoCzIYLnRpbnl2",
+            "ZXJzZS52MS5BdmF0YXJJbmZvIjUKC0NoYXRNZXNzYWdlEiYKBWVudHJ5GAEg",
+            "ASgLMhcudGlueXZlcnNlLnYxLkNoYXRFbnRyeSI3CgtDaGF0SGlzdG9yeRIo",
+            "CgdlbnRyaWVzGAEgAygLMhcudGlueXZlcnNlLnYxLkNoYXRFbnRyeSJPCg1P",
+            "YmplY3RDcmVhdGVkEigKBm9iamVjdBgBIAEoCzIYLnRpbnl2ZXJzZS52MS5P",
+            "YmplY3RJbmZvEhQKDGJ5X2F2YXRhcl9pZBgCIAEoBCJPCg1PYmplY3RVcGRh",
+            "dGVkEigKBm9iamVjdBgBIAEoCzIYLnRpbnl2ZXJzZS52MS5PYmplY3RJbmZv",
+            "EhQKDGJ5X2F2YXRhcl9pZBgCIAEoBCIxCg1PYmplY3REZWxldGVkEgoKAmlk",
+            "GAEgASgEEhQKDGJ5X2F2YXRhcl9pZBgCIAEoBCKNAwoLT2JzZXJ2YXRpb24S",
+            "JgoEc2VsZhgBIAEoCzIYLnRpbnl2ZXJzZS52MS5BdmF0YXJJbmZvEjUKB2F2",
+            "YXRhcnMYAiADKAsyJC50aW55dmVyc2UudjEuT2JzZXJ2YXRpb24uU2VlbkF2",
+            "YXRhchI1CgdvYmplY3RzGAMgAygLMiQudGlueXZlcnNlLnYxLk9ic2VydmF0",
+            "aW9uLlNlZW5PYmplY3QSDwoHc3VtbWFyeRgEIAEoCRIRCgl0cnVuY2F0ZWQY",
+            "BSABKAgSDgoGcmFkaXVzGAYgASgCGlkKClNlZW5BdmF0YXISKAoGYXZhdGFy",
+            "GAEgASgLMhgudGlueXZlcnNlLnYxLkF2YXRhckluZm8SEAoIZGlzdGFuY2UY",
+            "AiABKAISDwoHYmVhcmluZxgDIAEoAhpZCgpTZWVuT2JqZWN0EigKBm9iamVj",
+            "dBgBIAEoCzIYLnRpbnl2ZXJzZS52MS5PYmplY3RJbmZvEhAKCGRpc3RhbmNl",
+            "GAIgASgCEg8KB2JlYXJpbmcYAyABKAIiPwoFRXJyb3ISJQoEY29kZRgBIAEo",
+            "DjIXLnRpbnl2ZXJzZS52MS5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEoCSIY",
+            "CgZLaWNrZWQSDgoGcmVhc29uGAEgASgJIjYKBFBvbmcSFgoOY2xpZW50X3Rp",
+            "bWVfbXMYASABKAMSFgoOc2VydmVyX3RpbWVfbXMYAiABKAMiBQoDQWNrInwK",
+            "ClNjcmlwdEluZm8SEQoJb2JqZWN0X2lkGAEgASgEEg4KBnNvdXJjZRgCIAEo",
+            "CRIoCgVzdGF0ZRgDIAEoDjIZLnRpbnl2ZXJzZS52MS5TY3JpcHRTdGF0ZRIN",
+            "CgVlcnJvchgEIAEoCRISCgplcnJvcl9saW5lGAUgASgNIjsKDUludmVudG9y",
+            "eUxpc3QSKgoFaXRlbXMYASADKAsyGy50aW55dmVyc2UudjEuSW52ZW50b3J5",
+            "SXRlbSI9ChBJbnZlbnRvcnlVcGRhdGVkEikKBGl0ZW0YASABKAsyGy50aW55",
+            "dmVyc2UudjEuSW52ZW50b3J5SXRlbSIjChBJbnZlbnRvcnlSZW1vdmVkEg8K",
+            "B2l0ZW1faWQYASABKARCEqoCD1Rpbnl2ZXJzZS5Qcm90b2IGcHJvdG8z"));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Tinyverse.Proto.CommonReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ServerMessage), global::Tinyverse.Proto.ServerMessage.Parser, new[]{ "ReplyTo", "Welcome", "Snapshot", "AvatarJoined", "AvatarLeft", "AvatarStates", "AvatarCorrection", "AvatarUpdated", "ChatMessage", "ChatHistory", "ObjectCreated", "ObjectUpdated", "ObjectDeleted", "Observation", "Error", "Kicked", "Pong", "Ack", "ScriptInfo" }, new[]{ "Body" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ServerMessage), global::Tinyverse.Proto.ServerMessage.Parser, new[]{ "ReplyTo", "Welcome", "Snapshot", "AvatarJoined", "AvatarLeft", "AvatarStates", "AvatarCorrection", "AvatarUpdated", "ChatMessage", "ChatHistory", "ObjectCreated", "ObjectUpdated", "ObjectDeleted", "Observation", "Error", "Kicked", "Pong", "Ack", "ScriptInfo", "InventoryList", "InventoryUpdated", "InventoryRemoved" }, new[]{ "Body" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Welcome), global::Tinyverse.Proto.Welcome.Parser, new[]{ "ProtocolVersion", "UserId", "AvatarId", "Role", "SessionToken", "World", "Limits", "TickRateHz", "ServerTimeMs", "ServerVersion", "Avatar" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Snapshot), global::Tinyverse.Proto.Snapshot.Parser, new[]{ "Avatars", "Objects", "Last" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AvatarJoined), global::Tinyverse.Proto.AvatarJoined.Parser, new[]{ "Avatar" }, null, null, null, null),
@@ -110,7 +117,10 @@ namespace Tinyverse.Proto {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Kicked), global::Tinyverse.Proto.Kicked.Parser, new[]{ "Reason" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Pong), global::Tinyverse.Proto.Pong.Parser, new[]{ "ClientTimeMs", "ServerTimeMs" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Ack), global::Tinyverse.Proto.Ack.Parser, null, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ScriptInfo), global::Tinyverse.Proto.ScriptInfo.Parser, new[]{ "ObjectId", "Source", "State", "Error", "ErrorLine" }, null, null, null, null)
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ScriptInfo), global::Tinyverse.Proto.ScriptInfo.Parser, new[]{ "ObjectId", "Source", "State", "Error", "ErrorLine" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryList), global::Tinyverse.Proto.InventoryList.Parser, new[]{ "Items" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryUpdated), global::Tinyverse.Proto.InventoryUpdated.Parser, new[]{ "Item" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryRemoved), global::Tinyverse.Proto.InventoryRemoved.Parser, new[]{ "ItemId" }, null, null, null, null)
           }));
     }
     #endregion
@@ -209,6 +219,15 @@ namespace Tinyverse.Proto {
           break;
         case BodyOneofCase.ScriptInfo:
           ScriptInfo = other.ScriptInfo.Clone();
+          break;
+        case BodyOneofCase.InventoryList:
+          InventoryList = other.InventoryList.Clone();
+          break;
+        case BodyOneofCase.InventoryUpdated:
+          InventoryUpdated = other.InventoryUpdated.Clone();
+          break;
+        case BodyOneofCase.InventoryRemoved:
+          InventoryRemoved = other.InventoryRemoved.Clone();
           break;
       }
 
@@ -453,6 +472,42 @@ namespace Tinyverse.Proto {
       }
     }
 
+    /// <summary>Field number for the "inventory_list" field.</summary>
+    public const int InventoryListFieldNumber = 28;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.InventoryList InventoryList {
+      get { return bodyCase_ == BodyOneofCase.InventoryList ? (global::Tinyverse.Proto.InventoryList) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.InventoryList;
+      }
+    }
+
+    /// <summary>Field number for the "inventory_updated" field.</summary>
+    public const int InventoryUpdatedFieldNumber = 29;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.InventoryUpdated InventoryUpdated {
+      get { return bodyCase_ == BodyOneofCase.InventoryUpdated ? (global::Tinyverse.Proto.InventoryUpdated) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.InventoryUpdated;
+      }
+    }
+
+    /// <summary>Field number for the "inventory_removed" field.</summary>
+    public const int InventoryRemovedFieldNumber = 30;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.InventoryRemoved InventoryRemoved {
+      get { return bodyCase_ == BodyOneofCase.InventoryRemoved ? (global::Tinyverse.Proto.InventoryRemoved) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.InventoryRemoved;
+      }
+    }
+
     private object body_;
     /// <summary>Enum of possible cases for the "body" oneof.</summary>
     public enum BodyOneofCase {
@@ -475,6 +530,9 @@ namespace Tinyverse.Proto {
       Pong = 25,
       Ack = 26,
       ScriptInfo = 27,
+      InventoryList = 28,
+      InventoryUpdated = 29,
+      InventoryRemoved = 30,
     }
     private BodyOneofCase bodyCase_ = BodyOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -524,6 +582,9 @@ namespace Tinyverse.Proto {
       if (!object.Equals(Pong, other.Pong)) return false;
       if (!object.Equals(Ack, other.Ack)) return false;
       if (!object.Equals(ScriptInfo, other.ScriptInfo)) return false;
+      if (!object.Equals(InventoryList, other.InventoryList)) return false;
+      if (!object.Equals(InventoryUpdated, other.InventoryUpdated)) return false;
+      if (!object.Equals(InventoryRemoved, other.InventoryRemoved)) return false;
       if (BodyCase != other.BodyCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -551,6 +612,9 @@ namespace Tinyverse.Proto {
       if (bodyCase_ == BodyOneofCase.Pong) hash ^= Pong.GetHashCode();
       if (bodyCase_ == BodyOneofCase.Ack) hash ^= Ack.GetHashCode();
       if (bodyCase_ == BodyOneofCase.ScriptInfo) hash ^= ScriptInfo.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.InventoryList) hash ^= InventoryList.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.InventoryUpdated) hash ^= InventoryUpdated.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.InventoryRemoved) hash ^= InventoryRemoved.GetHashCode();
       hash ^= (int) bodyCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -646,6 +710,18 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(218, 1);
         output.WriteMessage(ScriptInfo);
       }
+      if (bodyCase_ == BodyOneofCase.InventoryList) {
+        output.WriteRawTag(226, 1);
+        output.WriteMessage(InventoryList);
+      }
+      if (bodyCase_ == BodyOneofCase.InventoryUpdated) {
+        output.WriteRawTag(234, 1);
+        output.WriteMessage(InventoryUpdated);
+      }
+      if (bodyCase_ == BodyOneofCase.InventoryRemoved) {
+        output.WriteRawTag(242, 1);
+        output.WriteMessage(InventoryRemoved);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -732,6 +808,18 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(218, 1);
         output.WriteMessage(ScriptInfo);
       }
+      if (bodyCase_ == BodyOneofCase.InventoryList) {
+        output.WriteRawTag(226, 1);
+        output.WriteMessage(InventoryList);
+      }
+      if (bodyCase_ == BodyOneofCase.InventoryUpdated) {
+        output.WriteRawTag(234, 1);
+        output.WriteMessage(InventoryUpdated);
+      }
+      if (bodyCase_ == BodyOneofCase.InventoryRemoved) {
+        output.WriteRawTag(242, 1);
+        output.WriteMessage(InventoryRemoved);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -798,6 +886,15 @@ namespace Tinyverse.Proto {
       }
       if (bodyCase_ == BodyOneofCase.ScriptInfo) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(ScriptInfo);
+      }
+      if (bodyCase_ == BodyOneofCase.InventoryList) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(InventoryList);
+      }
+      if (bodyCase_ == BodyOneofCase.InventoryUpdated) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(InventoryUpdated);
+      }
+      if (bodyCase_ == BodyOneofCase.InventoryRemoved) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(InventoryRemoved);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -922,6 +1019,24 @@ namespace Tinyverse.Proto {
             ScriptInfo = new global::Tinyverse.Proto.ScriptInfo();
           }
           ScriptInfo.MergeFrom(other.ScriptInfo);
+          break;
+        case BodyOneofCase.InventoryList:
+          if (InventoryList == null) {
+            InventoryList = new global::Tinyverse.Proto.InventoryList();
+          }
+          InventoryList.MergeFrom(other.InventoryList);
+          break;
+        case BodyOneofCase.InventoryUpdated:
+          if (InventoryUpdated == null) {
+            InventoryUpdated = new global::Tinyverse.Proto.InventoryUpdated();
+          }
+          InventoryUpdated.MergeFrom(other.InventoryUpdated);
+          break;
+        case BodyOneofCase.InventoryRemoved:
+          if (InventoryRemoved == null) {
+            InventoryRemoved = new global::Tinyverse.Proto.InventoryRemoved();
+          }
+          InventoryRemoved.MergeFrom(other.InventoryRemoved);
           break;
       }
 
@@ -1106,6 +1221,33 @@ namespace Tinyverse.Proto {
             ScriptInfo = subBuilder;
             break;
           }
+          case 226: {
+            global::Tinyverse.Proto.InventoryList subBuilder = new global::Tinyverse.Proto.InventoryList();
+            if (bodyCase_ == BodyOneofCase.InventoryList) {
+              subBuilder.MergeFrom(InventoryList);
+            }
+            input.ReadMessage(subBuilder);
+            InventoryList = subBuilder;
+            break;
+          }
+          case 234: {
+            global::Tinyverse.Proto.InventoryUpdated subBuilder = new global::Tinyverse.Proto.InventoryUpdated();
+            if (bodyCase_ == BodyOneofCase.InventoryUpdated) {
+              subBuilder.MergeFrom(InventoryUpdated);
+            }
+            input.ReadMessage(subBuilder);
+            InventoryUpdated = subBuilder;
+            break;
+          }
+          case 242: {
+            global::Tinyverse.Proto.InventoryRemoved subBuilder = new global::Tinyverse.Proto.InventoryRemoved();
+            if (bodyCase_ == BodyOneofCase.InventoryRemoved) {
+              subBuilder.MergeFrom(InventoryRemoved);
+            }
+            input.ReadMessage(subBuilder);
+            InventoryRemoved = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -1285,6 +1427,33 @@ namespace Tinyverse.Proto {
             }
             input.ReadMessage(subBuilder);
             ScriptInfo = subBuilder;
+            break;
+          }
+          case 226: {
+            global::Tinyverse.Proto.InventoryList subBuilder = new global::Tinyverse.Proto.InventoryList();
+            if (bodyCase_ == BodyOneofCase.InventoryList) {
+              subBuilder.MergeFrom(InventoryList);
+            }
+            input.ReadMessage(subBuilder);
+            InventoryList = subBuilder;
+            break;
+          }
+          case 234: {
+            global::Tinyverse.Proto.InventoryUpdated subBuilder = new global::Tinyverse.Proto.InventoryUpdated();
+            if (bodyCase_ == BodyOneofCase.InventoryUpdated) {
+              subBuilder.MergeFrom(InventoryUpdated);
+            }
+            input.ReadMessage(subBuilder);
+            InventoryUpdated = subBuilder;
+            break;
+          }
+          case 242: {
+            global::Tinyverse.Proto.InventoryRemoved subBuilder = new global::Tinyverse.Proto.InventoryRemoved();
+            if (bodyCase_ == BodyOneofCase.InventoryRemoved) {
+              subBuilder.MergeFrom(InventoryRemoved);
+            }
+            input.ReadMessage(subBuilder);
+            InventoryRemoved = subBuilder;
             break;
           }
         }
@@ -6623,6 +6792,581 @@ namespace Tinyverse.Proto {
           }
           case 40: {
             ErrorLine = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// All items of the receiving user, in reply to InventoryRequest.
+  /// </summary>
+  public sealed partial class InventoryList : pb::IMessage<InventoryList>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<InventoryList> _parser = new pb::MessageParser<InventoryList>(() => new InventoryList());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<InventoryList> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[19]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryList() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryList(InventoryList other) : this() {
+      items_ = other.items_.Clone();
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryList Clone() {
+      return new InventoryList(this);
+    }
+
+    /// <summary>Field number for the "items" field.</summary>
+    public const int ItemsFieldNumber = 1;
+    private static readonly pb::FieldCodec<global::Tinyverse.Proto.InventoryItem> _repeated_items_codec
+        = pb::FieldCodec.ForMessage(10, global::Tinyverse.Proto.InventoryItem.Parser);
+    private readonly pbc::RepeatedField<global::Tinyverse.Proto.InventoryItem> items_ = new pbc::RepeatedField<global::Tinyverse.Proto.InventoryItem>();
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::Tinyverse.Proto.InventoryItem> Items {
+      get { return items_; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as InventoryList);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(InventoryList other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if(!items_.Equals(other.items_)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      hash ^= items_.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      items_.WriteTo(output, _repeated_items_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      items_.WriteTo(ref output, _repeated_items_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      size += items_.CalculateSize(_repeated_items_codec);
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(InventoryList other) {
+      if (other == null) {
+        return;
+      }
+      items_.Add(other.items_);
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            items_.AddEntriesFrom(input, _repeated_items_codec);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            items_.AddEntriesFrom(ref input, _repeated_items_codec);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// An item was added to the own inventory (take) or changed (rename). Carries
+  /// the full item. Sent to the owner only.
+  /// </summary>
+  public sealed partial class InventoryUpdated : pb::IMessage<InventoryUpdated>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<InventoryUpdated> _parser = new pb::MessageParser<InventoryUpdated>(() => new InventoryUpdated());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<InventoryUpdated> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[20]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryUpdated() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryUpdated(InventoryUpdated other) : this() {
+      item_ = other.item_ != null ? other.item_.Clone() : null;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryUpdated Clone() {
+      return new InventoryUpdated(this);
+    }
+
+    /// <summary>Field number for the "item" field.</summary>
+    public const int ItemFieldNumber = 1;
+    private global::Tinyverse.Proto.InventoryItem item_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.InventoryItem Item {
+      get { return item_; }
+      set {
+        item_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as InventoryUpdated);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(InventoryUpdated other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (!object.Equals(Item, other.Item)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (item_ != null) hash ^= Item.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (item_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Item);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (item_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Item);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (item_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Item);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(InventoryUpdated other) {
+      if (other == null) {
+        return;
+      }
+      if (other.item_ != null) {
+        if (item_ == null) {
+          Item = new global::Tinyverse.Proto.InventoryItem();
+        }
+        Item.MergeFrom(other.Item);
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            if (item_ == null) {
+              Item = new global::Tinyverse.Proto.InventoryItem();
+            }
+            input.ReadMessage(Item);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            if (item_ == null) {
+              Item = new global::Tinyverse.Proto.InventoryItem();
+            }
+            input.ReadMessage(Item);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// An item left the own inventory (delete). Sent to the owner only.
+  /// </summary>
+  public sealed partial class InventoryRemoved : pb::IMessage<InventoryRemoved>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<InventoryRemoved> _parser = new pb::MessageParser<InventoryRemoved>(() => new InventoryRemoved());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<InventoryRemoved> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[21]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryRemoved() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryRemoved(InventoryRemoved other) : this() {
+      itemId_ = other.itemId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public InventoryRemoved Clone() {
+      return new InventoryRemoved(this);
+    }
+
+    /// <summary>Field number for the "item_id" field.</summary>
+    public const int ItemIdFieldNumber = 1;
+    private ulong itemId_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong ItemId {
+      get { return itemId_; }
+      set {
+        itemId_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as InventoryRemoved);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(InventoryRemoved other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (ItemId != other.ItemId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (ItemId != 0UL) hash ^= ItemId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (ItemId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ItemId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (ItemId != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(ItemId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (ItemId != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(ItemId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(InventoryRemoved other) {
+      if (other == null) {
+        return;
+      }
+      if (other.ItemId != 0UL) {
+        ItemId = other.ItemId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            ItemId = input.ReadUInt64();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            ItemId = input.ReadUInt64();
             break;
           }
         }

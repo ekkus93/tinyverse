@@ -82,7 +82,10 @@ fn fresh_database_is_empty() {
 
     let (_dir, path) = temp_db();
     let store = Store::open(&path).unwrap();
-    assert_eq!(store.load_world().unwrap(), LoadedWorld { objects: vec![], next_entity_id: 1 });
+    assert_eq!(
+        store.load_world().unwrap(),
+        LoadedWorld { objects: vec![], inventories: vec![], next_entity_id: 1 }
+    );
 }
 
 #[test]
@@ -1238,7 +1241,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 5".to_owned()));
+    assert!(before.contains(&"user_version 6".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1272,7 +1275,7 @@ fn version_2_file_is_migrated_with_its_data() {
     let before = dump(&path);
 
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 5);
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let bench = Object {
         id: 5,
         owner: UserId::from("u-1"),
@@ -1351,7 +1354,7 @@ fn version_3_file_is_migrated_with_its_data() {
     let before = dump(&path);
 
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 5);
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let pool = Object {
         id: 7,
         owner: UserId::from("u-2"),
@@ -1460,4 +1463,89 @@ fn two_handles_share_scripts() {
     assert!(server.delete_script(2).unwrap());
     server.save_script(2, "lamp v2").unwrap();
     assert_eq!(cli.load_scripts().unwrap(), vec![script(2, "lamp v2", vec![])]);
+}
+
+fn item(id: EntityId, owner: &str, objects: usize) -> InventoryItem {
+    InventoryItem {
+        id,
+        owner: UserId::from(owner),
+        creator: UserId::from("maker"),
+        name: format!("item {id}"),
+        objects: (0..objects)
+            .map(|i| ObjectSpec {
+                name: format!("part {i}"),
+                shape: if i % 2 == 0 { Shape::Cone } else { Shape::Cylinder },
+                position: Vec3::new(i as f32 - 1.5, 0.25, -0.75),
+                rotation: Quat::from_rotation_y(0.5 * i as f32),
+                color: Color::new(0.1, 0.2, 0.3, 0.4),
+                material: Material::Metal,
+                text: "hi\nthere".to_owned(),
+                seat: i == 1,
+                water: i == 2,
+                ..ObjectSpec::default()
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn inventories_round_trip_through_disk() {
+    let (_dir, path) = temp_db();
+    let items = vec![item(5, "alice", 3), item(6, "bob", 1), item(9, "alice", 2)];
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_world(&[], &[], &items, &[], 4).unwrap();
+    }
+    let loaded = Store::open(&path).unwrap().load_world().unwrap();
+    assert_eq!(loaded.inventories, items);
+    assert_eq!(loaded.next_entity_id, 10, "the counter is above every item id");
+}
+
+#[test]
+fn inventory_upserts_replace_all_objects_and_deletes_remove_them() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_world(&[], &[], &[item(5, "alice", 3), item(6, "bob", 2)], &[], 7).unwrap();
+    // Fewer objects, a new name and owner.
+    let mut changed = item(5, "carol", 1);
+    changed.name = "renamed".to_owned();
+    store.save_world(&[], &[], std::slice::from_ref(&changed), &[6, 99], 7).unwrap();
+    assert_eq!(store.load_world().unwrap().inventories, vec![changed]);
+    assert_eq!(count(&store, "SELECT count(*) FROM inventory_objects"), 1);
+}
+
+#[test]
+fn an_item_delete_wins_over_an_upsert_in_one_batch() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_world(&[], &[], &[item(5, "alice", 2)], &[5], 6).unwrap();
+    assert!(store.load_world().unwrap().inventories.is_empty());
+    assert_eq!(count(&store, "SELECT count(*) FROM inventory_objects"), 0);
+}
+
+#[test]
+fn objects_and_items_are_saved_in_one_transaction() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1), object(2)], &[], 3).unwrap();
+    // A take: the object goes, the item arrives.
+    store.save_world(&[], &[1], &[item(3, "alice", 1)], &[], 4).unwrap();
+    let loaded = store.load_world().unwrap();
+    assert_eq!(loaded.objects, vec![object(2)]);
+    assert_eq!(loaded.inventories.len(), 1);
+    // A failing batch (item id 0) changes nothing at all.
+    store.save_world(&[], &[2], &[item(0, "alice", 1)], &[], 5).unwrap_err();
+    assert_eq!(store.load_world().unwrap(), loaded);
+}
+
+#[test]
+fn a_version_5_file_is_migrated_and_gets_empty_inventories() {
+    let (_dir, path) = temp_db();
+    {
+        let mut conn = raw(&path);
+        schema::migrate(&mut conn, &schema::MIGRATIONS[..5]).unwrap();
+    }
+    assert_eq!(user_version(&path), 5);
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(user_version(&path), 6);
+    assert!(store.load_world().unwrap().inventories.is_empty());
+    store.save_world(&[], &[], &[item(1, "a", 2)], &[], 2).unwrap();
+    assert_eq!(store.load_world().unwrap().inventories.len(), 1);
 }

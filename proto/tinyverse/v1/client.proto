@@ -36,6 +36,11 @@ message ClientMessage {
     ObjectLink object_link = 28;
     ObjectUnlink object_unlink = 29;
     ObjectDuplicate object_duplicate = 30;
+    InventoryRequest inventory_request = 31;
+    InventoryTake inventory_take = 32;
+    InventoryPlace inventory_place = 33;
+    InventoryRename inventory_rename = 34;
+    InventoryDelete inventory_delete = 35;
   }
 }
 
@@ -183,6 +188,47 @@ message Sit {
 
 // Stand up from a seat. Answered by Ack; a no-op when not seated.
 message Stand {}
+
+// Ask for the own inventory. Any role. Answered by InventoryList only (no
+// Ack). A client sends it once after Welcome; the server does not push the
+// inventory on join. Later changes arrive as InventoryUpdated and
+// InventoryRemoved.
+message InventoryRequest {}
+
+// Move an object, with its whole linked group, into the own inventory (SPEC
+// 19.3). Allowed for the creator of every member of the group and for world
+// owners; editing rights alone are not enough. Objects with a script cannot be
+// taken yet. The members leave the world (ObjectDeleted to everyone). Answered
+// by Ack, and InventoryUpdated to this client only. Errors: NOT_FOUND,
+// PERMISSION_DENIED, INVALID_ARGUMENT (scripted), LIMIT_EXCEEDED (inventory
+// full or too many objects in the group).
+message InventoryTake {
+  uint64 object_id = 1;
+}
+
+// Put a copy of an inventory item into the world, its origin at `position`.
+// Needs the builder role, as ObjectCreate. The new objects belong to the
+// placing user; two or more are linked into one new group. The item stays in
+// the inventory. Answered by Ack; everyone gets ObjectCreated for each object.
+// Errors: NOT_FOUND (no such item of the user), PERMISSION_DENIED,
+// OUT_OF_BOUNDS, LIMIT_EXCEEDED (object limit).
+message InventoryPlace {
+  uint64 item_id = 1;
+  Vec3 position = 2;
+}
+
+// Rename an item of the own inventory. Answered by Ack and InventoryUpdated
+// (this client only). Errors: NOT_FOUND, INVALID_ARGUMENT.
+message InventoryRename {
+  uint64 item_id = 1;
+  string name = 2;
+}
+
+// Delete an item of the own inventory. Nothing changes in the world. Answered
+// by Ack and InventoryRemoved (this client only). Errors: NOT_FOUND.
+message InventoryDelete {
+  uint64 item_id = 1;
+}
 
 // Ask what is nearby. Answered by Observation.
 message Observe {

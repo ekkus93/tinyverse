@@ -148,6 +148,8 @@ impl Default for Script {
                     max_script_bytes: 16384,
                     touch_radius: 10.0,
                     max_scripted_objects: 200,
+                    max_inventory_items: 200,
+                    max_item_objects: 16,
                 }),
                 tick_rate_hz: 20,
                 server_time_ms: 1_795_000_000_000,

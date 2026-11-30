@@ -24,7 +24,7 @@ use std::time::Duration;
 use rand::TryRng;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
-use tv_world::{ClientKind, EntityId, Object, Role, UserId};
+use tv_world::{ClientKind, EntityId, InventoryItem, Object, Role, UserId};
 
 use crate::codec::{OBJECT_COLUMNS, USER_COLUMNS};
 
@@ -44,6 +44,8 @@ pub enum StoreError {
 pub struct LoadedWorld {
     /// All objects, in ascending id order.
     pub objects: Vec<Object>,
+    /// All inventory items of all users, in ascending id order.
+    pub inventories: Vec<InventoryItem>,
     /// The first id the world may hand out; 1 for a fresh database.
     pub next_entity_id: EntityId,
 }
@@ -116,6 +118,13 @@ const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      text = excluded.text, seat = excluded.seat, water = excluded.water, \
      link_group = excluded.link_group";
 
+const INSERT_INVENTORY_OBJECT: &str = "INSERT INTO inventory_objects (id, seq, owner, name, \
+     shape, pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
+     color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water, \
+     link_group) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
+     ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)";
+
 /// Replaces the source of a script but never the row, so its data stays.
 const UPSERT_SCRIPT: &str = "INSERT INTO scripts (object, source) VALUES (?1, ?2) \
      ON CONFLICT (object) DO UPDATE SET source = excluded.source";
@@ -156,6 +165,7 @@ impl Store {
             }
             objects
         };
+        let inventories = Self::read_inventories(&tx)?;
         let stored: Option<i64> = tx
             .prepare_cached("SELECT value FROM meta WHERE key = ?1")?
             .query_row([META_NEXT_ENTITY_ID], |row| row.get(0))
@@ -177,9 +187,11 @@ impl Store {
         let past_objects = objects.last().map_or(1, |o| o.id.saturating_add(1));
         let past_scripts =
             max_script.and_then(codec::positive_id).map_or(1, |id| id.saturating_add(1));
+        let past_items = inventories.last().map_or(1, |i| i.id.saturating_add(1));
         Ok(LoadedWorld {
             objects,
-            next_entity_id: stored.max(past_objects).max(past_scripts).max(1),
+            inventories,
+            next_entity_id: stored.max(past_objects).max(past_scripts).max(past_items).max(1),
         })
     }
 
@@ -190,6 +202,22 @@ impl Store {
         &mut self,
         upserts: &[Object],
         deletes: &[EntityId],
+        next_entity_id: EntityId,
+    ) -> Result<(), StoreError> {
+        self.save_world(upserts, deletes, &[], &[], next_entity_id)
+    }
+
+    /// Like [`Store::save_objects`], and also inserts or replaces the
+    /// inventory items `item_upserts` (each with all of its objects) and
+    /// removes `item_deletes` (unknown ids are ignored), all in the same
+    /// transaction, so taking an object into an inventory is stored whole or
+    /// not at all. An id in both item lists ends up absent.
+    pub fn save_world(
+        &mut self,
+        upserts: &[Object],
+        deletes: &[EntityId],
+        item_upserts: &[InventoryItem],
+        item_deletes: &[EntityId],
         next_entity_id: EntityId,
     ) -> Result<(), StoreError> {
         let next = to_i64(next_entity_id)?;
@@ -239,6 +267,7 @@ impl Store {
                     delete_script.execute([id])?;
                 }
             }
+            Self::write_inventories(&tx, item_upserts, item_deletes)?;
             // The counter never goes backwards.
             tx.prepare_cached(
                 "INSERT INTO meta (key, value) VALUES (?1, ?2) \
@@ -365,6 +394,115 @@ impl Store {
             params![id.as_str(), token_digest(&token)],
         )?;
         Ok(changed.then_some(token))
+    }
+}
+
+/// Inventories.
+impl Store {
+    /// Reads all items with their objects, in ascending item id order.
+    fn read_inventories(tx: &rusqlite::Transaction<'_>) -> Result<Vec<InventoryItem>, StoreError> {
+        let mut items: Vec<InventoryItem> = Vec::new();
+        {
+            let mut stmt = tx.prepare_cached(
+                "SELECT id, owner, creator, name FROM inventory_items ORDER BY id",
+            )?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let raw: i64 = row.get(0)?;
+                let corrupt =
+                    |e: rusqlite::Error| StoreError::Corrupt(format!("inventory item {raw}: {e}"));
+                let id = codec::positive_id(raw).ok_or_else(|| {
+                    StoreError::Corrupt(format!("inventory item {raw}: id is not positive"))
+                })?;
+                items.push(InventoryItem {
+                    id,
+                    owner: row.get::<_, String>(1).map_err(corrupt)?.into(),
+                    creator: row.get::<_, String>(2).map_err(corrupt)?.into(),
+                    name: row.get(3).map_err(corrupt)?,
+                    objects: Vec::new(),
+                });
+            }
+        }
+        let mut stmt = tx.prepare_cached(&format!(
+            "SELECT {OBJECT_COLUMNS} FROM inventory_objects ORDER BY id, seq"
+        ))?;
+        let mut rows = stmt.query([])?;
+        let mut at = 0;
+        while let Some(row) = rows.next()? {
+            let object = codec::object_from_row(row)?;
+            while at < items.len() && items[at].id < object.id {
+                at += 1;
+            }
+            match items.get_mut(at) {
+                Some(item) if item.id == object.id => item.objects.push(object.spec),
+                _ => {
+                    return Err(StoreError::Corrupt(format!(
+                        "inventory object of item {} has no item",
+                        object.id
+                    )));
+                }
+            }
+        }
+        Ok(items)
+    }
+
+    fn write_inventories(
+        tx: &rusqlite::Transaction<'_>,
+        upserts: &[InventoryItem],
+        deletes: &[EntityId],
+    ) -> Result<(), StoreError> {
+        let mut upsert = tx.prepare_cached(
+            "INSERT INTO inventory_items (id, owner, creator, name) VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, \
+             creator = excluded.creator, name = excluded.name",
+        )?;
+        let mut clear = tx.prepare_cached("DELETE FROM inventory_objects WHERE id = ?1")?;
+        let mut insert = tx.prepare_cached(INSERT_INVENTORY_OBJECT)?;
+        for item in upserts {
+            let id = to_i64(item.id)?;
+            upsert.execute(params![id, item.owner.as_str(), item.creator.as_str(), item.name])?;
+            clear.execute([id])?;
+            for (seq, s) in item.objects.iter().enumerate() {
+                insert.execute(params![
+                    id,
+                    seq as i64,
+                    item.creator.as_str(),
+                    s.name,
+                    codec::shape_name(s.shape),
+                    s.position.x,
+                    s.position.y,
+                    s.position.z,
+                    s.rotation.x,
+                    s.rotation.y,
+                    s.rotation.z,
+                    s.rotation.w,
+                    s.scale.x,
+                    s.scale.y,
+                    s.scale.z,
+                    s.color.r,
+                    s.color.g,
+                    s.color.b,
+                    s.color.a,
+                    codec::material_name(s.material),
+                    s.solid,
+                    s.locked,
+                    s.text,
+                    s.seat,
+                    s.water,
+                    0_i64,
+                ])?;
+            }
+        }
+        // Deletes run after upserts. The cascade removes the objects, and the
+        // explicit delete keeps that true on a connection without foreign keys.
+        let mut delete = tx.prepare_cached("DELETE FROM inventory_items WHERE id = ?1")?;
+        for &id in deletes {
+            if let Ok(id) = i64::try_from(id) {
+                clear.execute([id])?;
+                delete.execute([id])?;
+            }
+        }
+        Ok(())
     }
 }
 

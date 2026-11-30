@@ -246,6 +246,24 @@ impl Object {
     }
 }
 
+/// An item in a user's inventory (SPEC 19.2): one object or a linked group
+/// saved together, without scripts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InventoryItem {
+    /// Allocated from the world's id counter, like object ids.
+    pub id: EntityId,
+    /// The user who holds it.
+    pub owner: UserId,
+    /// The user who first made the objects.
+    pub creator: UserId,
+    /// 1..=[`Limits::max_name_chars`] characters.
+    pub name: String,
+    /// 1..=[`Limits::max_item_objects`] specs. Positions are relative to the
+    /// item's origin (the centroid of the members' positions when taken);
+    /// rotations are kept; `link_group` is always 0.
+    pub objects: Vec<ObjectSpec>,
+}
+
 /// A partial change to an object. `None` leaves the property as it is.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObjectPatch {
@@ -340,6 +358,10 @@ pub struct Limits {
     pub max_scripted_objects: usize,
     /// How close an avatar must be to an object to touch it, in metres.
     pub touch_radius: f32,
+    /// Most items one user may keep in the inventory (SPEC 19.3).
+    pub max_inventory_items: usize,
+    /// Most objects in one inventory item.
+    pub max_item_objects: usize,
 }
 
 impl Default for Limits {
@@ -363,6 +385,8 @@ impl Default for Limits {
             max_script_bytes: 16 * 1024,
             max_scripted_objects: 200,
             touch_radius: 10.0,
+            max_inventory_items: 200,
+            max_item_objects: 16,
         }
     }
 }
