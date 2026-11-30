@@ -818,6 +818,14 @@ namespace Tinyverse.Net
         public uint DeleteItem(ulong itemId) =>
             Send(new P.ClientMessage { InventoryDelete = new P.InventoryDelete { ItemId = itemId } });
 
+        /// <summary>Give an item to an avatar in this world. Answered by Ack, or Error.</summary>
+        public uint GiveItem(ulong itemId, ulong avatarId) =>
+            Send(new P.ClientMessage { InventoryGive = new P.InventoryGive { ItemId = itemId, AvatarId = avatarId } });
+
+        /// <summary>Set the copy, transfer and modify flags of an item; the creator only. Answered by Ack and InventoryUpdated, or Error.</summary>
+        public uint SetItemFlags(ulong itemId, bool copy, bool transfer, bool modify) =>
+            Send(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = itemId, Copy = copy, Transfer = transfer, Modify = modify } });
+
         /// <summary>Sit on a seat (an object with Spec.Seat). Answered by Ack or Error; the seated
         /// state then arrives in AvatarStates with Transform.SeatedOn set.</summary>
         public uint Sit(ulong objectId) =>
