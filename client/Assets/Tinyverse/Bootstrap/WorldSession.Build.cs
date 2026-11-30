@@ -245,7 +245,7 @@ namespace Tinyverse.Bootstrap
         /// The link group of an object. The server sends it in ObjectSpec.link_group; <see cref="PrimData"/> carries it
         /// in <c>LinkGroup</c> once the registry's types do (see the M12.A report).
         /// </summary>
-        static ulong LinkGroupOf(PrimData d) => 0; // d.LinkGroup, once PrimData has it
+        static ulong LinkGroupOf(PrimData d) => d.LinkGroup;
 
         void OnBuildLink(System.Collections.Generic.IReadOnlyList<ulong> ids)
         {

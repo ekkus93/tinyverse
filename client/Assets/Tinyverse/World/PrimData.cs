@@ -65,6 +65,11 @@ namespace Tinyverse.World
         /// and avatars swim at its top. It looks as its colour and material say.
         /// </summary>
         public bool Water;
+        /// <summary>
+        /// Linked group (SPEC 19.2): objects with the same non-zero id form one group. 0 means not linked. Set by
+        /// the server only; the client changes it with ObjectLink and ObjectUnlink.
+        /// </summary>
+        public ulong LinkGroup;
 
         /// <summary>Whether avatars collide with it: solid and not water.</summary>
         public bool Blocks => Solid && !Water;
