@@ -42,15 +42,24 @@ namespace Tinyverse.World
 
         /// <summary>
         /// Labels that overlap on screen: the farther one may be lifted by at most this many of its own heights
-        /// (3: room for a cluster of three or four from afar, where a two-line label sits among one-line ones) to clear the nearer ones. Zero never lifts.
+        /// (4: room for a cluster of three or four from afar, where a two-line label sits among one-line ones) to clear the nearer ones. Zero never lifts.
         /// </summary>
-        public float MaxNudge { get; set; } = 3f;
+        public float MaxNudge { get; set; } = 4f;
 
         /// <summary>The most a crowded label slides sideways, as a fraction of its width. Zero never slides.</summary>
-        public float MaxSideways { get; set; } = 0.6f;
+        public float MaxSideways { get; set; } = 1.5f;
 
         /// <summary>A crowded label that finds no room at full size tries this size. One never shrinks.</summary>
         public float CrowdedScale { get; set; } = 0.8f;
+
+        /// <summary>
+        /// The smallest size a crowded label may shrink to, relative to normal, as a last resort before it is hidden.
+        /// At or above <see cref="CrowdedScale"/>: no such step.
+        /// </summary>
+        public float SmallestScale { get; set; } = 0.66f;
+
+        /// <summary>Opacity of the thin leader line from a moved label (or marker) back to its object, 0..1 (0: none).</summary>
+        public float LeaderOpacity { get; set; } = 0.7f;
 
         /// <summary>Whether a label hidden for want of room leaves a small marker ("…") where it would be.</summary>
         public bool HiddenMarkers { get; set; } = true;
@@ -127,6 +136,11 @@ namespace Tinyverse.World
         internal float MarkerApplied = -1f;
         internal Rect MarkerRect;
 
+        // Leader lines back to the object: for the label, and for its marker.
+        internal Leader LabelLeader;
+        internal Leader MarkerLeader;
+        internal Vector3 AnchorWorld;   // the object's own label anchor in the world
+
         /// <summary>The text shown (line breaks included).</summary>
         public string Text => Main.text;
 
@@ -177,6 +191,26 @@ namespace Tinyverse.World
 
         /// <summary>The marker's root object.</summary>
         public Transform Marker => MarkerTf;
+
+        /// <summary>Opacity (0..1) of the leader line from the label back to its object, as last drawn.</summary>
+        public float LeaderAlpha => LabelLeader != null ? Mathf.Max(0f, LabelLeader.Applied) : 0f;
+
+        /// <summary>Opacity (0..1) of the leader line from the marker back to its object, as last drawn.</summary>
+        public float MarkerLeaderAlpha => MarkerLeader != null ? Mathf.Max(0f, MarkerLeader.Applied) : 0f;
+
+        /// <summary>Length of the label's leader line, pixels, as last drawn.</summary>
+        public float LeaderLength => LabelLeader != null ? LabelLeader.Length : 0f;
+    }
+
+    /// <summary>A thin line, one capsule-shaped quad, from an object's anchor to the label (or marker) standing in for it.</summary>
+    internal sealed class Leader
+    {
+        public GameObject Go;
+        public Mesh Mesh;
+        public MeshRenderer Renderer;
+        public float Applied = -1f;
+        public float Length;
+        public float Visibility; // eased 0..1
     }
 
     /// <summary>One label for <see cref="FloatingTextDeclutter"/>: where it would be, and what it was last time.</summary>
@@ -261,26 +295,27 @@ namespace Tinyverse.World
         public const float SideCost = 1.2f;
 
         // Sideways steps as fractions of maxSide: centred, half way, all the way, both sides.
-        static readonly float[] Sides = { 0f, 0.5f, -0.5f, 1f, -1f };
+        static readonly float[] Sides = { 0f, 0.3f, -0.3f, 0.6f, -0.6f, 1f, -1f };
 
         /// <summary>Number of candidate places (sideways steps times the two sizes).</summary>
-        public static int CandidateCount => 2 * Sides.Length;
+        public static int CandidateCount => 3 * Sides.Length;
 
-        /// <summary>Sideways step (fraction of maxSide) and whether it is the smaller size, for a candidate.</summary>
-        public static (float Side, bool Small) Candidate(int index) => (Sides[index % Sides.Length], index >= Sides.Length);
+        /// <summary>Sideways step (fraction of maxSide) and the size tier (0 normal, 1 smaller, 2 smallest), for a candidate.</summary>
+        public static (float Side, int Tier) Candidate(int index) => (Sides[index % Sides.Length], index / Sides.Length);
 
         /// <summary>
         /// Places <paramref name="labels"/> in order into <paramref name="result"/>. <paramref name="placed"/> is
         /// scratch space. With <paramref name="maxSide"/> 0 and <paramref name="crowdScale"/> 1 labels only go up.
         /// </summary>
         public static void Resolve(IReadOnlyList<DeclutterLabel> labels, float maxLift, float maxSide, float crowdScale,
-            List<DeclutterPlacement> result, List<Rect> placed, float gap = GapPixels)
+            List<DeclutterPlacement> result, List<Rect> placed, float gap = GapPixels, float smallestScale = 1f)
         {
             result.Clear();
             placed.Clear();
             maxLift = Mathf.Max(0f, maxLift);
             maxSide = Mathf.Max(0f, maxSide);
             crowdScale = Mathf.Clamp(crowdScale, 0.1f, 1f);
+            smallestScale = Mathf.Clamp(smallestScale, 0.1f, 1f);
             int n = CandidateCount;
             for (int i = 0; i < labels.Count; i++)
             {
@@ -294,12 +329,13 @@ namespace Tinyverse.World
                 Rect bestRect = default;
                 for (int c = 0; c < n; c++)
                 {
-                    var (side, small) = Candidate(c);
+                    var (side, tier) = Candidate(c);
                     if (side != 0f && maxSide <= 0f) continue;
-                    if (small && crowdScale >= 0.999f) continue;
-                    float s = small ? crowdScale : 1f;
+                    if (tier == 1 && crowdScale >= 0.999f) continue;
+                    if (tier == 2 && smallestScale >= crowdScale - 0.01f) continue;
+                    float s = tier == 0 ? 1f : tier == 1 ? crowdScale : smallestScale;
                     float dx = side * maxSide * w;
-                    float baseCost = Mathf.Abs(dx) * SideCost + (small ? ShrinkCost * h : 0f);
+                    float baseCost = Mathf.Abs(dx) * SideCost + (tier == 0 ? 0f : tier == 1 ? ShrinkCost * h : 2f * ShrinkCost * h);
                     float bonus = c == prev ? StayBonus * h : 0f;
                     if (baseCost - bonus >= bestCost) continue;
                     var cr = new Rect(r.center.x - 0.5f * w * s + dx, r.y, w * s, h * s);
@@ -319,14 +355,14 @@ namespace Tinyverse.World
                     result.Add(new DeclutterPlacement { Candidate = -1, Scale = 1f, MarkerCandidate = -1 });
                     continue;
                 }
-                var (bs, bsmall) = Candidate(best);
+                var (bs, btier) = Candidate(best);
                 bestRect.y += bestLift;
                 placed.Add(bestRect);
                 result.Add(new DeclutterPlacement
                 {
                     Candidate = best,
                     Offset = new Vector2(bs * maxSide * w, bestLift),
-                    Scale = bsmall ? crowdScale : 1f,
+                    Scale = btier == 0 ? 1f : btier == 1 ? crowdScale : smallestScale,
                     MarkerCandidate = -1,
                 });
             }
@@ -426,10 +462,10 @@ namespace Tinyverse.World
         }
 
         /// <summary>Convenience for tests: <see cref="Resolve(IReadOnlyList{DeclutterLabel}, float, float, float, List{DeclutterPlacement}, List{Rect}, float)"/> into a new list.</summary>
-        public static List<DeclutterPlacement> Resolve(IReadOnlyList<DeclutterLabel> labels, float maxLift, float maxSide = 0f, float crowdScale = 1f)
+        public static List<DeclutterPlacement> Resolve(IReadOnlyList<DeclutterLabel> labels, float maxLift, float maxSide = 0f, float crowdScale = 1f, float smallestScale = 1f)
         {
             var result = new List<DeclutterPlacement>();
-            Resolve(labels, maxLift, maxSide, crowdScale, result, new List<Rect>());
+            Resolve(labels, maxLift, maxSide, crowdScale, result, new List<Rect>(), GapPixels, smallestScale);
             return result;
         }
     }
@@ -476,6 +512,9 @@ namespace Tinyverse.World
         /// <summary>Resource path of the plate's material.</summary>
         public const string BackingResourcePath = PrimMaterials.ResourceFolder + "TextBacking";
 
+        /// <summary>Resource path of the leader lines' material: the plate's, drawn one step earlier, so a line runs behind the plates and text it crosses.</summary>
+        public const string LeaderResourcePath = PrimMaterials.ResourceFolder + "TextLeader";
+
         /// <summary>How quickly moves and declutter fades follow their targets (1/s).</summary>
         const float EaseRate = 10f;
 
@@ -488,7 +527,7 @@ namespace Tinyverse.World
             new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(-1f, 1f), new Vector2(1f, 1f),
         };
         static Font font;
-        static Material backingMaterial;
+        static Material backingMaterial, leaderMaterial;
 
         // Scratch for building plate meshes and the declutter pass; reused, so nothing allocates per frame.
         static readonly List<Vector3> quadVerts = new List<Vector3> { default, default, default, default };
@@ -570,6 +609,22 @@ namespace Tinyverse.World
             }
         }
 
+        /// <summary>The leader lines' shared material (a real asset in Resources).</summary>
+        public static Material LeaderMaterial
+        {
+            get
+            {
+                if (leaderMaterial != null) return leaderMaterial;
+                leaderMaterial = Resources.Load<Material>(LeaderResourcePath);
+                if (leaderMaterial == null)
+                {
+                    Debug.LogError($"[World] material {LeaderResourcePath} missing from Resources; using the plate's");
+                    leaderMaterial = BackingMaterial;
+                }
+                return leaderMaterial;
+            }
+        }
+
         internal static FloatingTextLayer Create(Transform parent, FloatingTextSettings settings)
         {
             var go = new GameObject("FloatingText");
@@ -644,6 +699,8 @@ namespace Tinyverse.World
             ObjectRegistry.DestroyObject(l.BackingMesh);
             ObjectRegistry.DestroyObject(l.MarkerMesh);
             ObjectRegistry.DestroyObject(l.MarkerGo);
+            DestroyLeader(l.LabelLeader);
+            DestroyLeader(l.MarkerLeader);
             ObjectRegistry.DestroyObject(l.Go);
         }
 
@@ -653,7 +710,16 @@ namespace Tinyverse.World
             {
                 ObjectRegistry.DestroyObject(l.BackingMesh);
                 ObjectRegistry.DestroyObject(l.MarkerMesh);
+                if (l.LabelLeader != null) ObjectRegistry.DestroyObject(l.LabelLeader.Mesh);
+                if (l.MarkerLeader != null) ObjectRegistry.DestroyObject(l.MarkerLeader.Mesh);
             }
+        }
+
+        static void DestroyLeader(Leader d)
+        {
+            if (d == null) return;
+            ObjectRegistry.DestroyObject(d.Mesh);
+            ObjectRegistry.DestroyObject(d.Go);
         }
 
         Camera ViewCamera => Settings.Camera != null ? Settings.Camera : Camera.main;
@@ -696,6 +762,7 @@ namespace Tinyverse.World
                     l.Candidate = DeclutterLabel.WasNew;
                     if (l.Active) ApplyAlpha(l, l.DistanceAlpha * l.Declutter);
                     HideMarker(l);
+                    HideLeaders(l);
                 }
             }
 
@@ -713,7 +780,7 @@ namespace Tinyverse.World
                 var marker = s.HiddenMarkers ? MarkerSize(l, cam) : Vector2.zero;
                 items.Add(new DeclutterLabel(l.ScreenRect, previous, marker, l.MarkerTarget && l.WasShown ? l.MarkerCandidate : -1));
             }
-            FloatingTextDeclutter.Resolve(items, s.MaxNudge, s.MaxSideways, s.CrowdedScale, placements, placed);
+            FloatingTextDeclutter.Resolve(items, s.MaxNudge, s.MaxSideways, s.CrowdedScale, placements, placed, FloatingTextDeclutter.GapPixels, s.SmallestScale);
 
             float k = float.IsPositiveInfinity(dt) ? 1f : 1f - Mathf.Exp(-EaseRate * Mathf.Max(0f, dt));
             cam.transform.GetPositionAndRotation(out _, out var camRot);
@@ -760,8 +827,44 @@ namespace Tinyverse.World
                 if (l.MarkerVisibility < 0.01f) l.MarkerVisibility = 0f;
                 else if (l.MarkerVisibility > 0.99f) l.MarkerVisibility = 1f;
                 PlaceMarker(l, cam, camRot, camUp, wpp);
+                PlaceLeaders(l, kk, camRot, wpp);
                 l.WasShown = true;
             }
+            if (LogStats) ReportStats();
+        }
+
+        /// <summary>Set the environment variable TV_LABEL_STATS to log how many labels are shown, hidden and marked, when that changes.</summary>
+        static readonly bool LogStats = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("TV_LABEL_STATS"));
+        string lastStats;
+        float lastStatsAt;
+
+        /// <summary>Labels in range that are hidden for want of room (the last refresh).</summary>
+        public int HiddenCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (var l in shown) if (l.TargetHidden) n++;
+                return n;
+            }
+        }
+
+        void ReportStats()
+        {
+            if (Time.unscaledTime - lastStatsAt < 1f) return;
+            int hidden = 0, markers = 0, small = 0;
+            foreach (var l in shown)
+            {
+                if (l.TargetHidden) hidden++;
+                if (l.MarkerTarget) markers++;
+                if (!l.TargetHidden && l.TargetScale < 0.99f) small++;
+            }
+            var cp = ViewCamera != null ? ViewCamera.transform.position : Vector3.zero;
+            var text = $"[FloatingText] camera ({cp.x:0.#}, {cp.y:0.#}, {cp.z:0.#}) in range {shown.Count}, hidden {hidden}, markers {markers}, shrunk {small}";
+            if (text == lastStats) return;
+            lastStats = text;
+            lastStatsAt = Time.unscaledTime;
+            Debug.Log(text);
         }
 
         // The object nearest the viewer's position in front of it (within FocusRadius, level distance), kept while
@@ -881,6 +984,122 @@ namespace Tinyverse.World
             ApplyMarkerAlpha(l, a);
         }
 
+        /// <summary>A leader line shows once the label (or marker) is this many heights from its object, fully by <see cref="LeaderFullHeights"/>.</summary>
+        public const float LeaderMinHeights = 0.2f, LeaderFullHeights = 0.5f;
+
+        /// <summary>Thickness of a leader line, pixels.</summary>
+        public const float LeaderPixels = 1.6f;
+
+        static readonly Color LeaderColor = new Color(0.04f, 0.05f, 0.08f, 1f);
+
+        /// <summary>The point of <paramref name="r"/> nearest to <paramref name="p"/>.</summary>
+        public static Vector2 NearestOnRect(Rect r, Vector2 p) =>
+            new Vector2(Mathf.Clamp(p.x, r.xMin, r.xMax), Mathf.Clamp(p.y, r.yMin, r.yMax));
+
+        /// <summary>
+        /// How much of a leader line to show (0..1) for a plate that is <paramref name="distance"/> pixels from its
+        /// object's anchor, the plate being <paramref name="height"/> pixels high: none while it is at its place,
+        /// fading in as it is moved away, so that it never pops as a label settles between places.
+        /// </summary>
+        public static float LeaderAmount(float distance, float height)
+        {
+            float h = Mathf.Max(1f, height);
+            return Mathf.Clamp01((distance - LeaderMinHeights * h) / ((LeaderFullHeights - LeaderMinHeights) * h));
+        }
+
+        // The label's and the marker's leader lines: from the object's anchor to the nearest point of the plate.
+        void PlaceLeaders(FloatingTextLabel l, float ease, Quaternion camRot, float wpp)
+        {
+            var foot = l.AnchorScreen;
+            float labelA = l.Declutter * LeaderAmount(Vector2.Distance(foot, NearestOnRect(l.PlacedRect, foot)), l.PlacedRect.height);
+            DrawLeader(l.LabelLeader, l.AnchorWorld, camRot, wpp, foot, l.PlacedRect, labelA * l.DistanceAlpha, ease);
+            float markerA = 0f;
+            if (l.MarkerVisibility > 0f)
+                markerA = l.MarkerVisibility * LeaderAmount(Vector2.Distance(foot, NearestOnRect(l.MarkerRect, foot)), l.MarkerRect.height);
+            DrawLeader(l.MarkerLeader, l.AnchorWorld, camRot, wpp, foot, l.MarkerRect, markerA * l.DistanceAlpha, ease);
+        }
+
+        void DrawLeader(Leader d, Vector3 footWorld, Quaternion camRot, float wpp, Vector2 foot, Rect plate, float target, float ease)
+        {
+            if (target <= 0.001f && d.Visibility <= 0.001f)
+            {
+                HideLeader(d);
+                return;
+            }
+            d.Visibility = Mathf.Lerp(d.Visibility, target, ease);
+            if (d.Visibility < 0.01f && target <= 0.001f)
+            {
+                HideLeader(d);
+                return;
+            }
+            var to = NearestOnRect(plate, foot);
+            var v = (to - foot) * wpp; // in the camera's plane, world units
+            float len = v.magnitude;
+            d.Length = len / wpp;
+            if (len < 1e-5f)
+            {
+                HideLeader(d);
+                return;
+            }
+            if (!d.Go.activeSelf) d.Go.SetActive(true);
+            d.Go.transform.SetPositionAndRotation(footWorld, camRot);
+            var u = v / len;
+            var n = new Vector2(-u.y, u.x);
+            float t = 0.5f * LeaderPixels * wpp;
+            float half = 0.5f * len + t;
+            var c = 0.5f * v;
+            for (int i = 0; i < 4; i++)
+            {
+                float sx = (i & 1) == 0 ? -1f : 1f, sy = (i & 2) == 0 ? -1f : 1f;
+                var pos = c + u * (sx * half) + n * (sy * t);
+                quadVerts[i] = new Vector3(pos.x, pos.y, 0.012f);
+                quadLocal[i] = new Vector2(sx * half, sy * t);
+                quadBox[i] = new Vector4(half, t, t, 0f);
+            }
+            var m = d.Mesh;
+            m.Clear();
+            m.SetVertices(quadVerts);
+            m.SetUVs(0, quadLocal);
+            m.SetUVs(1, quadBox);
+            m.SetTriangles(quadTris, 0, false);
+            var col = LeaderColor;
+            col.a = Mathf.Clamp01(Settings.LeaderOpacity * d.Visibility);
+            Color32 c32 = col;
+            for (int i = 0; i < 4; i++) quadColors[i] = c32;
+            m.SetColors(quadColors);
+            m.RecalculateBounds();
+            d.Applied = col.a;
+        }
+
+        static void HideLeader(Leader d)
+        {
+            d.Visibility = 0f;
+            d.Applied = -1f;
+            d.Length = 0f;
+            if (d.Go.activeSelf) d.Go.SetActive(false);
+        }
+
+        static void HideLeaders(FloatingTextLabel l)
+        {
+            if (l.LabelLeader != null) HideLeader(l.LabelLeader);
+            if (l.MarkerLeader != null) HideLeader(l.MarkerLeader);
+        }
+
+        Leader BuildLeader(ulong id, string kind)
+        {
+            var d = new Leader();
+            d.Go = new GameObject(kind + " leader " + id);
+            d.Go.transform.SetParent(transform, false);
+            d.Mesh = new Mesh { name = "FloatingTextLeader" };
+            d.Mesh.MarkDynamic();
+            d.Go.AddComponent<MeshFilter>().sharedMesh = d.Mesh;
+            d.Renderer = d.Go.AddComponent<MeshRenderer>();
+            d.Renderer.sharedMaterial = LeaderMaterial;
+            NoLighting(d.Renderer);
+            d.Go.SetActive(false);
+            return d;
+        }
+
         static void HideMarker(FloatingTextLabel l)
         {
             l.MarkerVisibility = 0f;
@@ -921,6 +1140,7 @@ namespace Tinyverse.World
                 return;
             }
             SetActive(l, true);
+            l.AnchorWorld = anchor;
             l.Depth = depth;
             l.DistanceAlpha = a;
             float scale = cam.orthographic ? 1f : ScaleFor(depth, cam.fieldOfView, s.MinScreenFraction, s.MaxScreenFraction, s.MaxWorldScale);
@@ -950,6 +1170,7 @@ namespace Tinyverse.World
                 l.CrowdScale = 1f;
                 l.Candidate = DeclutterLabel.WasNew;
                 HideMarker(l);
+                HideLeaders(l);
             }
         }
 
@@ -1157,6 +1378,8 @@ namespace Tinyverse.World
             l.MarkerText.text = MarkerText;
             l.MarkerTextRenderer = l.MarkerText.GetComponent<MeshRenderer>();
             l.MarkerGo.SetActive(false);
+            l.LabelLeader = BuildLeader(id, "Label");
+            l.MarkerLeader = BuildLeader(id, "Marker");
             return l;
         }
 

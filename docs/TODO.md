@@ -313,8 +313,8 @@ M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`
   - [x] Sitting: long hair hangs into the back of a chair
   - [x] Sitting on a low seat: feet that slide forward go under a table in front
 - [ ] **M11.C Floating labels** — C#; owns the floating text code in `client/Assets/Tinyverse/World` and its materials.
-  - [ ] A lifted label has no line back to its object
-  - [ ] Labels still hidden at 8 to 15 m; a "…" marker can look as if it belongs to the neighbouring label
+  - [x] A lifted label has no line back to its object
+  - [x] Labels still hidden at 8 to 15 m; a "…" marker can look as if it belongs to the neighbouring label
 - [ ] **M11.D Integration** (coordinator) — all merged, all checks pass, player rebuilt.
 
 ## Decisions
