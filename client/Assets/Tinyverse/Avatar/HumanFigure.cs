@@ -309,6 +309,12 @@ namespace Tinyverse.Avatars
         /// <summary>For measuring: replaces <see cref="IdleArmInFor"/> for every figure while set.</summary>
         public static float? IdleArmInOverride;
 
+        /// <summary>
+        /// For review images: false raises the feet on a low seat straight up (the knees come up), as before the
+        /// feet learned to slide forward.
+        /// </summary>
+        public static bool LowSeatSlideEnabled = true;
+
         /// <summary>Turns both upper arms <paramref name="degrees"/> toward the body's middle (negative: away), from the shoulder.</summary>
         private void ArmsIn(float degrees)
         {
@@ -370,9 +376,63 @@ namespace Tinyverse.Avatars
             float move = LegShift(sole - floor) * sit;
             float point = toes != null && move > 0f ? Mathf.Min(move, ToeReach) : 0f;
             float leg = move - point;
-            if (Mathf.Abs(leg) > 1e-4f) TwoBoneReach(hip, knee, foot, ankle + Vector3.down * leg);
+            var target = ankle + Vector3.down * leg;
+            // A low seat: the foot would go through the floor. Raised straight up the knee would come up towards the
+            // chest; instead the foot slides forward along the floor and the knee opens, as on a low stool.
+            if (leg < 0f && LowSeatSlideEnabled) target += Forward() * (sit * LowSeatSlide(hip.position, knee.position, ankle, -leg / Mathf.Max(sit, 1e-4f)));
+            if ((target - ankle).sqrMagnitude > 1e-8f) TwoBoneReach(hip, knee, foot, target);
             if (point > 1e-4f) PointToes(foot, toes, point);
         }
+
+        /// <summary>The way the seated figure faces, level.</summary>
+        private Vector3 Forward()
+        {
+            var f = transform.forward;
+            f.y = 0f;
+            return f.sqrMagnitude > 1e-8f ? f.normalized : Vector3.forward;
+        }
+
+        /// <summary>
+        /// On a low seat the knee rises by the whole of the first <see cref="LowSeatKneeRise"/> metres the foot must
+        /// come up (seats from about 0.4 m look as the clip has them), and by only this share of the rest: the
+        /// rest is taken by sliding the foot forward.
+        /// </summary>
+        public const float LowSeatKneeShare = 0.3f;
+
+        /// <summary>How far a foot may be raised (metres) before it starts sliding forward instead.</summary>
+        public const float LowSeatKneeRise = 0.03f;
+
+        /// <summary>The most a foot slides forward on a very low seat, metres.</summary>
+        public const float LowSeatMaxSlide = 0.32f;
+
+        /// <summary>How far the knee comes up for a foot raised <paramref name="raise"/> metres from the clip's pose.</summary>
+        public static float LowSeatKneeLift(float raise) =>
+            raise <= LowSeatKneeRise ? Mathf.Max(0f, raise) : LowSeatKneeRise + LowSeatKneeShare * (raise - LowSeatKneeRise);
+
+        /// <summary>
+        /// How far forward to move an ankle that must come up <paramref name="raise"/> metres (to stand on the floor
+        /// under a low seat), so the knee comes up only by <see cref="LowSeatKneeLift"/>: with the thigh and the shin
+        /// kept their length, the shin slopes forward instead. Zero while the knee takes it all.
+        /// </summary>
+        public static float LowSeatSlide(Vector3 hip, Vector3 knee, Vector3 ankle, float raise)
+        {
+            float lift = LowSeatKneeLift(raise);
+            if (raise - lift < 1e-4f) return 0f;
+            float a = Vector3.Distance(hip, knee), b = Vector3.Distance(knee, ankle);
+            // Vertical drop from the knee to the ankle: now, and with the ankle raised and the knee lifted.
+            float drop = knee.y - ankle.y;
+            float dropAfter = drop - (raise - lift);
+            if (drop > b) drop = b;
+            if (dropAfter < 0f) dropAfter = 0f;
+            // The shin's level reach grows as its drop shrinks; the thigh's shrinks a little as the knee lifts.
+            float thighNow = Mathf.Sqrt(Mathf.Max(0f, a * a - Sq(knee.y - hip.y)));
+            float thighAfter = Mathf.Sqrt(Mathf.Max(0f, a * a - Sq(knee.y + lift - hip.y)));
+            float slide = Mathf.Sqrt(Mathf.Max(0f, b * b - dropAfter * dropAfter)) - Mathf.Sqrt(Mathf.Max(0f, b * b - drop * drop))
+                          + (thighAfter - thighNow);
+            return Mathf.Clamp(slide, 0f, LowSeatMaxSlide);
+        }
+
+        private static float Sq(float x) => x * x;
 
         /// <summary>How far the tip of the shoe is from the ankle, as a multiple of the toe joint's distance.</summary>
         private const float ToeTip = 1.4f;

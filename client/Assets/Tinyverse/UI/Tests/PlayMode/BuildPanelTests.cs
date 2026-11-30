@@ -329,6 +329,47 @@ namespace Tinyverse.UI.Tests
             Assert.That(headerTop, Is.GreaterThanOrEqualTo(-1f), "its header in view");
         }
 
+        [UnityTest]
+        public System.Collections.IEnumerator AtTheNarrowWidthTheFlagsAndTheSelectionBarShowInFull()
+        {
+            var door = Sample;
+            door.Name = "A rather long name for a door in the garden wall";
+            door.Scripted = true;
+            B.SetSelection(door);
+            B.Script.ShowScript(door.Id, "", ScriptState.None);
+            B.Script.SetWide(false);
+            yield return null;
+            yield return null;
+            var view = B.Body.contentViewport.worldBound;
+            Assert.That(B.Root.worldBound.width, Is.LessThan(320f), "the narrow panel");
+            foreach (var name in new[] { "inspectorSolid", "inspectorLocked", "inspectorSeat" })
+            {
+                var t = B.Root.Q<Toggle>(name);
+                var b = t.worldBound;
+                Assert.That(b.xMax, Is.LessThanOrEqualTo(view.xMax + 0.5f), $"{name} inside the panel");
+                Assert.That(b.xMin, Is.GreaterThanOrEqualTo(view.xMin - 0.5f), name);
+                var label = t.Q<Label>(className: "unity-toggle__text") ?? t.Q<Label>();
+                Assert.That(label, Is.Not.Null, name);
+                float need = label.MeasureTextSize(label.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                Assert.That(label.layout.width, Is.GreaterThanOrEqualTo(need - 0.5f), $"{name}: \"{label.text}\" not cut short");
+                Assert.That(label.worldBound.xMax, Is.LessThanOrEqualTo(view.xMax + 0.5f), $"{name}: its text inside the panel");
+            }
+            var nameField = B.Root.Q<TextField>("inspectorName");
+            Assert.That(nameField.worldBound.xMax, Is.LessThanOrEqualTo(B.Root.Q<TextField>("inspectorText").worldBound.xMax + 0.5f),
+                "a long name does not widen its field past the others");
+            Assert.That(B.Root.Q<Toggle>("inspectorSeat").worldBound.y, Is.EqualTo(B.Root.Q<Toggle>("inspectorSolid").worldBound.y).Within(1f),
+                "all three on one line");
+            // The selection bar: the name on its own line, then both buttons inside the bar.
+            var bar = B.Root.Q("buildSelectionBar").worldBound;
+            foreach (var button in new VisualElement[] { B.SelectionBarPropertiesButton, B.SelectionBarScriptButton })
+            {
+                Assert.That(button.worldBound.xMax, Is.LessThanOrEqualTo(bar.xMax + 0.5f), button.name + " inside the bar");
+                Assert.That(button.worldBound.yMax, Is.LessThanOrEqualTo(bar.yMax + 0.5f), button.name);
+            }
+            var nameLabel = B.Root.Q("buildSelectionBar").Q<Label>(className: "tv-build__selbar-name");
+            Assert.That(nameLabel.worldBound.yMax, Is.LessThanOrEqualTo(B.SelectionBarPropertiesButton.worldBound.yMin + 0.5f), "the name above the buttons");
+        }
+
         [Test]
         public void BadNumbersRevertWithoutEvents()
         {
