@@ -30,6 +30,7 @@ fn set_appearance_is_sanitised_and_announced() {
         skin_color: Color::new(-1.0, 0.5, 9.0, 1.0),
         hair_color: Color::WHITE,
         hair_style: "short".into(),
+        outfit: "o".repeat(40),
         top_color: Color::WHITE,
         bottom_color: Color::new(0.0, 0.0, 0.0, 0.0),
     };
@@ -38,6 +39,7 @@ fn set_appearance_is_sanitised_and_announced() {
     assert_eq!(stored.appearance.body_preset, "b".repeat(32));
     assert_eq!(stored.appearance.skin_color, Color::new(0.0, 0.5, 1.0, 1.0));
     assert_eq!(stored.appearance.hair_style, "short");
+    assert_eq!(stored.appearance.outfit, "o".repeat(32));
     assert_eq!(events, vec![Event::new(Audience::All, EventKind::AvatarUpdated(stored.clone()))]);
 
     let mut bad = Appearance::default();

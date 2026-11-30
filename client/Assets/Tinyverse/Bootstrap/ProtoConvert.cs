@@ -212,6 +212,7 @@ namespace Tinyverse.Bootstrap
             if (!IsUnset(a.BottomColor)) look.BottomColor = Opaque(ToColor(a.BottomColor));
             if (!string.IsNullOrEmpty(a.BodyPreset)) look.BodyPreset = a.BodyPreset;
             look.HairStyle = a.HairStyle ?? "";
+            look.Outfit = a.Outfit ?? "";
             return look;
         }
 
@@ -239,6 +240,7 @@ namespace Tinyverse.Bootstrap
             if (stored == null) return a;
             a.BodyPreset = stored.bodyPreset ?? "";
             a.HairStyle = stored.hairStyle ?? "";
+            a.Outfit = stored.outfit ?? "";
             SetIfParsed(stored.skin, c => a.SkinColor = c);
             SetIfParsed(stored.hair, c => a.HairColor = c);
             SetIfParsed(stored.top, c => { a.TopColor = c; if (!bodyColor.HasValue) a.BodyColor = c; });
@@ -311,6 +313,7 @@ namespace Tinyverse.Bootstrap
                 Solid = s.Solid,
                 Locked = s.Locked,
                 Seat = s.Seat,
+                Water = s.Water,
                 Text = s.Text ?? "",
                 Scripted = o.Scripted,
                 Touchable = o.Touchable,
@@ -333,6 +336,7 @@ namespace Tinyverse.Bootstrap
             Solid = d.Solid,
             Locked = d.Locked,
             Seat = d.Seat,
+            Water = d.Water,
             Text = d.Text ?? "",
         };
 
@@ -350,6 +354,7 @@ namespace Tinyverse.Bootstrap
             if (current.Solid != next.Solid) u.Solid = next.Solid;
             if (current.Locked != next.Locked) u.Locked = next.Locked;
             if (current.Seat != next.Seat) u.Seat = next.Seat;
+            if (current.Water != next.Water) u.Water = next.Water;
             if ((current.Text ?? "") != (next.Text ?? "")) u.Text = next.Text ?? "";
             return u;
         }
@@ -368,6 +373,7 @@ namespace Tinyverse.Bootstrap
             Solid = d.Solid,
             Locked = d.Locked,
             Seat = d.Seat,
+            Water = d.Water,
             Text = d.Text ?? "",
         };
 

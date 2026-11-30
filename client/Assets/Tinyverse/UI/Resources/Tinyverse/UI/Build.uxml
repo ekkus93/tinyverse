@@ -98,6 +98,7 @@
                         <ui:Toggle name="inspectorSolid" text="Solid" class="tv-inspector__flag" />
                         <ui:Toggle name="inspectorLocked" text="Locked" class="tv-inspector__flag" />
                         <ui:Toggle name="inspectorSeat" text="Seat" tooltip="Avatars can sit on it: a click outside build mode sits." class="tv-inspector__flag" />
+                        <ui:Toggle name="inspectorWater" text="Water" tooltip="Avatars swim in it: they pass into it, whatever Solid says, and float at its top." class="tv-inspector__flag tv-inspector__flag--last" />
                     </ui:VisualElement>
                     <ui:VisualElement class="tv-row tv-inspector__actions">
                         <ui:Button name="inspectorDuplicate" class="tv-inspector__action">

@@ -306,7 +306,7 @@ Known flaws left after M7 to M9. No protocol change; a task that needs one stops
 
 M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`, `ObjectUpdate.water`, `Appearance.outfit`, and the matching `tv-world` fields). M11.B and M11.C then run in parallel and change no contract.
 
-- [ ] **M11.A Water objects** — Rust, C# and Python; SPEC 18. Owns `proto/`, `server/`, `agents/tvagent/`, `docs/AGENT_API.md`, and in the client `Proto/Generated`, `Net`, `Bootstrap`, `World`, `Build`, `UI/Build`, and the swimming code of `Avatar` (`AvatarWater`, `LocalAvatar`, remote avatar placement). Done when `scripts/check.sh` and both Unity suites pass, and screenshots show an avatar swimming in a pond built from shapes and standing on a stepping stone in it.
+- [x] **M11.A Water objects** — Rust, C# and Python; SPEC 18. Owns `proto/`, `server/`, `agents/tvagent/`, `docs/AGENT_API.md`, and in the client `Proto/Generated`, `Net`, `Bootstrap`, `World`, `Build`, `UI/Build`, and the swimming code of `Avatar` (`AvatarWater`, `LocalAvatar`, remote avatar placement). Done when `scripts/check.sh` and both Unity suites pass, and screenshots show an avatar swimming in a pond built from shapes and standing on a stepping stone in it.
 - [ ] **M11.B Avatar looks** — C# and `tools/avatars/`; owns `client/Assets/Tinyverse/Avatar` (not its swimming code), `UI/Appearance`, and the appearance glue in `Bootstrap`.
   - [ ] More clothing choices, picked in the appearance editor and carried in `Appearance.outfit`
   - [ ] Better hair

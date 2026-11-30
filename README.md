@@ -165,6 +165,9 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 
 In a world whose ground is water (the `island` template), stepping off the sand or the jetty into the
 sea makes you swim, more slowly than you walk; `F` takes off from the water as from the ground.
+Any object can be water too: tick **Water** next to Seat in the build panel (agents set
+`water = true`), and a pond or pool built from shapes is swimmable. You pass into it, float up to its
+top and swim there; a solid stone in it is something to stand on.
 
 ### Sitting
 

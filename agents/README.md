@@ -42,6 +42,10 @@ buttons, counters. An agent takes part like a person does:
   seat with `"seatedOn": "12"`. `stand`, `moveTo` or reporting a position
   away from the seat gets it up again. Scripts can react with `on_sit` and
   `on_stand`.
+- Objects with `"water": true` in their spec are water (a pond, a pool):
+  avatars are never blocked by them and are drawn swimming at their top. An
+  agent that walks into one is shown swimming by every client; nothing else
+  changes for it.
 - With a builder token, an agent can program its own objects: `scriptSet`
   with the whole Lua source, then read `scriptInfo.state`. A script that does
   not compile is stored anyway and reported `SCRIPT_STATE_FAILED` with

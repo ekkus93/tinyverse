@@ -206,6 +206,7 @@ fn update_applies_only_present_fields() {
             locked: Some(true),
             text: None,
             seat: Some(true),
+            water: Some(true),
         },
     )
     .unwrap();
@@ -225,6 +226,7 @@ fn update_applies_only_present_fields() {
             locked: true,
             text: String::new(),
             seat: true,
+            water: true,
         }
     );
     assert_eq!(w.object(id), Some(&after));

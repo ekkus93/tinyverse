@@ -60,6 +60,7 @@ fn awkward_objects() -> Vec<Object> {
                     locked: mi % 2 == 1,
                     text: String::new(),
                     seat: (si + mi) % 3 == 0,
+                    water: (si + mi) % 2 == 1,
                 },
             });
             id += 1;
@@ -126,6 +127,7 @@ fn upsert_replaces_and_delete_removes() {
         locked: true,
         text: String::new(),
         seat: true,
+        water: true,
     };
     // Unknown ids (including one SQLite cannot even hold) are ignored.
     store.save_objects(&[changed.clone()], &[3, 77, u64::MAX], 4).unwrap();
@@ -519,6 +521,7 @@ fn version_1_file_written_by_hand_opens() {
                 locked: false,
                 text: String::new(),
                 seat: false,
+                water: false,
             },
         }]
     );
@@ -1134,6 +1137,7 @@ fn version_1_file_is_migrated_with_its_data() {
             locked: false,
             text: String::new(),
             seat: false,
+            water: false,
         },
     };
     let ball = Object {
@@ -1153,6 +1157,7 @@ fn version_1_file_is_migrated_with_its_data() {
             locked: true,
             text: String::new(),
             seat: false,
+            water: false,
         },
     };
     assert_eq!(world.objects, vec![hut.clone(), ball.clone()]);
@@ -1214,20 +1219,21 @@ fn dump(path: &Path) -> Vec<String> {
 }
 
 #[test]
-fn version_3_file_opens_unchanged() {
+fn newest_file_opens_unchanged() {
     let (_dir, path) = temp_db();
     {
         let mut store = Store::open(&path).unwrap();
         let mut o = object(1);
         o.spec.text = "sign".to_owned();
         o.spec.seat = true;
+        o.spec.water = true;
         store.save_objects(&[o], &[], 2).unwrap();
         store.create_user("Ada", ClientKind::Human, Role::Owner, 1).unwrap();
         store.save_script(1, "s").unwrap();
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 3".to_owned()));
+    assert!(before.contains(&"user_version 4".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1261,7 +1267,7 @@ fn version_2_file_is_migrated_with_its_data() {
     let before = dump(&path);
 
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 3);
+    assert_eq!(user_version(&path), 4);
     let bench = Object {
         id: 5,
         owner: UserId::from("u-1"),
@@ -1279,6 +1285,7 @@ fn version_2_file_is_migrated_with_its_data() {
             locked: false,
             text: "Rest".to_owned(),
             seat: false,
+            water: false,
         },
     };
     let world = store.load_world().unwrap();
@@ -1288,8 +1295,8 @@ fn version_2_file_is_migrated_with_its_data() {
         store.load_scripts().unwrap(),
         vec![script(5, "function on_touch() end", data(&[("n", StoredValue::Number(2.5))]))]
     );
-    // Only the schema changed: every old row is still there, each with a
-    // new seat column of 0.
+    // Only the schema changed: every old row is still there, each with new
+    // seat and water columns of 0.
     let after = dump(&path);
     let old_rows: Vec<&String> = before
         .iter()
@@ -1314,6 +1321,91 @@ fn version_2_file_is_migrated_with_its_data() {
     let store = Store::open(&path).unwrap();
     assert_eq!(store.load_world().unwrap().objects, vec![seat]);
     assert!(store.conn.execute("UPDATE objects SET seat = 2", []).is_err());
+}
+
+/// Builds a file at schema version 3 (M6 to M10): a seat and a script.
+fn version_3_file(path: &Path) {
+    let mut conn = raw(path);
+    schema::migrate(&mut conn, &schema::MIGRATIONS[..3]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO meta VALUES ('next_entity_id', 8);
+         INSERT INTO objects VALUES (7, 'u-2', 'pool', 'cylinder', 3.0, 0.4, -2.0,
+             0.0, 0.0, 0.0, 1.0, 4.0, 0.8, 4.0, 0.2, 0.4, 0.8, 0.5, 'glass', 0, 0, '', 1);
+         INSERT INTO scripts VALUES (7, 'function on_sit() end');",
+    )
+    .unwrap();
+    drop(conn);
+    assert_eq!(user_version(path), 3);
+}
+
+#[test]
+fn version_3_file_is_migrated_with_its_data() {
+    let (_dir, path) = temp_db();
+    version_3_file(&path);
+    let before = dump(&path);
+
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(user_version(&path), 4);
+    let pool = Object {
+        id: 7,
+        owner: UserId::from("u-2"),
+        scripted: false,
+        touchable: false,
+        spec: ObjectSpec {
+            name: "pool".to_owned(),
+            shape: Shape::Cylinder,
+            position: Vec3::new(3.0, 0.4, -2.0),
+            rotation: Quat::IDENTITY,
+            scale: Vec3::new(4.0, 0.8, 4.0),
+            color: Color::new(0.2, 0.4, 0.8, 0.5),
+            material: Material::Glass,
+            solid: false,
+            locked: false,
+            text: String::new(),
+            seat: true,
+            water: false,
+        },
+    };
+    let world = store.load_world().unwrap();
+    assert_eq!(world.objects, vec![pool.clone()]);
+    assert_eq!(world.next_entity_id, 8);
+    assert_eq!(store.load_scripts().unwrap(), vec![script(7, "function on_sit() end", data(&[]))]);
+    let after = dump(&path);
+    for row in before.iter().filter(|l| {
+        !l.starts_with("table objects")
+            && !l.starts_with("objects:")
+            && !l.starts_with("user_version")
+    }) {
+        assert!(after.contains(row), "lost {row}");
+    }
+
+    // The new column can be set and survives a reopen; the CHECK holds.
+    let mut water = pool.clone();
+    water.spec.water = true;
+    store.save_objects(std::slice::from_ref(&water), &[], 8).unwrap();
+    drop(store);
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, vec![water]);
+    assert!(store.conn.execute("UPDATE objects SET water = 2", []).is_err());
+}
+
+#[test]
+fn water_round_trips() {
+    let mut store = Store::open_in_memory().unwrap();
+    let objects: Vec<Object> = (1..=4)
+        .map(|id| {
+            let mut o = object(id);
+            o.spec.water = id % 2 == 1;
+            o
+        })
+        .collect();
+    store.save_objects(&objects, &[], 5).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, objects);
+
+    let mut changed = objects[0].clone();
+    changed.spec.water = false;
+    store.save_objects(std::slice::from_ref(&changed), &[], 5).unwrap();
+    assert_eq!(store.load_world().unwrap().objects[0], changed);
 }
 
 #[test]

@@ -4,8 +4,8 @@ using UnityEngine;
 namespace Tinyverse.Avatars
 {
     /// <summary>
-    /// The player's own avatar: a <see cref="CharacterController"/> that walks, runs, jumps, swims (in open water,
-    /// see <see cref="AvatarWater"/>) and flies, moving
+    /// The player's own avatar: a <see cref="CharacterController"/> that walks, runs, jumps, swims (in the sea or a
+    /// water object, where it floats up to the surface; see <see cref="AvatarWater"/>) and flies, moving
     /// relative to the view heading, keeping to <see cref="MoveLimits"/> and the world bounds. Knows nothing about
     /// networking; the owner samples <see cref="CurrentPose"/> (or listens to <see cref="PoseChanged"/>) and calls
     /// <see cref="Teleport"/> for spawns and server corrections.
@@ -521,8 +521,10 @@ namespace Tinyverse.Avatars
             }
 
             if (toggleFly) SetFlying(!flying);
-            // In the water: slower, and no jumping (F still takes off).
-            swimming = !flying && grounded && AvatarWater.IsOpenWater(transform.position);
+            // In the water: slower, and no jumping (F still takes off). In the sea the ground carries the avatar; in
+            // a water object, which never blocks it, it floats up to the surface and is held there.
+            float? pool = flying ? null : AvatarWater.SurfaceAt(transform.position);
+            swimming = !flying && (pool.HasValue || (grounded && AvatarWater.IsSea(transform.position)));
             if (swimming) jump = false;
 
             float viewYaw = CurrentViewYaw();
@@ -543,7 +545,15 @@ namespace Tinyverse.Avatars
                 float decel = grounded ? GroundDeceleration : AirAcceleration;
                 horizontal = AvatarMotion.Accelerate(horizontal, desiredHorizontal, accel, decel, dt);
                 float vy = velocity.y;
-                if (grounded && jump)
+                if (pool.HasValue)
+                {
+                    // Rise to the surface, or come down to it (falling in from above), never past it.
+                    float toSurface = pool.Value - transform.position.y;
+                    vy = toSurface >= 0f
+                        ? Mathf.Min(AvatarWater.FloatSpeed, toSurface / dt)
+                        : Mathf.Max(Mathf.Max(Mathf.Min(vy, 0f) - Gravity * dt, -MaxFallSpeed), toSurface / dt);
+                }
+                else if (grounded && jump)
                 {
                     vy = JumpSpeed;
                     grounded = false;
@@ -561,7 +571,7 @@ namespace Tinyverse.Avatars
 
             // While standing, push down a little so the controller stays on slopes and steps down onto stairs.
             var displacement = velocity * dt;
-            if (!flying && grounded) displacement.y -= 2f * dt + 0.02f;
+            if (!flying && grounded && !pool.HasValue) displacement.y -= 2f * dt + 0.02f;
 
             var start = transform.position;
             var target = AvatarMotion.ClampToBounds(start + displacement, limits);
@@ -599,7 +609,14 @@ namespace Tinyverse.Avatars
                 transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             }
 
-            swimming = !flying && grounded && AvatarWater.IsOpenWater(end);
+            float? poolAtEnd = flying ? null : AvatarWater.SurfaceAt(end);
+            if (poolAtEnd.HasValue)
+            {
+                // Held by the water: as if standing on it, so it moves, turns and is drawn as on the ground.
+                grounded = true;
+                if (end.y >= poolAtEnd.Value - 1e-3f) velocity.y = 0f;
+            }
+            swimming = !flying && (poolAtEnd.HasValue || (grounded && AvatarWater.IsSea(end)));
             var actual = (end - start) / dt;
             CurrentPose = MakePose(actual, run);
             Visual.UpdatePose(CurrentPose, dt);

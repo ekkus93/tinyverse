@@ -57,6 +57,7 @@ const OBJECT_FIELDS: &[&str] = &[
     "locked",
     "text",
     "seat",
+    "water",
 ];
 
 /// After sitting down, how long to collect what the seat's script says.
@@ -176,6 +177,17 @@ fn object_properties() -> serde_json::Map<String, Value> {
                 people should look. Default false."
         }),
     );
+    p.insert(
+        "water".into(),
+        json!({
+            "type": "boolean",
+            "description": "Water that avatars swim in: a pond, a pool, a fountain basin. It \
+                never blocks an avatar, whatever `solid` says; a walking avatar whose feet are \
+                in it floats up to its top and swims there. A solid object that is not water \
+                inside it (a stepping stone, a pier) is land. Does not change how it looks: \
+                use a blue glass colour for water. Default false."
+        }),
+    );
     p
 }
 
@@ -202,6 +214,15 @@ pub fn definitions() -> Vec<Value> {
             json!(
                 "Make it a seat (true) or not (false). Making it not a seat stands up whoever \
                  sits on it; moving or turning a seat carries its occupant along."
+            ),
+        );
+    }
+    if let Some(Value::Object(water)) = edit_props.get_mut("water") {
+        water.insert(
+            "description".into(),
+            json!(
+                "Make it water that avatars swim in (true) or not (false). Avatars always pass \
+                 into water, whatever `solid` says."
             ),
         );
     }
@@ -535,6 +556,7 @@ pub async fn call(bridge: &Bridge, name: &str, arguments: Option<&Value>) -> Opt
             "locked",
             "text",
             "seat",
+            "water",
         ],
         "delete_object" | "touch_object" | "sit_on" | "get_script" | "remove_script" => &["id"],
         "stand_up" => &[],
@@ -813,6 +835,9 @@ fn describe_object(
             Some(who) => format!("a seat taken by {who}"),
             None => "a free seat (sit_on)".into(),
         });
+    }
+    if s.water {
+        parts.push("water (avatars swim in it)".into());
     }
     parts.push(format!("owner {}", owner(&o.owner_id)));
     parts.join(", ")
@@ -1344,6 +1369,7 @@ struct SpecArgs {
     locked: Option<bool>,
     text: Option<String>,
     seat: Option<bool>,
+    water: Option<bool>,
 }
 
 impl SpecArgs {
@@ -1359,6 +1385,7 @@ impl SpecArgs {
             && self.locked.is_none()
             && self.text.is_none()
             && self.seat.is_none()
+            && self.water.is_none()
     }
 }
 
@@ -1399,6 +1426,7 @@ fn spec_args(a: &Args, create: bool) -> Result<SpecArgs, String> {
         locked: a.bool("locked")?,
         text: a.string("text")?.map(|t| t.trim().to_string()),
         seat: a.bool("seat")?,
+        water: a.bool("water")?,
     };
     if create {
         if spec.shape.is_none() {
@@ -1473,6 +1501,7 @@ async fn create(bridge: &Bridge, spec: SpecArgs) -> Outcome {
         locked: spec.locked.unwrap_or(false),
         text: spec.text.unwrap_or_default(),
         seat: spec.seat.unwrap_or(false),
+        water: spec.water.unwrap_or(false),
     };
     let msg =
         bridge.request(C::ObjectCreate(tv_proto::v1::ObjectCreate { spec: Some(full) })).await?;
@@ -1510,7 +1539,7 @@ fn edit_args(a: &Args) -> Result<EditArgs, String> {
     if spec.is_empty() {
         return Err(a.err(
             "nothing to change; give at least one of shape, position, scale, \
-             rotation_euler_deg, color, material, name, solid, locked, text, seat",
+             rotation_euler_deg, color, material, name, solid, locked, text, seat, water",
         ));
     }
     Ok(EditArgs { id, spec })
@@ -1532,6 +1561,7 @@ async fn edit(bridge: &Bridge, e: EditArgs) -> Outcome {
         locked: spec.locked,
         text: spec.text,
         seat: spec.seat,
+        water: spec.water,
     };
     let msg = bridge.request(C::ObjectUpdate(update)).await?;
     if let Some(err) = refused(&msg, &format!("change object {}", e.id)) {

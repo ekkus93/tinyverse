@@ -412,6 +412,7 @@ namespace Tinyverse.Bootstrap
                 DemoBuild = args.DemoBuild,
                 DemoScript = args.DemoScript,
                 DemoSit = args.DemoSit,
+                DemoPond = args.DemoPond,
                 Hosted = hosted,
             });
             Session.Ended += OnSessionEnded;

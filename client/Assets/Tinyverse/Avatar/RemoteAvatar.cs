@@ -167,6 +167,10 @@ namespace Tinyverse.Avatars
         private void Show(AvatarPose pose, float dt)
         {
             pose.Yaw = AvatarMotion.NormalizeYaw(pose.Yaw);
+            // In a water object, drawn swimming at its surface, whatever height it reports (an agent walking into a
+            // pond stays at ground level inside it). Not while flying or seated.
+            if (!pose.IsSeated && pose.Mode != MoveKind.Fly && pose.Animation != AvatarAnimations.Fly)
+                pose.Position = AvatarWater.SwimPosition(pose.Position);
             CurrentPose = pose;
             transform.SetPositionAndRotation(pose.Position, Quaternion.Euler(0f, pose.Yaw, 0f));
             Visual.UpdatePose(pose, dt);

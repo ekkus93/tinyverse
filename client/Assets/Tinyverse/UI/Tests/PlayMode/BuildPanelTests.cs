@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -258,6 +259,35 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void TheWaterCheckboxSitsBesideSeat()
+        {
+            var pond = Sample;
+            pond.Water = true;
+            B.SetSelection(pond);
+            Assert.That(B.WaterToggle.value, Is.True, "shows the selected object's flag");
+            Assert.That(B.WaterToggle.text, Is.EqualTo("Water"));
+            Assert.That(B.WaterToggle.parent, Is.SameAs(B.SeatToggle.parent), "in the row with Seat");
+            Assert.That(B.WaterToggle.parent.IndexOf(B.WaterToggle), Is.EqualTo(B.SeatToggle.parent.IndexOf(B.SeatToggle) + 1), "right after Seat");
+            Assert.That(B.WaterToggle.enabledSelf, Is.True);
+
+            var water = new List<bool>();
+            var seat = new List<bool>();
+            B.WaterChanged += water.Add;
+            B.SeatChanged += seat.Add;
+            Change(B.WaterToggle, false);
+            Assert.That(water, Is.EqualTo(new[] { false }));
+            Assert.That(seat, Is.Empty);
+            Assert.That(B.Selection.Water, Is.False);
+            Change(B.WaterToggle, true);
+            Assert.That(water, Is.EqualTo(new[] { false, true }));
+
+            // Showing another object sets the box without raising anything.
+            B.SetSelection(Sample);
+            Assert.That(B.WaterToggle.value, Is.False);
+            Assert.That(water.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void TheSelectionBarSaysWhatTheScriptDoes()
         {
             Assert.That(B.SelectionBarShown, Is.False, "nothing selected: no bar");
@@ -342,7 +372,7 @@ namespace Tinyverse.UI.Tests
             yield return null;
             var view = B.Body.contentViewport.worldBound;
             Assert.That(B.Root.worldBound.width, Is.LessThan(320f), "the narrow panel");
-            foreach (var name in new[] { "inspectorSolid", "inspectorLocked", "inspectorSeat" })
+            foreach (var name in new[] { "inspectorSolid", "inspectorLocked", "inspectorSeat", "inspectorWater" })
             {
                 var t = B.Root.Q<Toggle>(name);
                 var b = t.worldBound;
@@ -358,7 +388,11 @@ namespace Tinyverse.UI.Tests
             Assert.That(nameField.worldBound.xMax, Is.LessThanOrEqualTo(B.Root.Q<TextField>("inspectorText").worldBound.xMax + 0.5f),
                 "a long name does not widen its field past the others");
             Assert.That(B.Root.Q<Toggle>("inspectorSeat").worldBound.y, Is.EqualTo(B.Root.Q<Toggle>("inspectorSolid").worldBound.y).Within(1f),
-                "all three on one line");
+                "all four on one line");
+            Assert.That(B.Root.Q<Toggle>("inspectorWater").worldBound.y, Is.EqualTo(B.Root.Q<Toggle>("inspectorSolid").worldBound.y).Within(1f),
+                $"Water too (row {B.Root.Q<Toggle>("inspectorWater").parent.layout.width:0.0} wide; toggles " +
+                string.Join(", ", new[] { "inspectorSolid", "inspectorLocked", "inspectorSeat", "inspectorWater" }.Select(n =>
+                    { var t = B.Root.Q<Toggle>(n); return $"{t.layout.width:0.0}+{t.resolvedStyle.marginLeft:0}/{t.resolvedStyle.marginRight:0}"; })) + ")");
             // The selection bar: the name on its own line, then both buttons inside the bar.
             var bar = B.Root.Q("buildSelectionBar").worldBound;
             foreach (var button in new VisualElement[] { B.SelectionBarPropertiesButton, B.SelectionBarScriptButton })
@@ -394,6 +428,7 @@ namespace Tinyverse.UI.Tests
             Assert.That(B.ScaleFields.IsReadOnly, Is.True);
             Assert.That(B.SolidToggle.enabledSelf, Is.False);
             Assert.That(B.SeatToggle.enabledSelf, Is.False);
+            Assert.That(B.WaterToggle.enabledSelf, Is.False);
             Assert.That(B.DeleteButton.enabledSelf, Is.False);
             Assert.That(Shown(B.Root.Q("inspectorReadOnly")), Is.True);
 

@@ -37,7 +37,7 @@ namespace Tinyverse.UI
         readonly TextField _name;
         readonly TextField _text;
         int _maxTextLength = DefaultMaxFloatingTextLength;
-        readonly Toggle _solid, _locked, _seat;
+        readonly Toggle _solid, _locked, _seat, _water;
         readonly Label _owner, _id;
         readonly VisualElement _selBar, _selScriptDot;
         readonly Label _selName, _selScriptText;
@@ -70,6 +70,8 @@ namespace Tinyverse.UI
         public event Action<bool> LockedChanged;
         /// <summary>The Seat checkbox changed: avatars can (true) or cannot sit on the object.</summary>
         public event Action<bool> SeatChanged;
+        /// <summary>The Water checkbox changed: the object is (true) or is not water that avatars swim in.</summary>
+        public event Action<bool> WaterChanged;
         public event Action DuplicateRequested;
         public event Action DeleteRequested;
         public event Action UndoRequested;
@@ -215,9 +217,11 @@ namespace Tinyverse.UI
             _solid = Q<Toggle>("inspectorSolid");
             _locked = Q<Toggle>("inspectorLocked");
             _seat = Q<Toggle>("inspectorSeat");
+            _water = Q<Toggle>("inspectorWater");
             _solid.RegisterValueChangedCallback(e => { var s = Selection; s.Solid = e.newValue; Selection = s; SolidChanged?.Invoke(e.newValue); });
             _locked.RegisterValueChangedCallback(e => { var s = Selection; s.Locked = e.newValue; Selection = s; LockedChanged?.Invoke(e.newValue); });
             _seat.RegisterValueChangedCallback(e => { var s = Selection; s.Seat = e.newValue; Selection = s; SeatChanged?.Invoke(e.newValue); });
+            _water.RegisterValueChangedCallback(e => { var s = Selection; s.Water = e.newValue; Selection = s; WaterChanged?.Invoke(e.newValue); });
             _owner = Q<Label>("inspectorOwner");
             _owner.enableRichText = false;
             _id = Q<Label>("inspectorId");
@@ -327,6 +331,7 @@ namespace Tinyverse.UI
             _solid.SetValueWithoutNotify(info.Solid);
             _locked.SetValueWithoutNotify(info.Locked);
             _seat.SetValueWithoutNotify(info.Seat);
+            _water.SetValueWithoutNotify(info.Water);
             _owner.text = string.IsNullOrEmpty(info.OwnerName) ? "unknown" : info.OwnerName;
             _id.text = "#" + info.Id.ToString(CultureInfo.InvariantCulture);
             SetShape(info.Shape);
@@ -466,6 +471,7 @@ namespace Tinyverse.UI
             _solid.SetEnabled(!readOnly);
             _locked.SetEnabled(!readOnly);
             _seat.SetEnabled(!readOnly);
+            _water.SetEnabled(!readOnly);
             _delete.SetEnabled(!readOnly);
             UIUtil.SetShown(_readOnlyNote, readOnly && HasSelection);
         }
@@ -525,6 +531,7 @@ namespace Tinyverse.UI
         internal Toggle SolidToggle => _solid;
         internal Toggle LockedToggle => _locked;
         internal Toggle SeatToggle => _seat;
+        internal Toggle WaterToggle => _water;
         internal string OwnerText => _owner.text;
         internal string IdText => _id.text;
         internal bool NothingSelectedShown => UIUtil.IsShown(_nothing);

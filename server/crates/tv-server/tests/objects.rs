@@ -190,6 +190,40 @@ async fn restart_keeps_objects_and_never_reuses_ids() {
     server.shutdown().await.unwrap();
 }
 
+/// SPEC 18: the water flag is stored and passed on, set on create, changed
+/// by an update, and kept across a restart.
+#[tokio::test]
+async fn water_is_passed_on_and_kept() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "builder").await;
+    let mut b = join(&server, "watcher").await;
+    let pond = v1::ObjectSpec { water: true, solid: false, ..box_at(0.0, 0.3, 0.0) };
+    a.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(pond) })).await;
+    let o = created(&a.recv_where("created", |m| created(m).is_some()).await).unwrap().clone();
+    assert!(o.spec.as_ref().unwrap().water);
+    let seen = b.recv_where("created", |m| created(m).is_some()).await;
+    assert!(created(&seen).unwrap().spec.as_ref().unwrap().water);
+
+    let stone = v1::ObjectSpec { water: false, ..box_at(2.0, 0.3, 0.0) };
+    a.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(stone) })).await;
+    let s = created(&a.recv_where("created", |m| created(m).is_some()).await).unwrap().clone();
+    a.send(C::ObjectUpdate(v1::ObjectUpdate { id: s.id, water: Some(true), ..Default::default() }))
+        .await;
+    let msg = b.recv_where("updated", |m| matches!(m.body, Some(S::ObjectUpdated(_)))).await;
+    let Some(S::ObjectUpdated(u)) = msg.body else { unreachable!() };
+    let spec = u.object.unwrap().spec.unwrap();
+    assert!(spec.water && spec.solid, "water is set and solid kept");
+    server.shutdown().await.unwrap();
+
+    let server = world.start().await;
+    let c = join(&server, "later").await;
+    let objects = c.snapshot_objects();
+    assert_eq!(objects.len(), 2);
+    assert!(objects.iter().all(|o| o.spec.as_ref().unwrap().water));
+    server.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn periodic_flush_survives_a_crash() {
     let world = TestWorld::new();

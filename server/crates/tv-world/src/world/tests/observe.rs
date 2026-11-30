@@ -269,3 +269,18 @@ fn summary_directions_and_colours() {
         assert!(summary.contains(text), "missing {text:?} in\n{summary}");
     }
 }
+
+#[test]
+fn summary_says_which_objects_are_water() {
+    let mut w = world();
+    let me = join(&mut w, "me", Role::Builder);
+    let pond = create(
+        &mut w,
+        me,
+        ObjectSpec { name: "Pond".into(), water: true, ..spec_at(Vec3::new(0.0, 0.3, 3.0)) },
+    );
+    let stone = create(&mut w, me, spec_at(Vec3::new(1.0, 0.3, 3.0)));
+    let summary = observe(&mut w, me, 0.0).summary;
+    assert!(summary.contains(&format!("id {pond}, water (swim in it)")), "{summary}");
+    assert!(!summary.contains(&format!("id {stone}, water")), "{summary}");
+}

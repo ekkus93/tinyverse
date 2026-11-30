@@ -39,12 +39,13 @@ THE OBJECT: self
          self.rotation {yaw, pitch, roll} in degrees, self.scale {x, y, z},
          self.color "#rrggbb" (or "#rrggbbaa" if not opaque), self.material
          ("matte", "glossy", "metal", "glass", "emissive"), self.solid (boolean),
-         self.seat (boolean: avatars can sit on it).
+         self.seat (boolean: avatars can sit on it), self.water (boolean:
+         avatars swim in it).
          Vectors are lists: p[1] is x, p[2] is y, p[3] is z. Assigning
          self.x = ... is an error.
   self:set{ position = {x,y,z}, rotation = {yaw,pitch,roll}, scale = {x,y,z},
             color = "#ff8800", material = "glass", solid = false, seat = true,
-            name = "gate" }
+            water = true, name = "gate" }
          Rotation is Unity's: yaw about y, pitch about x, roll about z.
          Colours may be "#rrggbb" or "#rrggbbaa".
          Change any of these (all at once is one change). Returns true, or
@@ -54,7 +55,8 @@ THE OBJECT: self
   self:set_text(text)      floating text above the object, cut to 100 characters;
                            "" or nil removes it. Returns true, or false when over the rate.
   Whoever sits on the object moves with it when it moves or turns, and stands
-  up if seat is set to false.
+  up if seat is set to false. Setting water drains (false) or fills (true) a
+  pool: avatars in it stop or start swimming.
   Within one event the script sees its own changes at once (self.position is
   the new position right after self:set{position = ...}).
   The world still checks every change like an edit by the owner (bounds, sizes

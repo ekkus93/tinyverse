@@ -453,7 +453,7 @@
     font-size: var(--tv-font-s);
 }
 
-/* The three flags start at the panel's edge, not under the values: in the narrow panel the key column's width
+/* The four flags start at the panel's edge, not under the values: in the narrow panel the key column's width
    pushed Seat onto a line of its own. They still wrap if a larger font needs it. */
 .tv-inspector__flags {
     margin-top: 0;
@@ -464,8 +464,19 @@
     display: none;
 }
 
+/* Four flags fit one line of the narrow panel: each box closer to its word, in the inspector's small type. */
 .tv-inspector__flag {
-    margin-right: var(--tv-space-3);
+    margin-right: 5px;
+}
+
+.tv-inspector__flag--last {
+    margin-right: 0;
+}
+
+.tv-root .tv-inspector__flag .unity-toggle__text,
+.tv-root .tv-inspector__flag .unity-label {
+    margin-left: var(--tv-space-2);
+    font-size: var(--tv-font-s);
 }
 
 .tv-inspector__meta-key {

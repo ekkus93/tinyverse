@@ -92,7 +92,7 @@ fn parse_kind(name: &str) -> Option<ClientKind> {
 /// Columns read by [`object_from_row`], in order.
 pub(crate) const OBJECT_COLUMNS: &str = "id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
-     color_r, color_g, color_b, color_a, material, solid, locked, text, seat";
+     color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water";
 
 /// Decodes one `objects` row selected with [`OBJECT_COLUMNS`].
 pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
@@ -126,6 +126,7 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
             locked: flag(20)?,
             text: text(21)?,
             seat: flag(22)?,
+            water: flag(23)?,
         },
     ))
 }

@@ -75,6 +75,11 @@ namespace Tinyverse.Avatars
         public string HairStyle;
         public Color TopColor;
         public Color BottomColor;
+        /// <summary>
+        /// Name of an outfit shipped with the client; empty means the default of the body preset. Carried and stored
+        /// but not drawn yet.
+        /// </summary>
+        public string Outfit;
 
         public static AvatarLook Default => new AvatarLook
         {
@@ -85,6 +90,7 @@ namespace Tinyverse.Avatars
             HairStyle = "",
             TopColor = new Color(0.30f, 0.55f, 0.85f),
             BottomColor = new Color(0.20f, 0.22f, 0.28f),
+            Outfit = "",
         };
 
         /// <summary>A default look with the given body colour.</summary>

@@ -179,6 +179,9 @@ pub fn object_line(o: &ObjectInfo) -> String {
     if s.seat {
         line += " seat";
     }
+    if s.water {
+        line += " water";
+    }
     line += &format!(" owner {}", o.owner_id);
     if !s.text.is_empty() {
         line += &format!(" text {:?}", s.text);
@@ -479,6 +482,9 @@ mod tests {
         let mut seat = o.clone();
         seat.spec.as_mut().unwrap().seat = true;
         assert!(object_line(&seat).contains(" touchable seat owner u"), "{}", object_line(&seat));
+        let mut pond = seat.clone();
+        pond.spec.as_mut().unwrap().water = true;
+        assert!(object_line(&pond).contains(" seat water owner u"), "{}", object_line(&pond));
         let plain = ObjectInfo { scripted: false, touchable: false, ..o };
         let mut plain = plain;
         plain.spec.as_mut().unwrap().text.clear();
