@@ -8,7 +8,7 @@ same network protocol. Everyone has an avatar, walks or flies around, chats, and
 with primitive shapes (boxes, spheres, cylinders, cones, wedges, planes). Everything
 built is saved on the host's disk.
 
-![In the world: your avatar walking beside two AI agents, a row of shapes, the Walk chip in the status bar, and the chat](docs/images/in-world.png)
+![In the world: your avatar walking, two AI agents nearby, a row of shapes, the Walk chip in the status bar, and the chat](docs/images/in-world.png)
 
 ![A short clip: walking among AI agents, running, jumping, flying low over the ground and landing, then sitting down on a bench in the town square](docs/images/demo.gif)
 
