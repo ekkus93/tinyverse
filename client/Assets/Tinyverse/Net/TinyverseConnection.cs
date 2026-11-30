@@ -765,6 +765,22 @@ namespace Tinyverse.Net
         public uint DeleteObject(ulong id) =>
             Send(new P.ClientMessage { ObjectDelete = new P.ObjectDelete { Id = id } });
 
+        /// <summary>Link two or more objects into a group. Answered by ObjectUpdated per member, or Error.</summary>
+        public uint LinkObjects(System.Collections.Generic.IEnumerable<ulong> objectIds)
+        {
+            var m = new P.ObjectLink();
+            m.ObjectIds.AddRange(objectIds);
+            return Send(new P.ClientMessage { ObjectLink = m });
+        }
+
+        /// <summary>Dissolve the group an object belongs to. Answered by ObjectUpdated per member, or Error.</summary>
+        public uint UnlinkObject(ulong objectId) =>
+            Send(new P.ClientMessage { ObjectUnlink = new P.ObjectUnlink { ObjectId = objectId } });
+
+        /// <summary>Copy an object, or its whole group, moved by <paramref name="offset"/>. The copies arrive as ObjectCreated.</summary>
+        public uint DuplicateObject(ulong objectId, P.Vec3 offset) =>
+            Send(new P.ClientMessage { ObjectDuplicate = new P.ObjectDuplicate { ObjectId = objectId, Offset = offset } });
+
         /// <summary>Touch an object, as a click does. Answered by Ack or Error.</summary>
         public uint TouchObject(ulong objectId) =>
             Send(new P.ClientMessage { ObjectTouch = new P.ObjectTouch { ObjectId = objectId } });

@@ -24,7 +24,7 @@ namespace Tinyverse.UI
         readonly Dictionary<ShapeKind, Button> _shapeButtons = new Dictionary<ShapeKind, Button>();
         readonly Dictionary<BuildTool, Button> _toolButtons = new Dictionary<BuildTool, Button>();
         readonly Dictionary<MaterialKind, Button> _materialButtons = new Dictionary<MaterialKind, Button>();
-        readonly Button _undo, _redo, _close, _duplicate, _delete;
+        readonly Button _undo, _redo, _close, _duplicate, _delete, _link, _unlink;
         readonly Toggle _snap;
         readonly TextField _snapStep;
         readonly VisualElement _disabled;
@@ -74,6 +74,10 @@ namespace Tinyverse.UI
         public event Action<bool> WaterChanged;
         public event Action DuplicateRequested;
         public event Action DeleteRequested;
+        /// <summary>The Link button: link the picked objects into one group.</summary>
+        public event Action LinkRequested;
+        /// <summary>The Unlink button: dissolve the selected group.</summary>
+        public event Action UnlinkRequested;
         public event Action UndoRequested;
         public event Action RedoRequested;
         /// <summary>The panel's close button; UIRoot turns it into BuildModeToggled.</summary>
@@ -232,6 +236,14 @@ namespace Tinyverse.UI
             _delete.Insert(0, new Icon(IconKind.Trash));
             _duplicate.clicked += () => { if (HasSelection) DuplicateRequested?.Invoke(); };
             _delete.clicked += () => { if (HasSelection && !IsInspectorReadOnly) DeleteRequested?.Invoke(); };
+            _link = LinkButton("Link", "Link the picked objects into one group (Shift+click picks more).");
+            _unlink = LinkButton("Unlink", "Break the selected group into separate objects.");
+            _link.clicked += () => { if (HasSelection && !IsInspectorReadOnly) LinkRequested?.Invoke(); };
+            _unlink.clicked += () => { if (HasSelection && !IsInspectorReadOnly) UnlinkRequested?.Invoke(); };
+            var actions = _duplicate.parent;
+            actions.Insert(actions.IndexOf(_duplicate) + 1, _link);
+            actions.Insert(actions.IndexOf(_duplicate) + 2, _unlink);
+            SetLinkState(1, false, false);
 
             SetShape(ShapeKind.Box);
             SetTool(BuildTool.Place);
@@ -455,6 +467,31 @@ namespace Tinyverse.UI
             });
         }
 
+        static Button LinkButton(string text, string tooltip)
+        {
+            var b = new Button { tooltip = tooltip };
+            b.AddToClassList("tv-inspector__action");
+            var l = new Label(text);
+            l.AddToClassList("tv-inspector__action-label");
+            b.Add(l);
+            return b;
+        }
+
+        /// <summary>
+        /// Shows the Link button when two or more objects are picked and can be linked, and the Unlink button when
+        /// the selection is one group. <paramref name="count"/> is the number of objects selected, a group counted by its members.
+        /// </summary>
+        public void SetLinkState(int count, bool isGroup, bool canLink)
+        {
+            LinkShown = count >= 2 && !isGroup && canLink;
+            UnlinkShown = isGroup;
+            UIUtil.SetShown(_link, LinkShown);
+            UIUtil.SetShown(_unlink, UnlinkShown);
+        }
+
+        public bool LinkShown { get; private set; }
+        public bool UnlinkShown { get; private set; }
+
         /// <summary>Marks the inspector fields read-only (for an object the user may not edit).</summary>
         public void SetInspectorReadOnly(bool readOnly)
         {
@@ -524,6 +561,8 @@ namespace Tinyverse.UI
         internal Button CloseButton => _close;
         internal Button DuplicateButton => _duplicate;
         internal Button DeleteButton => _delete;
+        internal Button LinkButtonElement => _link;
+        internal Button UnlinkButtonElement => _unlink;
         internal Toggle SnapToggle => _snap;
         internal TextField SnapStepField => _snapStep;
         internal TextField NameField => _name;

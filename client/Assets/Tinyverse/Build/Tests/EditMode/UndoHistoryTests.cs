@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Tinyverse.World;
@@ -314,6 +315,69 @@ namespace Tinyverse.Building.Tests
             h.RecordCreate(w.Prims[id]);
             h.Undo(w);
             Assert.That(n, Is.GreaterThanOrEqualTo(2));
+        }
+
+        [Test]
+        public void BatchedStepsUndoAndRedoTogether()
+        {
+            var h = new UndoHistory();
+            var w = new FakeWorld();
+            var a = w.Add(Box(Vector3.zero));
+            var b = w.Add(Box(new Vector3(3, 0, 0)));
+            var movedA = Box(new Vector3(1, 0, 0));
+            var movedB = Box(new Vector3(4, 0, 0));
+            int batch = h.NextBatch();
+            h.RecordModify(a, w.Prims[a], movedA, batch);
+            h.RecordModify(b, w.Prims[b], movedB, batch);
+            w.Prims[a] = movedA;
+            w.Prims[b] = movedB;
+            Assert.That(h.UndoCount, Is.EqualTo(2));
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Prims[a].Position, Is.EqualTo(Vector3.zero));
+            Assert.That(w.Prims[b].Position, Is.EqualTo(new Vector3(3, 0, 0)));
+            Assert.That(h.UndoCount, Is.EqualTo(0), "one undo took the whole batch");
+
+            Assert.That(h.Redo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Prims[a].Position, Is.EqualTo(new Vector3(1, 0, 0)));
+            Assert.That(w.Prims[b].Position, Is.EqualTo(new Vector3(4, 0, 0)));
+            Assert.That(h.RedoCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void UndoOfABatchedDeleteRecreatesEveryMember()
+        {
+            var h = new UndoHistory();
+            var w = new FakeWorld();
+            var a = w.Add(Box(Vector3.zero));
+            var b = w.Add(Box(new Vector3(3, 0, 0)));
+            int batch = h.NextBatch();
+            h.RecordDelete(w.Prims[a], batch);
+            h.RecordDelete(w.Prims[b], batch);
+            w.Prims.Clear();
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.PendingCreates.Count, Is.EqualTo(2));
+            var ids = w.CompleteCreates(h);
+            Assert.That(ids.Count, Is.EqualTo(2));
+            Assert.That(w.Prims.Values.Select(p => p.Position.x), Is.EquivalentTo(new[] { 0f, 3f }));
+            Assert.That(h.RedoCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ABatchWithAnUnansweredCreateIsBusyAsAWhole()
+        {
+            var h = new UndoHistory();
+            var w = new FakeWorld();
+            var a = w.Add(Box(Vector3.zero));
+            var b = w.Add(Box(new Vector3(3, 0, 0)));
+            int batch = h.NextBatch();
+            h.RecordDelete(w.Prims[a], batch);
+            h.RecordDelete(w.Prims[b], batch);
+            w.Prims.Clear();
+            h.Undo(w); // recreates both, not answered yet
+            Assert.That(h.Redo(w), Is.EqualTo(UndoResult.Busy));
+            Assert.That(w.Deletes, Is.EqualTo(0));
         }
     }
 }

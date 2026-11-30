@@ -49,6 +49,10 @@ namespace Tinyverse.Bootstrap
             build.CreateRequested += OnBuildCreate;
             build.UpdateRequested += OnBuildUpdate;
             build.DeleteRequested += OnBuildDelete;
+            build.LinkRequested += OnBuildLink;
+            build.UnlinkRequested += OnBuildUnlink;
+            build.DuplicateRequested += OnBuildDuplicate;
+            build.LinkGroupOf = LinkGroupOf;
             build.Refused += msg => Toast(msg, ToastKind.Warning);
             // Undoing the deletion of a scripted object gives the script back (its stored data is lost).
             build.ScriptSource = KnownScriptSource;
@@ -101,6 +105,8 @@ namespace Tinyverse.Bootstrap
             UIOn<Action<bool>>(h => panel.WaterChanged += h, h => panel.WaterChanged -= h, v => EditSelected(d => d.Water = v));
             UIOn<Action>(h => panel.DuplicateRequested += h, h => panel.DuplicateRequested -= h, () => build.DuplicateSelection());
             UIOn<Action>(h => panel.DeleteRequested += h, h => panel.DeleteRequested -= h, () => build.DeleteSelection());
+            UIOn<Action>(h => panel.LinkRequested += h, h => panel.LinkRequested -= h, () => build.LinkSelection());
+            UIOn<Action>(h => panel.UnlinkRequested += h, h => panel.UnlinkRequested -= h, () => build.UnlinkSelection());
             UIOn<Action>(h => panel.UndoRequested += h, h => panel.UndoRequested -= h, () => build.Undo());
             UIOn<Action>(h => panel.RedoRequested += h, h => panel.RedoRequested -= h, () => build.Redo());
 
@@ -175,6 +181,7 @@ namespace Tinyverse.Bootstrap
                 ui.Build.ClearSelection();
                 return;
             }
+            ui.Build.SetLinkState(build.SelectedIds.Count, build.SelectionIsGroup, build.CanLinkSelection);
             ui.Build.SetSelection(new SelectedObjectInfo
             {
                 Id = d.Id,
@@ -234,9 +241,35 @@ namespace Tinyverse.Bootstrap
             });
         }
 
+        /// <summary>
+        /// The link group of an object. The server sends it in ObjectSpec.link_group; <see cref="PrimData"/> carries it
+        /// in <c>LinkGroup</c> once the registry's types do (see the M12.A report).
+        /// </summary>
+        static ulong LinkGroupOf(PrimData d) => 0; // d.LinkGroup, once PrimData has it
+
+        void OnBuildLink(System.Collections.Generic.IReadOnlyList<ulong> ids)
+        {
+            var link = new P.ObjectLink();
+            link.ObjectIds.AddRange(ids);
+            Request(new P.ClientMessage { ObjectLink = link }, null, error => Toast(error, ToastKind.Error));
+        }
+
+        void OnBuildUnlink(ulong id)
+        {
+            Request(new P.ClientMessage { ObjectUnlink = new P.ObjectUnlink { ObjectId = id } }, null,
+                error => Toast(error, ToastKind.Error));
+        }
+
+        void OnBuildDuplicate(ulong id, Vector3 offset)
+        {
+            Request(new P.ClientMessage { ObjectDuplicate = new P.ObjectDuplicate { ObjectId = id, Offset = ProtoConvert.ToProto(offset) } },
+                null, error => Toast(error, ToastKind.Error));
+        }
+
         void OnBuildDelete(ulong id)
         {
-            BeforeObjectDelete(id);
+            // The server deletes the whole group of any member it is given: fetch the scripts of all of them first.
+            foreach (var member in build.MembersOf(id)) BeforeObjectDelete(member);
             Request(new P.ClientMessage { ObjectDelete = new P.ObjectDelete { Id = id } }, null, error =>
             {
                 build?.NotifyRefused(id, error);

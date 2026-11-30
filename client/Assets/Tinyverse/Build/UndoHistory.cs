@@ -28,6 +28,8 @@ namespace Tinyverse.Building
         public int PendingToken;
         /// <summary>The script source the prim had when it was last recreated by this step, or null.</summary>
         public string Script;
+        /// <summary>Non-zero: steps recorded together (a group moved or deleted) with the same value undo and redo as one.</summary>
+        public int Batch;
     }
 
     public enum UndoResult
@@ -102,14 +104,19 @@ namespace Tinyverse.Building
         public void RecordCreate(PrimData created) =>
             Record(new UndoStep { Kind = UndoKind.Create, Id = created.Id, After = created });
 
-        public void RecordDelete(PrimData before) =>
-            Record(new UndoStep { Kind = UndoKind.Delete, Id = before.Id, Before = before });
+        int lastBatch;
 
-        public void RecordModify(ulong id, PrimData before, PrimData after)
+        /// <summary>A fresh batch number: steps recorded with it undo and redo together.</summary>
+        public int NextBatch() => ++lastBatch;
+
+        public void RecordDelete(PrimData before, int batch = 0) =>
+            Record(new UndoStep { Kind = UndoKind.Delete, Id = before.Id, Before = before, Batch = batch });
+
+        public void RecordModify(ulong id, PrimData before, PrimData after, int batch = 0)
         {
             before.Id = id;
             after.Id = id;
-            Record(new UndoStep { Kind = UndoKind.Modify, Id = id, Before = before, After = after });
+            Record(new UndoStep { Kind = UndoKind.Modify, Id = id, Before = before, After = after, Batch = batch });
         }
 
         void Record(UndoStep step)
@@ -138,6 +145,27 @@ namespace Tinyverse.Building
         UndoResult Run(IUndoTarget target, List<UndoStep> from, List<UndoStep> to, bool isUndo)
         {
             if (from.Count == 0) return UndoResult.Nothing;
+            int batch = from[from.Count - 1].Batch;
+            if (batch == 0) return RunOne(target, from, to, isUndo);
+
+            // A batch is the run of steps on top that share its number: all or none start, so none is left behind.
+            int n = 0;
+            for (int i = from.Count - 1; i >= 0 && from[i].Batch == batch; i--)
+            {
+                if (from[i].PendingToken != 0) return UndoResult.Busy;
+                n++;
+            }
+            var result = UndoResult.Dropped;
+            for (int i = 0; i < n; i++)
+            {
+                var r = RunOne(target, from, to, isUndo);
+                if (r == UndoResult.Applied || result != UndoResult.Applied) result = r;
+            }
+            return result;
+        }
+
+        UndoResult RunOne(IUndoTarget target, List<UndoStep> from, List<UndoStep> to, bool isUndo)
+        {
             var step = from[from.Count - 1];
             if (step.PendingToken != 0) return UndoResult.Busy;
 
