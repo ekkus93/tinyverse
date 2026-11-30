@@ -300,7 +300,7 @@ Known flaws left after M7 to M9. No protocol change; a task that needs one stops
   - [x] Floating text: the farther label of an overlapping pair is hidden until the viewer moves; find a way to keep crowded labels readable (or reachable)
   - [x] The Seat checkbox in the build panel at its narrow width: confirm it shows, fix if not
   - [x] Sitting on a very low seat (0.3 m) brings the knees up high
-- [ ] **M10.C Integration** (coordinator) — merge, run all checks, rebuild the player, retake `docs/images/in-world.png` (its walking stride is caught at an awkward moment).
+- [x] **M10.C Integration** (coordinator) — both merged, all checks pass, player rebuilt, `docs/images/in-world.png` retaken with a plain walking stride (2026-11-29).
 
 ## Decisions
 
