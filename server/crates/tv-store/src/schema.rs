@@ -110,8 +110,13 @@ const V4: &str = "
 ALTER TABLE objects ADD COLUMN water INTEGER NOT NULL DEFAULT 0 CHECK (water IN (0, 1));
 ";
 
+/// Version 5: the linked group of an object (SPEC 19.2); 0 when not linked.
+const V5: &str = "
+ALTER TABLE objects ADD COLUMN link_group INTEGER NOT NULL DEFAULT 0 CHECK (link_group >= 0);
+";
+
 /// All migrations, oldest first.
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4];
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

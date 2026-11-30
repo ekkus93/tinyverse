@@ -227,6 +227,7 @@ fn update_applies_only_present_fields() {
             text: String::new(),
             seat: true,
             water: true,
+            link_group: 0,
         }
     );
     assert_eq!(w.object(id), Some(&after));

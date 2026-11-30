@@ -102,9 +102,10 @@ const TOKEN_BYTES: usize = 32;
 
 const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
-     color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water) \
+     color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water, \
+     link_group) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
-     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24) \
+     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25) \
      ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, name = excluded.name, \
      shape = excluded.shape, pos_x = excluded.pos_x, pos_y = excluded.pos_y, \
      pos_z = excluded.pos_z, rot_x = excluded.rot_x, rot_y = excluded.rot_y, \
@@ -112,7 +113,8 @@ const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      scale_y = excluded.scale_y, scale_z = excluded.scale_z, color_r = excluded.color_r, \
      color_g = excluded.color_g, color_b = excluded.color_b, color_a = excluded.color_a, \
      material = excluded.material, solid = excluded.solid, locked = excluded.locked, \
-     text = excluded.text, seat = excluded.seat, water = excluded.water";
+     text = excluded.text, seat = excluded.seat, water = excluded.water, \
+     link_group = excluded.link_group";
 
 /// Replaces the source of a script but never the row, so its data stays.
 const UPSERT_SCRIPT: &str = "INSERT INTO scripts (object, source) VALUES (?1, ?2) \
@@ -221,6 +223,7 @@ impl Store {
                     s.text,
                     s.seat,
                     s.water,
+                    to_i64(s.link_group)?,
                 ])?;
             }
             // Deletes run after upserts, so an id in both lists ends up absent.

@@ -1502,6 +1502,7 @@ async fn create(bridge: &Bridge, spec: SpecArgs) -> Outcome {
         text: spec.text.unwrap_or_default(),
         seat: spec.seat.unwrap_or(false),
         water: spec.water.unwrap_or(false),
+        link_group: 0,
     };
     let msg =
         bridge.request(C::ObjectCreate(tv_proto::v1::ObjectCreate { spec: Some(full) })).await?;

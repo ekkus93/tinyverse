@@ -61,6 +61,7 @@ fn awkward_objects() -> Vec<Object> {
                     text: String::new(),
                     seat: (si + mi) % 3 == 0,
                     water: (si + mi) % 2 == 1,
+                    link_group: 0,
                 },
             });
             id += 1;
@@ -128,6 +129,7 @@ fn upsert_replaces_and_delete_removes() {
         text: String::new(),
         seat: true,
         water: true,
+        link_group: 0,
     };
     // Unknown ids (including one SQLite cannot even hold) are ignored.
     store.save_objects(&[changed.clone()], &[3, 77, u64::MAX], 4).unwrap();
@@ -522,6 +524,7 @@ fn version_1_file_written_by_hand_opens() {
                 text: String::new(),
                 seat: false,
                 water: false,
+                link_group: 0,
             },
         }]
     );
@@ -1138,6 +1141,7 @@ fn version_1_file_is_migrated_with_its_data() {
             text: String::new(),
             seat: false,
             water: false,
+            link_group: 0,
         },
     };
     let ball = Object {
@@ -1158,6 +1162,7 @@ fn version_1_file_is_migrated_with_its_data() {
             text: String::new(),
             seat: false,
             water: false,
+            link_group: 0,
         },
     };
     assert_eq!(world.objects, vec![hut.clone(), ball.clone()]);
@@ -1233,7 +1238,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 4".to_owned()));
+    assert!(before.contains(&"user_version 5".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1267,7 +1272,7 @@ fn version_2_file_is_migrated_with_its_data() {
     let before = dump(&path);
 
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 4);
+    assert_eq!(user_version(&path), 5);
     let bench = Object {
         id: 5,
         owner: UserId::from("u-1"),
@@ -1286,6 +1291,7 @@ fn version_2_file_is_migrated_with_its_data() {
             text: "Rest".to_owned(),
             seat: false,
             water: false,
+            link_group: 0,
         },
     };
     let world = store.load_world().unwrap();
@@ -1345,7 +1351,7 @@ fn version_3_file_is_migrated_with_its_data() {
     let before = dump(&path);
 
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 4);
+    assert_eq!(user_version(&path), 5);
     let pool = Object {
         id: 7,
         owner: UserId::from("u-2"),
@@ -1364,6 +1370,7 @@ fn version_3_file_is_migrated_with_its_data() {
             text: String::new(),
             seat: true,
             water: false,
+            link_group: 0,
         },
     };
     let world = store.load_world().unwrap();

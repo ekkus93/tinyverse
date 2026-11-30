@@ -61,8 +61,32 @@ pub enum Command {
         id: u64,
         patch: ObjectPatch,
     },
+    /// Remove an object. If it is linked, its whole group is removed.
     ObjectDelete {
         id: u64,
+    },
+    /// Link objects into one group ([`crate::ObjectSpec::link_group`]), which
+    /// is then duplicated and deleted as a whole (SPEC 19.2). The actor must
+    /// be able to edit every object, as for `ObjectUpdate`; objects already
+    /// in another group leave it, and a group left with one member is
+    /// unlinked. Errors: `InvalidArgument` with fewer than two distinct
+    /// objects; `NotFound`; `PermissionDenied`.
+    ObjectLink {
+        ids: Vec<EntityId>,
+    },
+    /// Take the object's whole group apart. The actor must be able to edit
+    /// every member. Errors: `NotFound`; `PermissionDenied`.
+    ObjectUnlink {
+        id: EntityId,
+    },
+    /// Copy the object's whole group (or the object alone) and move the copy
+    /// by `offset`. Needs the builder role, as `ObjectCreate`. Scripts are not
+    /// copied. Copies of a linked group are linked under a new group id.
+    /// Errors: `PermissionDenied`; `NotFound`; `LimitExceeded` if the copies
+    /// would not fit in [`crate::Limits::max_objects`].
+    ObjectDuplicate {
+        id: EntityId,
+        offset: Vec3,
     },
     /// Touch an object, as a click does. Any role. The actor receives `Ack`
     /// and the host receives [`crate::EventKind::ObjectTouched`], which it

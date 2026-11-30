@@ -75,6 +75,7 @@ pub fn object(id: u64, owner: &str, name: &str, p: Vec3) -> ObjectInfo {
             text: String::new(),
             seat: false,
             water: false,
+            link_group: 0,
         }),
     }
 }

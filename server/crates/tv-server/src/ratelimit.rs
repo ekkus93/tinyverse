@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 /// How many [`MessageType`]s there are.
-const COUNT: usize = 17;
+const COUNT: usize = 20;
 
 /// The client message types that are rate limited. `Hello` is not: it is
 /// only valid once.
@@ -17,6 +17,9 @@ pub enum MessageType {
     ObjectCreate,
     ObjectUpdate,
     ObjectDelete,
+    ObjectLink,
+    ObjectUnlink,
+    ObjectDuplicate,
     ObjectTouch,
     ScriptSet,
     ScriptGet,
@@ -38,6 +41,9 @@ impl MessageType {
         MessageType::ObjectCreate,
         MessageType::ObjectUpdate,
         MessageType::ObjectDelete,
+        MessageType::ObjectLink,
+        MessageType::ObjectUnlink,
+        MessageType::ObjectDuplicate,
         MessageType::ObjectTouch,
         MessageType::ScriptSet,
         MessageType::ScriptGet,
@@ -60,6 +66,9 @@ impl MessageType {
             MessageType::ObjectCreate => "ObjectCreate",
             MessageType::ObjectUpdate => "ObjectUpdate",
             MessageType::ObjectDelete => "ObjectDelete",
+            MessageType::ObjectLink => "ObjectLink",
+            MessageType::ObjectUnlink => "ObjectUnlink",
+            MessageType::ObjectDuplicate => "ObjectDuplicate",
             MessageType::ObjectTouch => "ObjectTouch",
             MessageType::ScriptSet => "ScriptSet",
             MessageType::ScriptGet => "ScriptGet",
@@ -101,7 +110,15 @@ impl Default for RateLimits {
         let mut rates = [Rate::new(10.0, 10.0); COUNT];
         rates[MessageType::AvatarState.index()] = Rate::new(30.0, 30.0);
         rates[MessageType::Chat.index()] = Rate::new(3.0, 10.0);
-        for t in [MessageType::ObjectCreate, MessageType::ObjectUpdate, MessageType::ObjectDelete] {
+        let building = [
+            MessageType::ObjectCreate,
+            MessageType::ObjectUpdate,
+            MessageType::ObjectDelete,
+            MessageType::ObjectLink,
+            MessageType::ObjectUnlink,
+            MessageType::ObjectDuplicate,
+        ];
+        for t in building {
             rates[t.index()] = Rate::new(20.0, 60.0);
         }
         rates[MessageType::Observe.index()] = Rate::new(5.0, 5.0);

@@ -147,6 +147,7 @@ pub fn box_at(x: f32, y: f32, z: f32) -> v1::ObjectSpec {
         text: String::new(),
         water: false,
         seat: false,
+        link_group: 0,
     }
 }
 
