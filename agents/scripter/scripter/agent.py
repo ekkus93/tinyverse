@@ -28,6 +28,8 @@ log = logging.getLogger("scripter")
 
 #: The most a request may take, model calls and retries included.
 REQUEST_TIMEOUT_S = 180.0
+#: The same for a local model, which is slower.
+LOCAL_REQUEST_TIMEOUT_S = 600.0
 
 
 @dataclass
@@ -39,6 +41,8 @@ class Options:
     ca_file: str | None = None
     no_llm: bool = False
     model: str | None = None
+    #: Base URL of an Ollama server to use in place of Claude, or None.
+    ollama_url: str | None = None
     queue_size: int = 3
     rate_requests: int = 3
     rate_window: float = 120.0
@@ -51,6 +55,7 @@ class FatalError(Exception):
 class Scripter:
     def __init__(self, opts: Options, library: Library, brain: Any = None) -> None:
         self.opts = opts
+        self.timeout = LOCAL_REQUEST_TIMEOUT_S if opts.ollama_url else REQUEST_TIMEOUT_S
         self.library = library
         self.state = WorldState()
         self.limiter = SpeechLimiter(per_second=0.5, burst=4.0)
@@ -139,7 +144,7 @@ class Scripter:
         while True:
             user_id, req = await self.queue.get()
             try:
-                reply = await asyncio.wait_for(self.handle(req), REQUEST_TIMEOUT_S + 15)
+                reply = await asyncio.wait_for(self.handle(req), self.timeout + 15)
                 if reply:
                     await self.speak(reply, req.channel, wait=10.0)
             except asyncio.CancelledError:
@@ -155,7 +160,7 @@ class Scripter:
         and script sources only of objects the asker may edit."""
         assert self.conn is not None and self.state.me is not None
         ctx = await talk.build(self.conn, self.state, req.asker, req.text, self.state.me.name, self.pacers)
-        reply = await asyncio.wait_for(self.brain.talk(req, ctx, self.state.me.name), REQUEST_TIMEOUT_S)
+        reply = await asyncio.wait_for(self.brain.talk(req, ctx, self.state.me.name), self.timeout)
         if reply:
             return reply
         return f"Hello {req.asker.name}! I'm {self.state.me.name}; I write scripts for objects in this world."
@@ -193,7 +198,7 @@ class Scripter:
         reply: str | None = None
         refused: NotAllowed | None = None
         try:
-            reply = await asyncio.wait_for(self.brain.work(req, session), REQUEST_TIMEOUT_S)
+            reply = await asyncio.wait_for(self.brain.work(req, session), self.timeout)
         except NotAllowed as e:
             refused = e
         except (SessionError, asyncio.TimeoutError) as e:
@@ -293,7 +298,7 @@ class Scripter:
             log.warning("scripting is switched off in this world; every request will fail")
         if self.brain is None:
             self.brain = (RuleBrain(self.library) if self.opts.no_llm
-                          else ClaudeBrain(me.name, self.library, self.opts.model))
+                          else ClaudeBrain(me.name, self.library, self.opts.model, base_url=self.opts.ollama_url))
         worker = asyncio.create_task(self._worker())
         try:
             stop = asyncio.create_task(self.stop.wait())

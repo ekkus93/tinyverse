@@ -206,3 +206,20 @@ def test_talk_explains_a_script_to_someone_who_may_edit_it(monkeypatch):
     user = sent[0]["messages"][0]["content"]
     assert "a builder" in user and "1234" in user
     assert [b for b, _ in server.requests] == ["scriptGet"] and server.sets() == []
+
+
+def test_a_local_ollama_model_gets_the_same_request_without_claude_only_fields(monkeypatch):
+    script = [response([tool_use(1, "set_script", {"object_id": "7", "source": GOOD})], "tool_use"), text("Done.")]
+    sent, server, reply = run_request(script, monkeypatch, model="some-local-model",
+                                      base_url="http://127.0.0.1:11434")
+    assert sent[0]["model"] == "some-local-model"
+    assert "output_config" not in sent[0] and sent[0]["tools"]
+    assert server.scripts["7"] == GOOD and reply
+
+
+def test_ollama_needs_a_model_name_and_no_api_key(monkeypatch, capsys):
+    from scripter.__main__ import main
+    for name in ("ANTHROPIC_API_KEY", "SCRIPTER_MODEL", "OLLAMA_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    assert main(["--ollama"]) == 2
+    assert "--ollama needs a model" in capsys.readouterr().err

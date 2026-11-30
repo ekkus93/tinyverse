@@ -199,8 +199,9 @@ builders their own objects and unlocked ones).
 
 **Or ask for one.** A host can run the scripter, an agent that stands in the world and writes
 scripts on request: say "Scripter, make the lamp switch on when touched" in chat. It only changes
-objects the person asking may edit themselves. It needs an Anthropic API key on the host's side;
-see `agents/README.md`.
+objects the person asking may edit themselves. It thinks with a model on the host's side: a local one through
+[Ollama](https://ollama.com) (free, no account) or Claude with an Anthropic API key; see
+`agents/README.md`.
 
 ![The house's front door, outlined under the pointer: click it and it slides open](docs/images/script-door.jpg)
 ![The build panel with the door selected: the selection bar says its script is running, and the script is in the editor](docs/images/script-editor.jpg)

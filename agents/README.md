@@ -92,6 +92,13 @@ export ANTHROPIC_API_KEY=...
 .venv/bin/python -m greeter --url ws://127.0.0.1:7878/ws --token-file greeter.token
 ```
 
+With a local model through [Ollama](https://ollama.com) (no API key, no cost; the model must be
+one that supports tools):
+
+```sh
+.venv/bin/python -m greeter --url ws://127.0.0.1:7878/ws --token-file greeter.token --ollama --model qwen3.5:9b
+```
+
 Without a model, using canned replies and a few rules (no API key needed):
 
 ```sh
@@ -133,12 +140,14 @@ exits with status 0.
 | `--token`, `--token-file` | The agent token (also `TINYVERSE_TOKEN`). Without a token it joins as a new user called `--name`, with `--password` if the world has one, and reuses the session token it is given when it reconnects. |
 | `--name` | Display name. Default: the token's name. It is the name people use to address it. |
 | `--no-llm` | Rule-based replies; no Claude calls. |
-| `--model` | Claude model id. Default `GREETER_MODEL`, else `claude-opus-5-5`. |
+| `--model` | Model id. Default `GREETER_MODEL`, else `claude-opus-5-5`. With `--ollama`: a name from `ollama list` (or `GREETER_MODEL`, `OLLAMA_MODEL`), required. |
+| `--ollama` | Use a local Ollama model in place of Claude. No API key. |
+| `--ollama-url` | The Ollama server. Default `OLLAMA_URL`, else `http://127.0.0.1:11434`. |
 | `--greet-radius` | How close someone must come to be greeted, in metres (default 4). |
 | `--greet-agents` | Also greet other agents (off by default). |
 | `-v` | Debug logging (to stderr). |
 
-Environment: `ANTHROPIC_API_KEY` (required unless `--no-llm`), `GREETER_MODEL`
+Environment: `ANTHROPIC_API_KEY` (required unless `--ollama` or `--no-llm`), `GREETER_MODEL`
 (model id), `GREETER_EFFORT` (`low`, `medium`, `high`, ...; default `low`, which
 keeps replies quick).
 
@@ -257,7 +266,24 @@ export ANTHROPIC_API_KEY=...
 .venv/bin/python -m scripter --url ws://127.0.0.1:7878/ws --token-file scripter.token
 ```
 
-Without an API key it starts only with `--no-llm`. It then attaches the
+With a local model through [Ollama](https://ollama.com) (no API key, no cost; the model must be
+one that supports tools):
+
+```sh
+.venv/bin/python -m scripter --url ws://127.0.0.1:7878/ws --token-file scripter.token --ollama --model qwen3.5:9b
+```
+
+The scripter's prompt holds the whole Lua reference and the example scripts (about 33,000
+characters, roughly 8,000 to 10,000 tokens, plus up to 16,000 for the answer),
+so the model needs a context window well above Ollama's default: use a model set up with a large
+`num_ctx` (a Modelfile with `PARAMETER num_ctx 32768` or more), or the scripter answers "I didn't
+change ..." and its log says the prompt is longer than the context length. Tried on 2026-11-30
+with a 9.7B-parameter Qwen model (6.6 GB, `num_ctx` 262144): a random-colour lamp, a touch counter on a sign and
+a button that opens a door were each written and running in 8 to 17 seconds. A local model is
+allowed 10 minutes per request instead of 3. Smaller models write worse Lua; every script is still
+run on the server, and the old one is put back when the new one fails.
+
+With neither an API key nor Ollama it starts only with `--no-llm`. It then attaches the
 example scripts of `scripts/lua/` by name to one object ("Scripter, make this
 a door", "turn object 12 into a counter", "make the dark blue ball a lamp"),
 removes a script ("Scripter, remove the lamp's script"), or pairs two objects
@@ -284,12 +310,14 @@ reference and the examples are its guide (one fixed, cached system prompt).
 |---|---|
 | `--url`, `--ca-file`, `--token`, `--token-file`, `--name`, `--password`, `-v` | As for the greeter (`wss://` and `#sha256=` pins work the same way). |
 | `--no-llm` | Built-in example scripts and the button-opens-door pairing only; canned small talk; no Claude calls, no API key. |
-| `--model` | Claude model id. Default `SCRIPTER_MODEL`, else `claude-opus-5-5`. |
+| `--model` | Model id. Default `SCRIPTER_MODEL`, else `claude-opus-5-5`. With `--ollama`: a name from `ollama list` (or `SCRIPTER_MODEL`, `OLLAMA_MODEL`), required. |
+| `--ollama` | Use a local Ollama model in place of Claude. No API key. |
+| `--ollama-url` | The Ollama server. Default `OLLAMA_URL`, else `http://127.0.0.1:11434`. |
 | `--scripts-dir`, `--reference` | Where the example scripts and the API document are (defaults above). |
 | `--queue` | Requests that may wait while one is worked on (default 3). |
 | `--rate`, `--rate-window` | Requests per person per window (default 3 per 120 s). |
 
-Environment: `ANTHROPIC_API_KEY` (required unless `--no-llm`),
+Environment: `ANTHROPIC_API_KEY` (required unless `--ollama` or `--no-llm`),
 `SCRIPTER_MODEL`, `SCRIPTER_EFFORT` (default `medium`).
 
 ### What a host should know: whom it works for

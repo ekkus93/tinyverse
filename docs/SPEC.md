@@ -735,8 +735,10 @@ time. Holding Shift gives 8 m/s, a sprint.
 
 ## 17. The scripter agent
 
-Status: approved on 2026-11-29, being built as milestone M9 in
-`docs/TODO.md`.
+Status: built on 2026-11-29 as milestones M9 and M10 in `docs/TODO.md`. Since
+2026-11-30 the model may be a local one through Ollama (`--ollama`), which is
+the preferred way: it costs nothing and needs no account. The Claude-backed
+path has never run against the real API.
 
 ### 17.1 What it is
 
