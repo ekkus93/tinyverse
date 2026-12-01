@@ -55,6 +55,8 @@ namespace Tinyverse.Net
         public event Action<P.InventoryList, uint> InventoryList;
         public event Action<P.InventoryUpdated, uint> InventoryUpdated;
         public event Action<P.InventoryRemoved, uint> InventoryRemoved;
+        /// <summary>The script source of an item of the own inventory: the reply to InventoryScriptGet and InventoryScriptSet.</summary>
+        public event Action<P.InventoryScript, uint> InventoryScript;
         /// <summary>What an avatar wears changed: the avatar's full worn list (SPEC 19.5).</summary>
         public event Action<P.AvatarWorn, uint> AvatarWorn;
 
@@ -671,6 +673,7 @@ namespace Tinyverse.Net
                 case P.ServerMessage.BodyOneofCase.InventoryList: InventoryList?.Invoke(msg.InventoryList, r); break;
                 case P.ServerMessage.BodyOneofCase.InventoryUpdated: InventoryUpdated?.Invoke(msg.InventoryUpdated, r); break;
                 case P.ServerMessage.BodyOneofCase.InventoryRemoved: InventoryRemoved?.Invoke(msg.InventoryRemoved, r); break;
+                case P.ServerMessage.BodyOneofCase.InventoryScript: InventoryScript?.Invoke(msg.InventoryScript, r); break;
                 case P.ServerMessage.BodyOneofCase.AvatarWorn: AvatarWorn?.Invoke(msg.AvatarWorn, r); break;
             }
         }
@@ -828,6 +831,18 @@ namespace Tinyverse.Net
         /// <summary>Set the copy, transfer and modify flags of an item; the creator only. Answered by Ack and InventoryUpdated, or Error.</summary>
         public uint SetItemFlags(ulong itemId, bool copy, bool transfer, bool modify) =>
             Send(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = itemId, Copy = copy, Transfer = transfer, Modify = modify } });
+
+        /// <summary>Ask for the script of an item of the own inventory. Answered by InventoryScript or Error.</summary>
+        public uint GetInventoryScript(ulong itemId) =>
+            Send(new P.ClientMessage { InventoryScriptGet = new P.InventoryScriptGet { ItemId = itemId } });
+
+        /// <summary>Give an item a script; an empty source removes it. Refused while the item is worn. Answered by InventoryScript or Error.</summary>
+        public uint SetInventoryScript(ulong itemId, string source) =>
+            Send(new P.ClientMessage { InventoryScriptSet = new P.InventoryScriptSet { ItemId = itemId, Source = source ?? "" } });
+
+        /// <summary>Switch whether an item's script runs while it is worn. Answered by InventoryUpdated or Error.</summary>
+        public uint SetRunWhileWorn(ulong itemId, bool on) =>
+            Send(new P.ClientMessage { InventoryRunWhileWornSet = new P.InventoryRunWhileWornSet { ItemId = itemId, RunWhileWorn = on } });
 
         /// <summary>Wear an item on a point. Answered by Ack and InventoryUpdated, and AvatarWorn to everyone, or Error.</summary>
         public uint WearItem(ulong itemId, P.AttachPoint point) =>

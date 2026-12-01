@@ -249,5 +249,38 @@ namespace Tinyverse.UI.Tests
             Assert.That(InventoryRules.FieldText(0.5f), Is.EqualTo("0.5"));
             Assert.That(InventoryRules.FieldText(1f), Is.EqualTo("1"));
         }
+
+        [Test]
+        public void ScriptButtonNeedsTheRightAndAnItemThatIsNotWorn()
+        {
+            Assert.That(InventoryRules.CanEditScript(true, false, false), Is.True, "the creator needs no modify");
+            Assert.That(InventoryRules.CanEditScript(false, true, false), Is.True);
+            Assert.That(InventoryRules.CanEditScript(false, false, false), Is.False);
+            Assert.That(InventoryRules.CanEditScript(true, true, true), Is.False, "not while worn");
+            Assert.That(InventoryRules.ScriptBlockedText(true, true, true), Is.EqualTo(InventoryRules.ScriptWornText));
+            Assert.That(InventoryRules.ScriptBlockedText(false, false, false), Is.EqualTo(InventoryRules.ScriptModifyText));
+            Assert.That(InventoryRules.ScriptBlockedText(false, false, true), Is.EqualTo(InventoryRules.ScriptWornText), "worn is said first");
+            Assert.That(InventoryRules.ScriptBlockedText(true, false, false), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void RunsWhileWornShowsForScriptedItemsAndNeedsTheRight()
+        {
+            Assert.That(InventoryRules.ShowRunWhileWorn(true), Is.True);
+            Assert.That(InventoryRules.ShowRunWhileWorn(false), Is.False);
+            Assert.That(InventoryRules.CanSetRunWhileWorn(true, false), Is.True);
+            Assert.That(InventoryRules.CanSetRunWhileWorn(false, true), Is.True);
+            Assert.That(InventoryRules.CanSetRunWhileWorn(false, false), Is.False);
+        }
+
+        [Test]
+        public void TheWorldSwitchTextComesBeforeTheRightsText()
+        {
+            Assert.That(InventoryRules.RunWhileWornNote(false, true, true), Is.EqualTo(InventoryRules.WornScriptsOffText));
+            Assert.That(InventoryRules.RunWhileWornNote(false, false, false), Is.EqualTo(InventoryRules.WornScriptsOffText));
+            Assert.That(InventoryRules.RunWhileWornNote(true, false, false), Is.EqualTo(InventoryRules.ScriptModifyText));
+            Assert.That(InventoryRules.RunWhileWornNote(true, true, false), Is.EqualTo(""));
+            StringAssert.Contains("switched off", InventoryRules.WornScriptsOffText);
+        }
     }
 }

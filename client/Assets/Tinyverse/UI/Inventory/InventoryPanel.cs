@@ -39,6 +39,13 @@ namespace Tinyverse.UI
         static readonly string[] FitNames = { "px", "py", "pz", "rx", "ry", "rz", "sx", "sy", "sz" };
         bool _rightsCopy, _rightsTransfer, _rightsModify;
         readonly VisualElement _dialog;
+        ulong _scripting;
+        string _scriptText = "";
+        bool _scriptLoaded, _scriptSaving;
+        string _scriptError = "";
+        bool _wornScripts = true; // WorldInfo.worn_scripts
+        int _maxScriptBytes;
+        CodeEditor _code;
 
         /// <summary>The panel was opened: ask the server for the list.</summary>
         public event Action RefreshRequested;
@@ -58,6 +65,20 @@ namespace Tinyverse.UI
         public event Action<ulong> TakeOffRequested;
         /// <summary>Save the fit of a worn item: id, position, rotation, scale.</summary>
         public event Action<ulong, Vector3, Quaternion, Vector3> FitRequested;
+
+        /// <summary>The Script button was pressed: load the item's source (id).</summary>
+        public event Action<ulong> ScriptRequested;
+        /// <summary>Save pressed in the item script editor: id, source (empty removes the script).</summary>
+        public event Action<ulong, string> ScriptSaveRequested;
+        /// <summary>The "Runs while worn" toggle was switched: id, on.</summary>
+        public event Action<ulong, bool> RunWhileWornRequested;
+
+        public bool IsEditingScript => _scripting != 0;
+        public bool ScriptLoaded => _scriptLoaded;
+        public string ScriptErrorText => _scriptError;
+        public string ScriptSource => _code != null ? _code.Text : _scriptText;
+        public bool WornScriptsOn => _wornScripts;
+        public CodeEditor ScriptCode => _code;
 
         public int MaxWorn => _maxWorn;
         public int WornCount => InventoryRules.WornCount(_model.Sorted());
@@ -189,7 +210,7 @@ namespace Tinyverse.UI
 
         protected override void OnShown() => RefreshRequested?.Invoke();
 
-        protected override void OnHidden() => _renaming = _giving = _rights = _wearing = _adjusting = 0;
+        protected override void OnHidden() => _renaming = _giving = _rights = _wearing = _adjusting = _scripting = 0;
 
         // ---------------------------------------------------------------- state from the glue
 
@@ -217,15 +238,26 @@ namespace Tinyverse.UI
             if (_rights == id) _rights = 0;
             if (_wearing == id) _wearing = 0;
             if (_adjusting == id) _adjusting = 0;
+            if (_scripting == id) _scripting = 0;
             Rebuild();
         }
 
         public void Clear()
         {
             _model.Clear();
-            _renaming = _giving = _rights = _wearing = _adjusting = 0;
+            _renaming = _giving = _rights = _wearing = _adjusting = _scripting = 0;
             Rebuild();
         }
+
+        /// <summary>Whether the world runs scripts on worn items (WorldInfo.worn_scripts); the panel says so when it does not.</summary>
+        public void SetWornScripts(bool on)
+        {
+            _wornScripts = on;
+            Rebuild();
+        }
+
+        /// <summary>The longest script the server takes (Limits.max_script_bytes); 0 while unknown.</summary>
+        public void SetMaxScriptBytes(int bytes) => _maxScriptBytes = bytes > 0 ? bytes : 0;
 
         /// <summary>The most items an avatar may wear (Limits.max_worn_items); 0 while unknown.</summary>
         public void SetWornLimit(int maxWorn)
@@ -290,6 +322,7 @@ namespace Tinyverse.UI
         {
             if (!_model.TryGet(id, out var it) || !InventoryRules.CanGive(it.IsCreator, it.Transfer)) return;
             _giving = id;
+            _scripting = 0;
             _rights = _wearing = _adjusting = 0;
             Rebuild();
         }
@@ -301,6 +334,7 @@ namespace Tinyverse.UI
             if (!InventoryRules.CanWearMore(WornCount, _maxWorn)) return;
             if (InventoryRules.TakenPoints(_model.Sorted()).Count >= InventoryRules.WearPoints.Length) return;
             _wearing = id;
+            _scripting = 0;
             _giving = _rights = _adjusting = 0;
             Rebuild();
         }
@@ -329,6 +363,7 @@ namespace Tinyverse.UI
         {
             if (!_model.TryGet(id, out var it) || !it.IsWorn) return;
             _adjusting = id;
+            _scripting = 0;
             _giving = _rights = _wearing = 0;
             Rebuild();
             var v = FitValues.Of(it);
@@ -371,6 +406,84 @@ namespace Tinyverse.UI
             Rebuild();
         }
 
+        /// <summary>Opens the script editor of an item and asks for its source, as the Script button does.</summary>
+        public void BeginScript(ulong id)
+        {
+            if (!_model.TryGet(id, out var it) || !InventoryRules.CanEditScript(it.IsCreator, it.Modify, it.IsWorn)) return;
+            _scripting = id;
+            _scriptText = "";
+            _scriptLoaded = false;
+            _scriptSaving = false;
+            _scriptError = "";
+            _giving = _rights = _wearing = _adjusting = 0;
+            Rebuild();
+            ScriptRequested?.Invoke(id);
+        }
+
+        /// <summary>The source of the item being edited arrived (InventoryScript).</summary>
+        public void SetScriptSource(ulong id, string source)
+        {
+            if (_scripting != id) return;
+            _scriptText = source ?? "";
+            _scriptLoaded = true;
+            _scriptSaving = false;
+            _scriptError = "";
+            _code = null; // the old editor held no text yet: do not read it back
+            Rebuild();
+        }
+
+        /// <summary>Sends the editor's text (an empty text removes the script), as Save does.</summary>
+        public void SaveScript()
+        {
+            ulong id = _scripting;
+            if (id == 0 || !_scriptLoaded || _scriptSaving || !_model.TryGet(id, out var it)) return;
+            if (!InventoryRules.CanEditScript(it.IsCreator, it.Modify, it.IsWorn)) return;
+            string text = ScriptSource;
+            if (_maxScriptBytes > 0 && System.Text.Encoding.UTF8.GetByteCount(text) > _maxScriptBytes)
+            {
+                _scriptText = text;
+                _scriptError = $"The script is too long: the most is {_maxScriptBytes} bytes.";
+                Rebuild();
+                return;
+            }
+            _scriptText = text;
+            _scriptSaving = true;
+            _scriptError = "";
+            Rebuild();
+            ScriptSaveRequested?.Invoke(id, text);
+        }
+
+        /// <summary>The server took the script: close the editor.</summary>
+        public void ScriptSaved(ulong id)
+        {
+            if (_scripting != id) return;
+            _scripting = 0;
+            _scriptSaving = false;
+            Rebuild();
+        }
+
+        /// <summary>The save or load was refused: keep the editor open with the text.</summary>
+        public void ScriptFailed(ulong id, string reason)
+        {
+            if (_scripting != id) return;
+            _scriptSaving = false;
+            _scriptError = reason ?? "";
+            Rebuild();
+        }
+
+        /// <summary>Closes the script editor without saving.</summary>
+        public void CancelScript()
+        {
+            _scripting = 0;
+            Rebuild();
+        }
+
+        /// <summary>Switches "Runs while worn", as the toggle does.</summary>
+        public void SetRunWhileWorn(ulong id, bool on)
+        {
+            if (_model.TryGet(id, out var it) && InventoryRules.CanSetRunWhileWorn(it.IsCreator, it.Modify)) RunWhileWornRequested?.Invoke(id, on);
+        }
+
         /// <summary>Gives the item to an avatar, as picking a name does.</summary>
         public void Give(ulong id, ulong avatarId)
         {
@@ -385,6 +498,7 @@ namespace Tinyverse.UI
         {
             if (!_model.TryGet(id, out var it) || !InventoryRules.CanSetRights(it.IsCreator)) return;
             _rights = id;
+            _scripting = 0;
             _giving = _wearing = _adjusting = 0;
             _rightsCopy = it.Copy;
             _rightsTransfer = it.Transfer;
@@ -440,6 +554,9 @@ namespace Tinyverse.UI
 
         void BuildDialog()
         {
+            // Keep what the user typed in the script editor while the list refreshes around it.
+            if (_code != null && _scriptLoaded && !_scriptSaving) _scriptText = _code.Text;
+            _code = null;
             // Keep what the user typed in the fit fields while the list refreshes around them.
             if (_adjusting != 0 && _fitFields[0] != null)
                 for (int i = 0; i < 9; i++) _fitDraft[i] = _fitFields[i].value;
@@ -450,7 +567,9 @@ namespace Tinyverse.UI
             bool rights = _rights != 0 && _model.TryGet(_rights, out _);
             bool wearing = _wearing != 0 && _model.TryGet(_wearing, out _);
             bool adjusting = _adjusting != 0 && _model.TryGet(_adjusting, out _);
-            UIUtil.SetShown(_dialog, giving || rights || wearing || adjusting);
+            bool scripting = _scripting != 0 && _model.TryGet(_scripting, out _);
+            UIUtil.SetShown(_dialog, giving || rights || wearing || adjusting || scripting);
+            if (scripting) { BuildScriptDialog(); return; }
             if (!giving && !rights && wearing)
             {
                 _model.TryGet(_wearing, out var item);
@@ -547,6 +666,37 @@ namespace Tinyverse.UI
             }
         }
 
+        void BuildScriptDialog()
+        {
+            _model.TryGet(_scripting, out var item);
+            _dialog.Add(UIUtil.PlainLabel($"Script of \"{item.Name}\":", "tv-person__name"));
+            var host = new VisualElement { name = "inventoryScriptCode" };
+            host.style.height = 220;
+            host.style.flexShrink = 0;
+            _dialog.Add(host);
+            var font = Resources.Load<Font>(ScriptEditor.FontPath);
+            _code = new CodeEditor(host, font);
+            _code.SetText(_scriptText);
+            _code.SetReadOnly(!_scriptLoaded || _scriptSaving);
+            _code.SaveShortcut += SaveScript;
+            var note = UIUtil.Label(!_scriptLoaded ? "Loading the script..." : "An empty script removes it. It starts when you wear the item.", "tv-hint-text");
+            note.name = "inventoryScriptNote";
+            note.style.whiteSpace = WhiteSpace.Normal;
+            _dialog.Add(note);
+            var err = UIUtil.Label(_scriptError, "tv-error-text");
+            err.name = "inventoryScriptError";
+            err.style.whiteSpace = WhiteSpace.Normal;
+            UIUtil.SetShown(err, _scriptError.Length > 0);
+            _dialog.Add(err);
+            var save = UIUtil.Button("Save", null, SaveScript);
+            save.name = "inventoryScriptSave";
+            save.SetEnabled(_scriptLoaded && !_scriptSaving);
+            _dialog.Add(save);
+            var cancel = UIUtil.Button("Cancel", null, CancelScript);
+            cancel.name = "inventoryScriptCancel";
+            _dialog.Add(cancel);
+        }
+
         static Toggle MakeToggle(string name, string label, bool value, Action<bool> set)
         {
             var t = new Toggle(label) { name = name, value = value };
@@ -598,6 +748,25 @@ namespace Tinyverse.UI
                 pn.name = "inventoryPlaceNote";
                 pn.style.whiteSpace = WhiteSpace.Normal;
                 text.Add(pn);
+            }
+            if (item.HasScript)
+            {
+                var hs = UIUtil.Label(InventoryRules.HasScriptText, "tv-hint-text");
+                hs.name = "inventoryHasScript";
+                text.Add(hs);
+                var rww = new Toggle("Runs while worn") { name = "inventoryRunWhileWorn", value = item.RunWhileWorn };
+                bool mayToggle = InventoryRules.CanSetRunWhileWorn(item.IsCreator, item.Modify);
+                rww.SetEnabled(mayToggle);
+                rww.RegisterValueChangedCallback(e => SetRunWhileWorn(id, e.newValue));
+                text.Add(rww);
+                string rwNote = InventoryRules.RunWhileWornNote(_wornScripts, item.IsCreator, item.Modify);
+                if (rwNote.Length > 0)
+                {
+                    var rn = UIUtil.Label(rwNote, "tv-hint-text");
+                    rn.name = "inventoryRunWhileWornNote";
+                    rn.style.whiteSpace = WhiteSpace.Normal;
+                    text.Add(rn);
+                }
             }
             if (item.IsWorn)
             {
@@ -653,6 +822,19 @@ namespace Tinyverse.UI
                 rename.SetEnabled(mayRename);
                 rename.tooltip = mayRename ? "" : InventoryRules.RenameBlockedText;
                 row.Add(rename);
+                var scriptBtn = UIUtil.Button("Script", null, () => BeginScript(id));
+                scriptBtn.name = "inventoryScript";
+                bool mayScript = InventoryRules.CanEditScript(item.IsCreator, item.Modify, item.IsWorn);
+                scriptBtn.SetEnabled(mayScript);
+                scriptBtn.tooltip = mayScript ? "Edit the script of this item." : InventoryRules.ScriptBlockedText(item.IsCreator, item.Modify, item.IsWorn);
+                row.Add(scriptBtn);
+                if (!mayScript)
+                {
+                    var why = UIUtil.Label(InventoryRules.ScriptBlockedText(item.IsCreator, item.Modify, item.IsWorn), "tv-hint-text");
+                    why.name = "inventoryScriptWhy";
+                    why.style.whiteSpace = WhiteSpace.Normal;
+                    text.Add(why);
+                }
                 if (InventoryRules.CanGive(item.IsCreator, item.Transfer))
                 {
                     var give = UIUtil.Button("Give", null, () => BeginGive(id));
@@ -689,6 +871,7 @@ namespace Tinyverse.UI
             Rebuild();
         }
 
+        public VisualElement RowQuery(ulong id, string name) => FindRow(id)?.Q(name);
         public Button RowButton(ulong id, string name) => FindRow(id)?.Q<Button>(name);
         internal TextField RowRenameField(ulong id) => FindRow(id)?.Q<TextField>();
     }
