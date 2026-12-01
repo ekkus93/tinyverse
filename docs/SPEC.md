@@ -868,8 +868,9 @@ outfit, through a further migration.
 
 ## 19. Inventory and wearing
 
-Status: proposed on 2026-11-30, not built. Planned as milestone M12 in
-`docs/TODO.md`. Decided on 2026-11-30: no money; creators keep rights over
+Status: built on 2026-11-30 as milestone M12, steps M12.A to M12.F in
+`docs/TODO.md` (see 19.10 for what differs from the proposal). Decided on
+2026-11-30: no money; creators keep rights over
 what they make; the three flags are copy, transfer and modify; a new item
 allows all three until its creator restricts them.
 
@@ -976,6 +977,44 @@ inventory panel, linking in build mode, drawing and fitting worn items) and
 the agent tools. All three frozen contracts change, so each step starts with
 the coordinator changing them.
 
+### 19.10 As built
+
+Decisions made during the build that differ from or extend 19.1 to 19.9.
+
+- **Limits** (`Limits` in `tv-world`): `max_inventory_items` 200,
+  `max_item_objects` 16, `max_worn_items` 5, `max_fit_offset` 1.0 m (the fit
+  position on each axis; the scale stays within the world's scale limits).
+- **Taking.** Visitors cannot take. A builder takes only objects whose owner
+  they are (the creator of an object is its owner for this purpose); someone
+  else's unlocked object may be edited but not taken. A world owner may take
+  any. An item holds at most one script.
+- **Flags.** The creator is never bound by the flags. Placing or giving an
+  item without the copy flag moves it. The objects placed from an item
+  without the modify flag are owned by the item's creator and locked, so only
+  the creator can edit them.
+- **Worn state** exists only while the avatar is in the world. Leaving,
+  being kicked or banned takes everything off; the items stay in the
+  inventory. Deleting a worn item takes it off. Giving a worn item, or placing
+  one that would move, is refused until it is taken off.
+- **Worn scripts.** `on_wear` and `on_take_off` (the latter also when the
+  wearer leaves). A touch on a worn item works only within touch range of
+  its wearer. `worn_scripts` in `world.toml` switches worn scripts off for the
+  world; `run_while_worn` is per item. Reading or editing an item's script
+  needs the modify flag unless the user is its creator. A worn script may
+  change the item's name, colour, material, solid and text, but not its
+  place, shape, lock, seat or water. An item's script cannot be changed while
+  the item is worn.
+- **Agent tools** (`tv-mcp`): `inventory_list`, `_take`, `_place`, `_rename`,
+  `_delete`, `_give`, `_set_flags`, `_wear`, `_take_off`, `_fit`,
+  `_script_get`, `_script_set` and `_run_while_worn_set`.
+
+Known limits:
+
+- A linked group with two or more scripted members cannot be taken.
+- Undo of link, unlink and duplicate is not implemented. Undoing the delete
+  of a group brings the members back unlinked.
+- Rotating and scaling a linked group are refused; moving works.
+
 ## 20. Camera controls on screen: the view cube
 
 Status: built on 2026-11-30 (M13.A in `docs/TODO.md`). The cube sits in the
@@ -1034,4 +1073,3 @@ own). Ignored while typing. The hint line names the reset key.
 The client only: `Avatar` (`OrbitCamera` gains held-rate turning and zooming
 and a reset), `UI` (the view cube and its buttons, the setting), `Bootstrap` (the glue). No
 protocol or server change.
-

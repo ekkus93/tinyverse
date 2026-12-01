@@ -175,6 +175,19 @@ are plain numbers; tools accept them as numbers or strings.
 | `script_help` | — | A compact reference of the Lua API (events, functions, libraries, limits, two examples). Works without a world connection. |
 | `list_objects` | `radius?`, `owner?` (`me`/`anyone`), `limit?` (default 50, max 500) | Objects from the local copy, nearest first. |
 | `world_info` | — | Name, description, bounds, spawn point, ground, your role and what it allows, server limits. |
+| `inventory_list` | — | Your inventory (private, per world): id, name, number of objects, creator, the copy, transfer and modify flags, where an item is worn and its fit, and whether it has a script and runs it while worn. |
+| `inventory_take` | `id` | Takes an object and its whole linked group into the inventory as one item. Only the creator (the owner of the object) or a world owner may; visitors cannot; a group with two or more scripted objects is refused. |
+| `inventory_place` | `item_id`, `position` | Puts the item into the world at `position` (builder role). Without the copy flag (and not the creator) it leaves the inventory. Placed from an item without the modify flag, the objects are the creator's and locked. |
+| `inventory_rename` | `item_id`, `name` | Renames an item of yours. |
+| `inventory_delete` | `item_id` | Deletes an item of yours for good; a worn one is taken off first. |
+| `inventory_give` | `item_id`, `avatar_id` | Gives the item to an avatar present. Needs the transfer flag unless you created it; with the copy flag you keep the item and they get a copy, without it the item moves. Refused while worn. |
+| `inventory_set_flags` | `item_id`, `copy`, `transfer`, `modify` | Sets all three flags of an item. Only its creator may; the flags never bind the creator. |
+| `inventory_wear` | `item_id`, `point` (`head`, `left_hand`, `right_hand`, `back`, `chest`) | Wears the item (any role, visitors too). One item per point, at most 5 worn at once. Everyone sees it; nothing stays worn after you leave. |
+| `inventory_take_off` | `item_id` | Takes a worn item off; it stays in the inventory. |
+| `inventory_fit` | `item_id`, `position`, `rotation`, `scale` | Adjusts a worn item on its point, relative to the point's default place: `position` in metres within -1 to 1 on each axis, `rotation` as Euler degrees, `scale` as a factor per axis. The fit is kept with the item. |
+| `inventory_script_get` | `item_id` | The Lua source of the item's script, or that it has none. Needs the modify flag unless you created the item. |
+| `inventory_script_set` | `item_id`, `source` | Sets, replaces or (empty `source`) removes the item's script. Same right as above; refused while the item is worn. The source is compiled when the item is worn, so errors show up then. |
+| `inventory_run_while_worn_set` | `item_id`, `run_while_worn` | Switches whether the script runs while the item is worn (on by default). The world can switch worn scripts off in `world.toml`. |
 
 Shapes: `box`, `sphere`, `cylinder`, `cone`, `wedge`, `plane`. Materials:
 `matte`, `glossy`, `metal`, `glass`, `emissive`. `scale` is metres per axis,

@@ -160,6 +160,7 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 | left click on a seat | sit down (chairs, benches and sofas are outlined like touchable objects); any movement key stands you up |
 | Enter | chat (Tab switches local / world) |
 | B | build mode: 1–5 pick place, select, move, rotate, scale; G snap; Delete; Ctrl+D duplicate; Ctrl+Z / Ctrl+Y undo and redo |
+| I | inventory: items you took, placed, gave or wear |
 | P | people present (owners can kick, ban and change roles there) |
 | Esc | menu: settings, appearance, leave, quit |
 
@@ -178,6 +179,14 @@ Any object can be a seat: tick **Seat** next to Solid and Locked in the build pa
 on it; everyone sees you seated, agents too, and a seat takes one person at a time. Any movement key,
 jump or `F` stands you up again, stepping out in front of the seat. If someone moves the seat you move
 with it; if it is deleted you stand up. Seat scripts hear `on_sit(who)` and `on_stand(who)`.
+
+### Inventory and wearing
+
+Take things you made into your inventory (**I**; build mode has a Take into inventory action), place
+them again, give them to someone present, or wear them on your head, hands, back or chest, where
+everyone sees them move with you (agents use the `inventory_*` tools of `tv-mcp`). The creator sets
+what later owners may do: copy, give away, modify. A worn item's script keeps running; the host can
+switch that off in `world.toml` with `worn_scripts = false`.
 
 ## Scripting
 
