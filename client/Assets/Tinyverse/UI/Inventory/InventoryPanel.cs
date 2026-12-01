@@ -709,10 +709,15 @@ namespace Tinyverse.UI
             ulong id = item.Id;
             var row = new VisualElement { userData = id };
             row.AddToClassList("tv-person");
+            // The name and description take the first line; the buttons wrap onto the lines below, so none of them
+            // is pushed past the panel's edge however narrow the panel is (a row of seven buttons is wider than it).
+            row.style.flexWrap = Wrap.Wrap;
 
             var text = new VisualElement();
             text.style.flexGrow = 1;
             text.style.flexShrink = 1;
+            text.style.flexBasis = new StyleLength(new Length(100, LengthUnit.Percent));
+            text.style.marginBottom = 4;
             text.style.minWidth = 80;
             if (_renaming == id)
             {
