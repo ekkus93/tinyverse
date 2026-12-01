@@ -212,6 +212,22 @@ namespace Tinyverse.UI.Tests
             Assert.That(Panel.RowButton(1, "inventoryWear").enabledSelf, Is.False, "at the limit");
         }
 
+        [UnityTest]
+        public IEnumerator TheScriptEditorIsTallEnoughForManyLines()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            Panel.Show();
+            // An unworn item the user made: its script can be edited.
+            Panel.AddOrUpdate(new InventoryItemInfo(4, "Hat", 1, true, true, true, true, WearPoint.None,
+                UnityEngine.Vector3.zero, UnityEngine.Quaternion.identity, UnityEngine.Vector3.one));
+            Panel.BeginScript(4);
+            var field = Panel.Root.Q<TextField>("scriptEditor");
+            Assert.That(field, Is.Not.Null, "the script editor is open");
+            // Layout runs a few frames after the element is shown. NaN until then.
+            for (int i = 0; i < 30 && !(field.resolvedStyle.height > 0f); i++) yield return null;
+            Assert.That(field.resolvedStyle.height, Is.GreaterThan(150f), "room for many lines, not only one");
+        }
+
         [Test]
         public void AdjustShowsNoNoteUntilAValueIsWrong()
         {

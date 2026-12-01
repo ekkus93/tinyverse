@@ -64,6 +64,13 @@ namespace Tinyverse.UI
             return root;
         }
 
+        /// <summary>The style sheets a UXML asset links (as its instance holds them), for an element that is not built from that UXML.</summary>
+        public static List<StyleSheet> LinkedStyleSheets(string path)
+        {
+            var tree = Load<VisualTreeAsset>(path).Instantiate();
+            return new List<StyleSheet>(StyleSheetsOf(tree));
+        }
+
         static IEnumerable<StyleSheet> StyleSheetsOf(VisualElement e)
         {
             for (int i = 0; i < e.styleSheets.count; i++) yield return e.styleSheets[i];
