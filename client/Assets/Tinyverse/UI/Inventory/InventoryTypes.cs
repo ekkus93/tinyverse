@@ -23,6 +23,13 @@ namespace Tinyverse.UI
         public Quaternion FitRotation;
         public Vector3 FitScale;
 
+        /// <summary>The item carries a script (SPEC 19.6).</summary>
+        public bool HasScript;
+        /// <summary>Its script runs while the item is worn (the owner's setting).</summary>
+        public bool RunWhileWorn;
+        /// <summary>Its script reacts to touches (used when it is worn).</summary>
+        public bool Touchable;
+
         public bool IsWorn => WornAt != WearPoint.None;
 
         /// <summary>An item with all three flags on, as a new one is.</summary>
@@ -35,6 +42,9 @@ namespace Tinyverse.UI
         public InventoryItemInfo(ulong id, string name, int objectCount, bool isCreator, bool copy, bool transfer, bool modify,
             WearPoint wornAt, Vector3 fitPosition, Quaternion fitRotation, Vector3 fitScale)
         {
+            HasScript = false;
+            RunWhileWorn = false;
+            Touchable = false;
             WornAt = wornAt;
             FitPosition = fitPosition;
             FitRotation = fitRotation;
@@ -192,6 +202,29 @@ namespace Tinyverse.UI
             });
             return list;
         }
+
+        // ---------------------------------------------------------------- scripts on items (SPEC 19.6)
+
+        public const string HasScriptText = "has a script";
+        public const string ScriptWornText = "Take it off first to change its script.";
+        public const string ScriptModifyText = "The creator does not allow changes to this item.";
+        public const string WornScriptsOffText = "This world has worn scripts switched off: scripts on worn items do not run here.";
+
+        /// <summary>Whether the Script button is enabled: not while worn (the server refuses), and changing needs modify unless the user is the creator.</summary>
+        public static bool CanEditScript(bool isCreator, bool modify, bool worn) => !worn && (isCreator || modify);
+
+        /// <summary>Why the Script button is off; "" when it is on.</summary>
+        public static string ScriptBlockedText(bool isCreator, bool modify, bool worn) =>
+            worn ? ScriptWornText : !(isCreator || modify) ? ScriptModifyText : "";
+
+        /// <summary>The "Runs while worn" toggle shows for a scripted item and is enabled with the same right as editing, worn or not.</summary>
+        public static bool ShowRunWhileWorn(bool hasScript) => hasScript;
+
+        public static bool CanSetRunWhileWorn(bool isCreator, bool modify) => isCreator || modify;
+
+        /// <summary>The note under the toggle: the world's switch, then the modify right; "" when nothing needs saying.</summary>
+        public static string RunWhileWornNote(bool worldWornScripts, bool isCreator, bool modify) =>
+            !worldWornScripts ? WornScriptsOffText : !CanSetRunWhileWorn(isCreator, modify) ? ScriptModifyText : "";
 
         // ---------------------------------------------------------------- wearing (SPEC 19.5)
 

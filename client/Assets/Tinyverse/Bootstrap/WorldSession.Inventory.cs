@@ -64,6 +64,17 @@ namespace Tinyverse.Bootstrap
             inventory.FlagsRequested += (id, copy, transfer, modify) =>
                 Request(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = id, Copy = copy, Transfer = transfer, Modify = modify } }, _ => RequestInventory());
             inventory.TakeRequested += () => build?.TakeSelection();
+            inventory.ScriptRequested += id =>
+                Request(new P.ClientMessage { InventoryScriptGet = new P.InventoryScriptGet { ItemId = id } },
+                    r => { if (r.InventoryScript != null) inventory.SetScriptSource(id, r.InventoryScript.Source); },
+                    text => { inventory.CancelScript(); Toast(text, ToastKind.Error); });
+            inventory.ScriptSaveRequested += (id, source) =>
+                Request(new P.ClientMessage { InventoryScriptSet = new P.InventoryScriptSet { ItemId = id, Source = source ?? "" } },
+                    _ => { inventory.ScriptSaved(id); RequestInventory(); },
+                    text => { inventory.ScriptFailed(id, text); Toast(text, ToastKind.Error); });
+            inventory.RunWhileWornRequested += (id, on) =>
+                Request(new P.ClientMessage { InventoryRunWhileWornSet = new P.InventoryRunWhileWornSet { ItemId = id, RunWhileWorn = on } }, null,
+                    text => { Toast(text, ToastKind.Error); RequestInventory(); });
             inventory.WearRequested += (id, point) =>
                 Request(new P.ClientMessage { InventoryWear = new P.InventoryWear { ItemId = id, Point = ProtoConvert.ToProto(point) } }, null);
             inventory.TakeOffRequested += id =>
@@ -98,6 +109,8 @@ namespace Tinyverse.Bootstrap
             inventory.SetLimits(w.Limits != null ? (int)w.Limits.MaxInventoryItems : 0, w.Limits != null ? (int)w.Limits.MaxNameChars : 0);
             inventory.SetWornLimit(w.Limits != null ? (int)w.Limits.MaxWornItems : 0);
             inventory.SetRole(ProtoConvert.ToUI(w.Role));
+            inventory.SetWornScripts(w.World == null || w.World.WornScripts);
+            inventory.SetMaxScriptBytes(w.Limits != null ? (int)System.Math.Min(w.Limits.MaxScriptBytes, int.MaxValue) : 0);
             lastPlacePoint = null;
             RequestInventory();
         }
@@ -120,10 +133,16 @@ namespace Tinyverse.Bootstrap
             if (m.Item != null) inventory?.AddOrUpdate(ToInfo(m.Item));
         }
 
-        InventoryItemInfo ToInfo(P.InventoryItem i) =>
-            new InventoryItemInfo(i.Id, i.Name ?? "", i.Objects.Count, !string.IsNullOrEmpty(UserId) && i.CreatorId == UserId, i.Copy, i.Transfer, i.Modify,
+        InventoryItemInfo ToInfo(P.InventoryItem i)
+        {
+            var info = new InventoryItemInfo(i.Id, i.Name ?? "", i.Objects.Count, !string.IsNullOrEmpty(UserId) && i.CreatorId == UserId, i.Copy, i.Transfer, i.Modify,
                 ProtoConvert.ToWearPoint(i.WornAt), ProtoConvert.ToVector3(i.FitPosition), ProtoConvert.ToQuaternion(i.FitRotation),
                 i.FitScale == null ? Vector3.one : ProtoConvert.ToVector3(i.FitScale));
+            info.HasScript = i.HasScript;
+            info.RunWhileWorn = i.RunWhileWorn;
+            info.Touchable = i.Touchable;
+            return info;
+        }
 
         void OnInventoryPlace(ulong itemId)
         {
