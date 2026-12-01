@@ -568,7 +568,11 @@ namespace Tinyverse.UI
             bool wearing = _wearing != 0 && _model.TryGet(_wearing, out _);
             bool adjusting = _adjusting != 0 && _model.TryGet(_adjusting, out _);
             bool scripting = _scripting != 0 && _model.TryGet(_scripting, out _);
-            UIUtil.SetShown(_dialog, giving || rights || wearing || adjusting || scripting);
+            bool dialogOpen = giving || rights || wearing || adjusting || scripting;
+            UIUtil.SetShown(_dialog, dialogOpen);
+            // The dialog takes the list's place while it is open: the list's layout did not move down for it, so the
+            // rows showed through the dialog. Hiding the list keeps the two apart.
+            UIUtil.SetShown(_list, !dialogOpen);
             if (scripting) { BuildScriptDialog(); return; }
             if (!giving && !rights && wearing)
             {
