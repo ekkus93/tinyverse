@@ -6,6 +6,25 @@ namespace Tinyverse.UI.Tests
     public class InventoryRulesTests
     {
         [Test]
+        public void NameMatches_IsAPartMatchIgnoringCaseAndEdgeSpaces()
+        {
+            Assert.IsTrue(InventoryRules.NameMatches("Blue Box 12", "blue"));
+            Assert.IsTrue(InventoryRules.NameMatches("Blue Box 12", "BOX 1"));
+            Assert.IsTrue(InventoryRules.NameMatches("Blue Box 12", "  12  "));
+            Assert.IsFalse(InventoryRules.NameMatches("Blue Box 12", "red"));
+            Assert.IsFalse(InventoryRules.NameMatches("Blue Box 12", "blue box 13"));
+        }
+
+        [Test]
+        public void NameMatches_ABlankSearchMatchesEverything()
+        {
+            Assert.IsTrue(InventoryRules.NameMatches("anything", ""));
+            Assert.IsTrue(InventoryRules.NameMatches("anything", "   "));
+            Assert.IsTrue(InventoryRules.NameMatches("anything", null));
+            Assert.IsTrue(InventoryRules.NameMatches(null, ""));
+        }
+
+        [Test]
         public void ModelKeepsItemsSortedByNameThenId()
         {
             var m = new InventoryModel();

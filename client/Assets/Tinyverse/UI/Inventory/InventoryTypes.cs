@@ -126,6 +126,17 @@ namespace Tinyverse.UI
     {
         public const float PlaceDistance = 2f;
 
+        /// <summary>
+        /// Whether an item's name matches the search text: any part of the name, ignoring case and the spaces at
+        /// either end. A blank search matches every item.
+        /// </summary>
+        public static bool NameMatches(string name, string query)
+        {
+            string q = (query ?? "").Trim();
+            if (q.Length == 0) return true;
+            return (name ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         /// <summary>"3 objects", "1 object".</summary>
         public static string ObjectsText(int count) =>
             count == 1 ? "1 object" : count.ToString(CultureInfo.InvariantCulture) + " objects";
