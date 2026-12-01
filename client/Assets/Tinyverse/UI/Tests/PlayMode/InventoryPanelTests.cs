@@ -213,6 +213,24 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void AdjustShowsNoNoteUntilAValueIsWrong()
+        {
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            int sent = 0;
+            Panel.FitRequested += (id, p, r, s) => sent++;
+            Click(Panel.RowButton(3, "inventoryAdjust"));
+            var note = Panel.Root.Q<Label>("inventoryFitError");
+            Assert.That(note.style.display.value, Is.EqualTo(DisplayStyle.None), "no empty red bar on open");
+            Panel.FitField("px").value = "5";
+            Click(Panel.Root.Q<Button>("inventoryFitSave"));
+            Assert.That(sent, Is.EqualTo(0), "out of range is not sent");
+            Assert.That(Panel.IsAdjusting, Is.True, "the dialog stays open");
+            Assert.That(Panel.FitErrorText, Does.Contain("Position"));
+            Assert.That(note.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(Panel.FitField("px").value, Is.EqualTo("5"), "what was typed stays");
+        }
+
+        [Test]
         public void AdjustSendsTheFieldsAndAWrongNumberKeepsItOpen()
         {
             Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
