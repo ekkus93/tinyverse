@@ -722,6 +722,7 @@ namespace Tinyverse.UI
             if (_renaming == id)
             {
                 var field = new TextField { value = item.Name, maxLength = _maxNameChars, name = "inventoryRename" };
+                // Trickle-down, as the chat input does: the text field itself would otherwise take Enter first.
                 field.RegisterCallback<KeyDownEvent>(e =>
                 {
                     if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
@@ -734,7 +735,7 @@ namespace Tinyverse.UI
                         e.StopPropagation();
                         CancelRename();
                     }
-                });
+                }, TrickleDown.TrickleDown);
                 text.Add(field);
             }
             else
