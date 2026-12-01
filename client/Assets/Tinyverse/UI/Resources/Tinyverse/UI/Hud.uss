@@ -548,3 +548,12 @@
 .tv-viewcube__label--long {
     font-size: 17px;
 }
+
+/* The inventory panel: its hints and the search label are read on the panel, so they use the brighter dim text. */
+#inventoryPanel .tv-hint-text {
+    color: var(--tv-text-dim);
+}
+
+#inventorySearch .unity-base-field__label {
+    color: var(--tv-text-dim);
+}
