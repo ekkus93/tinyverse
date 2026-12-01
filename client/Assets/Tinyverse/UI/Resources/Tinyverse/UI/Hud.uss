@@ -557,3 +557,9 @@
 #inventorySearch .unity-base-field__label {
     color: var(--tv-text-dim);
 }
+
+/* Gaps between the item buttons: the two lines of buttons in each row. */
+#inventoryBody .unity-button,
+#inventoryBody2 .unity-button {
+    margin: 3px 6px 3px 0;
+}
