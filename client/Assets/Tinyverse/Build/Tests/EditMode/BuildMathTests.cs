@@ -354,5 +354,15 @@ namespace Tinyverse.Building.Tests
             b.Text = "Open";
             Assert.That(BuildMath.SameState(a, b), Is.False);
         }
+
+        [Test]
+        public void BottomOffsetIsHalfTheHeightOfAnUprightBox()
+        {
+            // A 1 m box sits on its bottom face: the origin is 0.5 m above it. Scaled and turned, its
+            // bottom moves with its extent along world down.
+            Assert.That(BuildMath.BottomOffset(PrimShape.Box, Vector3.one, Quaternion.identity), Is.EqualTo(-0.5f).Within(1e-4f));
+            Assert.That(BuildMath.BottomOffset(PrimShape.Box, new Vector3(1f, 2f, 1f), Quaternion.identity), Is.EqualTo(-1f).Within(1e-4f));
+            Assert.That(BuildMath.BottomOffset(PrimShape.Box, new Vector3(2f, 1f, 1f), Quaternion.Euler(0f, 0f, 90f)), Is.EqualTo(-1f).Within(1e-4f));
+        }
     }
 }
