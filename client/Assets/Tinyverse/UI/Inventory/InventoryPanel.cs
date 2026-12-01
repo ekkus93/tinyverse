@@ -752,6 +752,13 @@ namespace Tinyverse.UI
             row.style.alignItems = Align.FlexStart; // buttons keep their own height, not the details' height
             row.style.marginTop = 4;
             UIUtil.SetShown(row, open);
+            // Two lines of buttons, each with its own group, so that a lone button never sits on a line by itself:
+            // the first line takes the item's actions, the second the script, giving and rights.
+            var row2 = new VisualElement { name = "inventoryBody2" };
+            row2.style.flexDirection = FlexDirection.Row;
+            row2.style.flexWrap = Wrap.Wrap;
+            row2.style.alignItems = Align.FlexStart;
+            UIUtil.SetShown(row2, open);
 
             // The details: a block of their own above the buttons, so the two never share a line.
             var text = new VisualElement { name = "inventoryDetails" };
@@ -802,6 +809,7 @@ namespace Tinyverse.UI
             card.Add(header);
             card.Add(text);
             card.Add(row);
+            card.Add(row2);
             text.Add(UIUtil.Label(InventoryRules.ObjectsText(item.ObjectCount), "tv-hint-text"));
             var rights = UIUtil.Label(InventoryRules.RightsText(item), "tv-hint-text");
             rights.name = "inventoryRights";
@@ -892,7 +900,7 @@ namespace Tinyverse.UI
                 bool mayScript = InventoryRules.CanEditScript(item.IsCreator, item.Modify, item.IsWorn);
                 scriptBtn.SetEnabled(mayScript);
                 scriptBtn.tooltip = mayScript ? "Edit the script of this item." : InventoryRules.ScriptBlockedText(item.IsCreator, item.Modify, item.IsWorn);
-                row.Add(scriptBtn);
+                row2.Add(scriptBtn);
                 if (!mayScript)
                 {
                     var why = UIUtil.Label(InventoryRules.ScriptBlockedText(item.IsCreator, item.Modify, item.IsWorn), "tv-hint-text");
@@ -907,14 +915,14 @@ namespace Tinyverse.UI
                     // The server refuses a worn item, so the button waits until it is taken off.
                     give.SetEnabled(!item.IsWorn);
                     give.tooltip = item.IsWorn ? "Take it off first to give it." : "Give this item to someone in the world.";
-                    row.Add(give);
+                    row2.Add(give);
                 }
                 if (InventoryRules.CanSetRights(item.IsCreator))
                 {
                     var sr = UIUtil.Button("Set rights", null, () => BeginSetRights(id));
                     sr.name = "inventorySetRights";
                     sr.tooltip = "Choose what later owners may do.";
-                    row.Add(sr);
+                    row2.Add(sr);
                 }
                 var del = new Button(() => AskDelete(id)) { name = "inventoryDelete", tooltip = "Delete from the inventory" };
                 del.AddToClassList("tv-icon-button");
