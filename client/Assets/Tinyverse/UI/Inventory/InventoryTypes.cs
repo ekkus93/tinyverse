@@ -29,6 +29,9 @@ namespace Tinyverse.UI
         public bool RunWhileWorn;
         /// <summary>Its script reacts to touches (used when it is worn).</summary>
         public bool Touchable;
+        /// <summary>The lowest point of the item's objects, in metres from the item's origin (negative: the origin
+        /// is above the bottom). Placing the item puts this point on the ground.</summary>
+        public float BottomOffset;
 
         public bool IsWorn => WornAt != WearPoint.None;
 
@@ -45,6 +48,7 @@ namespace Tinyverse.UI
             HasScript = false;
             RunWhileWorn = false;
             Touchable = false;
+            BottomOffset = 0f;
             WornAt = wornAt;
             FitPosition = fitPosition;
             FitRotation = fitRotation;

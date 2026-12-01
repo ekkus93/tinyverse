@@ -658,6 +658,21 @@ namespace Tinyverse.Building
             };
         }
 
+        /// <summary>
+        /// The first surface straight below a point (the ground, or a surface under it), for resting something
+        /// there. Returns false, and the point itself, when no surface is below it.
+        /// </summary>
+        public bool TryGroundBelow(Vector3 point, out Vector3 ground)
+        {
+            if (SurfaceHit(new Ray(point + Vector3.up * 0.5f, Vector3.down), out var hit))
+            {
+                ground = hit.point;
+                return true;
+            }
+            ground = point;
+            return false;
+        }
+
         /// <summary>Where a click with this ray would place the current shape.</summary>
         public PrimData ComputePlacement(Ray ray, out bool onSurface)
         {

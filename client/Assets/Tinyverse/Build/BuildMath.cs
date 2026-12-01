@@ -184,6 +184,13 @@ namespace Tinyverse.Building
         // ------------------------------------------------------------------ shapes
 
         /// <summary>
+        /// The lowest point of a prim, in metres from its origin along Y (negative when the origin is above the
+        /// bottom). Used to rest a placed item on the ground by its bottom rather than its origin.
+        /// </summary>
+        public static float BottomOffset(PrimShape shape, Vector3 scale, Quaternion rotation) =>
+            -Support(shape, scale, rotation, Vector3.down);
+
+        /// <summary>
         /// Support function of a prim: the largest extent of the shape from its centre along world direction
         /// <paramref name="dir"/> (unit), for the given scale and rotation. Exact for the shapes' true geometry.
         /// </summary>

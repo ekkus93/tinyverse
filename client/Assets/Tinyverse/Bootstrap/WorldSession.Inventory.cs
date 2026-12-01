@@ -141,23 +141,48 @@ namespace Tinyverse.Bootstrap
             info.HasScript = i.HasScript;
             info.RunWhileWorn = i.RunWhileWorn;
             info.Touchable = i.Touchable;
+            info.BottomOffset = BottomOffsetOf(i.Objects);
             return info;
+        }
+
+        /// <summary>The lowest point of any of the specs, relative to the item's origin (0 for an item with none).</summary>
+        static float BottomOffsetOf(IReadOnlyList<P.ObjectSpec> specs)
+        {
+            if (specs == null || specs.Count == 0) return 0f;
+            float lowest = float.PositiveInfinity;
+            foreach (var s in specs)
+            {
+                var shape = ProtoConvert.ToPrimShape(s.Shape);
+                float bottom = ProtoConvert.ToVector3(s.Position).y
+                    + BuildMath.BottomOffset(shape, ProtoConvert.ToVector3(s.Scale), ProtoConvert.ToQuaternion(s.Rotation));
+                lowest = Mathf.Min(lowest, bottom);
+            }
+            return lowest;
         }
 
         void OnInventoryPlace(ulong itemId)
         {
             var point = PlacePoint();
+            // The item's bottom rests on the ground at the point, not its origin.
+            if (inventory.Model.TryGet(itemId, out var item)) point.y -= item.BottomOffset;
             Request(new P.ClientMessage { InventoryPlace = new P.InventoryPlace { ItemId = itemId, Position = ProtoConvert.ToProto(point) } }, _ => RequestInventory());
         }
 
-        /// <summary>Where Place puts an item: the point build mode last showed, else in front of the avatar.</summary>
+        /// <summary>
+        /// Where Place puts an item: the point build mode last showed, else in front of the avatar, moved down to
+        /// the ground (or whatever surface is below it). The build preview can float in the air, so it is not
+        /// used as it is.
+        /// </summary>
         Vector3 PlacePoint()
         {
-            if (BuildMode && lastPlacePoint.HasValue) return lastPlacePoint.Value;
+            if (BuildMode && lastPlacePoint.HasValue) return GroundUnder(lastPlacePoint.Value);
             var pos = LocalAvatar != null ? LocalAvatar.transform.position : ProtoConvert.ToVector3(Welcome?.World?.SpawnPoint);
             var fwd = LocalAvatar != null ? LocalAvatar.transform.forward : Vector3.forward;
-            return InventoryRules.PointInFront(pos, fwd);
+            return GroundUnder(InventoryRules.PointInFront(pos, fwd));
         }
+
+        /// <summary>The ground or surface straight below a point; the point itself when there is none.</summary>
+        Vector3 GroundUnder(Vector3 point) => build != null && build.TryGroundBelow(point, out var ground) ? ground : point;
 
         void InventoryTick()
         {
