@@ -691,6 +691,27 @@ async fn a_model_can_take_place_rename_and_delete_inventory_items_against_the_re
     let text = c.fails("inventory_take_off", json!({"item_id": item})).await;
     assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
 
+    // Scripts on items: set, read, switch, refused while worn, remove.
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.ends_with("; no script"), "{text}");
+    let src = "function on_wear() end";
+    c.ok("inventory_script_set", json!({"item_id": item, "source": src})).await;
+    let text = c.ok("inventory_script_get", json!({"item_id": item})).await;
+    assert!(text.contains(src), "{text}");
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.contains("; has script, runs while worn"), "{text}");
+    c.ok("inventory_run_while_worn_set", json!({"item_id": item, "run_while_worn": false})).await;
+    let text = c.ok("inventory_list", json!({})).await;
+    assert!(text.contains("; has script, does not run while worn"), "{text}");
+    c.ok("inventory_wear", json!({"item_id": item, "point": "head"})).await;
+    let text = c.fails("inventory_script_set", json!({"item_id": item, "source": ""})).await;
+    assert!(text.contains("take it off first"), "{text}");
+    c.ok("inventory_take_off", json!({"item_id": item})).await;
+    let text = c.ok("inventory_script_set", json!({"item_id": item, "source": ""})).await;
+    assert!(text.starts_with("Removed the script"), "{text}");
+    let text = c.ok("inventory_script_get", json!({"item_id": item})).await;
+    assert_eq!(text, format!("Item {item} has no script."));
+
     let text = c.fails("inventory_take", json!({"id": 999_999})).await;
     assert!(text.contains("ERROR_CODE_NOT_FOUND"), "{text}");
     let text = c.ok("inventory_delete", json!({"item_id": item})).await;

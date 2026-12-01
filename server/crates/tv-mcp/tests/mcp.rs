@@ -14,7 +14,7 @@ use tv_proto::v1::{
     observation, server_message::Body as S,
 };
 
-const TOOLS: [&str; 29] = [
+const TOOLS: [&str; 32] = [
     "look",
     "move_to",
     "stop",
@@ -44,6 +44,9 @@ const TOOLS: [&str; 29] = [
     "inventory_wear",
     "inventory_take_off",
     "inventory_fit",
+    "inventory_script_get",
+    "inventory_script_set",
+    "inventory_run_while_worn_set",
 ];
 
 fn modern_meta() -> Value {

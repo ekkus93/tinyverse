@@ -1,11 +1,12 @@
 //! The inventory tools: list, take, place, rename, delete, give, set flags,
-//! wear, take off and fit (SPEC 19.3 to 19.5).
+//! wear, take off, fit, and the scripts of items (SPEC 19.3 to 19.6).
 
 use serde_json::{Value, json};
 use tv_proto::v1::{
     AttachPoint, InventoryDelete, InventoryFit, InventoryGive, InventoryItem, InventoryPlace,
-    InventoryRename, InventoryRequest, InventorySetFlags, InventoryTake, InventoryTakeOff,
-    InventoryWear, Vec3, client_message::Body as C, server_message::Body as S,
+    InventoryRename, InventoryRequest, InventoryRunWhileWornSet, InventoryScriptGet,
+    InventoryScriptSet, InventorySetFlags, InventoryTake, InventoryTakeOff, InventoryWear, Vec3,
+    client_message::Body as C, server_message::Body as S,
 };
 
 use super::{Outcome, id_schema, outside, refused, required_id, short_user, vec3_schema};
@@ -27,6 +28,9 @@ pub fn allowed(name: &str) -> Option<&'static [&'static str]> {
         "inventory_wear" => &["item_id", "point"],
         "inventory_take_off" => &["item_id"],
         "inventory_fit" => &["item_id", "position", "rotation", "scale"],
+        "inventory_script_get" => &["item_id"],
+        "inventory_script_set" => &["item_id", "source"],
+        "inventory_run_while_worn_set" => &["item_id", "run_while_worn"],
         _ => return None,
     })
 }
@@ -52,7 +56,8 @@ pub fn definitions() -> Vec<Value> {
             "description": "List the items in your inventory: id, name, how many objects it \
                 holds, who made it, whether you are the creator, its copy, transfer and \
                 modify flags (the flags bind everyone but the creator), and where it is worn \
-                (or not worn), with its fit (position, rotation, scale) when worn. Your inventory is private to you and belongs to this \
+                (or not worn), with its fit (position, rotation, scale) when worn, and whether it has a \
+                script and runs it while worn. Your inventory is private to you and belongs to this \
                 world only. Items come from inventory_take; use the item id with \
                 inventory_place, inventory_rename or inventory_delete.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
@@ -228,6 +233,60 @@ pub fn definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "inventory_script_get",
+            "title": "Read the script of an inventory item",
+            "description": "Return the Lua source of the script stored in one of your inventory \
+                items (or say it has none). Only the owner may; unless you are the item's \
+                creator the item's modify flag must be on. The script runs only while the item \
+                is worn and run_while_worn is on (see inventory_run_while_worn_set).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"item_id": id_schema("Id of the item (from inventory_list).")},
+                "required": ["item_id"],
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
+        }),
+        json!({
+            "name": "inventory_script_set",
+            "title": "Set the script of an inventory item",
+            "description": "Give one of your inventory items a Lua script, replace it, or remove \
+                it with an empty source (the values the script stored are then removed too). \
+                Only the owner may; unless you are the item's creator the modify flag must be \
+                on. Not while worn: a worn item's script cannot be changed, take it off first \
+                (inventory_take_off). The source is not compiled until the item is worn, so \
+                errors show up then (recent_chat). Its length is limited by the world (the \
+                error says how many bytes); scripting may be off in a world. The script API is \
+                the one of script_help.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item_id": id_schema("Id of the item (from inventory_list)."),
+                    "source": {"type": "string", "description": "The whole Lua source; empty removes the script."}
+                },
+                "required": ["item_id", "source"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "inventory_run_while_worn_set",
+            "title": "Switch whether an item's script runs while worn",
+            "description": "Switch whether the script of one of your inventory items runs while \
+                the item is worn. Only the owner may; unless you are the item's creator the \
+                modify flag must be on. On a worn item the script starts (true) or stops \
+                (false) at once. Starting may fail when the world has too many scripts \
+                running (the error says so).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item_id": id_schema("Id of the item (from inventory_list)."),
+                    "run_while_worn": {"type": "boolean", "description": "Run the script while the item is worn."}
+                },
+                "required": ["item_id", "run_while_worn"],
+                "additionalProperties": false
+            }
+        }),
     ]
 }
 
@@ -242,6 +301,9 @@ pub enum Call {
     Wear(u64, AttachPoint),
     TakeOff(u64),
     Fit(InventoryFit),
+    ScriptGet(u64),
+    ScriptSet(u64, String),
+    RunWhileWorn(u64, bool),
 }
 
 fn item_id(a: &Args) -> Result<u64, String> {
@@ -285,6 +347,15 @@ pub fn parse(name: &str, a: &Args) -> Option<Result<Call, String>> {
             let (position, rotation, scale) = (get("position")?, get("rotation")?, get("scale")?);
             Ok(Call::Fit(fit_message(id, position, rotation, scale)))
         }),
+        "inventory_script_get" => item_id(a).map(Call::ScriptGet),
+        "inventory_script_set" => item_id(a).and_then(|id| {
+            let src = a.string("source")?.ok_or_else(|| a.missing("source"))?;
+            Ok(Call::ScriptSet(id, src))
+        }),
+        "inventory_run_while_worn_set" => item_id(a).and_then(|id| {
+            let on = a.bool("run_while_worn")?.ok_or_else(|| a.missing("run_while_worn"))?;
+            Ok(Call::RunWhileWorn(id, on))
+        }),
         _ => return None,
     })
 }
@@ -312,6 +383,9 @@ pub async fn run(bridge: &Bridge, call: Call) -> Outcome {
         Call::Wear(id, point) => wear(bridge, id, point).await,
         Call::TakeOff(id) => take_off(bridge, id).await,
         Call::Fit(f) => fit(bridge, f).await,
+        Call::ScriptGet(id) => script_get(bridge, id).await,
+        Call::ScriptSet(id, src) => script_set(bridge, id, src).await,
+        Call::RunWhileWorn(id, on) => run_while_worn(bridge, id, on).await,
     }
 }
 
@@ -360,6 +434,16 @@ fn describe(s: &Session, i: &InventoryItem) -> String {
         yes(i.transfer),
         yes(i.modify)
     ) + &worn(i)
+        + &script_state(i)
+}
+
+/// "; has script, runs while worn" or "; no script".
+fn script_state(i: &InventoryItem) -> String {
+    if !i.has_script {
+        return "; no script".into();
+    }
+    let run = if i.run_while_worn { "runs while worn" } else { "does not run while worn" };
+    format!("; has script, {run}")
 }
 
 /// "; worn at the head, fit ..." or "; not worn".
@@ -579,6 +663,61 @@ async fn fit(bridge: &Bridge, f: InventoryFit) -> Outcome {
         return Err(e);
     }
     Ok(format!("Fitted item {id}. The fit is kept with the item."))
+}
+
+async fn script_get(bridge: &Bridge, id: u64) -> Outcome {
+    let msg = bridge.request(C::InventoryScriptGet(InventoryScriptGet { item_id: id })).await?;
+    if let Some(e) = refused(&msg, &format!("read the script of item {id}")) {
+        return Err(e);
+    }
+    match msg.body {
+        Some(S::InventoryScript(s)) if s.source.is_empty() => {
+            Ok(format!("Item {id} has no script."))
+        }
+        Some(S::InventoryScript(s)) => Ok(format!(
+            "Script of item {id} ({} bytes):\n```lua\n{}\n```",
+            s.source.len(),
+            s.source
+        )),
+        _ => Err("The world did not answer with the item's script.".into()),
+    }
+}
+
+async fn script_set(bridge: &Bridge, id: u64, source: String) -> Outcome {
+    let msg =
+        bridge.request(C::InventoryScriptSet(InventoryScriptSet { item_id: id, source })).await?;
+    if let Some(e) = refused(&msg, &format!("set the script of item {id}")) {
+        return Err(e);
+    }
+    match msg.body {
+        Some(S::InventoryScript(s)) if s.source.is_empty() => {
+            Ok(format!("Removed the script of item {id} (and the values it stored)."))
+        }
+        Some(S::InventoryScript(s)) => Ok(format!(
+            "Saved the script of item {id} ({} bytes). It is compiled when the item is worn \
+             (inventory_wear); errors then show in recent_chat. It runs only while worn and \
+             run_while_worn is on (inventory_run_while_worn_set).",
+            s.source.len()
+        )),
+        _ => Err("The world did not answer with the item's script.".into()),
+    }
+}
+
+async fn run_while_worn(bridge: &Bridge, id: u64, on: bool) -> Outcome {
+    let msg = bridge
+        .request(C::InventoryRunWhileWornSet(InventoryRunWhileWornSet {
+            item_id: id,
+            run_while_worn: on,
+        }))
+        .await?;
+    if let Some(e) = refused(&msg, &format!("switch the script of item {id}")) {
+        return Err(e);
+    }
+    Ok(if on {
+        format!("The script of item {id} now runs while the item is worn.")
+    } else {
+        format!("The script of item {id} no longer runs while the item is worn.")
+    })
 }
 
 #[cfg(test)]
