@@ -29,6 +29,7 @@ namespace Tinyverse.World
         ITouchInput input;
         bool ownsInput;
         ulong? hovered;
+        ulong? hoveredWorn;
         bool handShown;
         bool ignoreNextClick;
 
@@ -39,6 +40,12 @@ namespace Tinyverse.World
 
         /// <summary>A left click on the highlighted seat (touchable or not): its id. Raised once per click.</summary>
         public event Action<ulong> SitRequested;
+
+        /// <summary>
+        /// A left click on a worn item (see <see cref="WornResolver"/>): the item's id, a plain number as for objects.
+        /// Raised once per click.
+        /// </summary>
+        public event Action<ulong> WornTouched;
 
         /// <summary>The highlighted prim changed; null when none is.</summary>
         public event Action<ulong?> HoverChanged;
@@ -84,6 +91,15 @@ namespace Tinyverse.World
         /// </summary>
         public Func<Vector2, Ray?> PointerRay { get; set; }
 
+        /// <summary>
+        /// Says whether a collider belongs to a touchable worn item: its item id and the position of the wearer, which
+        /// is what the server measures a touch from. Null means no worn items can be picked.
+        /// </summary>
+        public delegate bool WornResolverFunc(Collider collider, out ulong itemId, out Vector3 wearerPosition);
+
+        /// <summary>See <see cref="WornResolverFunc"/>.</summary>
+        public WornResolverFunc WornResolver { get; set; }
+
         /// <summary>The input polled each frame. Setting it does not dispose the previous one.</summary>
         public ITouchInput Input
         {
@@ -100,6 +116,9 @@ namespace Tinyverse.World
 
         /// <summary>The highlighted prim under the pointer, if any.</summary>
         public ulong? Hovered => hovered;
+
+        /// <summary>The worn item under the pointer (hand cursor, no outline), if any.</summary>
+        public ulong? HoveredWorn => hoveredWorn;
 
         /// <summary>True while this component shows the hand cursor.</summary>
         public bool ShowsHandCursor => handShown;
@@ -152,19 +171,28 @@ namespace Tinyverse.World
         /// <summary>Whether a click on the prim does something: <see cref="CanSit"/> or <see cref="CanTouch"/>.</summary>
         public bool CanClick(in PrimData prim) => CanSit(prim) || CanTouch(prim);
 
+        /// <summary>
+        /// Whether a worn item can be touched from <paramref name="from"/>: the wearer is within
+        /// <paramref name="distance"/> (the server measures to the wearer, not to the item).
+        /// </summary>
+        public static bool WornInReach(Vector3 from, Vector3 wearer, float distance) => Vector3.Distance(from, wearer) <= distance;
+
         ulong SeatNow => CurrentSeat != null ? CurrentSeat() : 0;
 
-        bool InReach(in PrimData prim)
+        bool InReach(in PrimData prim) => TryFrom(out var from) && DistanceTo(from, prim) <= TouchDistance;
+
+        bool WornReach(Vector3 wearer) => TryFrom(out var from) && WornInReach(from, wearer, TouchDistance);
+
+        bool TryFrom(out Vector3 from)
         {
-            Vector3 from;
-            if (ReferencePosition != null) from = ReferencePosition();
-            else
+            if (ReferencePosition != null)
             {
-                var cam = ViewCamera;
-                if (cam == null) return false;
-                from = cam.transform.position;
+                from = ReferencePosition();
+                return true;
             }
-            return DistanceTo(from, prim) <= TouchDistance;
+            var cam = ViewCamera;
+            from = cam != null ? cam.transform.position : default;
+            return cam != null;
         }
 
         // ------------------------------------------------------------------ per frame
@@ -182,18 +210,27 @@ namespace Tinyverse.World
         {
             if (!enabled || registry == null) return;
             ulong? target = null;
+            ulong? worn = null;
             bool free = f.HasPointer && !(IsPointerBlocked?.Invoke() ?? false);
             if (free && TryRay(f.Pointer, out var ray))
-                target = Pick(ray);
+                target = PickCore(ray, out worn);
             // Floating text: the label under the pointer and the one in front of the viewer are drawn first.
             var text = registry.TextSettings;
             text.Pointer = free ? f.Pointer : (Vector2?)null;
             text.FocusPosition = ReferencePosition != null ? ReferencePosition() : (Vector3?)null;
+            hoveredWorn = worn;
             SetHover(target);
+            SetHand(target.HasValue || worn.HasValue);
             // The click that switched build mode off (or one queued meanwhile) does not also touch.
             bool click = f.PrimaryPressed && !ignoreNextClick;
             ignoreNextClick = false;
-            if (!target.HasValue || !click) return;
+            if (!click) return;
+            if (worn.HasValue)
+            {
+                WornTouched?.Invoke(worn.Value);
+                return;
+            }
+            if (!target.HasValue) return;
             if (registry.TryGet(target.Value, out var d) && CanSit(d)) SitRequested?.Invoke(target.Value);
             else Touched?.Invoke(target.Value);
         }
@@ -202,8 +239,18 @@ namespace Tinyverse.World
         /// The touchable prim or seat the ray would click, or null: the nearest prim or blocking collider along the
         /// ray decides, so a nearer plain prim hides a touchable one behind it.
         /// </summary>
-        public ulong? Pick(Ray ray)
+        public ulong? Pick(Ray ray) => PickCore(ray, out _);
+
+        /// <summary>The touchable worn item the ray would click (an object nearer than it hides it), or null.</summary>
+        public ulong? PickWorn(Ray ray)
         {
+            PickCore(ray, out var worn);
+            return worn;
+        }
+
+        ulong? PickCore(Ray ray, out ulong? worn)
+        {
+            worn = null;
             Physics.SyncTransforms();
             int n = Physics.RaycastNonAlloc(ray, hitBuffer, MaxRayDistance, Physics.AllLayers, QueryTriggerInteraction.Collide);
             Array.Sort(hitBuffer, 0, n, byDistance);
@@ -212,13 +259,23 @@ namespace Tinyverse.World
                 var c = hitBuffer[i].collider;
                 if (registry.TryGetId(c, out var id))
                     return registry.TryGet(id, out var d) && CanClick(d) ? id : (ulong?)null;
+                if (WornResolver != null && WornResolver(c, out var itemId, out var wearer))
+                {
+                    if (WornReach(wearer)) worn = itemId;
+                    return null;
+                }
                 if (IsBlockingCollider(c)) return null;
             }
             return null;
         }
 
         /// <summary>Removes the highlight and restores the cursor (also done when disabled or destroyed).</summary>
-        public void ClearHover() => SetHover(null);
+        public void ClearHover()
+        {
+            hoveredWorn = null;
+            SetHover(null);
+            SetHand(false);
+        }
 
         Camera ViewCamera => Camera != null ? Camera : Camera.main;
 
@@ -252,7 +309,7 @@ namespace Tinyverse.World
             if (hovered.HasValue && registry != null) registry.SetHovered(hovered.Value, false);
             hovered = id;
             if (id.HasValue) registry.SetHovered(id.Value, true);
-            SetHand(id.HasValue);
+            SetHand(id.HasValue || hoveredWorn.HasValue);
             HoverChanged?.Invoke(id);
         }
 

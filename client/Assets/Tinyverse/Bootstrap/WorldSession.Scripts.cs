@@ -78,6 +78,8 @@ namespace Tinyverse.Bootstrap
                 touch.ReferencePosition = () => LocalAvatar != null ? LocalAvatar.transform.position : camera.transform.position;
                 touch.IsPointerBlocked = () => ui != null && (ui.IsTextInputFocused || ui.IsModalOpen || ui.Screen != UIScreen.Hud);
                 touch.Touched += OnTouched;
+                touch.WornTouched += OnWornTouched;
+                touch.WornResolver = Worn.TryResolve;
                 touch.enabled = false;
             }
 
@@ -130,6 +132,13 @@ namespace Tinyverse.Bootstrap
             TouchesSent++;
         }
 
+        /// <summary>A click on a worn item: sent with the item's id, only if its script reacts to touches.</summary>
+        void OnWornTouched(ulong itemId)
+        {
+            if (!WornAvatars.CanTouch(Worn.FindWorn(itemId))) return;
+            OnTouched(itemId);
+        }
+
         void OnAnyMessage(P.ServerMessage m)
         {
             if (m.ReplyTo == 0 || m.BodyCase != P.ServerMessage.BodyOneofCase.Ack) return;
@@ -137,8 +146,12 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>The name to show for an object: its name, or "object N".</summary>
-        public string ObjectLabel(ulong id) =>
-            Objects.TryGet(id, out var d) && !string.IsNullOrWhiteSpace(d.Name) ? d.Name.Trim() : $"object {id}";
+        public string ObjectLabel(ulong id)
+        {
+            if (Objects.TryGet(id, out var d) && !string.IsNullOrWhiteSpace(d.Name)) return d.Name.Trim();
+            var worn = Worn.FindWorn(id);
+            return worn != null && !string.IsNullOrWhiteSpace(worn.Name) ? worn.Name.Trim() : $"object {id}";
+        }
 
         // ---------------------------------------------------------------- scripts
 
@@ -275,6 +288,7 @@ namespace Tinyverse.Bootstrap
             if (touch != null)
             {
                 touch.Touched -= OnTouched;
+                touch.WornTouched -= OnWornTouched;
                 touch.enabled = false;
                 UnityEngine.Object.Destroy(touch.gameObject);
                 touch = null;
