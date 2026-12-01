@@ -62,6 +62,19 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void ASearchSaysHowManyItemsItShows()
+        {
+            Panel.SetLimits(16, 64);
+            var search = Panel.Root.Q<UnityEngine.UIElements.TextField>("inventorySearch");
+            search.value = "bench";
+            Assert.That(Panel.CountText, Is.EqualTo("1 of 2 shown"));
+            Assert.That(Panel.HasRow(1), Is.True);
+            Assert.That(Panel.HasRow(2), Is.False);
+            search.value = "";
+            Assert.That(Panel.CountText, Is.EqualTo("2 / 16 items"), "clearing the search gives the usual count back");
+        }
+
+        [Test]
         public void RemovingAnItemRemovesItsRow()
         {
             Panel.Remove(1);

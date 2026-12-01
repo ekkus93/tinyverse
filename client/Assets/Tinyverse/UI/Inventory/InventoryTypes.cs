@@ -151,6 +151,12 @@ namespace Tinyverse.UI
                 ? count.ToString(CultureInfo.InvariantCulture) + " / " + max.ToString(CultureInfo.InvariantCulture) + " items"
                 : count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " item" : " items");
 
+        /// <summary>The count line: the usual count, or while a search is typed, how many of the items it shows.</summary>
+        public static string CountLabel(int count, int max, string query, int shown) =>
+            string.IsNullOrWhiteSpace(query)
+                ? CountText(count, max)
+                : shown.ToString(CultureInfo.InvariantCulture) + " of " + count.ToString(CultureInfo.InvariantCulture) + " shown";
+
         public static bool IsFull(int count, int max) => max > 0 && count >= max;
 
         /// <summary>Placing makes objects, which takes the builder role (a visitor may not build).</summary>
