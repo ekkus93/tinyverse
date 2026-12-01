@@ -904,7 +904,9 @@ namespace Tinyverse.UI
                 {
                     var give = UIUtil.Button("Give", null, () => BeginGive(id));
                     give.name = "inventoryGive";
-                    give.tooltip = "Give this item to someone in the world.";
+                    // The server refuses a worn item, so the button waits until it is taken off.
+                    give.SetEnabled(!item.IsWorn);
+                    give.tooltip = item.IsWorn ? "Take it off first to give it." : "Give this item to someone in the world.";
                     row.Add(give);
                 }
                 if (InventoryRules.CanSetRights(item.IsCreator))
