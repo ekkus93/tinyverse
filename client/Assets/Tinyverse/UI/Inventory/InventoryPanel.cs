@@ -917,7 +917,9 @@ namespace Tinyverse.UI
                 var del = new Button(() => AskDelete(id)) { name = "inventoryDelete", tooltip = "Delete from the inventory" };
                 del.AddToClassList("tv-icon-button");
                 del.Add(new Icon(IconKind.Trash));
-                row.Add(del);
+                // On the name line, at the right edge. Its click stops here so that it does not also open the row.
+                del.RegisterCallback<ClickEvent>(e => e.StopPropagation());
+                header.Add(del);
             }
             return card;
         }
