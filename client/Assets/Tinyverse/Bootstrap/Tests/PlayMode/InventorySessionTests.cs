@@ -234,5 +234,48 @@ namespace Tinyverse.Bootstrap.Tests
             h.Session.Inventory.BeginRename(5);
             Assert.IsFalse(h.Session.Inventory.IsRenaming);
         }
+
+        static P.InventoryItem Scripted(ulong id, bool runWhileWorn)
+        {
+            var item = Item(id, "Hat", 1);
+            item.Copy = item.Transfer = item.Modify = true;
+            item.HasScript = true;
+            item.RunWhileWorn = runWhileWorn;
+            return item;
+        }
+
+        [UnityTest]
+        public IEnumerator TheScriptEditorLoadsTheSourceAndSaveSendsInventoryScriptSet()
+        {
+            h.Server.Send(new P.ServerMessage { InventoryUpdated = new P.InventoryUpdated { Item = Scripted(5, true) } });
+            yield return Wait.For(() => h.Session.Inventory.HasRow(5), 5f, "the row");
+            Assert.IsNotNull(h.Session.Inventory.RowQuery(5, "inventoryHasScript"), "the row says it has a script");
+            h.Session.Inventory.BeginScript(5);
+            ulong seq = 0;
+            yield return h.WaitFor(Kind.InventoryScriptGet, 1, m => seq = m.Seq);
+            h.Server.Send(new P.ServerMessage { ReplyTo = (uint)seq, InventoryScript = new P.InventoryScript { ItemId = 5, Source = "-- hi" } });
+            yield return Wait.For(() => h.Session.Inventory.ScriptLoaded, 5f, "the source");
+            Assert.AreEqual("-- hi", h.Session.Inventory.ScriptSource);
+            h.Session.Inventory.ScriptCode.ReplaceAll("function on_wear(who) end");
+            h.Session.Inventory.SaveScript();
+            yield return h.WaitFor(Kind.InventoryScriptSet, 1, m =>
+            {
+                Assert.AreEqual(5UL, m.InventoryScriptSet.ItemId);
+                Assert.AreEqual("function on_wear(who) end", m.InventoryScriptSet.Source);
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator TheRunsWhileWornToggleSendsItsMessage()
+        {
+            h.Server.Send(new P.ServerMessage { InventoryUpdated = new P.InventoryUpdated { Item = Scripted(5, true) } });
+            yield return Wait.For(() => h.Session.Inventory.HasRow(5), 5f, "the row");
+            ((UnityEngine.UIElements.Toggle)h.Session.Inventory.RowQuery(5, "inventoryRunWhileWorn")).value = false;
+            yield return h.WaitFor(Kind.InventoryRunWhileWornSet, 1, m =>
+            {
+                Assert.AreEqual(5UL, m.InventoryRunWhileWornSet.ItemId);
+                Assert.IsFalse(m.InventoryRunWhileWornSet.RunWhileWorn);
+            });
+        }
     }
 }
