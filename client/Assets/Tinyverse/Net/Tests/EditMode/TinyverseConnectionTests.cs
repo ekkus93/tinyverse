@@ -232,6 +232,7 @@ namespace Tinyverse.Net.Tests
             conn.InventoryUpdated += (b, r) => got["InventoryUpdated"] = r;
             conn.InventoryRemoved += (b, r) => got["InventoryRemoved"] = r;
             conn.AvatarWorn += (b, r) => got["AvatarWorn"] = r;
+            conn.InventoryScript += (b, r) => got["InventoryScript"] = r;
             Connect();
             conn.Pump();
             Wait.Until(() => conn.RoundTripTimeMs >= 0, conn, what: "first pong"); // drain the keepalive ping/pong
@@ -259,6 +260,7 @@ namespace Tinyverse.Net.Tests
                 new ServerMessage { InventoryUpdated = new InventoryUpdated() },
                 new ServerMessage { InventoryRemoved = new InventoryRemoved { ItemId = 1 } },
                 new ServerMessage { AvatarWorn = new AvatarWorn { AvatarId = 1 } },
+                new ServerMessage { InventoryScript = new InventoryScript { ItemId = 1, Source = "x" } },
             };
             uint reply = 1000;
             foreach (var m in messages)
