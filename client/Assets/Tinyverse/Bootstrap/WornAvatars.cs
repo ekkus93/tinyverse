@@ -12,13 +12,16 @@ namespace Tinyverse.Bootstrap
     /// What every avatar wears (SPEC 19.5), kept in one place: the worn list of each avatar as the server last
     /// announced it, and the shapes drawn for it under the avatar's attachment points. The shapes are drawn by an
     /// <see cref="ObjectRegistry"/> parented under the point's holder (the same drawing as world objects), then
-    /// stripped of their colliders: worn items are visual only.
+    /// stripped of their colliders: worn items are visual only, except that an item with a script that reacts to
+    /// touches (<see cref="CanTouch"/>) keeps a trigger collider on each shape so a click can find it (SPEC 19.6).
+    /// Triggers never block, are never physics, and are only seen by the touch ray.
     /// </summary>
     public sealed class WornAvatars
     {
         sealed class Drawn
         {
             public ulong ItemId;
+            public bool Touchable;
             public List<P.ObjectSpec> Specs;
             public ObjectRegistry Registry;
         }
@@ -31,6 +34,49 @@ namespace Tinyverse.Bootstrap
         }
 
         readonly Dictionary<ulong, AvatarState> avatars = new Dictionary<ulong, AvatarState>();
+
+        /// <summary>The rule for touching a worn item: only an item whose script reacts to touches is sent.</summary>
+        public static bool CanTouch(P.InventoryItem item) => item != null && item.Touchable;
+
+        /// <summary>Whether the shapes drawn for a worn item carry (trigger) colliders: exactly when it can be touched.</summary>
+        public static bool HasColliders(P.InventoryItem item) => CanTouch(item);
+
+        /// <summary>The worn item the avatar wears with this id, or null.</summary>
+        public P.InventoryItem FindWorn(ulong itemId)
+        {
+            foreach (var s in avatars.Values)
+                foreach (var i in s.Items)
+                    if (i.Id == itemId) return i;
+            return null;
+        }
+
+        /// <summary>Whether a collider is one of a touchable worn item's: its id and the position of its wearer.</summary>
+        public bool TryResolve(Collider collider, out ulong itemId, out Vector3 wearerPosition)
+        {
+            itemId = 0;
+            wearerPosition = default;
+            if (collider == null) return false;
+            foreach (var s in avatars.Values)
+            {
+                if (s.Target == null) continue;
+                foreach (var d in s.Drawn.Values)
+                {
+                    if (!d.Touchable || !d.Registry.TryGetId(collider, out _)) continue;
+                    itemId = d.ItemId;
+                    wearerPosition = s.Target.transform.position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>How many colliders the shapes drawn for the item on a point of an avatar have.</summary>
+        public int DrawnColliders(ulong avatarId, AttachPoint point)
+        {
+            if (!avatars.TryGetValue(avatarId, out var s) || !s.Drawn.TryGetValue(point, out var d) || s.Target == null) return 0;
+            var holder = s.Target.Holder(point);
+            return holder == null ? 0 : holder.GetComponentsInChildren<Collider>().Count(c => c.enabled);
+        }
 
         /// <summary>Finds the attachment points of an avatar (the local one or a remote one); null while it has none.</summary>
         public Func<ulong, AvatarAttachments> Resolve { get; set; }
@@ -106,14 +152,14 @@ namespace Tinyverse.Bootstrap
                 var point = kv.Key;
                 var item = kv.Value;
                 var fit = ProtoConvert.ToFit(item);
-                if (s.Drawn.TryGetValue(point, out var d) && d.ItemId == item.Id && d.Specs.SequenceEqual(item.Objects) && target.Holder(point) != null)
+                if (s.Drawn.TryGetValue(point, out var d) && d.ItemId == item.Id && d.Touchable == item.Touchable && d.Specs.SequenceEqual(item.Objects) && target.Holder(point) != null)
                 {
                     target.Mount(point, fit); // the same item: only its fit may have changed
                     continue;
                 }
                 target.Unmount(point);
                 var holder = target.Mount(point, fit);
-                s.Drawn[point] = new Drawn { ItemId = item.Id, Specs = item.Objects.ToList(), Registry = Draw(holder, item) };
+                s.Drawn[point] = new Drawn { ItemId = item.Id, Touchable = item.Touchable, Specs = item.Objects.ToList(), Registry = Draw(holder, item) };
             }
         }
 
@@ -151,6 +197,7 @@ namespace Tinyverse.Bootstrap
                 registry.Upsert(prim);
                 var go = registry.GetGameObject(prim.Id);
                 if (go == null) continue;
+                if (HasColliders(item)) continue;
                 foreach (var c in go.GetComponents<Collider>())
                 {
                     c.enabled = false;
