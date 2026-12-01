@@ -29,6 +29,7 @@ namespace Tinyverse.UI
         ulong _giving;
         ulong _rights;
         ulong _wearing;
+        ulong _expanded; // the row open to its details and buttons; 0 when none is
         ulong _adjusting;
         int _maxWorn; // 0 until Welcome announces Limits.max_worn_items
         readonly Label _worn;
@@ -210,7 +211,11 @@ namespace Tinyverse.UI
 
         protected override void OnShown() => RefreshRequested?.Invoke();
 
-        protected override void OnHidden() => _renaming = _giving = _rights = _wearing = _adjusting = _scripting = 0;
+        protected override void OnHidden()
+        {
+            _expanded = 0;
+            _renaming = _giving = _rights = _wearing = _adjusting = _scripting = 0;
+        }
 
         // ---------------------------------------------------------------- state from the glue
 
@@ -711,16 +716,31 @@ namespace Tinyverse.UI
         VisualElement MakeRow(InventoryItemInfo item, bool canPlace)
         {
             ulong id = item.Id;
-            var row = new VisualElement { userData = id };
-            row.AddToClassList("tv-person");
-            // The name and description take the first line; the buttons wrap onto the lines below, so none of them
-            // is pushed past the panel's edge however narrow the panel is (a row of seven buttons is wider than it).
+            // One line per item: the card's header has the name and a + or - that opens the rest. Under the header come
+            // the details and then the buttons (the row). Both are always built and only hidden while the item is shut,
+            // so the buttons can still be found by name. The buttons wrap onto lines of their own, so none is pushed
+            // past the panel's edge however narrow the panel is (a row of seven buttons is wider than it).
+            var card = new VisualElement { userData = id };
+            card.AddToClassList("tv-person");
+            card.style.flexDirection = FlexDirection.Column;
+            card.style.alignItems = Align.Stretch; // tv-person centres its children, which would shrink the header
+            bool open = _expanded == id || _renaming == id;
+            var header = new VisualElement { name = "inventoryHeader" };
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.alignItems = Align.Center;
+            header.RegisterCallback<ClickEvent>(_ => ToggleRow(id));
+            var row = new VisualElement { name = "inventoryBody" };
+            row.style.flexDirection = FlexDirection.Row;
             row.style.flexWrap = Wrap.Wrap;
+            row.style.alignItems = Align.FlexStart; // buttons keep their own height, not the details' height
+            row.style.marginTop = 4;
+            UIUtil.SetShown(row, open);
 
-            var text = new VisualElement();
+            // The details: a block of their own above the buttons, so the two never share a line.
+            var text = new VisualElement { name = "inventoryDetails" };
+            UIUtil.SetShown(text, open);
             text.style.flexGrow = 1;
             text.style.flexShrink = 1;
-            text.style.flexBasis = new StyleLength(new Length(100, LengthUnit.Percent));
             text.style.marginBottom = 4;
             text.style.minWidth = 80;
             if (_renaming == id)
@@ -740,12 +760,31 @@ namespace Tinyverse.UI
                         CancelRename();
                     }
                 }, TrickleDown.TrickleDown);
-                text.Add(field);
+                field.style.flexGrow = 1;
+                header.Add(field);
             }
             else
             {
-                text.Add(UIUtil.PlainLabel(item.Name, "tv-person__name"));
+                var name = UIUtil.PlainLabel(item.Name, "tv-person__name");
+                name.style.flexGrow = 1;
+                name.style.flexShrink = 1;
+                name.style.minWidth = 0;
+                header.Add(name);
             }
+            if (item.IsWorn)
+            {
+                var wornTag = UIUtil.Label("worn", "tv-hint-text");
+                wornTag.name = "inventoryWornTag";
+                wornTag.style.marginLeft = 6;
+                header.Add(wornTag);
+            }
+            var toggle = UIUtil.Label(open ? "-" : "+", "tv-hint-text");
+            toggle.name = "inventoryToggle";
+            toggle.style.marginLeft = 8;
+            header.Add(toggle);
+            card.Add(header);
+            card.Add(text);
+            card.Add(row);
             text.Add(UIUtil.Label(InventoryRules.ObjectsText(item.ObjectCount), "tv-hint-text"));
             var rights = UIUtil.Label(InventoryRules.RightsText(item), "tv-hint-text");
             rights.name = "inventoryRights";
@@ -784,11 +823,10 @@ namespace Tinyverse.UI
                 wornAt.name = "inventoryWornAt";
                 text.Add(wornAt);
             }
-            row.Add(text);
 
             if (_renaming == id)
             {
-                var save = UIUtil.Button("Save", null, () => CommitRename(id, row.Q<TextField>()?.value));
+                var save = UIUtil.Button("Save", null, () => CommitRename(id, card.Q<TextField>()?.value));
                 save.name = "inventorySave";
                 row.Add(save);
                 row.Add(UIUtil.Button("Cancel", null, CancelRename));
@@ -864,7 +902,15 @@ namespace Tinyverse.UI
                 del.Add(new Icon(IconKind.Trash));
                 row.Add(del);
             }
-            return row;
+            return card;
+        }
+
+        /// <summary>Opens the row's details and buttons, or shuts them if they are open. One row is open at a time.</summary>
+        void ToggleRow(ulong id)
+        {
+            if (_renaming == id) return; // the name field has the click while renaming
+            _expanded = _expanded == id ? 0 : id;
+            Rebuild();
         }
 
         void CommitRename(ulong id, string typed)
