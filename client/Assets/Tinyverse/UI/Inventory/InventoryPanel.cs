@@ -17,6 +17,9 @@ namespace Tinyverse.UI
         readonly Label _count;
         readonly Label _note;
         readonly Label _empty;
+        readonly TextField _search;
+        string _query = "";
+        const string EmptyText = "Nothing here yet. In build mode, select an object and press Take into inventory.";
         readonly ScrollView _list;
         VisualElement _topBarButton;
         VisualElement _takeBox;
@@ -127,7 +130,16 @@ namespace Tinyverse.UI
             close.AddToClassList("tv-icon-button");
             close.Add(new Icon(IconKind.Close));
             header.Add(close);
+            // Only the list gives up height when the panel is full: the header and the search field keep their own.
+            header.style.flexShrink = 0;
             root.Add(header);
+
+            // Filters the rows by name as the user types. The rows are rebuilt on each change; the field itself is not.
+            _search = new TextField { name = "inventorySearch", label = "Search", maxLength = 64 };
+            _search.style.flexShrink = 0;
+            _search.tooltip = "Show only the items whose name contains this";
+            _search.RegisterValueChangedCallback(e => { _query = e.newValue; Rebuild(); });
+            root.Add(_search);
 
             _note = UIUtil.PlainLabel("", "tv-hint-text");
             _note.name = "inventoryNote";
@@ -136,6 +148,7 @@ namespace Tinyverse.UI
 
             _worn = UIUtil.PlainLabel("", "tv-hint-text");
             _worn.name = "inventoryWorn";
+            _worn.style.flexShrink = 0;
             root.Add(_worn);
 
             _dialog = new VisualElement { name = "inventoryDialog" };
@@ -146,7 +159,7 @@ namespace Tinyverse.UI
             _list.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             _list.style.flexShrink = 1;
             root.Add(_list);
-            _empty = UIUtil.Label("Nothing here yet. In build mode, select an object and press Take into inventory.", "tv-hint-text");
+            _empty = UIUtil.Label(EmptyText, "tv-hint-text");
             _empty.name = "inventoryEmpty";
             _empty.style.whiteSpace = WhiteSpace.Normal;
             root.Add(_empty);
@@ -552,8 +565,12 @@ namespace Tinyverse.UI
             UIUtil.SetShown(_note, !canPlace);
             _list.Clear();
             var items = _model.Sorted();
-            UIUtil.SetShown(_empty, items.Count == 0);
-            foreach (var item in items) _list.Add(MakeRow(item, canPlace));
+            var shown = new List<InventoryItemInfo>();
+            foreach (var item in items)
+                if (InventoryRules.NameMatches(item.Name, _query)) shown.Add(item);
+            _empty.text = items.Count == 0 ? EmptyText : $"No items match \"{_query.Trim()}\".";
+            UIUtil.SetShown(_empty, shown.Count == 0);
+            foreach (var item in shown) _list.Add(MakeRow(item, canPlace));
             BuildDialog();
         }
 
