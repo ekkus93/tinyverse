@@ -32,6 +32,8 @@ namespace Tinyverse.Bootstrap
         public bool DemoSit;
         /// <summary>Swim in the nearest water object, stand on a stone in it, show its Water flag (<c>--demo-pond</c>).</summary>
         public bool DemoPond;
+        /// <summary>Open the inventory panel once the list has arrived, and take a shot (<c>--demo-inventory</c>).</summary>
+        public bool DemoInventory;
     }
 
     /// <summary>
@@ -55,6 +57,7 @@ namespace Tinyverse.Bootstrap
         readonly DemoScript demoScript;
         readonly DemoSit demoSit;
         readonly DemoPond demoPond;
+        readonly DemoInventory demoInventory;
         Func<Vector3, bool> waterTest;
         Func<Vector3, float?> waterSurface;
 
@@ -120,6 +123,7 @@ namespace Tinyverse.Bootstrap
             {
                 demoPond = new DemoPond(this);
             }
+            if (this.options.DemoInventory) demoInventory = new DemoInventory(this);
 
             root = new GameObject("World");
             avatarsRoot = new GameObject("Avatars").transform;
@@ -431,6 +435,7 @@ namespace Tinyverse.Bootstrap
             demoScript?.Tick(dt);
             demoSit?.Tick(dt);
             demoPond?.Tick(dt);
+            demoInventory?.Tick(dt);
             HudTick(dt);
             InventoryTick();
         }
