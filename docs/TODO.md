@@ -321,11 +321,11 @@ M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`
   - [x] Labels still hidden at 8 to 15 m; a "…" marker can look as if it belongs to the neighbouring label
 - [x] **M11.D Integration** (coordinator) — all merged, all checks pass, player rebuilt (2026-11-30). Not yet seen in the player: the Outfit row of the appearance editor.
 
-## Milestone M12: inventory and wearing (proposed 2026-11-30)
+## Milestone M12: inventory and wearing (built 2026-11-30)
 
-SPEC 19. Each step is useful on its own and starts with the coordinator changing the protocol and the `tv-world` types. Not started. Decided 2026-11-30: copy, transfer and modify flags, all allowed by default; no money.
+SPEC 19. Each step is useful on its own and starts with the coordinator changing the protocol and the `tv-world` types. Not started. Built 2026-11-30 (M12.A to M12.F, all merged). Decided 2026-11-30: copy, transfer and modify flags, all allowed by default; no money.
 
-- [ ] **M12.A Linked objects** — objects linked into a group that is selected, moved, duplicated and deleted as a whole.
+- [x] **M12.A Linked objects** — objects linked into a group that is selected, moved, duplicated and deleted as a whole.
 - [x] **M12.B Inventory** — per-user items on the server; take, place, rename, delete; an inventory panel in the client; agent tools.
 - [x] **M12.C Permissions and giving** — creator and owner on items; the copy, transfer and modify flags; giving an item to another user.
 - [x] **M12.D Wearing** — attachment points, fitting, worn items sent with the avatar and drawn by every client.
