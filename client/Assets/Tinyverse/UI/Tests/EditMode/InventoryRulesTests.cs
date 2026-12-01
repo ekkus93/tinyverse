@@ -80,6 +80,15 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void CountLineSaysHowManyASearchShows()
+        {
+            Assert.That(InventoryRules.CountLabel(5, 200, "", 5), Is.EqualTo("5 / 200 items"), "no search: the usual count");
+            Assert.That(InventoryRules.CountLabel(5, 200, "   ", 5), Is.EqualTo("5 / 200 items"), "a blank search is no search");
+            Assert.That(InventoryRules.CountLabel(5, 200, "ha", 2), Is.EqualTo("2 of 5 shown"));
+            Assert.That(InventoryRules.CountLabel(5, 200, "zzz", 0), Is.EqualTo("0 of 5 shown"));
+        }
+
+        [Test]
         public void LimitCheck()
         {
             Assert.That(InventoryRules.IsFull(15, 16), Is.False);

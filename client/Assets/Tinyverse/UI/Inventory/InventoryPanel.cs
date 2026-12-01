@@ -567,7 +567,6 @@ namespace Tinyverse.UI
 
         void Rebuild()
         {
-            _count.text = InventoryRules.CountText(_model.Count, _maxItems);
             UIUtil.SetClass(_count, "tv-error-text", IsFull);
             var sorted = _model.Sorted();
             int wornNow = InventoryRules.WornCount(sorted);
@@ -585,6 +584,7 @@ namespace Tinyverse.UI
                 if (InventoryRules.NameMatches(item.Name, _query)) shown.Add(item);
             _empty.text = items.Count == 0 ? EmptyText : $"No items match \"{_query.Trim()}\".";
             UIUtil.SetShown(_empty, shown.Count == 0);
+            _count.text = InventoryRules.CountLabel(_model.Count, _maxItems, _query, shown.Count);
             foreach (var item in shown) _list.Add(MakeRow(item, canPlace));
             BuildDialog();
         }
