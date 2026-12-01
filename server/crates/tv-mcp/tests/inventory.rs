@@ -11,7 +11,7 @@ use tv_proto::v1::{
     client_message::Body as C, server_message::Body as S,
 };
 
-const NAMES: [&str; 10] = [
+const NAMES: [&str; 13] = [
     "inventory_wear",
     "inventory_take_off",
     "inventory_fit",
@@ -22,6 +22,9 @@ const NAMES: [&str; 10] = [
     "inventory_delete",
     "inventory_give",
     "inventory_set_flags",
+    "inventory_script_get",
+    "inventory_script_set",
+    "inventory_run_while_worn_set",
 ];
 
 fn item(id: u64, name: &str, creator: &str, n: usize) -> InventoryItem {
@@ -110,6 +113,19 @@ async fn inventory_tools_are_listed_with_rules_in_their_descriptions() {
     for k in ["copy", "transfer", "modify"] {
         assert_eq!(props[k]["type"], "boolean", "{k}");
     }
+    let sget = desc("inventory_script_get");
+    assert!(sget.contains("owner") && sget.contains("modify flag"), "{sget}");
+    let sset = desc("inventory_script_set");
+    assert!(sset.contains("Not while worn"), "{sset}");
+    assert!(sset.contains("take it off first") && sset.contains("empty source"), "{sset}");
+    assert!(sset.contains("modify flag") && sset.contains("owner"), "{sset}");
+    assert_eq!(req("inventory_script_get"), ["item_id"]);
+    assert_eq!(req("inventory_script_set"), ["item_id", "source"]);
+    assert_eq!(req("inventory_run_while_worn_set"), ["item_id", "run_while_worn"]);
+    let sw = &tools.iter().find(|t| t["name"] == "inventory_run_while_worn_set").unwrap()["inputSchema"]
+        ["properties"]["run_while_worn"];
+    assert_eq!(sw["type"], "boolean");
+    assert!(desc("inventory_list").contains("script"));
     c.shutdown().await;
 }
 
@@ -118,7 +134,7 @@ async fn inventory_arguments_are_checked_before_sending() {
     let (_world, mut conn, mut c) = connected().await;
     let p = json!({"x": 0, "y": 0, "z": 0});
     let one = json!({"x": 1, "y": 1, "z": 1});
-    let cases: [(&str, Value, &str); 43] = [
+    let cases: [(&str, Value, &str); 51] = [
         ("inventory_wear", json!({"point": "head"}), "`item_id` is required"),
         ("inventory_wear", json!({"item_id": 3}), "`point` is required"),
         ("inventory_wear", json!({"item_id": 3, "point": "hat"}), "`point` must be one of head"),
@@ -167,6 +183,18 @@ async fn inventory_arguments_are_checked_before_sending() {
             "inventory_fit",
             json!({"item_id": 3, "position": p, "rotation": p, "scale": {"x": 1, "y": "NaN", "z": 1}}),
             "`scale` must be an object",
+        ),
+        ("inventory_script_get", json!({}), "`item_id` is required"),
+        ("inventory_script_get", json!({"item_id": 0}), "must be an object id"),
+        ("inventory_script_set", json!({"source": "x"}), "`item_id` is required"),
+        ("inventory_script_set", json!({"item_id": 3}), "`source` is required"),
+        ("inventory_script_set", json!({"item_id": 3, "source": 5}), "`source` must be a string"),
+        ("inventory_run_while_worn_set", json!({"run_while_worn": true}), "`item_id` is required"),
+        ("inventory_run_while_worn_set", json!({"item_id": 3}), "`run_while_worn` is required"),
+        (
+            "inventory_run_while_worn_set",
+            json!({"item_id": 3, "run_while_worn": 1}),
+            "`run_while_worn` must be true or false",
         ),
         ("inventory_list", json!({"id": 1}), "unknown argument `id`"),
         ("inventory_take", json!({}), "`id` is required"),
@@ -678,6 +706,116 @@ async fn fit_sends_position_scale_and_the_quaternion_of_the_euler_degrees() {
         text,
         "The world refused to fit item 12: ERROR_CODE_INVALID_ARGUMENT: \
          fit position is out of range (+-1 m)"
+    );
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn list_shows_the_script_state_of_every_item() {
+    let (_world, mut conn, mut c) = connected().await;
+    let plain = item(11, "plain", ME_USER, 1);
+    let mut on = item(12, "torch", ME_USER, 1);
+    on.has_script = true;
+    on.run_while_worn = true;
+    let mut off = item(13, "lamp", ME_USER, 1);
+    off.has_script = true;
+    let call = c.start_call("inventory_list", json!({})).await;
+    let msg = conn.recv().await;
+    conn.send(msg.seq, S::InventoryList(InventoryList { items: vec![plain, on, off] }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    let line = |id: u32| text.lines().find(|l| l.contains(&format!("item {id} "))).unwrap();
+    assert!(line(11).ends_with("; not worn; no script"), "{text}");
+    assert!(line(12).ends_with("; has script, runs while worn"), "{text}");
+    assert!(line(13).ends_with("; has script, does not run while worn"), "{text}");
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn script_get_set_and_the_switch_send_the_message_and_report_the_reply() {
+    use tv_proto::v1::InventoryScript;
+    let (_world, mut conn, mut c) = connected().await;
+
+    let call = c.start_call("inventory_script_get", json!({"item_id": "12"})).await;
+    let msg = conn.recv().await;
+    let Some(C::InventoryScriptGet(g)) = &msg.body else { panic!("expected get: {msg:?}") };
+    assert_eq!(g.item_id, 12);
+    conn.send(
+        msg.seq,
+        S::InventoryScript(InventoryScript { item_id: 12, source: "say('hi')".into() }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert_eq!(text, "Script of item 12 (9 bytes):\n```lua\nsay('hi')\n```");
+
+    let call = c.start_call("inventory_script_get", json!({"item_id": 13})).await;
+    let msg = conn.recv().await;
+    conn.send(msg.seq, S::InventoryScript(InventoryScript { item_id: 13, source: String::new() }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert_eq!(text, "Item 13 has no script.");
+
+    let call =
+        c.start_call("inventory_script_set", json!({"item_id": 12, "source": "say('yo')"})).await;
+    let msg = conn.recv().await;
+    let Some(C::InventoryScriptSet(s)) = &msg.body else { panic!("expected set: {msg:?}") };
+    assert_eq!((s.item_id, s.source.as_str()), (12, "say('yo')"));
+    conn.send(
+        msg.seq,
+        S::InventoryScript(InventoryScript { item_id: 12, source: "say('yo')".into() }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert!(text.starts_with("Saved the script of item 12 (9 bytes)."), "{text}");
+
+    let call = c.start_call("inventory_script_set", json!({"item_id": 12, "source": ""})).await;
+    let msg = conn.recv().await;
+    let Some(C::InventoryScriptSet(s)) = &msg.body else { panic!("expected set: {msg:?}") };
+    assert!(s.source.is_empty());
+    conn.send(msg.seq, S::InventoryScript(InventoryScript { item_id: 12, source: String::new() }));
+    let (text, err) = c.finish_call(call).await;
+    assert!(!err, "{text}");
+    assert!(text.starts_with("Removed the script of item 12"), "{text}");
+
+    for (arg, on) in [(json!(true), true), (json!("false"), false)] {
+        let call = c
+            .start_call(
+                "inventory_run_while_worn_set",
+                json!({"item_id": 12, "run_while_worn": arg}),
+            )
+            .await;
+        let msg = conn.recv().await;
+        let Some(C::InventoryRunWhileWornSet(w)) = &msg.body else {
+            panic!("expected switch: {msg:?}")
+        };
+        assert_eq!((w.item_id, w.run_while_worn), (12, on));
+        conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
+        let (text, err) = c.finish_call(call).await;
+        assert!(!err, "{text}");
+        let want = if on { "now runs while" } else { "no longer runs while" };
+        assert!(text.contains(want), "{text}");
+    }
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn script_errors_are_reported_plainly() {
+    let (_world, mut conn, mut c) = connected().await;
+    let call = c.start_call("inventory_script_set", json!({"item_id": 12, "source": "x"})).await;
+    let msg = conn.recv().await;
+    conn.send(
+        msg.seq,
+        S::Error(tv_proto::v1::Error {
+            code: ErrorCode::PermissionDenied as i32,
+            message: "item 12 is worn; take it off first".into(),
+        }),
+    );
+    let (text, err) = c.finish_call(call).await;
+    assert!(err);
+    assert_eq!(
+        text,
+        "The world refused to set the script of item 12: ERROR_CODE_PERMISSION_DENIED: \
+         item 12 is worn; take it off first"
     );
     c.shutdown().await;
 }
