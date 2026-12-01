@@ -715,6 +715,9 @@ namespace Tinyverse.UI
             var host = new VisualElement { name = "inventoryScriptCode" };
             host.style.height = 220;
             host.style.flexShrink = 0;
+            // The code editor's size and look are in Build.uss, which the HUD does not load. Give the editor's own
+            // box the sheets the Build UXML links: they reach only the editor, not the rest of the HUD.
+            foreach (var sheet in UIResources.LinkedStyleSheets(UIResources.Build)) host.styleSheets.Add(sheet);
             _dialog.Add(host);
             var font = Resources.Load<Font>(ScriptEditor.FontPath);
             _code = new CodeEditor(host, font);
