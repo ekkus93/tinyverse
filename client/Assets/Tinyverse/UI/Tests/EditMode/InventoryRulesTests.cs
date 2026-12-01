@@ -256,6 +256,17 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void AFitOutsideTheLimitsGivesANote()
+        {
+            Assert.That(InventoryRules.FitRangeProblem(new FitValues { Position = new Vector3(1f, -1f, 0f), Scale = Vector3.one }), Is.Null, "the edges are allowed");
+            Assert.That(InventoryRules.FitRangeProblem(new FitValues { Position = new Vector3(5f, 0f, 0f), Scale = Vector3.one }), Does.Contain("Position"));
+            Assert.That(InventoryRules.FitRangeProblem(new FitValues { Position = new Vector3(0f, 0f, -1.5f), Scale = Vector3.one }), Does.Contain("Position"));
+            Assert.That(InventoryRules.FitRangeProblem(new FitValues { Scale = new Vector3(1f, 0.001f, 1f) }), Does.Contain("Size"));
+            Assert.That(InventoryRules.FitRangeProblem(new FitValues { Scale = new Vector3(65f, 1f, 1f) }), Does.Contain("Size"));
+            Assert.That(InventoryRules.FitRangeProblem(new FitValues { EulerDegrees = new Vector3(0f, 720f, 0f), Scale = Vector3.one }), Is.Null, "rotation is any angle");
+        }
+
+        [Test]
         public void TheFitFieldsStartFromTheItemsFit()
         {
             var item = new InventoryItemInfo(1, "a", 1, true, true, true, true, WearPoint.Head, new Vector3(0.1f, 0f, 0f), Quaternion.Euler(0f, 270f, 0f), new Vector3(2f, 2f, 2f));

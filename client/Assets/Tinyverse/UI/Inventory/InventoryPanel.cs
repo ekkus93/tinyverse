@@ -386,7 +386,15 @@ namespace Tinyverse.UI
             Rebuild();
             var v = FitValues.Of(it);
             SetFitFields(v);
-            if (_fitError != null) _fitError.text = "";
+            ShowFitError("");
+        }
+
+        /// <summary>Shows a note under the fit fields; an empty text hides the note.</summary>
+        void ShowFitError(string text)
+        {
+            if (_fitError == null) return;
+            _fitError.text = text;
+            UIUtil.SetShown(_fitError, text.Length > 0);
         }
 
         /// <summary>Puts numbers into the nine fields of the open Adjust dialog.</summary>
@@ -400,7 +408,8 @@ namespace Tinyverse.UI
         /// <summary>One of the nine fields of the Adjust dialog: px py pz (position), rx ry rz (degrees), sx sy sz (scale).</summary>
         public TextField FitField(string name) => _dialog.Q<TextField>("inventoryFit_" + name);
 
-        /// <summary>Sends the fit of the open Adjust dialog; a field that is not a number keeps it open with a note.</summary>
+        /// <summary>Sends the fit of the open Adjust dialog. A field that is not a number, or a value out of range,
+        /// keeps the dialog open with a note and nothing is sent.</summary>
         public void SaveFit()
         {
             ulong id = _adjusting;
@@ -409,7 +418,13 @@ namespace Tinyverse.UI
             for (int i = 0; i < 9; i++) texts[i] = _fitFields[i]?.value ?? "";
             if (!InventoryRules.TryParseFit(texts, out var v))
             {
-                if (_fitError != null) _fitError.text = "Every field must be a number.";
+                ShowFitError("Every field must be a number.");
+                return;
+            }
+            string problem = InventoryRules.FitRangeProblem(v);
+            if (problem != null)
+            {
+                ShowFitError(problem);
                 return;
             }
             _adjusting = 0;
@@ -641,6 +656,7 @@ namespace Tinyverse.UI
                 }
                 _fitError = UIUtil.Label("", "tv-error-text");
                 _fitError.name = "inventoryFitError";
+                UIUtil.SetShown(_fitError, false); // no note until there is an error to show
                 _dialog.Add(_fitError);
                 var save = UIUtil.Button("Save", null, SaveFit);
                 save.name = "inventoryFitSave";

@@ -331,6 +331,21 @@ namespace Tinyverse.UI
             return true;
         }
 
+        /// <summary>The largest fit offset per axis, in metres, and the smallest and largest fit scale: the server's
+        /// defaults (Limits.max_fit_offset, min_scale, max_scale). The server still checks every fit.</summary>
+        public const float MaxFitOffset = 1f, MinFitScale = 0.01f, MaxFitScale = 64f;
+
+        /// <summary>Why a fit is out of range, for the Adjust dialog to show; null when every value is allowed.</summary>
+        public static string FitRangeProblem(FitValues v)
+        {
+            if (Mathf.Abs(v.Position.x) > MaxFitOffset || Mathf.Abs(v.Position.y) > MaxFitOffset || Mathf.Abs(v.Position.z) > MaxFitOffset)
+                return $"Position must be between -{FieldText(MaxFitOffset)} and {FieldText(MaxFitOffset)} m on each axis.";
+            foreach (float s in new[] { v.Scale.x, v.Scale.y, v.Scale.z })
+                if (s < MinFitScale || s > MaxFitScale)
+                    return $"Size must be between {FieldText(MinFitScale)} and {FieldText(MaxFitScale)} on each axis.";
+            return null;
+        }
+
         /// <summary>A name to send for a rename: trimmed and cut to the limit; null when it is empty or unchanged.</summary>
         public static string RenameTo(string current, string typed, int maxChars)
         {
