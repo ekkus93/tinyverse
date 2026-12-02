@@ -1016,7 +1016,9 @@ Known limits:
   copies back as separate objects, unlinked, because the server does not keep
   a link group on create. A duplicated single object is undone like a create.
   Undoing the delete of a group brings the members back unlinked.
-- Rotating and scaling a linked group are refused; moving works.
+- A linked group turns and sizes about the selected object's position: every
+  member is moved, turned and resized by the same change. A change that would
+  take a member past the scale limits is refused whole.
 
 ## 20. Camera controls on screen: the view cube
 
