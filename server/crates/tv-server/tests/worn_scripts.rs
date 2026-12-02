@@ -89,13 +89,15 @@ async fn script_reply(s: &mut Session, seq: u32) -> Result<String, v1::Error> {
 }
 
 async fn get_item_script(s: &mut Session, item: u64) -> Result<String, v1::Error> {
-    let seq = s.send(C::InventoryScriptGet(v1::InventoryScriptGet { item_id: item })).await;
+    let seq =
+        s.send(C::InventoryScriptGet(v1::InventoryScriptGet { member: 0, item_id: item })).await;
     script_reply(s, seq).await
 }
 
 async fn set_item_script(s: &mut Session, item: u64, source: &str) -> Result<String, v1::Error> {
     let seq = s
         .send(C::InventoryScriptSet(v1::InventoryScriptSet {
+            member: 0,
             item_id: item,
             source: source.to_owned(),
         }))
@@ -124,7 +126,7 @@ async fn a_worn_script_hears_wear_touch_and_take_off() {
     .await;
     let entry = hear(&mut b, "worn by wearer 1").await;
     assert_eq!(entry.sender_object_id, item.id);
-    let seq = b.send(C::ObjectTouch(v1::ObjectTouch { object_id: item.id })).await;
+    let seq = b.send(C::ObjectTouch(v1::ObjectTouch { member: 0, object_id: item.id })).await;
     b.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
     hear(&mut a, "touched by friend").await;
 
@@ -133,7 +135,7 @@ async fn a_worn_script_hears_wear_touch_and_take_off() {
     a.send(C::InventoryTakeOff(v1::InventoryTakeOff { item_id: item.id })).await;
     hear(&mut b, "off wearer").await;
     // Taken off, it is not touchable any more.
-    let seq = b.send(C::ObjectTouch(v1::ObjectTouch { object_id: item.id })).await;
+    let seq = b.send(C::ObjectTouch(v1::ObjectTouch { member: 0, object_id: item.id })).await;
     let (reply_to, e) = b.error().await;
     assert_eq!(reply_to, seq);
     assert_ne!(code(&e), ErrorCode::Unspecified);
@@ -228,7 +230,7 @@ async fn placing_an_item_gives_the_object_its_script_and_data() {
         function on_touch() n = n + 1 store.set("n", n) say("n=" .. n) end
     "#;
     let object = scripted_box(&mut a, counter).await;
-    let seq = a.send(C::ObjectTouch(v1::ObjectTouch { object_id: object })).await;
+    let seq = a.send(C::ObjectTouch(v1::ObjectTouch { member: 0, object_id: object })).await;
     a.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
     hear(&mut a, "n=1").await;
     let item = take(&mut a, object).await;
@@ -245,7 +247,7 @@ async fn placing_an_item_gives_the_object_its_script_and_data() {
         .await;
     let Some(S::ObjectUpdated(u)) = placed.body else { unreachable!() };
     let copy = u.object.unwrap().id;
-    let seq = a.send(C::ObjectTouch(v1::ObjectTouch { object_id: copy })).await;
+    let seq = a.send(C::ObjectTouch(v1::ObjectTouch { member: 0, object_id: copy })).await;
     a.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
     hear(&mut a, "n=2").await;
     // The item keeps its own copy of the data.
@@ -286,4 +288,69 @@ async fn item_scripts_survive_a_restart_and_belong_to_their_owner() {
     server.shutdown().await.unwrap();
     let stored = world.store().load_item_scripts().unwrap();
     assert!(stored.iter().any(|s| s.object == item.id && s.source == HAT));
+}
+
+/// The first script says so when worn, the second when worn and when touched.
+const FIRST: &str = r#"function on_wear(who) say("first worn " .. who.name) end"#;
+const SECOND: &str = r#"
+function on_wear(who) say("second worn " .. who.name) end
+function on_touch(who) say("second touched by " .. who.name) end
+"#;
+
+/// The reply to an item script request for member `member`.
+async fn get_member_script(s: &mut Session, item: u64, member: u32) -> Result<String, v1::Error> {
+    let seq = s.send(C::InventoryScriptGet(v1::InventoryScriptGet { member, item_id: item })).await;
+    script_reply(s, seq).await
+}
+
+#[tokio::test]
+async fn an_item_of_two_scripted_objects_keeps_and_runs_both_scripts() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "wearer").await;
+    let mut b = join(&server, "friend").await;
+    let first = scripted_box(&mut a, FIRST).await;
+    let second = scripted_box(&mut a, SECOND).await;
+    a.send(C::ObjectLink(v1::ObjectLink { object_ids: vec![first, second] })).await;
+    a.recv_where("linked", |m| match &m.body {
+        Some(S::ObjectUpdated(u)) => u.object.as_ref().is_some_and(|o| o.id == second),
+        _ => false,
+    })
+    .await;
+
+    let item = take(&mut a, first).await;
+    assert_eq!(item.scripted_members.len(), 2, "each scripted member keeps its script");
+    let mut sources = vec![
+        get_member_script(&mut a, item.id, 0).await.unwrap(),
+        get_member_script(&mut a, item.id, 1).await.unwrap(),
+    ];
+    sources.sort();
+    let mut expected = vec![FIRST.to_owned(), SECOND.to_owned()];
+    expected.sort();
+    assert_eq!(sources, expected, "every member's script is there");
+
+    wear(&mut a, item.id).await;
+    hear(&mut a, "first worn wearer").await;
+    hear(&mut a, "second worn wearer").await;
+
+    // Only the second script handles touch: the touch names its member.
+    let seq = b.send(C::ObjectTouch(v1::ObjectTouch { member: 1, object_id: item.id })).await;
+    b.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+    hear(&mut a, "second touched by friend").await;
+
+    // Both scripts, and the key of the second, come back after a restart.
+    let token = a.welcome.session_token.clone();
+    server.shutdown().await.unwrap();
+    let server = world.start().await;
+    let mut a = join_with(&server, tv_proto::Encoding::Json, with_token("wearer", &token)).await;
+    let mut sources = vec![
+        get_member_script(&mut a, item.id, 0).await.unwrap(),
+        get_member_script(&mut a, item.id, 1).await.unwrap(),
+    ];
+    sources.sort();
+    assert_eq!(sources, expected, "both scripts survive a restart");
+    wear(&mut a, item.id).await;
+    hear(&mut a, "first worn wearer").await;
+    hear(&mut a, "second worn wearer").await;
+    server.shutdown().await.unwrap();
 }

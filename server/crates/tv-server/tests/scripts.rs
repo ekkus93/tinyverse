@@ -91,7 +91,7 @@ async fn get_script(s: &mut Session, id: u64) -> v1::ScriptInfo {
 
 /// Touches an object: `Ok` on Ack, the Error otherwise.
 async fn touch(s: &mut Session, id: u64) -> Result<(), v1::Error> {
-    let seq = s.send(C::ObjectTouch(v1::ObjectTouch { object_id: id })).await;
+    let seq = s.send(C::ObjectTouch(v1::ObjectTouch { member: 0, object_id: id })).await;
     let msg = s
         .recv_where("Ack or Error", |m| {
             m.reply_to == seq && matches!(m.body, Some(S::Ack(_) | S::Error(_)))
@@ -643,7 +643,8 @@ async fn touch_and_scripts_have_their_own_rate_limits() {
     let id = create(&mut a, named("button", 1.0, 1.0, 0.0)).await;
     set_script(&mut a, id, TOUCHABLE).await;
 
-    let limited = burst(&mut a, C::ObjectTouch(v1::ObjectTouch { object_id: id }), 14).await;
+    let limited =
+        burst(&mut a, C::ObjectTouch(v1::ObjectTouch { member: 0, object_id: id }), 14).await;
     assert!(
         !limited.is_empty() && limited.iter().all(|m| m.contains("ObjectTouch")),
         "{limited:?}"

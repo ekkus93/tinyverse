@@ -195,7 +195,21 @@ ALTER TABLE inventory_items ADD COLUMN run_while_worn INTEGER NOT NULL DEFAULT 1
     CHECK (run_while_worn IN (0, 1));
 ";
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9];
+/// Version 10: the scripts of an item's members (SPEC 19.6.1). Each scripted
+/// member other than the first keeps its script under a key of its own,
+/// allocated from the id counter; the first member's script stays under the
+/// item's id, as before. `item_script_keys` says which key belongs to which
+/// member of which item. Deleting an item deletes its keys.
+const V10: &str = "
+CREATE TABLE item_script_keys (
+    key    INTEGER PRIMARY KEY NOT NULL CHECK (key > 0),
+    item   INTEGER NOT NULL REFERENCES inventory_items (id) ON DELETE CASCADE,
+    member INTEGER NOT NULL CHECK (member >= 0),
+    UNIQUE (item, member)
+) STRICT;
+";
+
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

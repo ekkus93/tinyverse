@@ -176,6 +176,9 @@ mod tests {
     fn inventory_items_are_saved_and_deleted() {
         let mut d = Dirty::new(1);
         let item = |id| InventoryItem {
+            script_keys: Vec::new(),
+            scripted_members: Vec::new(),
+            touchable_members: Vec::new(),
             id,
             owner: UserId("u".into()),
             creator: UserId("u".into()),
@@ -213,6 +216,9 @@ mod tests {
         // recipient that it is updated, but the item still exists.
         let mut d = Dirty::new(1);
         let moved = InventoryItem {
+            script_keys: Vec::new(),
+            scripted_members: Vec::new(),
+            touchable_members: Vec::new(),
             id: 4,
             owner: UserId("recipient".into()),
             creator: UserId("maker".into()),

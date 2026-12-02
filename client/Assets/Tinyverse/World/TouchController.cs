@@ -42,10 +42,10 @@ namespace Tinyverse.World
         public event Action<ulong> SitRequested;
 
         /// <summary>
-        /// A left click on a worn item (see <see cref="WornResolver"/>): the item's id, a plain number as for objects.
-        /// Raised once per click.
+        /// A left click on a worn item (see <see cref="WornResolver"/>): the item's id, and the member clicked (SPEC
+        /// 19.6.1). Raised once per click.
         /// </summary>
-        public event Action<ulong> WornTouched;
+        public event Action<ulong, uint> WornTouched;
 
         /// <summary>The highlighted prim changed; null when none is.</summary>
         public event Action<ulong?> HoverChanged;
@@ -95,10 +95,13 @@ namespace Tinyverse.World
         /// Says whether a collider belongs to a touchable worn item: its item id and the position of the wearer, which
         /// is what the server measures a touch from. Null means no worn items can be picked.
         /// </summary>
-        public delegate bool WornResolverFunc(Collider collider, out ulong itemId, out Vector3 wearerPosition);
+        public delegate bool WornResolverFunc(Collider collider, out ulong itemId, out Vector3 wearerPosition, out uint member);
 
         /// <summary>See <see cref="WornResolverFunc"/>.</summary>
         public WornResolverFunc WornResolver { get; set; }
+
+        /// <summary>The member of the worn item the last pick found (see <see cref="WornTouched"/>).</summary>
+        uint wornMember;
 
         /// <summary>The input polled each frame. Setting it does not dispose the previous one.</summary>
         public ITouchInput Input
@@ -227,7 +230,7 @@ namespace Tinyverse.World
             if (!click) return;
             if (worn.HasValue)
             {
-                WornTouched?.Invoke(worn.Value);
+                WornTouched?.Invoke(worn.Value, wornMember);
                 return;
             }
             if (!target.HasValue) return;
@@ -259,9 +262,13 @@ namespace Tinyverse.World
                 var c = hitBuffer[i].collider;
                 if (registry.TryGetId(c, out var id))
                     return registry.TryGet(id, out var d) && CanClick(d) ? id : (ulong?)null;
-                if (WornResolver != null && WornResolver(c, out var itemId, out var wearer))
+                if (WornResolver != null && WornResolver(c, out var itemId, out var wearer, out var member))
                 {
-                    if (WornReach(wearer)) worn = itemId;
+                    if (WornReach(wearer))
+                    {
+                        worn = itemId;
+                        wornMember = member;
+                    }
                     return null;
                 }
                 if (IsBlockingCollider(c)) return null;

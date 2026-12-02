@@ -85,8 +85,12 @@ fn taking_a_scripted_object_moves_its_script_into_the_item() {
     let events = w.apply(b, Command::InventoryTake { object_id: x }, T0).unwrap();
     let item = item_of(&events);
     assert!(item.scripted && item.run_while_worn && !item.touchable);
-    assert_eq!(item.objects[0].name, "lamp", "the scripted member comes first");
-    assert_eq!(copied(&events), Some((y, item.id, true)));
+    assert_eq!(item.objects[1].name, "lamp", "members keep their order in the item");
+    assert_eq!(item.scripted_members, vec![1], "only the lamp has a script");
+    // The first member's script is kept under the item's id; the lamp's under a key of its own (SPEC 19.6.1).
+    let key = item.script_keys[0].1;
+    assert_ne!(key, item.id);
+    assert_eq!(copied(&events), Some((y, key, true)));
     let copy_at = position_of(&events, |k| matches!(k, EventKind::ScriptCopied { .. }));
     let deleted_at = position_of(&events, |k| matches!(k, EventKind::ObjectDeleted { .. }));
     assert!(copy_at < deleted_at, "the script moves before its object goes");
@@ -209,7 +213,7 @@ fn run_while_worn_needs_modify_unless_creator() {
         Err(WorldError::PermissionDenied(_))
     ));
     assert!(matches!(
-        w.apply(b, Command::InventoryScriptGet { item_id: theirs }, T0),
+        w.apply(b, Command::InventoryScriptGet { member: 0, item_id: theirs }, T0),
         Err(WorldError::PermissionDenied(_))
     ));
 }
@@ -347,7 +351,7 @@ fn a_touchable_worn_item_is_touched_within_range_of_the_wearer() {
     let v = join(&mut w, "v", Role::Visitor);
     let (item, _) = scripted_item(&mut w, b);
     wear(&mut w, b, item).unwrap();
-    let touch = || Command::ObjectTouch { id: item };
+    let touch = || Command::ObjectTouch { member: 0, id: item };
     assert!(matches!(w.apply(v, touch(), T0), Err(WorldError::InvalidArgument(_))));
     let events = w.set_script_flags(item, true, true).unwrap();
     assert!(w.inventory_item(item).unwrap().touchable);
@@ -372,7 +376,7 @@ fn touchable_is_only_kept_while_the_script_runs() {
     w.set_script_flags(item, true, true).unwrap();
     assert!(!w.inventory_item(item).unwrap().touchable, "not worn");
     assert!(matches!(
-        w.apply(b, Command::ObjectTouch { id: item }, T0),
+        w.apply(b, Command::ObjectTouch { member: 0, id: item }, T0),
         Err(WorldError::NotFound(_))
     ));
 }
@@ -425,18 +429,22 @@ fn item_scripts_are_read_and_set_through_the_host() {
     let mut w = world();
     let b = join(&mut w, "b", Role::Builder);
     let (item, _) = scripted_item(&mut w, b);
-    let events = w.apply(b, Command::InventoryScriptGet { item_id: item }, T0).unwrap();
+    let events = w.apply(b, Command::InventoryScriptGet { member: 0, item_id: item }, T0).unwrap();
     assert_eq!(
         events,
-        vec![Event::new(Audience::Host, EventKind::ItemScriptRequested { item, by: b })]
+        vec![Event::new(Audience::Host, EventKind::ItemScriptRequested { member: 0, item, by: b })]
     );
-    let set = |source: &str| Command::InventoryScriptSet { item_id: item, source: source.into() };
+    let set = |source: &str| Command::InventoryScriptSet {
+        member: 0,
+        item_id: item,
+        source: source.into(),
+    };
     let events = w.apply(b, set("x = 1"), T0).unwrap();
     assert_eq!(
         events,
         vec![Event::new(
             Audience::Host,
-            EventKind::ItemScriptSubmitted { item, by: b, source: "x = 1".into() }
+            EventKind::ItemScriptSubmitted { member: 0, item, by: b, source: "x = 1".into() }
         )]
     );
     let long = "x".repeat(w.config().limits.max_script_bytes + 1);
@@ -448,7 +456,7 @@ fn item_scripts_are_read_and_set_through_the_host() {
     }
     let other = join(&mut w, "c", Role::Owner);
     assert!(matches!(
-        w.apply(other, Command::InventoryScriptGet { item_id: item }, T0),
+        w.apply(other, Command::InventoryScriptGet { member: 0, item_id: item }, T0),
         Err(WorldError::NotFound(_))
     ));
 }
@@ -459,7 +467,7 @@ fn item_scripts_cannot_be_set_with_scripting_off() {
     let b = join(&mut w, "b", Role::Builder);
     let x = create(&mut w, b, spec_at(Vec3::ZERO));
     let item = item_of(&w.apply(b, Command::InventoryTake { object_id: x }, T0).unwrap()).id;
-    let set = Command::InventoryScriptSet { item_id: item, source: "x = 1".into() };
+    let set = Command::InventoryScriptSet { member: 0, item_id: item, source: "x = 1".into() };
     assert!(matches!(w.apply(b, set, T0), Err(WorldError::ScriptsDisabled)));
 }
 

@@ -169,12 +169,16 @@ pub enum EventKind {
     /// Host: `by` may read the script of the item `item`; send it to them.
     ItemScriptRequested {
         item: EntityId,
+        /// The member whose script is read (SPEC 19.6.1).
+        member: u32,
         by: EntityId,
     },
     /// Host: `by` may set the script of the item `item`, which is not worn,
     /// to `source` (empty removes it); store it and answer them.
     ItemScriptSubmitted {
         item: EntityId,
+        /// The member whose script is set (SPEC 19.6.1).
+        member: u32,
         by: EntityId,
         source: String,
     },

@@ -661,6 +661,7 @@ async fn connect_raw_prints_json() {
 
 fn info(id: u64, source: &str, state: ScriptState, error: &str, line: u32) -> S {
     S::ScriptInfo(ScriptInfo {
+        member: 0,
         object_id: id,
         source: source.into(),
         state: state as i32,
@@ -687,7 +688,7 @@ async fn touch_sends_object_touch_and_prints_the_ack() {
         let mut c = server.accept().await;
         c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
         let m = c.next().await;
-        assert_eq!(m.body, Some(C::ObjectTouch(ObjectTouch { object_id: 12 })));
+        assert_eq!(m.body, Some(C::ObjectTouch(ObjectTouch { member: 0, object_id: 12 })));
         c.send(m.seq, S::Ack(Ack {})).await;
         c.expect_close().await;
         // A second run: too far away.
@@ -891,7 +892,7 @@ async fn connect_has_text_touch_and_script_commands() {
         [
             text("Hello  there"),
             text(""),
-            C::ObjectTouch(ObjectTouch { object_id: 9 }),
+            C::ObjectTouch(ObjectTouch { member: 0, object_id: 9 }),
             C::ScriptGet(ScriptGet { object_id: 9 }),
             set("function on_touch(who) end\n"),
             set(""),

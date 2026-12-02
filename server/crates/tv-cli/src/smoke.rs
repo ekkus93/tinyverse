@@ -1272,7 +1272,7 @@ impl Ctx<'_> {
         let id = obj.id;
         let name = obj.spec.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let b_name = format!("smoke-b-{}", self.tag);
-        let body = CBody::ObjectTouch(ObjectTouch { object_id: id });
+        let body = CBody::ObjectTouch(ObjectTouch { member: 0, object_id: id });
         let m = req(self.b()?, "B", "ObjectTouch", body, t).await?;
         if !matches!(m.body, Some(SBody::Ack(_))) {
             return Err(fail(format!("B's reply is {}, expected Ack", body_name(&m.body))));
@@ -1370,7 +1370,7 @@ impl Ctx<'_> {
             o.scripted && !o.touchable
         })
         .await?;
-        let body = CBody::ObjectTouch(ObjectTouch { object_id: id });
+        let body = CBody::ObjectTouch(ObjectTouch { member: 0, object_id: id });
         let refusal = match self.b()?.request(body, t).await {
             Err(ClientError::Server { code, message })
                 if code == ErrorCode::InvalidArgument as i32 =>

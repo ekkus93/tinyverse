@@ -1002,6 +1002,7 @@ async fn a_drop_during_a_wait_is_reported() {
 
 fn script_info(id: u64, source: &str, state: ScriptState, error: &str, line: u32) -> S {
     S::ScriptInfo(ScriptInfo {
+        member: 0,
         object_id: id,
         source: source.into(),
         state: state as i32,
@@ -1199,7 +1200,10 @@ async fn touch_object_reports_what_the_script_did() {
     let (_world, mut conn, mut c) = connected().await;
     let call = c.start_call("touch_object", json!({"id": 8})).await;
     let msg = conn.recv().await;
-    assert_eq!(msg.body, Some(C::ObjectTouch(tv_proto::v1::ObjectTouch { object_id: 8 })));
+    assert_eq!(
+        msg.body,
+        Some(C::ObjectTouch(tv_proto::v1::ObjectTouch { member: 0, object_id: 8 }))
+    );
     conn.send(msg.seq, S::Ack(tv_proto::v1::Ack {}));
     let o = crate_with("hi Scout", true, true);
     conn.send(0, S::ObjectUpdated(ObjectUpdated { object: Some(o), by_avatar_id: 0 }));

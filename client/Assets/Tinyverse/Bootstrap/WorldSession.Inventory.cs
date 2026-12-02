@@ -64,12 +64,12 @@ namespace Tinyverse.Bootstrap
             inventory.FlagsRequested += (id, copy, transfer, modify) =>
                 Request(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = id, Copy = copy, Transfer = transfer, Modify = modify } }, _ => RequestInventory());
             inventory.TakeRequested += () => build?.TakeSelection();
-            inventory.ScriptRequested += id =>
-                Request(new P.ClientMessage { InventoryScriptGet = new P.InventoryScriptGet { ItemId = id } },
-                    r => { if (r.InventoryScript != null) inventory.SetScriptSource(id, r.InventoryScript.Source); },
+            inventory.ScriptRequested += (id, member) =>
+                Request(new P.ClientMessage { InventoryScriptGet = new P.InventoryScriptGet { ItemId = id, Member = member } },
+                    r => { if (r.InventoryScript != null) inventory.SetScriptSource(id, member, r.InventoryScript.Source); },
                     text => { inventory.CancelScript(); Toast(text, ToastKind.Error); });
-            inventory.ScriptSaveRequested += (id, source) =>
-                Request(new P.ClientMessage { InventoryScriptSet = new P.InventoryScriptSet { ItemId = id, Source = source ?? "" } },
+            inventory.ScriptSaveRequested += (id, member, source) =>
+                Request(new P.ClientMessage { InventoryScriptSet = new P.InventoryScriptSet { ItemId = id, Member = member, Source = source ?? "" } },
                     _ => { inventory.ScriptSaved(id); RequestInventory(); },
                     text => { inventory.ScriptFailed(id, text); Toast(text, ToastKind.Error); });
             inventory.RunWhileWornRequested += (id, on) =>
@@ -141,6 +141,8 @@ namespace Tinyverse.Bootstrap
             info.HasScript = i.HasScript;
             info.RunWhileWorn = i.RunWhileWorn;
             info.Touchable = i.Touchable;
+            info.ScriptedMembers = i.ScriptedMembers.ToArray();
+            info.TouchableMembers = i.TouchableMembers.ToArray();
             info.BottomOffset = BottomOffsetOf(i.Objects);
             return info;
         }

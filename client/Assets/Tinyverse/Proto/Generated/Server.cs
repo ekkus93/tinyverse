@@ -90,17 +90,17 @@ namespace Tinyverse.Proto {
             "RXJyb3ISJQoEY29kZRgBIAEoDjIXLnRpbnl2ZXJzZS52MS5FcnJvckNvZGUS",
             "DwoHbWVzc2FnZRgCIAEoCSIYCgZLaWNrZWQSDgoGcmVhc29uGAEgASgJIjYK",
             "BFBvbmcSFgoOY2xpZW50X3RpbWVfbXMYASABKAMSFgoOc2VydmVyX3RpbWVf",
-            "bXMYAiABKAMiBQoDQWNrInwKClNjcmlwdEluZm8SEQoJb2JqZWN0X2lkGAEg",
-            "ASgEEg4KBnNvdXJjZRgCIAEoCRIoCgVzdGF0ZRgDIAEoDjIZLnRpbnl2ZXJz",
-            "ZS52MS5TY3JpcHRTdGF0ZRINCgVlcnJvchgEIAEoCRISCgplcnJvcl9saW5l",
-            "GAUgASgNIjsKDUludmVudG9yeUxpc3QSKgoFaXRlbXMYASADKAsyGy50aW55",
-            "dmVyc2UudjEuSW52ZW50b3J5SXRlbSI9ChBJbnZlbnRvcnlVcGRhdGVkEikK",
-            "BGl0ZW0YASABKAsyGy50aW55dmVyc2UudjEuSW52ZW50b3J5SXRlbSIjChBJ",
-            "bnZlbnRvcnlSZW1vdmVkEg8KB2l0ZW1faWQYASABKAQiSwoKQXZhdGFyV29y",
-            "bhIRCglhdmF0YXJfaWQYASABKAQSKgoFaXRlbXMYAiADKAsyGy50aW55dmVy",
-            "c2UudjEuSW52ZW50b3J5SXRlbSIyCg9JbnZlbnRvcnlTY3JpcHQSDwoHaXRl",
-            "bV9pZBgBIAEoBBIOCgZzb3VyY2UYAiABKAlCEqoCD1Rpbnl2ZXJzZS5Qcm90",
-            "b2IGcHJvdG8z"));
+            "bXMYAiABKAMiBQoDQWNrIowBCgpTY3JpcHRJbmZvEhEKCW9iamVjdF9pZBgB",
+            "IAEoBBIOCgZzb3VyY2UYAiABKAkSKAoFc3RhdGUYAyABKA4yGS50aW55dmVy",
+            "c2UudjEuU2NyaXB0U3RhdGUSDQoFZXJyb3IYBCABKAkSEgoKZXJyb3JfbGlu",
+            "ZRgFIAEoDRIOCgZtZW1iZXIYBiABKA0iOwoNSW52ZW50b3J5TGlzdBIqCgVp",
+            "dGVtcxgBIAMoCzIbLnRpbnl2ZXJzZS52MS5JbnZlbnRvcnlJdGVtIj0KEElu",
+            "dmVudG9yeVVwZGF0ZWQSKQoEaXRlbRgBIAEoCzIbLnRpbnl2ZXJzZS52MS5J",
+            "bnZlbnRvcnlJdGVtIiMKEEludmVudG9yeVJlbW92ZWQSDwoHaXRlbV9pZBgB",
+            "IAEoBCJLCgpBdmF0YXJXb3JuEhEKCWF2YXRhcl9pZBgBIAEoBBIqCgVpdGVt",
+            "cxgCIAMoCzIbLnRpbnl2ZXJzZS52MS5JbnZlbnRvcnlJdGVtIkIKD0ludmVu",
+            "dG9yeVNjcmlwdBIPCgdpdGVtX2lkGAEgASgEEg4KBnNvdXJjZRgCIAEoCRIO",
+            "CgZtZW1iZXIYAyABKA1CEqoCD1Rpbnl2ZXJzZS5Qcm90b2IGcHJvdG8z"));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Tinyverse.Proto.CommonReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -123,12 +123,12 @@ namespace Tinyverse.Proto {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Kicked), global::Tinyverse.Proto.Kicked.Parser, new[]{ "Reason" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Pong), global::Tinyverse.Proto.Pong.Parser, new[]{ "ClientTimeMs", "ServerTimeMs" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Ack), global::Tinyverse.Proto.Ack.Parser, null, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ScriptInfo), global::Tinyverse.Proto.ScriptInfo.Parser, new[]{ "ObjectId", "Source", "State", "Error", "ErrorLine" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ScriptInfo), global::Tinyverse.Proto.ScriptInfo.Parser, new[]{ "ObjectId", "Source", "State", "Error", "ErrorLine", "Member" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryList), global::Tinyverse.Proto.InventoryList.Parser, new[]{ "Items" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryUpdated), global::Tinyverse.Proto.InventoryUpdated.Parser, new[]{ "Item" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryRemoved), global::Tinyverse.Proto.InventoryRemoved.Parser, new[]{ "ItemId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AvatarWorn), global::Tinyverse.Proto.AvatarWorn.Parser, new[]{ "AvatarId", "Items" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryScript), global::Tinyverse.Proto.InventoryScript.Parser, new[]{ "ItemId", "Source" }, null, null, null, null)
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.InventoryScript), global::Tinyverse.Proto.InventoryScript.Parser, new[]{ "ItemId", "Source", "Member" }, null, null, null, null)
           }));
     }
     #endregion
@@ -6609,6 +6609,7 @@ namespace Tinyverse.Proto {
       state_ = other.state_;
       error_ = other.error_;
       errorLine_ = other.errorLine_;
+      member_ = other.member_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -6688,6 +6689,22 @@ namespace Tinyverse.Proto {
       }
     }
 
+    /// <summary>Field number for the "member" field.</summary>
+    public const int MemberFieldNumber = 6;
+    private uint member_;
+    /// <summary>
+    /// For a worn item with several scripts (SPEC 19.6.1): the index of the member
+    /// whose script this is. 0 for an object.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Member {
+      get { return member_; }
+      set {
+        member_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -6708,6 +6725,7 @@ namespace Tinyverse.Proto {
       if (State != other.State) return false;
       if (Error != other.Error) return false;
       if (ErrorLine != other.ErrorLine) return false;
+      if (Member != other.Member) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -6720,6 +6738,7 @@ namespace Tinyverse.Proto {
       if (State != global::Tinyverse.Proto.ScriptState.Unspecified) hash ^= State.GetHashCode();
       if (Error.Length != 0) hash ^= Error.GetHashCode();
       if (ErrorLine != 0) hash ^= ErrorLine.GetHashCode();
+      if (Member != 0) hash ^= Member.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -6758,6 +6777,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(40);
         output.WriteUInt32(ErrorLine);
       }
+      if (Member != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(Member);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -6788,6 +6811,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(40);
         output.WriteUInt32(ErrorLine);
       }
+      if (Member != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(Member);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -6812,6 +6839,9 @@ namespace Tinyverse.Proto {
       }
       if (ErrorLine != 0) {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(ErrorLine);
+      }
+      if (Member != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Member);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -6839,6 +6869,9 @@ namespace Tinyverse.Proto {
       }
       if (other.ErrorLine != 0) {
         ErrorLine = other.ErrorLine;
+      }
+      if (other.Member != 0) {
+        Member = other.Member;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -6875,6 +6908,10 @@ namespace Tinyverse.Proto {
             ErrorLine = input.ReadUInt32();
             break;
           }
+          case 48: {
+            Member = input.ReadUInt32();
+            break;
+          }
         }
       }
     #endif
@@ -6908,6 +6945,10 @@ namespace Tinyverse.Proto {
           }
           case 40: {
             ErrorLine = input.ReadUInt32();
+            break;
+          }
+          case 48: {
+            Member = input.ReadUInt32();
             break;
           }
         }
@@ -7756,6 +7797,7 @@ namespace Tinyverse.Proto {
     public InventoryScript(InventoryScript other) : this() {
       itemId_ = other.itemId_;
       source_ = other.source_;
+      member_ = other.member_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -7792,6 +7834,21 @@ namespace Tinyverse.Proto {
       }
     }
 
+    /// <summary>Field number for the "member" field.</summary>
+    public const int MemberFieldNumber = 3;
+    private uint member_;
+    /// <summary>
+    /// The member the script belongs to (SPEC 19.6.1).
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Member {
+      get { return member_; }
+      set {
+        member_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -7809,6 +7866,7 @@ namespace Tinyverse.Proto {
       }
       if (ItemId != other.ItemId) return false;
       if (Source != other.Source) return false;
+      if (Member != other.Member) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -7818,6 +7876,7 @@ namespace Tinyverse.Proto {
       int hash = 1;
       if (ItemId != 0UL) hash ^= ItemId.GetHashCode();
       if (Source.Length != 0) hash ^= Source.GetHashCode();
+      if (Member != 0) hash ^= Member.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -7844,6 +7903,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(18);
         output.WriteString(Source);
       }
+      if (Member != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(Member);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7862,6 +7925,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(18);
         output.WriteString(Source);
       }
+      if (Member != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(Member);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7877,6 +7944,9 @@ namespace Tinyverse.Proto {
       }
       if (Source.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(Source);
+      }
+      if (Member != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Member);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -7895,6 +7965,9 @@ namespace Tinyverse.Proto {
       }
       if (other.Source.Length != 0) {
         Source = other.Source;
+      }
+      if (other.Member != 0) {
+        Member = other.Member;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -7919,6 +7992,10 @@ namespace Tinyverse.Proto {
             Source = input.ReadString();
             break;
           }
+          case 24: {
+            Member = input.ReadUInt32();
+            break;
+          }
         }
       }
     #endif
@@ -7940,6 +8017,10 @@ namespace Tinyverse.Proto {
           }
           case 18: {
             Source = input.ReadString();
+            break;
+          }
+          case 24: {
+            Member = input.ReadUInt32();
             break;
           }
         }

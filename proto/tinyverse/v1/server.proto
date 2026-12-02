@@ -201,6 +201,9 @@ message ScriptInfo {
   string error = 4;
   // The line of the source the error points at, or 0 if unknown.
   uint32 error_line = 5;
+  // For a worn item with several scripts (SPEC 19.6.1): the index of the member
+  // whose script this is. 0 for an object.
+  uint32 member = 6;
 }
 
 // All items of the receiving user, in reply to InventoryRequest.
@@ -237,4 +240,6 @@ message InventoryScript {
   uint64 item_id = 1;
   // Empty when the item has no script.
   string source = 2;
+  // The member the script belongs to (SPEC 19.6.1).
+  uint32 member = 3;
 }

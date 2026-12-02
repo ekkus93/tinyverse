@@ -390,10 +390,14 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
             point: attach_point_from(x.point, "inventory_wear.point")?,
         },
         C::InventoryTakeOff(x) => Command::InventoryTakeOff { item_id: x.item_id },
-        C::InventoryScriptGet(x) => Command::InventoryScriptGet { item_id: x.item_id },
-        C::InventoryScriptSet(x) => {
-            Command::InventoryScriptSet { item_id: x.item_id, source: x.source.clone() }
+        C::InventoryScriptGet(x) => {
+            Command::InventoryScriptGet { item_id: x.item_id, member: x.member }
         }
+        C::InventoryScriptSet(x) => Command::InventoryScriptSet {
+            item_id: x.item_id,
+            member: x.member,
+            source: x.source.clone(),
+        },
         C::InventoryRunWhileWornSet(x) => Command::InventoryRunWhileWornSet {
             item_id: x.item_id,
             run_while_worn: x.run_while_worn,
@@ -406,7 +410,7 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
             scale: x.scale.as_ref().map_or(w::Vec3::ONE, vec3_from),
         },
         C::Observe(o) => Command::Observe { radius: o.radius },
-        C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id },
+        C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id, member: t.member },
         C::Sit(s) => Command::Sit { id: s.object_id },
         C::Stand(_) => Command::Stand,
         C::ScriptGet(g) => Command::ScriptGet { id: g.object_id },
@@ -579,6 +583,8 @@ pub fn object_to(o: &w::Object) -> v1::ObjectInfo {
 
 pub fn item_to(i: &w::InventoryItem) -> v1::InventoryItem {
     v1::InventoryItem {
+        scripted_members: i.scripted_members.clone(),
+        touchable_members: i.touchable_members.clone(),
         id: i.id,
         owner_id: i.owner.0.clone(),
         creator_id: i.creator.0.clone(),
@@ -778,6 +784,7 @@ pub fn script_info(
         }
     };
     v1::ScriptInfo {
+        member: 0,
         object_id: object,
         source: source.to_owned(),
         state: state as i32,
@@ -1246,13 +1253,14 @@ mod tests {
             assert_eq!(message_type(&body), Some(want));
         }
         assert_eq!(
-            command_from(&C::InventoryScriptGet(v1::InventoryScriptGet { item_id: 8 })).unwrap(),
-            Command::InventoryScriptGet { item_id: 8 }
+            command_from(&C::InventoryScriptGet(v1::InventoryScriptGet { member: 0, item_id: 8 }))
+                .unwrap(),
+            Command::InventoryScriptGet { item_id: 8, member: 0 }
         );
-        let set = v1::InventoryScriptSet { item_id: 8, source: "x = 1".into() };
+        let set = v1::InventoryScriptSet { member: 0, item_id: 8, source: "x = 1".into() };
         assert_eq!(
             command_from(&C::InventoryScriptSet(set)).unwrap(),
-            Command::InventoryScriptSet { item_id: 8, source: "x = 1".into() }
+            Command::InventoryScriptSet { item_id: 8, member: 0, source: "x = 1".into() }
         );
         let run = v1::InventoryRunWhileWornSet { item_id: 8, run_while_worn: false };
         assert_eq!(
@@ -1261,6 +1269,9 @@ mod tests {
         );
 
         let item = w::InventoryItem {
+            script_keys: Vec::new(),
+            scripted_members: Vec::new(),
+            touchable_members: Vec::new(),
             id: 8,
             owner: "o".into(),
             creator: "c".into(),
@@ -1643,8 +1654,8 @@ mod tests {
             EventKind::AvatarSat { seat: 2, by: Box::new(a.clone()) },
             EventKind::AvatarStood { seat: 2, by: Box::new(a.clone()) },
             EventKind::ScriptCopied { from: 2, to: 3, moved: true },
-            EventKind::ItemScriptRequested { item: 2, by: 1 },
-            EventKind::ItemScriptSubmitted { item: 2, by: 1, source: String::new() },
+            EventKind::ItemScriptRequested { item: 2, member: 0, by: 1 },
+            EventKind::ItemScriptSubmitted { item: 2, member: 0, by: 1, source: String::new() },
             EventKind::WornScriptStarted { item: 2, wearer: Box::new(a.clone()) },
             EventKind::WornScriptStopped { item: 2, wearer: Box::new(a.clone()) },
         ] {

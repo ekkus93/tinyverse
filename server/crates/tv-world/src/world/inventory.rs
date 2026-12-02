@@ -249,15 +249,7 @@ impl World {
         for member in &members {
             may_take(&taker, &self.objects[member])?;
         }
-        let scripted: Vec<EntityId> =
-            members.iter().copied().filter(|member| self.objects[member].scripted).collect();
-        if scripted.len() > 1 {
-            return Err(WorldError::InvalidArgument(
-                "an item holds at most one script: remove the others first".to_owned(),
-            ));
-        }
-        let scripted = scripted.first().copied();
-        let limits = &self.config.limits;
+        let limits = self.config.limits.clone();
         if members.len() > limits.max_item_objects {
             return Err(WorldError::LimitExceeded(format!(
                 "an item holds at most {} objects",
@@ -280,26 +272,37 @@ impl World {
         };
         let centroid = members.iter().map(|m| self.objects[m].spec.position).sum::<Vec3>()
             / members.len() as f32;
-        // The script belongs to the item's first spec.
-        let mut ordered = members.clone();
-        if let Some(scripted) = scripted {
-            ordered.retain(|m| *m != scripted);
-            ordered.insert(0, scripted);
-        }
-        let objects = ordered
+        // Each member keeps its place in the group; its script, if any, is kept
+        // with it (SPEC 19.6.1).
+        let objects: Vec<ObjectSpec> = members
             .iter()
             .map(|m| {
                 let spec = &self.objects[m].spec;
                 ObjectSpec { position: spec.position - centroid, link_group: 0, ..spec.clone() }
             })
             .collect();
+        let scripted_members: Vec<u32> = members
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| self.objects[m].scripted)
+            .map(|(i, _)| i as u32)
+            .collect();
 
         let id = self.allocate_id();
         let mut events = Vec::new();
-        if let Some(scripted) = scripted {
+        // Member 0 keeps the item's id as the key of its script; the others get keys of their own.
+        let mut script_keys = Vec::new();
+        for &index in &scripted_members {
+            let key = if index == 0 {
+                id
+            } else {
+                let key = self.allocate_id();
+                script_keys.push((index, key));
+                key
+            };
             events.push(Event::new(
                 Audience::Host,
-                EventKind::ScriptCopied { from: scripted, to: id, moved: true },
+                EventKind::ScriptCopied { from: members[index as usize], to: key, moved: true },
             ));
         }
         for member in members {
@@ -324,8 +327,11 @@ impl World {
             fit_rotation: Quat::IDENTITY,
             fit_scale: Vec3::ONE,
             run_while_worn: true,
-            scripted: scripted.is_some(),
+            scripted: !scripted_members.is_empty(),
             touchable: false,
+            script_keys,
+            scripted_members,
+            touchable_members: Vec::new(),
         };
         self.inventories.insert(id, item.clone());
         events.push(super::ack(actor));
@@ -349,7 +355,8 @@ impl World {
             .inventories
             .get(&item_id)
             .filter(|item| item.owner == user)
-            .ok_or_else(|| no_item(item_id))?;
+            .ok_or_else(|| no_item(item_id))?
+            .clone();
         // The flags bind everyone but the creator (SPEC 19.4).
         let bound = item.creator != user;
         // Without modify, the placed objects stay the creator's, and locked so that
@@ -366,9 +373,10 @@ impl World {
                 "the world already holds {max} objects"
             )));
         }
-        let scripted = item.scripted;
+        // Each scripted member gives its object a script (SPEC 19.6.1).
+        let scripts = script_keys_of(&item);
         let max = self.config.limits.max_scripted_objects;
-        if scripted && self.scripted_count() >= max {
+        if !scripts.is_empty() && self.scripted_count() + scripts.len() > max {
             return Err(WorldError::LimitExceeded(format!(
                 "the world already holds {max} scripted objects"
             )));
@@ -385,24 +393,25 @@ impl World {
         }
         let group = if specs.len() > 1 { self.allocate_id() } else { 0 };
         let mut events = Vec::new();
-        let mut first = None;
-        for spec in specs {
+        let mut placed = Vec::with_capacity(specs.len());
+        for (index, spec) in specs.into_iter().enumerate() {
             let id = self.allocate_id();
+            let scripted = item.scripted_members.contains(&(index as u32));
             let mut object =
                 Object::new(id, owner.clone(), ObjectSpec { link_group: group, ..spec });
-            if first.is_none() {
-                first = Some(id);
-                // The host compiles it and reports whether it reacts to touch.
-                object.scripted = scripted;
-            }
+            // The host compiles the script and reports whether it reacts to touch.
+            object.scripted = scripted;
+            placed.push((index as u32, id));
             self.objects.insert(id, object.clone());
             events.push(Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor }));
         }
-        if let (true, Some(first)) = (scripted, first) {
-            events.push(Event::new(
-                Audience::Host,
-                EventKind::ScriptCopied { from: item_id, to: first, moved: moves },
-            ));
+        for (member, key) in scripts {
+            if let Some(&(_, to)) = placed.iter().find(|(index, _)| *index == member) {
+                events.push(Event::new(
+                    Audience::Host,
+                    EventKind::ScriptCopied { from: key, to, moved: moves },
+                ));
+            }
         }
         if moves {
             self.inventories.remove(&item_id);
@@ -504,15 +513,27 @@ impl World {
                 fit_scale: Vec3::ONE,
                 ..item.clone()
             };
+            let sources = script_keys_of(item);
             let id = self.allocate_id();
-            let copy = InventoryItem { id, touchable: false, ..copy };
-            self.inventories.insert(id, copy.clone());
-            if copy.scripted {
+            // The copy's scripts are copies: its first member keeps the copy's id, the others get keys of their own.
+            let mut copy = InventoryItem {
+                id,
+                touchable: false,
+                touchable_members: Vec::new(),
+                script_keys: Vec::new(),
+                ..copy
+            };
+            for (member, from) in sources {
+                let to = if member == 0 { id } else { self.allocate_id() };
+                if member != 0 {
+                    copy.script_keys.push((member, to));
+                }
                 events.push(Event::new(
                     Audience::Host,
-                    EventKind::ScriptCopied { from: item_id, to: id, moved: false },
+                    EventKind::ScriptCopied { from, to, moved: false },
                 ));
             }
+            self.inventories.insert(id, copy.clone());
             copy
         };
         events.push(Event::new(Audience::Only(avatar_id), EventKind::InventoryUpdated(given)));
@@ -570,4 +591,17 @@ impl World {
         }
         Ok(events)
     }
+}
+
+/// The scripts of an item (SPEC 19.6.1): each scripted member's index and the key its script is kept under.
+pub(super) fn script_keys_of(item: &InventoryItem) -> Vec<(u32, EntityId)> {
+    item.scripted_members
+        .iter()
+        .filter_map(|&member| {
+            if member == 0 {
+                return Some((member, item.id));
+            }
+            item.script_keys.iter().find(|(m, _)| *m == member).map(|&(m, key)| (m, key))
+        })
+        .collect()
 }
