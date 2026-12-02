@@ -412,6 +412,11 @@ make this safe:
 - Voice chat with distance attenuation.
 - Sitting, gestures, and importing custom avatar models.
 - Imported meshes (glTF) and textures, with an asset store on the host.
+- Image mapping on built objects: a picture on an object's faces, taken from
+  an image in the host's asset store. This needs a protocol field that names
+  the image, UV coordinates for the built shapes (box, sphere, cylinder, cone,
+  wedge, plane), and client support. Until then an object has only a colour
+  and one of five material presets (section 5), and no texture.
 - Terrain: height and slopes, with walking avatars following them (world
   templates are done, on a flat ground, section 5.1).
 - Joining over the internet without port forwarding (approach undecided).

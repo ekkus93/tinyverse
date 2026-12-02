@@ -216,6 +216,7 @@ Everything else depends on this. Do not parallelise.
 - [x] Scripting: Lua scripts on objects (SPEC 14), built as milestone M5 below. Mini-games need more (scripts creating objects, moving avatars) and stay in the backlog
 - [ ] Voice chat
 - [ ] glTF import and textures
+- [ ] Image mapping on built objects: a picture on an object's faces, from an image in the host's asset store (SPEC 12). Needs a protocol field for the image, the asset store, UV mapping for the built shapes and client support. Today an object has only a colour and a material preset
 - [x] World templates: `empty`, `room`, `house`, `town`, `island`, `teaparty` (the last built by an AI through `tv-mcp` and exported) (`init --template`, Host screen), with ground presets (SPEC 5.1)
 - [ ] Terrain: height and slopes that walking avatars follow
 - [ ] Internet play without port forwarding (on hold: local network only for now)
