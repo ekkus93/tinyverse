@@ -8,6 +8,8 @@ Shader "Tinyverse/World/Prim"
     Properties
     {
         _PrimColor("Colour", Color) = (1, 1, 1, 1)
+        _MainTex("Image", 2D) = "white" {}
+        [HideInInspector] _UseTex("Use image", Float) = 0
         [HideInInspector] _Highlight("Highlight", Float) = 0
         _Smoothness("Smoothness", Range(0, 1)) = 0.2
         _Metallic("Metallic", Range(0, 1)) = 0
@@ -45,7 +47,12 @@ Shader "Tinyverse/World/Prim"
             half4 _HighlightColor;
             half _HighlightFill;
             half _Surface;
+            half _UseTex;
         CBUFFER_END
+
+        // The image of an object (SPEC 21): a texture set per object through its MaterialPropertyBlock.
+        TEXTURE2D(_MainTex);
+        SAMPLER(sampler_MainTex);
 
         UNITY_INSTANCING_BUFFER_START(PrimProps)
             UNITY_DEFINE_INSTANCED_PROP(float4, _PrimColor)
@@ -89,6 +96,7 @@ Shader "Tinyverse/World/Prim"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -98,6 +106,7 @@ Shader "Tinyverse/World/Prim"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 half3 vertexSH : TEXCOORD3;
+                float2 uv : TEXCOORD2;
             #ifdef _ADDITIONAL_LIGHTS_VERTEX
                 half3 vertexLight : TEXCOORD4;
             #endif
@@ -118,6 +127,7 @@ Shader "Tinyverse/World/Prim"
                 output.positionCS = vertexInput.positionCS;
                 output.positionWS = vertexInput.positionWS;
                 output.normalWS = normalWS;
+                output.uv = input.uv;
                 output.vertexSH = SampleSH(normalWS);
             #ifdef _ADDITIONAL_LIGHTS_VERTEX
                 output.vertexLight = VertexLighting(vertexInput.positionWS, normalWS);
@@ -131,6 +141,9 @@ Shader "Tinyverse/World/Prim"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
                 float4 baseColor = UNITY_ACCESS_INSTANCED_PROP(PrimProps, _PrimColor);
+                // The image is multiplied by the colour, so a white colour shows it as it is.
+                if (_UseTex > 0.5)
+                    baseColor *= SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 float highlight = UNITY_ACCESS_INSTANCED_PROP(PrimProps, _Highlight);
 
                 float3 normalWS = NormalizeNormalPerPixel(input.normalWS);

@@ -392,6 +392,7 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
             w.avatar_id,
             w.items.len()
         )),
+        SBody::AssetData(a) => one(format!("asset {}: {} bytes", a.name, a.data.len())),
         SBody::InventoryScript(s) if s.source.is_empty() => {
             one(format!("inventory item {}: no script{reply}", s.item_id))
         }

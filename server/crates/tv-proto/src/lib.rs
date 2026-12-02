@@ -174,6 +174,7 @@ mod tests {
 
     fn spec() -> ObjectSpec {
         ObjectSpec {
+            texture: String::new(),
             name: "door".into(),
             shape: Shape::Box as i32,
             position: Some(vec3(0.0, 1.0, 0.0)),

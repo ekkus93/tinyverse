@@ -326,6 +326,7 @@ fn expand(entry: ObjectEntry, out: &mut Vec<ObjectSpec>) -> anyhow::Result<()> {
     }
     let [rx, ry, rz] = entry.rotation.map(f32::to_radians);
     let template = ObjectSpec {
+        texture: String::new(),
         name: entry.name,
         shape: shape(&entry.shape)?,
         position: Vec3::ZERO,

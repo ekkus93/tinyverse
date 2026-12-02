@@ -1,0 +1,238 @@
+//! Images (SPEC 21): the assets a world keeps, the checks an upload must pass, and the reading of an image's size.
+//! The hub keeps every asset in memory, so an `AssetGet` is answered without the store; the store keeps them on disk.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use tv_store::StoredAsset;
+use tv_world::{Role, WorldConfig, asset_name_ok};
+
+use crate::convert::Refusal;
+use tv_proto::v1::ErrorCode;
+
+/// The largest side of an image, in pixels (SPEC 21.1).
+pub const MAX_SIDE: u32 = 1024;
+
+/// A request about an asset, from a session to the hub.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AssetRequest {
+    Put { name: String, data: Vec<u8> },
+    Get { name: String },
+}
+
+/// One asset in memory.
+#[derive(Clone, Debug)]
+pub struct Asset {
+    pub owner: String,
+    pub content_type: &'static str,
+    pub data: Arc<Vec<u8>>,
+}
+
+/// The assets of one world, by name.
+#[derive(Default, Debug)]
+pub struct Assets {
+    items: BTreeMap<String, Asset>,
+}
+
+impl Assets {
+    /// The assets read from the store at start-up.
+    pub fn new(stored: Vec<StoredAsset>) -> Self {
+        let items = stored
+            .into_iter()
+            .filter_map(|a| {
+                let content_type = match a.content_type.as_str() {
+                    "image/png" => "image/png",
+                    "image/jpeg" => "image/jpeg",
+                    _ => return None,
+                };
+                Some((a.name, Asset { owner: a.owner, content_type, data: Arc::new(a.data) }))
+            })
+            .collect();
+        Assets { items }
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Asset> {
+        self.items.get(name)
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Whether `role` may store `data` as `name` for `user` now, and the image's content type if so (SPEC 21.1).
+    pub fn check_put(
+        &self,
+        config: &WorldConfig,
+        role: Role,
+        user: &str,
+        name: &str,
+        data: &[u8],
+    ) -> Result<&'static str, Refusal> {
+        if role < Role::Builder {
+            return Err(Refusal::new(ErrorCode::PermissionDenied, "visitors cannot upload images"));
+        }
+        if !asset_name_ok(name) {
+            return Err(Refusal::new(
+                ErrorCode::InvalidArgument,
+                "an asset name is 1 to 32 characters of a-z, 0-9, _ and -",
+            ));
+        }
+        let limits = &config.limits;
+        if data.len() > limits.max_asset_bytes {
+            return Err(Refusal::new(
+                ErrorCode::LimitExceeded,
+                format!("an image is at most {} KiB", limits.max_asset_bytes / 1024),
+            ));
+        }
+        let (content_type, width, height) =
+            image_size(data).map_err(|e| Refusal::new(ErrorCode::InvalidArgument, e))?;
+        if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+            return Err(Refusal::new(
+                ErrorCode::InvalidArgument,
+                format!(
+                    "an image is at most {MAX_SIDE} by {MAX_SIDE} pixels, got {width} by {height}"
+                ),
+            ));
+        }
+        match self.items.get(name) {
+            Some(existing) if existing.owner != user && role != Role::Owner => Err(Refusal::new(
+                ErrorCode::PermissionDenied,
+                format!("the asset {name} belongs to another user"),
+            )),
+            Some(_) => Ok(content_type),
+            None if self.items.len() >= limits.max_assets => Err(Refusal::new(
+                ErrorCode::LimitExceeded,
+                format!("the world keeps at most {} assets", limits.max_assets),
+            )),
+            None => Ok(content_type),
+        }
+    }
+
+    /// Records an asset that passed [`Assets::check_put`].
+    pub fn insert(&mut self, name: &str, owner: &str, content_type: &'static str, data: Vec<u8>) {
+        self.items.insert(
+            name.to_owned(),
+            Asset { owner: owner.to_owned(), content_type, data: Arc::new(data) },
+        );
+    }
+}
+
+/// The content type and pixel size of a PNG or JPEG image, read from its header.
+pub fn image_size(data: &[u8]) -> Result<(&'static str, u32, u32), String> {
+    const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+    if data.starts_with(PNG_SIGNATURE) {
+        if data.len() < 24 || &data[12..16] != b"IHDR" {
+            return Err("the PNG has no header".to_owned());
+        }
+        let width = u32::from_be_bytes([data[16], data[17], data[18], data[19]]);
+        let height = u32::from_be_bytes([data[20], data[21], data[22], data[23]]);
+        return Ok(("image/png", width, height));
+    }
+    if data.starts_with(&[0xFF, 0xD8]) {
+        let mut i = 2;
+        while i + 4 <= data.len() {
+            if data[i] != 0xFF {
+                break;
+            }
+            let marker = data[i + 1];
+            if marker == 0xFF {
+                i += 1; // fill byte
+                continue;
+            }
+            // Markers without a length: start of image, end of image, restart markers, and standalone TEM.
+            if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+                i += 2;
+                continue;
+            }
+            let length = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+            // Start of frame: baseline, extended and progressive.
+            if (0xC0..=0xC2).contains(&marker) {
+                if i + 9 > data.len() {
+                    break;
+                }
+                let height = u16::from_be_bytes([data[i + 5], data[i + 6]]) as u32;
+                let width = u16::from_be_bytes([data[i + 7], data[i + 8]]) as u32;
+                return Ok(("image/jpeg", width, height));
+            }
+            i += 2 + length;
+        }
+        return Err("could not read the size of the JPEG".to_owned());
+    }
+    Err("the image is not a PNG or a JPEG".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A PNG header with the given size (the rest is not needed to read the size).
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
+        v.extend_from_slice(&13u32.to_be_bytes());
+        v.extend_from_slice(b"IHDR");
+        v.extend_from_slice(&width.to_be_bytes());
+        v.extend_from_slice(&height.to_be_bytes());
+        v
+    }
+
+    /// A JPEG with an APP0 segment and a baseline frame of the given size.
+    fn jpeg(width: u16, height: u16) -> Vec<u8> {
+        let mut v = vec![0xFF, 0xD8];
+        v.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00]); // APP0, length 4 (no payload)
+        v.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x0B, 0x08]);
+        v.extend_from_slice(&height.to_be_bytes());
+        v.extend_from_slice(&width.to_be_bytes());
+        v.extend_from_slice(&[0x01, 0x01, 0x11, 0x00]);
+        v
+    }
+
+    #[test]
+    fn reads_the_size_of_a_png_and_a_jpeg() {
+        assert_eq!(image_size(&png(64, 32)), Ok(("image/png", 64, 32)));
+        assert_eq!(image_size(&jpeg(300, 200)), Ok(("image/jpeg", 300, 200)));
+    }
+
+    #[test]
+    fn refuses_what_is_not_an_image() {
+        assert!(image_size(b"GIF89a....").is_err());
+        assert!(image_size(&[]).is_err());
+        assert!(image_size(&png(8, 8)[..20]).is_err(), "a truncated PNG header");
+    }
+
+    #[test]
+    fn a_builder_stores_an_image_within_the_limits() {
+        let config = WorldConfig::default();
+        let assets = Assets::default();
+        let data = png(256, 256);
+        assert_eq!(assets.check_put(&config, Role::Builder, "u", "brick", &data), Ok("image/png"));
+        assert!(assets.check_put(&config, Role::Visitor, "u", "brick", &data).is_err());
+        assert!(assets.check_put(&config, Role::Builder, "u", "Bad Name", &data).is_err());
+        assert!(assets.check_put(&config, Role::Builder, "u", "brick", &png(2048, 16)).is_err());
+        assert!(assets.check_put(&config, Role::Builder, "u", "brick", &[0; 16]).is_err());
+    }
+
+    #[test]
+    fn only_the_uploader_or_the_owner_replaces_an_asset() {
+        let config = WorldConfig::default();
+        let mut assets = Assets::default();
+        assets.insert("brick", "alice", "image/png", png(8, 8));
+        let data = png(8, 8);
+        assert!(assets.check_put(&config, Role::Builder, "bob", "brick", &data).is_err());
+        assert!(assets.check_put(&config, Role::Builder, "alice", "brick", &data).is_ok());
+        assert!(assets.check_put(&config, Role::Owner, "bob", "brick", &data).is_ok());
+    }
+
+    #[test]
+    fn the_world_keeps_a_limited_number_of_assets() {
+        let mut config = WorldConfig::default();
+        config.limits.max_assets = 1;
+        let mut assets = Assets::default();
+        assets.insert("brick", "alice", "image/png", png(8, 8));
+        assert!(assets.check_put(&config, Role::Builder, "alice", "wood", &png(8, 8)).is_err());
+        assert!(assets.check_put(&config, Role::Builder, "alice", "brick", &png(8, 8)).is_ok());
+    }
+}

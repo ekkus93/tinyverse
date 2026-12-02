@@ -18,6 +18,7 @@
 //! # Ok(()) }
 //! ```
 
+pub mod assets;
 pub mod auth;
 pub mod cli;
 pub mod config;
@@ -213,6 +214,10 @@ pub async fn start_with(
         "scripts loaded"
     );
 
+    let stored_assets = store.call(|s| s.load_assets()).await?.context("cannot load the assets")?;
+    let assets = assets::Assets::new(stored_assets);
+    tracing::info!(assets = assets.len(), "assets loaded");
+
     let listener = tokio::net::TcpListener::bind(bind)
         .await
         .with_context(|| format!("cannot listen on {bind}"))?;
@@ -221,7 +226,7 @@ pub async fn start_with(
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (hub_tx, hub_rx) = mpsc::channel(HUB_QUEUE);
     let users = Arc::new(AtomicUsize::new(0));
-    let hub = Hub::new(world, scripts, saved_next_id, store.clone(), users.clone());
+    let hub = Hub::new(world, scripts, assets, saved_next_id, store.clone(), users.clone());
     let hub_task = tokio::spawn(hub.run(hub_rx, shutdown_rx.clone(), tuning.hub.clone()));
 
     let session = Arc::new(SessionCtx {

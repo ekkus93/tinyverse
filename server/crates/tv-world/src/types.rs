@@ -203,11 +203,23 @@ pub struct ObjectSpec {
     /// and [`crate::Command::ObjectUnlink`]; `ObjectCreate` and `ObjectUpdate`
     /// cannot set it.
     pub link_group: EntityId,
+    /// The asset on the object's surface (SPEC 21.2); empty for none. The name is
+    /// checked by [`asset_name_ok`].
+    pub texture: String,
+}
+
+/// Whether `name` is a valid asset name (SPEC 21.1): 1 to 32 characters of `a-z`, `0-9`, `_` and `-`.
+pub fn asset_name_ok(name: &str) -> bool {
+    (1..=32).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
 impl Default for ObjectSpec {
     fn default() -> Self {
         ObjectSpec {
+            texture: String::new(),
             name: String::new(),
             shape: Shape::Box,
             position: Vec3::ZERO,
@@ -411,6 +423,10 @@ pub struct Limits {
     pub max_text_chars: usize,
     /// Largest script source, in bytes of UTF-8.
     pub max_script_bytes: usize,
+    /// Largest asset (an uploaded image), in bytes (SPEC 21.1).
+    pub max_asset_bytes: usize,
+    /// Most assets the host keeps.
+    pub max_assets: usize,
     /// Most objects that may carry a script.
     pub max_scripted_objects: usize,
     /// How close an avatar must be to an object to touch it, in metres.
@@ -444,6 +460,8 @@ impl Default for Limits {
             max_observed: 50,
             max_text_chars: 100,
             max_script_bytes: 16 * 1024,
+            max_asset_bytes: 512 * 1024,
+            max_assets: 200,
             max_scripted_objects: 200,
             touch_radius: 10.0,
             max_inventory_items: 200,

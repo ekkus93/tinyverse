@@ -135,6 +135,7 @@ pub fn state_at(x: f32, y: f32, z: f32) -> C {
 
 pub fn box_at(x: f32, y: f32, z: f32) -> v1::ObjectSpec {
     v1::ObjectSpec {
+        texture: String::new(),
         name: "box".into(),
         shape: v1::Shape::Box as i32,
         position: Some(v(x, y, z)),

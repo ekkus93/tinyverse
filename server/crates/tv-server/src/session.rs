@@ -395,6 +395,8 @@ pub enum Step {
     Reply(u32, S),
     /// Forward this command to the world.
     Forward(u32, tv_world::Command),
+    /// Forward an asset request to the hub, which keeps the images (SPEC 21).
+    Asset(u32, crate::assets::AssetRequest),
     /// Reply, then close the connection.
     ReplyAndClose(u32, S),
 }
@@ -460,6 +462,22 @@ impl FrameHandler {
                 seq,
                 S::Pong(v1::Pong { client_time_ms: ping.client_time_ms, server_time_ms: now_ms() }),
             );
+        }
+        match &body {
+            C::AssetPut(put) => {
+                let request = crate::assets::AssetRequest::Put {
+                    name: put.name.clone(),
+                    data: put.data.clone(),
+                };
+                return Step::Asset(seq, request);
+            }
+            C::AssetGet(get) => {
+                return Step::Asset(
+                    seq,
+                    crate::assets::AssetRequest::Get { name: get.name.clone() },
+                );
+            }
+            _ => {}
         }
         match convert::command_from(&body) {
             Ok(command) => Step::Forward(seq, command),
@@ -534,6 +552,13 @@ async fn serve(
                             }
                             Step::Forward(seq, command) => {
                                 let msg = ToWorld::Command { avatar, seq, command };
+                                if ctx.hub.send(msg).await.is_err() {
+                                    conn.close(close_code::AWAY, "server shutting down").await;
+                                    return;
+                                }
+                            }
+                            Step::Asset(seq, request) => {
+                                let msg = ToWorld::Asset { avatar, seq, request };
                                 if ctx.hub.send(msg).await.is_err() {
                                     conn.close(close_code::AWAY, "server shutting down").await;
                                     return;

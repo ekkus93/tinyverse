@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 /// How many [`MessageType`]s there are.
-const COUNT: usize = 30;
+const COUNT: usize = 32;
 
 /// The client message types that are rate limited. `Hello` is not: it is
 /// only valid once.
@@ -23,6 +23,8 @@ pub enum MessageType {
     ObjectTouch,
     ScriptSet,
     ScriptGet,
+    AssetPut,
+    AssetGet,
     Observe,
     SetAppearance,
     Admin,
@@ -57,6 +59,8 @@ impl MessageType {
         MessageType::ObjectTouch,
         MessageType::ScriptSet,
         MessageType::ScriptGet,
+        MessageType::AssetPut,
+        MessageType::AssetGet,
         MessageType::Observe,
         MessageType::SetAppearance,
         MessageType::Admin,
@@ -92,6 +96,8 @@ impl MessageType {
             MessageType::ObjectTouch => "ObjectTouch",
             MessageType::ScriptSet => "ScriptSet",
             MessageType::ScriptGet => "ScriptGet",
+            MessageType::AssetPut => "AssetPut",
+            MessageType::AssetGet => "AssetGet",
             MessageType::Observe => "Observe",
             MessageType::SetAppearance => "SetAppearance",
             MessageType::Admin => "Admin",
@@ -167,6 +173,8 @@ impl Default for RateLimits {
         rates[MessageType::ScriptSet.index()] = Rate::new(0.3, 5.0);
         // Opening the script editor, or an agent checking on its script.
         rates[MessageType::ScriptGet.index()] = Rate::new(2.0, 10.0);
+        rates[MessageType::AssetPut.index()] = Rate::new(1.0, 5.0);
+        rates[MessageType::AssetGet.index()] = Rate::new(20.0, 60.0);
         RateLimits { rates }
     }
 }

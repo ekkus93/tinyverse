@@ -37,7 +37,15 @@ message ServerMessage {
     InventoryRemoved inventory_removed = 30;
     AvatarWorn avatar_worn = 31;
     InventoryScript inventory_script = 32;
+    AssetData asset_data = 33;
   }
+}
+
+// An asset's image, in reply to AssetGet (SPEC 21.1).
+message AssetData {
+  string name = 1;
+  // PNG or JPEG bytes, as they were uploaded.
+  bytes data = 2;
 }
 
 // The reply to a successful Hello. Followed by Snapshot chunks, then

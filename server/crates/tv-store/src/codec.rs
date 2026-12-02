@@ -93,7 +93,7 @@ fn parse_kind(name: &str) -> Option<ClientKind> {
 pub(crate) const OBJECT_COLUMNS: &str = "id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
      color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water, \
-     link_group";
+     link_group, texture";
 
 /// Decodes one `objects` row selected with [`OBJECT_COLUMNS`].
 pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
@@ -102,6 +102,7 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
     let corrupt = |what: String| StoreError::Corrupt(format!("object {raw_id}: {what}"));
     let id = positive_id(raw_id).ok_or_else(|| corrupt("id is not positive".to_owned()))?;
     let text = |i: usize| row.get::<_, String>(i).map_err(|e| corrupt(e.to_string()));
+    let texture: String = row.get(25).map_err(|e| corrupt(e.to_string()))?;
     let real =
         |i: usize| row.get::<_, f64>(i).map(|v| v as f32).map_err(|e| corrupt(e.to_string()));
     let flag = |i: usize| row.get::<_, bool>(i).map_err(|e| corrupt(e.to_string()));
@@ -119,6 +120,7 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
         id,
         text(1)?.into(),
         ObjectSpec {
+            texture,
             name: text(2)?,
             shape,
             position: Vec3::new(real(4)?, real(5)?, real(6)?),

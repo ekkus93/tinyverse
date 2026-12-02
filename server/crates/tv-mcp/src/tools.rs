@@ -1499,6 +1499,7 @@ fn check_spec(s: &Session, spec: &SpecArgs, tool: &str) -> Result<(), String> {
 async fn create(bridge: &Bridge, spec: SpecArgs) -> Outcome {
     with_session(bridge, |s| check_spec(s, &spec, "create_object").map(|_| String::new()))?;
     let full = ObjectSpec {
+        texture: String::new(),
         name: spec.name.unwrap_or_default(),
         shape: spec.shape.unwrap_or(Shape::Box) as i32,
         position: spec.position,

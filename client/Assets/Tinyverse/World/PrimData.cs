@@ -49,6 +49,9 @@ namespace Tinyverse.World
         /// RGB for the shader when the project renders in linear space.
         /// </summary>
         public Color Color;
+
+        /// <summary>The asset on the surface (SPEC 21), empty for none. The colour tints it.</summary>
+        public string Texture;
         /// <summary>Avatars collide with it. A non-solid prim still has a trigger collider for picking.</summary>
         public bool Solid;
         public bool Locked;
