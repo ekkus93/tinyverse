@@ -1511,6 +1511,7 @@ namespace Tinyverse.Building
                 return;
             }
             KeepSelectionAsPicks();
+            history.RecordLink(members, true);
             LinkRequested?.Invoke(new List<ulong>(members));
         }
 
@@ -1524,6 +1525,7 @@ namespace Tinyverse.Building
                 return;
             }
             KeepSelectionAsPicks();
+            history.RecordLink(new List<ulong>(members), false);
             UnlinkRequested?.Invoke(selected.Value);
         }
 
@@ -1630,6 +1632,28 @@ namespace Tinyverse.Building
             public int ReserveToken() => c.nextToken++;
 
             public void RequestCreate(PrimData data, int token) => c.CreateRequested?.Invoke(data, token);
+
+            public bool IsLinked(IReadOnlyList<ulong> members, bool linked)
+            {
+                ulong group = 0;
+                foreach (var id in members)
+                {
+                    if (!c.registry.TryGet(id, out var d)) return false;
+                    ulong g = c.GroupOf(d);
+                    if (!linked)
+                    {
+                        if (g != 0) return false;
+                        continue;
+                    }
+                    if (g == 0 || (group != 0 && g != group)) return false;
+                    group = g;
+                }
+                return true;
+            }
+
+            public void RequestLink(IReadOnlyList<ulong> members) => c.LinkRequested?.Invoke(new List<ulong>(members));
+
+            public void RequestUnlink(ulong member) => c.UnlinkRequested?.Invoke(member);
         }
     }
 }

@@ -35,6 +35,45 @@ namespace Tinyverse.Building.Tests
 
             public void RequestCreate(PrimData data, int token) => PendingCreates.Add((data, token));
 
+            public ulong NextGroup = 900;
+
+            public bool IsLinked(IReadOnlyList<ulong> members, bool linked)
+            {
+                ulong group = 0;
+                foreach (var id in members)
+                {
+                    if (!Prims.TryGetValue(id, out var d)) return false;
+                    if (!linked)
+                    {
+                        if (d.LinkGroup != 0) return false;
+                        continue;
+                    }
+                    if (d.LinkGroup == 0 || (group != 0 && d.LinkGroup != group)) return false;
+                    group = d.LinkGroup;
+                }
+                return true;
+            }
+
+            public void RequestLink(IReadOnlyList<ulong> members)
+            {
+                ulong group = NextGroup++;
+                foreach (var id in members) SetGroup(id, group);
+            }
+
+            public void RequestUnlink(ulong member)
+            {
+                ulong group = Prims[member].LinkGroup;
+                foreach (var id in Prims.Keys.ToList())
+                    if (group != 0 && Prims[id].LinkGroup == group) SetGroup(id, 0);
+            }
+
+            public void SetGroup(ulong id, ulong group)
+            {
+                var d = Prims[id];
+                d.LinkGroup = group;
+                Prims[id] = d;
+            }
+
             public ulong Add(PrimData d)
             {
                 d.Id = NextId++;
@@ -378,6 +417,64 @@ namespace Tinyverse.Building.Tests
             h.Undo(w); // recreates both, not answered yet
             Assert.That(h.Redo(w), Is.EqualTo(UndoResult.Busy));
             Assert.That(w.Deletes, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void UndoOfALinkUnlinksAndRedoLinksAgain()
+        {
+            var h = new UndoHistory();
+            var w = new FakeWorld();
+            var a = w.Add(Box(Vector3.zero));
+            var b = w.Add(Box(new Vector3(3, 0, 0)));
+            w.RequestLink(new[] { a, b });
+            h.RecordLink(new[] { a, b }, true);
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Prims[a].LinkGroup, Is.EqualTo(0ul));
+            Assert.That(w.Prims[b].LinkGroup, Is.EqualTo(0ul));
+
+            Assert.That(h.Redo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Prims[a].LinkGroup, Is.Not.EqualTo(0ul));
+            Assert.That(w.Prims[a].LinkGroup, Is.EqualTo(w.Prims[b].LinkGroup));
+        }
+
+        [Test]
+        public void UndoOfAnUnlinkLinksTheMembersAgain()
+        {
+            var h = new UndoHistory();
+            var w = new FakeWorld();
+            var a = w.Add(Box(Vector3.zero));
+            var b = w.Add(Box(new Vector3(3, 0, 0)));
+            w.RequestLink(new[] { a, b });
+            h.RecordLink(new[] { a, b }, false);
+            w.RequestUnlink(a);
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Prims[a].LinkGroup, Is.Not.EqualTo(0ul));
+            Assert.That(w.Prims[a].LinkGroup, Is.EqualTo(w.Prims[b].LinkGroup));
+        }
+
+        [Test]
+        public void UndoOfALinkIsDroppedWhenTheGroupChangedSince()
+        {
+            var h = new UndoHistory();
+            var w = new FakeWorld();
+            var a = w.Add(Box(Vector3.zero));
+            var b = w.Add(Box(new Vector3(3, 0, 0)));
+            w.RequestLink(new[] { a, b });
+            h.RecordLink(new[] { a, b }, true);
+            w.SetGroup(b, 0); // someone else took one of them out of the group
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Dropped));
+            Assert.That(h.UndoCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ALinkOfFewerThanTwoPrimsRecordsNothing()
+        {
+            var h = new UndoHistory();
+            h.RecordLink(new ulong[] { 5 }, true);
+            Assert.That(h.UndoCount, Is.EqualTo(0));
         }
     }
 }

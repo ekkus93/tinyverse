@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Tinyverse.World;
 
 namespace Tinyverse.Building
@@ -12,6 +13,8 @@ namespace Tinyverse.Building
         Delete,
         /// <summary>The user changed a prim. Undo restores <see cref="UndoStep.Before"/>; redo applies <see cref="UndoStep.After"/>.</summary>
         Modify,
+        /// <summary>The user linked the prims in <see cref="UndoStep.Members"/>, or dissolved their group. Undo does the opposite.</summary>
+        Link,
     }
 
     /// <summary>One recorded action. Ids are remapped in place when an undo or redo recreates a prim.</summary>
@@ -30,6 +33,10 @@ namespace Tinyverse.Building
         public string Script;
         /// <summary>Non-zero: steps recorded together (a group moved or deleted) with the same value undo and redo as one.</summary>
         public int Batch;
+        /// <summary>Link steps: the prims the action was on.</summary>
+        public ulong[] Members;
+        /// <summary>Link steps: true if the action linked them, false if it dissolved their group.</summary>
+        public bool Linked;
     }
 
     public enum UndoResult
@@ -55,6 +62,12 @@ namespace Tinyverse.Building
         int ReserveToken();
         /// <summary>Raises a create with a token from <see cref="ReserveToken"/>. The reply may arrive synchronously.</summary>
         void RequestCreate(PrimData data, int token);
+        /// <summary>True if the members are all in one link group (linked) or all unlinked (not linked), as the target last knew.</summary>
+        bool IsLinked(IReadOnlyList<ulong> members, bool linked);
+        /// <summary>Links the members into one group.</summary>
+        void RequestLink(IReadOnlyList<ulong> members);
+        /// <summary>Dissolves the group of this member.</summary>
+        void RequestUnlink(ulong member);
     }
 
     /// <summary>
@@ -119,6 +132,13 @@ namespace Tinyverse.Building
             Record(new UndoStep { Kind = UndoKind.Modify, Id = id, Before = before, After = after, Batch = batch });
         }
 
+        /// <summary>A link (linked true) or unlink (false) of the members. Records nothing for fewer than two.</summary>
+        public void RecordLink(IReadOnlyList<ulong> members, bool linked, int batch = 0)
+        {
+            if (members.Count < 2) return;
+            Record(new UndoStep { Kind = UndoKind.Link, Id = members[0], Members = members.ToArray(), Linked = linked, Batch = batch });
+        }
+
         void Record(UndoStep step)
         {
             undo.Add(step);
@@ -168,6 +188,21 @@ namespace Tinyverse.Building
         {
             var step = from[from.Count - 1];
             if (step.PendingToken != 0) return UndoResult.Busy;
+
+            if (step.Kind == UndoKind.Link)
+            {
+                // The state the step expects now: after the action for undo, before it for redo.
+                bool expected = isUndo ? step.Linked : !step.Linked;
+                if (!target.IsLinked(step.Members, expected)) return Drop(from);
+                // Undoing a link unlinks, undoing an unlink links again; redo does what the step did.
+                bool linkNow = isUndo ? !step.Linked : step.Linked;
+                from.RemoveAt(from.Count - 1);
+                to.Add(step);
+                if (linkNow) target.RequestLink(step.Members);
+                else target.RequestUnlink(step.Members[0]);
+                Changed?.Invoke();
+                return UndoResult.Applied;
+            }
 
             // Create-undo and Delete-redo remove the prim; Delete-undo and Create-redo recreate it.
             bool removes = (step.Kind == UndoKind.Create) == isUndo;
@@ -260,6 +295,9 @@ namespace Tinyverse.Building
         {
             foreach (var s in list)
             {
+                if (s.Members != null)
+                    for (int i = 0; i < s.Members.Length; i++)
+                        if (s.Members[i] == oldId) s.Members[i] = newId;
                 if (s.Id != oldId) continue;
                 s.Id = newId;
                 s.Before.Id = newId;
