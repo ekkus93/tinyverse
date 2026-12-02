@@ -276,6 +276,26 @@ namespace Tinyverse.Building.Tests
             yield return null;
         }
 
+        [UnityTest]
+        public IEnumerator UndoOfALinkUnlinksAndRedoLinksAgain()
+        {
+            MakeScene();
+            groups.Clear();
+            c.Select(1);
+            c.TogglePick(3);
+            c.LinkSelection();
+            Assert.That(links.Count, Is.EqualTo(1));
+
+            c.Undo();
+            Assert.That(unlinks.Count, Is.EqualTo(1), "undo dissolves the group it made");
+            Assert.That(groups.Count, Is.EqualTo(0));
+
+            c.Redo();
+            Assert.That(links.Count, Is.EqualTo(2), "redo links them again");
+            Assert.That(links[1], Is.EquivalentTo(new ulong[] { 1, 3 }));
+            yield return null;
+        }
+
         // ------------------------------------------------------------------ move
 
         [UnityTest]

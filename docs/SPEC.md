@@ -1011,8 +1011,10 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
 Known limits:
 
 - A linked group with two or more scripted members cannot be taken.
-- Undo of link, unlink and duplicate is not implemented. Undoing the delete
-  of a group brings the members back unlinked.
+- Undo of a link or an unlink works (it unlinks or links the same members
+  again). Undo of duplicating a group is not implemented: a duplicated single
+  object is undone like a create. Undoing the delete of a group brings the
+  members back unlinked.
 - Rotating and scaling a linked group are refused; moving works.
 
 ## 20. Camera controls on screen: the view cube
