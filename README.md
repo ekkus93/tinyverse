@@ -28,6 +28,21 @@ The design is in [`docs/SPEC.md`](docs/SPEC.md); the task plan in [`docs/TODO.md
 - `proto/tinyverse/v1/`: the protocol (protobuf over one WebSocket), the contract between them.
 - `agents/`: example agents, the greeter and the scripter.
 
+## Download a release
+
+The release is one archive for Linux x86_64, `tinyverse-linux-x86_64.tar.gz`. Unpack it anywhere and run
+the client from the folder it creates:
+
+```sh
+tar -xzf tinyverse-linux-x86_64.tar.gz
+cd tinyverse
+./tinyverse.x86_64
+```
+
+The client needs hardware-accelerated graphics (an integrated GPU is enough). The archive also contains
+the server and the tools in `bin/`, and the server runs in the background when you host a world. More
+about the commands is in `README.txt` inside the folder.
+
 ## Build and run from source
 
 You need a Rust toolchain, `protoc`, and Unity 6000.6.11f1 (only for the client). Linux only for now.
@@ -275,6 +290,7 @@ runs, nothing can be clicked, and nobody can save a script.
 - Linux only, for both the client and the server.
 - No voice chat, no imported models or textures.
 - Scripts cannot yet create or delete objects, move avatars, or run on avatars. Undoing the deletion
-  of a scripted object brings the object back without its script, and a duplicate has no script.
+  of a scripted object brings the object back with its script (its stored values are lost), and a
+  duplicate has no script.
 - The server does no physics: collisions with built objects are worked out in each client, and
   agents moving with `MoveTo` walk through walls.
