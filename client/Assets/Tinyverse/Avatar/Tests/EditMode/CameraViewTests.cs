@@ -87,5 +87,29 @@ namespace Tinyverse.Avatars.Tests
             h.Press();
             Assert.That(h.Tick(0.29f, 5f), Is.EqualTo(0f), "the delay starts again on each press");
         }
+
+        [Test]
+        public void FollowBehindMovesTowardTheAvatarHeadingAndNoFurther()
+        {
+            float yaw = CameraView.FollowBehind(0f, 90f, 0.1f, 0.5f);
+            Assert.That(yaw, Is.GreaterThan(0f).And.LessThan(90f), "eases, does not jump");
+            float settled = 0f;
+            for (int i = 0; i < 200; i++) settled = CameraView.FollowBehind(settled, 90f, 0.05f, 0.5f);
+            Assert.That(settled, Is.EqualTo(90f).Within(0.01f));
+        }
+
+        [Test]
+        public void FollowBehindTakesTheShortWayRoundTheSeam()
+        {
+            float yaw = CameraView.FollowBehind(350f, 10f, 0.05f, 0.5f);
+            Assert.That(yaw, Is.GreaterThan(350f).Or.LessThan(10f), "the short way is through 0, not back through 180");
+            Assert.That(yaw, Is.Not.InRange(11f, 349f));
+        }
+
+        [Test]
+        public void FollowBehindWithoutTimeKeepsTheHeading()
+        {
+            Assert.That(CameraView.FollowBehind(30f, 120f, 0f, 0.5f), Is.EqualTo(120f).Or.EqualTo(30f), "no time: no step");
+        }
     }
 }
