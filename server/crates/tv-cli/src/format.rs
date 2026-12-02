@@ -410,6 +410,7 @@ mod tests {
 
     fn info(state: ScriptState, source: &str, error: &str, line: u32) -> ScriptInfo {
         ScriptInfo {
+            member: 0,
             object_id: 7,
             source: source.into(),
             state: state as i32,

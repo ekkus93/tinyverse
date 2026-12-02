@@ -26,12 +26,12 @@ namespace Tinyverse.Bootstrap.Tests
         public void AnUnknownColliderIsNoWornItem()
         {
             var worn = new WornAvatars();
-            Assert.IsFalse(worn.TryResolve(null, out var id, out _));
+            Assert.IsFalse(worn.TryResolve(null, out var id, out _, out _));
             Assert.AreEqual(0UL, id);
             var go = new GameObject("c");
             try
             {
-                Assert.IsFalse(worn.TryResolve(go.AddComponent<BoxCollider>(), out _, out _));
+                Assert.IsFalse(worn.TryResolve(go.AddComponent<BoxCollider>(), out _, out _, out _));
                 Assert.IsNull(worn.FindWorn(5));
             }
             finally { Object.DestroyImmediate(go); }

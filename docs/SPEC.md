@@ -959,6 +959,26 @@ A shape itself is visible to everyone, so anyone may rebuild it by hand.
   data is kept.
 - Worn scripts count towards the world's limit on scripted objects.
 
+### 19.6.1 Several scripts in one item
+
+- An item can hold a script for each scripted member of the group it was
+  taken from. Each script keeps its member's own stored data, and the item's
+  scripts are stored with the item, not with the deleted objects.
+- Placing the item gives each member back its own script and data, with new
+  ids. The members are placed as before, so their scripts start again.
+- While the item is worn, every one of its scripts runs. Each counts towards
+  the world's limit on scripted objects, so taking a group with several
+  scripts costs that many slots while it is worn.
+- A touch on a worn item goes to the script of the member that was touched.
+  If that member's script does not handle touch, the touch goes to the first
+  member whose script does. The client picks the member from the part of the
+  item it clicked, and the item lists its touchable members.
+- In the inventory's script editor, a row of "Part" buttons (one per member,
+  with * on the members that have a script) picks the member to edit. The
+  agent tools take a `member` index (default 0), and `inventory_list` names
+  the members that have a script.
+- An item's script cannot be changed while it is worn, as before.
+
 ### 19.7 Buying and selling
 
 Not part of this. Tinyverse has no money. The copy and transfer flags are
@@ -1015,7 +1035,6 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
 
 Known limits:
 
-- A linked group with two or more scripted members cannot be taken.
 - Undo of a link or an unlink works (it unlinks or links the same members
   again). Undo of duplicating a group removes every copy; redo brings the
   copies back as separate objects, unlinked, because the server does not keep

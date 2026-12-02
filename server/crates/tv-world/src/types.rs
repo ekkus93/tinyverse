@@ -288,15 +288,27 @@ pub struct InventoryItem {
     /// The item's script runs while the item is worn (SPEC 19.6), if the
     /// world runs worn scripts. True for a new item; stored.
     pub run_while_worn: bool,
-    /// The item has a script. Set by the world when a scripted object is
-    /// taken or a scripted item given, and by the host with
-    /// [`crate::World::set_script_flags`]. Not stored with the item: the host
-    /// sets it again when it loads the scripts.
+    /// The item has a script for at least one member (SPEC 19.6.1): true
+    /// when [`InventoryItem::scripted_members`] is not empty. Set by the world
+    /// when a scripted object is taken or a scripted item given, and by the
+    /// host with [`crate::World::set_script_flags`]. Not stored with the item.
     pub scripted: bool,
-    /// The item is worn and its script runs and handles touch. Set by the
+    /// The item is worn and one of its scripts runs and handles touch: true
+    /// when [`InventoryItem::touchable_members`] is not empty. Set by the
     /// host with [`crate::World::set_script_flags`]; cleared by the world
     /// whenever the script stops. Not stored.
     pub touchable: bool,
+    /// The keys under which the members' scripts are kept (SPEC 19.6.1), as
+    /// `(member index, key)` in ascending order. The key of member 0 is the
+    /// item's own id and is not listed; every other key is allocated from the
+    /// world's id counter. Stored with the item.
+    pub script_keys: Vec<(u32, EntityId)>,
+    /// The indexes in `objects` of the members that have a script, ascending.
+    /// Not stored: the host sets them when it loads the scripts.
+    pub scripted_members: Vec<u32>,
+    /// The indexes in `objects` of the members whose script handles touch,
+    /// ascending. Not stored, like `scripted_members`.
+    pub touchable_members: Vec<u32>,
 }
 
 /// A place on an avatar's body where an item can be worn (SPEC 19.5).

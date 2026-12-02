@@ -638,7 +638,7 @@ fn run_line(client: &mut Client, roster: &Roster, line: Line) -> Result<Vec<Stri
         Line::Text { id, text } => {
             CBody::ObjectUpdate(ObjectUpdate { id, text: Some(text), ..Default::default() })
         }
-        Line::Touch { id } => CBody::ObjectTouch(ObjectTouch { object_id: id }),
+        Line::Touch { id } => CBody::ObjectTouch(ObjectTouch { member: 0, object_id: id }),
         Line::Sit { id } => CBody::Sit(Sit { object_id: id }),
         Line::Stand => CBody::Stand(Stand {}),
         Line::ScriptGet { id } => CBody::ScriptGet(ScriptGet { object_id: id }),
@@ -800,7 +800,8 @@ async fn delete(g: &Global, id: u64, out: &mut dyn Write) -> Result<(), Failure>
 
 async fn touch(g: &Global, id: u64, out: &mut dyn Write) -> Result<(), Failure> {
     let mut client = join(g).await?;
-    let reply = client.request(CBody::ObjectTouch(ObjectTouch { object_id: id }), REPLY_TIMEOUT);
+    let reply =
+        client.request(CBody::ObjectTouch(ObjectTouch { member: 0, object_id: id }), REPLY_TIMEOUT);
     let result = match reply.await {
         Ok(m) => match &m.body {
             Some(SBody::Ack(_)) => {

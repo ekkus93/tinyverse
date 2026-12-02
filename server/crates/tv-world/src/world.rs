@@ -228,14 +228,16 @@ impl World {
             Command::InventorySetFlags { item_id, copy, transfer, modify } => {
                 self.inventory_set_flags(actor, item_id, copy, transfer, modify)
             }
-            Command::InventoryScriptGet { item_id } => self.item_script_get(actor, item_id),
-            Command::InventoryScriptSet { item_id, source } => {
-                self.item_script_set(actor, item_id, source)
+            Command::InventoryScriptGet { item_id, member } => {
+                self.item_script_get(actor, item_id, member)
+            }
+            Command::InventoryScriptSet { item_id, member, source } => {
+                self.item_script_set(actor, item_id, member, source)
             }
             Command::InventoryRunWhileWornSet { item_id, run_while_worn } => {
                 self.item_run_while_worn(actor, item_id, run_while_worn)
             }
-            Command::ObjectTouch { id } => self.object_touch(actor, id),
+            Command::ObjectTouch { id, member } => self.object_touch(actor, id, member),
             Command::Sit { id } => self.sit(actor, id),
             Command::Stand => Ok(self.stand(actor)),
             Command::ScriptGet { id } => self.script_get(actor, id),
@@ -336,7 +338,12 @@ impl World {
     /// and worn items whose script runs (SPEC 19.6).
     pub fn scripted_count(&self) -> usize {
         self.objects.values().filter(|object| object.scripted).count()
-            + self.inventories.values().filter(|item| self.worn_script_runs(item.id)).count()
+            + self
+                .inventories
+                .values()
+                .filter(|item| self.worn_script_runs(item.id))
+                .map(|item| item.scripted_members.len())
+                .sum::<usize>()
     }
 
     /// Whether the script of the item `item` runs: it has a script, is worn,
@@ -360,24 +367,26 @@ impl World {
         if let Some(object) = self.objects.get(&id) {
             return Some(object.clone());
         }
-        if !self.worn_script_runs(id) {
+        let (item_id, member) = self.script_owner(id)?;
+        if !self.worn_script_runs(item_id) {
             return None;
         }
-        let item = &self.inventories[&id];
+        let item = &self.inventories[&item_id];
         let wearer = self.avatar_of_user(&item.owner)?;
-        let first = item.objects.first().cloned().unwrap_or_default();
+        let own = item.objects.get(member as usize).cloned().unwrap_or_default();
+        let name = if member == 0 { item.name.clone() } else { own.name.clone() };
         let spec = crate::types::ObjectSpec {
-            name: item.name.clone(),
+            name,
             position: wearer.transform.position,
             link_group: 0,
-            ..first
+            ..own
         };
         Some(Object {
             id,
             owner: item.owner.clone(),
             spec,
-            scripted: item.scripted,
-            touchable: item.touchable,
+            scripted: item.scripted_members.contains(&member),
+            touchable: item.touchable_members.contains(&member),
         })
     }
 

@@ -29,6 +29,10 @@ namespace Tinyverse.UI
         public bool RunWhileWorn;
         /// <summary>Its script reacts to touches (used when it is worn).</summary>
         public bool Touchable;
+        /// <summary>The members (indexes in the item's objects) that have a script, ascending (SPEC 19.6.1).</summary>
+        public uint[] ScriptedMembers;
+        /// <summary>The members whose script reacts to touches, ascending (SPEC 19.6.1).</summary>
+        public uint[] TouchableMembers;
         /// <summary>The lowest point of the item's objects, in metres from the item's origin (negative: the origin
         /// is above the bottom). Placing the item puts this point on the ground.</summary>
         public float BottomOffset;
@@ -48,6 +52,8 @@ namespace Tinyverse.UI
             HasScript = false;
             RunWhileWorn = false;
             Touchable = false;
+            ScriptedMembers = System.Array.Empty<uint>();
+            TouchableMembers = System.Array.Empty<uint>();
             BottomOffset = 0f;
             WornAt = wornAt;
             FitPosition = fitPosition;

@@ -213,6 +213,8 @@ pub enum Command {
     /// Errors: `NotFound` (no such item of the actor); `PermissionDenied`.
     InventoryScriptGet {
         item_id: EntityId,
+        /// The index in the item's `objects` of the member whose script to read (SPEC 19.6.1).
+        member: u32,
     },
     /// Give an item of the actor's a script, replace it, or (empty `source`)
     /// remove it. Permission as for `InventoryScriptGet`. The only event is
@@ -225,6 +227,8 @@ pub enum Command {
     /// is longer than [`crate::Limits::max_script_bytes`].
     InventoryScriptSet {
         item_id: EntityId,
+        /// The index in the item's `objects` of the member whose script to set (SPEC 19.6.1).
+        member: u32,
         source: String,
     },
     /// Set whether an item's script runs while worn
@@ -257,6 +261,9 @@ pub enum Command {
     /// actor to the wearer, and the host event carries the item's id.
     ObjectTouch {
         id: EntityId,
+        /// For a worn item: the index in its `objects` of the member touched (SPEC 19.6.1).
+        /// Ignored for an object.
+        member: u32,
     },
     /// Sit on a seat (an object with [`crate::ObjectSpec::seat`]). Any role.
     /// The actor receives `Ack`; at the next [`crate::World::tick`] the

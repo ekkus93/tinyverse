@@ -29,7 +29,7 @@ namespace Tinyverse.World.Tests
             touch.ApplyCursor = _ => { };
             touch.WornResolver = Resolve;
             touch.Touched += touched.Add;
-            touch.WornTouched += wornTouched.Add;
+            touch.WornTouched += (id, _) => wornTouched.Add(id);
             avatar = Vector3.zero;
             wearer = new Vector3(0, 0, 3);
             touched.Clear();
@@ -45,10 +45,11 @@ namespace Tinyverse.World.Tests
             Object.DestroyImmediate(wornGo);
         }
 
-        bool Resolve(Collider c, out ulong id, out Vector3 at)
+        bool Resolve(Collider c, out ulong id, out Vector3 at, out uint member)
         {
             id = 77;
             at = wearer;
+            member = 0;
             return c.gameObject == wornGo;
         }
 

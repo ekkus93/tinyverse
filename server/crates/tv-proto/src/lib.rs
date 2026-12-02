@@ -194,6 +194,8 @@ mod tests {
         InventoryItem {
             id: 9,
             owner_id: "owner".into(),
+            scripted_members: vec![1],
+            touchable_members: vec![1],
             creator_id: "maker".into(),
             name: "Hat".into(),
             objects: vec![spec(), spec()],
@@ -291,7 +293,7 @@ mod tests {
                 })),
             }),
             C::Ping(Ping { client_time_ms: 12345 }),
-            C::ObjectTouch(ObjectTouch { object_id: 7 }),
+            C::ObjectTouch(ObjectTouch { object_id: 7, member: 0 }),
             C::ScriptSet(ScriptSet {
                 object_id: 7,
                 source: "function on_touch(who)\n  say(\"hi \" .. who.name)\nend\n".into(),
@@ -306,9 +308,10 @@ mod tests {
             C::InventoryDelete(InventoryDelete { item_id: 9 }),
             C::InventoryWear(InventoryWear { item_id: 9, point: AttachPoint::Head as i32 }),
             C::InventoryTakeOff(InventoryTakeOff { item_id: 9 }),
-            C::InventoryScriptGet(InventoryScriptGet { item_id: 9 }),
+            C::InventoryScriptGet(InventoryScriptGet { item_id: 9, member: 1 }),
             C::InventoryScriptSet(InventoryScriptSet {
                 item_id: 9,
+                member: 1,
                 source: "function on_wear(who) say('hi') end".into(),
             }),
             C::InventoryRunWhileWornSet(InventoryRunWhileWornSet {
@@ -411,6 +414,7 @@ mod tests {
             S::ScriptInfo(ScriptInfo {
                 object_id: 7,
                 source: "say(1 +)".into(),
+                member: 0,
                 state: ScriptState::Failed as i32,
                 error: "unexpected symbol near ')'".into(),
                 error_line: 1,
@@ -419,7 +423,7 @@ mod tests {
             S::InventoryUpdated(InventoryUpdated { item: Some(inventory_item()) }),
             S::InventoryRemoved(InventoryRemoved { item_id: 9 }),
             S::AvatarWorn(AvatarWorn { avatar_id: 3, items: vec![inventory_item()] }),
-            S::InventoryScript(InventoryScript { item_id: 9, source: "x = 1".into() }),
+            S::InventoryScript(InventoryScript { item_id: 9, source: "x = 1".into(), member: 1 }),
         ]
     }
 

@@ -28,8 +28,8 @@ pub fn allowed(name: &str) -> Option<&'static [&'static str]> {
         "inventory_wear" => &["item_id", "point"],
         "inventory_take_off" => &["item_id"],
         "inventory_fit" => &["item_id", "position", "rotation", "scale"],
-        "inventory_script_get" => &["item_id"],
-        "inventory_script_set" => &["item_id", "source"],
+        "inventory_script_get" => &["item_id", "member"],
+        "inventory_script_set" => &["item_id", "member", "source"],
         "inventory_run_while_worn_set" => &["item_id", "run_while_worn"],
         _ => return None,
     })
@@ -242,7 +242,10 @@ pub fn definitions() -> Vec<Value> {
                 is worn and run_while_worn is on (see inventory_run_while_worn_set).",
             "inputSchema": {
                 "type": "object",
-                "properties": {"item_id": id_schema("Id of the item (from inventory_list).")},
+                "properties": {
+                    "item_id": id_schema("Id of the item (from inventory_list)."),
+                    "member": member_schema()
+                },
                 "required": ["item_id"],
                 "additionalProperties": false
             },
@@ -263,6 +266,7 @@ pub fn definitions() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "item_id": id_schema("Id of the item (from inventory_list)."),
+                    "member": member_schema(),
                     "source": {"type": "string", "description": "The whole Lua source; empty removes the script."}
                 },
                 "required": ["item_id", "source"],
@@ -301,13 +305,27 @@ pub enum Call {
     Wear(u64, AttachPoint),
     TakeOff(u64),
     Fit(InventoryFit),
-    ScriptGet(u64),
-    ScriptSet(u64, String),
+    ScriptGet(u64, u32),
+    ScriptSet(u64, u32, String),
     RunWhileWorn(u64, bool),
 }
 
 fn item_id(a: &Args) -> Result<u64, String> {
     a.id("item_id")?.ok_or_else(|| a.missing("item_id"))
+}
+
+/// The optional `member`: the index in the item's objects whose script to read or set (0 by default).
+fn member_arg(a: &Args) -> Result<u32, String> {
+    Ok(a.index("member")?.unwrap_or(0))
+}
+
+fn member_schema() -> Value {
+    json!({
+        "type": "integer",
+        "minimum": 0,
+        "description": "Which scripted member of the item: 0 is the first member; inventory_list \
+            names the members that have a script. Default 0."
+    })
 }
 
 /// Checks the arguments of an inventory tool; `None` if it is not one.
@@ -347,10 +365,11 @@ pub fn parse(name: &str, a: &Args) -> Option<Result<Call, String>> {
             let (position, rotation, scale) = (get("position")?, get("rotation")?, get("scale")?);
             Ok(Call::Fit(fit_message(id, position, rotation, scale)))
         }),
-        "inventory_script_get" => item_id(a).map(Call::ScriptGet),
+        "inventory_script_get" => item_id(a).and_then(|id| Ok(Call::ScriptGet(id, member_arg(a)?))),
         "inventory_script_set" => item_id(a).and_then(|id| {
+            let member = member_arg(a)?;
             let src = a.string("source")?.ok_or_else(|| a.missing("source"))?;
-            Ok(Call::ScriptSet(id, src))
+            Ok(Call::ScriptSet(id, member, src))
         }),
         "inventory_run_while_worn_set" => item_id(a).and_then(|id| {
             let on = a.bool("run_while_worn")?.ok_or_else(|| a.missing("run_while_worn"))?;
@@ -383,8 +402,8 @@ pub async fn run(bridge: &Bridge, call: Call) -> Outcome {
         Call::Wear(id, point) => wear(bridge, id, point).await,
         Call::TakeOff(id) => take_off(bridge, id).await,
         Call::Fit(f) => fit(bridge, f).await,
-        Call::ScriptGet(id) => script_get(bridge, id).await,
-        Call::ScriptSet(id, src) => script_set(bridge, id, src).await,
+        Call::ScriptGet(id, member) => script_get(bridge, id, member).await,
+        Call::ScriptSet(id, member, src) => script_set(bridge, id, member, src).await,
         Call::RunWhileWorn(id, on) => run_while_worn(bridge, id, on).await,
     }
 }
@@ -443,6 +462,13 @@ fn script_state(i: &InventoryItem) -> String {
         return "; no script".into();
     }
     let run = if i.run_while_worn { "runs while worn" } else { "does not run while worn" };
+    if i.scripted_members.len() > 1 {
+        let members: Vec<String> = i.scripted_members.iter().map(u32::to_string).collect();
+        return format!(
+            "; scripts for members {} (member index in inventory_script_get/set), {run}",
+            members.join(", ")
+        );
+    }
     format!("; has script, {run}")
 }
 
@@ -665,8 +691,9 @@ async fn fit(bridge: &Bridge, f: InventoryFit) -> Outcome {
     Ok(format!("Fitted item {id}. The fit is kept with the item."))
 }
 
-async fn script_get(bridge: &Bridge, id: u64) -> Outcome {
-    let msg = bridge.request(C::InventoryScriptGet(InventoryScriptGet { item_id: id })).await?;
+async fn script_get(bridge: &Bridge, id: u64, member: u32) -> Outcome {
+    let msg =
+        bridge.request(C::InventoryScriptGet(InventoryScriptGet { member, item_id: id })).await?;
     if let Some(e) = refused(&msg, &format!("read the script of item {id}")) {
         return Err(e);
     }
@@ -683,9 +710,10 @@ async fn script_get(bridge: &Bridge, id: u64) -> Outcome {
     }
 }
 
-async fn script_set(bridge: &Bridge, id: u64, source: String) -> Outcome {
-    let msg =
-        bridge.request(C::InventoryScriptSet(InventoryScriptSet { item_id: id, source })).await?;
+async fn script_set(bridge: &Bridge, id: u64, member: u32, source: String) -> Outcome {
+    let msg = bridge
+        .request(C::InventoryScriptSet(InventoryScriptSet { member, item_id: id, source }))
+        .await?;
     if let Some(e) = refused(&msg, &format!("set the script of item {id}")) {
         return Err(e);
     }

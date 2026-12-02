@@ -239,7 +239,7 @@ message ObjectInfo {
 }
 
 // An item in a user's inventory (SPEC 19.2): one object or a linked group saved
-// together, with at most one script (SPEC 19.6). Positions in `objects` are relative to the item's
+// together, with a script for each scripted member (SPEC 19.6.1). Positions in `objects` are relative to the item's
 // origin (the centroid of the members' positions when it was taken); rotations
 // are kept. link_group in the specs is not used: placing an item of two or more
 // objects links the copies under a new group.
@@ -281,14 +281,21 @@ message InventoryItem {
   // script runs only if this is on, the item has a script, and the world runs
   // scripts (WorldInfo.scripts_enabled) and worn scripts (WorldInfo.worn_scripts).
   bool run_while_worn = 13;
-  // The item carries a script (taken along with a scripted object, or set with
-  // InventoryScriptSet). The source itself is sent only in InventoryScript.
-  // Its script belongs to the first spec of `objects`: placing the item gives
-  // the first new object a copy of the script and of its stored values.
+  // The item carries a script for at least one member (taken along with a
+  // scripted object, or set with InventoryScriptSet). The sources are sent
+  // only in InventoryScript. Each script belongs to its member (see
+  // scripted_members, SPEC 19.6.1): placing the item gives each scripted
+  // member back its own script and stored values.
   bool has_script = 14;
   // The item is worn, its script runs and reacts to touch: ObjectTouch with
   // this item's id touches it. Only ever true while worn.
   bool touchable = 15;
+  // The indexes in `objects` of the members that carry a script (SPEC 19.6.1),
+  // ascending. Empty when none does; has_script is true when this is not empty.
+  repeated uint32 scripted_members = 16;
+  // The indexes in `objects` of the members whose script handles touch, ascending
+  // (SPEC 19.6.1). An ObjectTouch on the worn item names one of them.
+  repeated uint32 touchable_members = 17;
 }
 
 // A place on an avatar's body where an item can be worn (SPEC 19.5). One item

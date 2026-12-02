@@ -1626,7 +1626,9 @@ async fn touch(bridge: &Bridge, id: u64) -> Outcome {
         (s.objects.get(&id).cloned(), st.log.latest(), r)
     };
     let mut changed = bridge.subscribe();
-    let msg = bridge.request(C::ObjectTouch(tv_proto::v1::ObjectTouch { object_id: id })).await?;
+    let msg = bridge
+        .request(C::ObjectTouch(tv_proto::v1::ObjectTouch { member: 0, object_id: id }))
+        .await?;
     if let Some(mut e) = refused(&msg, &format!("let you touch object {id}")) {
         if e.contains("too far") {
             e.push_str(&format!(" Use move_to to get within {} m of it first.", num(radius)));

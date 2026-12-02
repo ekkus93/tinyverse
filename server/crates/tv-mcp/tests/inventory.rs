@@ -742,7 +742,7 @@ async fn script_get_set_and_the_switch_send_the_message_and_report_the_reply() {
     assert_eq!(g.item_id, 12);
     conn.send(
         msg.seq,
-        S::InventoryScript(InventoryScript { item_id: 12, source: "say('hi')".into() }),
+        S::InventoryScript(InventoryScript { member: 0, item_id: 12, source: "say('hi')".into() }),
     );
     let (text, err) = c.finish_call(call).await;
     assert!(!err, "{text}");
@@ -750,7 +750,10 @@ async fn script_get_set_and_the_switch_send_the_message_and_report_the_reply() {
 
     let call = c.start_call("inventory_script_get", json!({"item_id": 13})).await;
     let msg = conn.recv().await;
-    conn.send(msg.seq, S::InventoryScript(InventoryScript { item_id: 13, source: String::new() }));
+    conn.send(
+        msg.seq,
+        S::InventoryScript(InventoryScript { member: 0, item_id: 13, source: String::new() }),
+    );
     let (text, err) = c.finish_call(call).await;
     assert!(!err, "{text}");
     assert_eq!(text, "Item 13 has no script.");
@@ -762,7 +765,7 @@ async fn script_get_set_and_the_switch_send_the_message_and_report_the_reply() {
     assert_eq!((s.item_id, s.source.as_str()), (12, "say('yo')"));
     conn.send(
         msg.seq,
-        S::InventoryScript(InventoryScript { item_id: 12, source: "say('yo')".into() }),
+        S::InventoryScript(InventoryScript { member: 0, item_id: 12, source: "say('yo')".into() }),
     );
     let (text, err) = c.finish_call(call).await;
     assert!(!err, "{text}");
@@ -772,7 +775,10 @@ async fn script_get_set_and_the_switch_send_the_message_and_report_the_reply() {
     let msg = conn.recv().await;
     let Some(C::InventoryScriptSet(s)) = &msg.body else { panic!("expected set: {msg:?}") };
     assert!(s.source.is_empty());
-    conn.send(msg.seq, S::InventoryScript(InventoryScript { item_id: 12, source: String::new() }));
+    conn.send(
+        msg.seq,
+        S::InventoryScript(InventoryScript { member: 0, item_id: 12, source: String::new() }),
+    );
     let (text, err) = c.finish_call(call).await;
     assert!(!err, "{text}");
     assert!(text.starts_with("Removed the script of item 12"), "{text}");

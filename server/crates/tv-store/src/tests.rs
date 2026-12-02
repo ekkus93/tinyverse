@@ -1241,7 +1241,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 9".to_owned()));
+    assert!(before.contains(&"user_version 10".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1467,6 +1467,9 @@ fn two_handles_share_scripts() {
 
 fn item(id: EntityId, owner: &str, objects: usize) -> InventoryItem {
     InventoryItem {
+        script_keys: Vec::new(),
+        scripted_members: Vec::new(),
+        touchable_members: Vec::new(),
         id,
         owner: UserId::from(owner),
         creator: UserId::from("maker"),
@@ -1582,7 +1585,7 @@ fn migration_8_gives_existing_items_an_identity_fit() {
     }
     assert_eq!(user_version(&path), 7);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 9);
+    assert_eq!(user_version(&path), 10);
     let it = &loaded.inventories[0];
     assert_eq!(it.fit_position, Vec3::ZERO);
     assert_eq!(it.fit_rotation, Quat::IDENTITY);
@@ -1605,7 +1608,7 @@ fn migration_7_gives_existing_items_all_flags() {
     }
     assert_eq!(user_version(&path), 6);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 9);
+    assert_eq!(user_version(&path), 10);
     let it = &loaded.inventories[0];
     assert_eq!(it.name, "old");
     assert!(it.copy && it.transfer && it.modify);
@@ -1642,7 +1645,7 @@ fn a_version_5_file_is_migrated_and_gets_empty_inventories() {
     }
     assert_eq!(user_version(&path), 5);
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 9);
+    assert_eq!(user_version(&path), 10);
     assert!(store.load_world().unwrap().inventories.is_empty());
     store.save_world(&[], &[], &[item(1, "a", 2)], &[], 2).unwrap();
     assert_eq!(store.load_world().unwrap().inventories.len(), 1);
@@ -1748,7 +1751,7 @@ fn migration_9_lets_existing_items_run_while_worn() {
     }
     assert_eq!(user_version(&path), 8);
     let store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 9);
+    assert_eq!(user_version(&path), 10);
     let it = &store.load_world().unwrap().inventories[0];
     assert!(it.run_while_worn && !it.scripted && !it.touchable);
     assert!(store.load_item_scripts().unwrap().is_empty());

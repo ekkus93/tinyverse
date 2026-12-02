@@ -4,6 +4,7 @@ mod admin;
 mod chat;
 mod inventory;
 mod linking;
+mod member_scripts;
 mod movement;
 mod objects;
 mod observe;

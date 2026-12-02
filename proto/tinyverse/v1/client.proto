@@ -168,6 +168,9 @@ message ObjectDuplicate {
 // then be within Limits.touch_radius of the wearer.
 message ObjectTouch {
   uint64 object_id = 1;
+  // For a worn item (SPEC 19.6.1): the index in InventoryItem.objects of the
+  // member that was touched; its script reacts. 0 when unknown or for an object.
+  uint32 member = 2;
 }
 
 // Give an object a script, replace it, or (with an empty source) remove it.
@@ -319,6 +322,9 @@ message InventoryFit {
 // PERMISSION_DENIED (modify off).
 message InventoryScriptGet {
   uint64 item_id = 1;
+  // The index in InventoryItem.objects of the member whose script to read (SPEC 19.6.1).
+  // 0 is the first member, the only one of an item with one script.
+  uint32 member = 2;
 }
 
 // Give an item of the own inventory a script, replace it, or (with an empty
@@ -333,6 +339,8 @@ message InventoryScriptSet {
   uint64 item_id = 1;
   // Lua 5.4 source, at most Limits.max_script_bytes bytes.
   string source = 2;
+  // The index in InventoryItem.objects of the member whose script to set (SPEC 19.6.1).
+  uint32 member = 3;
 }
 
 // Switch whether the script of an item of the own inventory runs while the

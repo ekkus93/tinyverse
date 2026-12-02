@@ -537,7 +537,14 @@ impl World {
         } else {
             compile(source)
         };
-        ScriptInfo { object_id: id, source: source.clone(), state: state as i32, error, error_line }
+        ScriptInfo {
+            member: 0,
+            object_id: id,
+            source: source.clone(),
+            state: state as i32,
+            error,
+            error_line,
+        }
     }
 
     /// What the stand-in engine does when `who` touches object `id`.

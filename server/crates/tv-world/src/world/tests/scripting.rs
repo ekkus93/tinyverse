@@ -38,7 +38,7 @@ fn touchable_at(w: &mut World, actor: EntityId, spec: ObjectSpec) -> EntityId {
 }
 
 fn touch(id: EntityId) -> Command {
-    Command::ObjectTouch { id }
+    Command::ObjectTouch { member: 0, id }
 }
 
 fn get(id: EntityId) -> Command {

@@ -1,6 +1,10 @@
 //! Touching objects, who may read and write scripts, and what a script may
 //! do to its own object. The world never sees a script's source: it checks
 //! the rules and hands the request to the host.
+//!
+//! A script is identified by its key: an object's id, or, for a member of
+//! an inventory item (SPEC 19.6.1), the key from [`InventoryItem::script_keys`]
+//! (the item's own id for its first member).
 
 use super::objects::{may_edit, not_found};
 use super::validate::{self, invalid};
@@ -21,15 +25,67 @@ pub(super) fn touch_distance(object: &Object, position: glam::Vec3) -> f32 {
     (position.distance(object.spec.position) - half_size).max(0.0)
 }
 
+/// The name a script of member `member` of `item` speaks and is known by:
+/// the item's name for its first member, the member's own name otherwise.
+fn member_name(item: &InventoryItem, member: u32) -> String {
+    if member == 0 {
+        return item.name.clone();
+    }
+    item.objects.get(member as usize).map(|spec| spec.name.clone()).unwrap_or_default()
+}
+
 impl World {
+    /// The key of member `member` of the inventory item `item` (SPEC 19.6.1),
+    /// allocating one for a member other than the first if it has none yet.
+    /// `None` for an unknown item or a member the item does not have.
+    pub fn item_script_key(&mut self, item: EntityId, member: u32) -> Option<EntityId> {
+        let stored = self.inventories.get(&item)?;
+        if member as usize >= stored.objects.len() {
+            return None;
+        }
+        if member == 0 {
+            return Some(item);
+        }
+        if let Some(&(_, key)) = stored.script_keys.iter().find(|(m, _)| *m == member) {
+            return Some(key);
+        }
+        let key = self.allocate_id();
+        let stored = self.inventories.get_mut(&item).expect("checked above");
+        stored.script_keys.push((member, key));
+        stored.script_keys.sort_by_key(|(m, _)| *m);
+        Some(key)
+    }
+
+    /// The item and member a script key belongs to, or `None` for an object's
+    /// key and for an unknown one.
+    pub fn script_owner(&self, key: EntityId) -> Option<(EntityId, u32)> {
+        if self.objects.contains_key(&key) {
+            return None;
+        }
+        if self.inventories.contains_key(&key) {
+            return Some((key, 0));
+        }
+        self.inventories.values().find_map(|item| {
+            item.script_keys.iter().find(|(_, k)| *k == key).map(|(m, _)| (item.id, *m))
+        })
+    }
+
+    /// The keys of the scripted members of an inventory item (SPEC 19.6.1),
+    /// as `(member index, key)` in ascending member order. Empty for an
+    /// unknown item or one without scripts.
+    pub fn item_scripts(&self, item: EntityId) -> Vec<(u32, EntityId)> {
+        self.inventories.get(&item).map(super::inventory::script_keys_of).unwrap_or_default()
+    }
+
     pub(super) fn object_touch(
         &mut self,
         actor: EntityId,
         id: EntityId,
+        member: u32,
     ) -> Result<Vec<Event>, WorldError> {
         let toucher = self.actor(actor)?;
         if !self.objects.contains_key(&id) && self.inventories.contains_key(&id) {
-            return self.worn_touch(actor, id);
+            return self.worn_touch(actor, id, member);
         }
         let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
         if !(object.touchable && self.config.scripts_enabled) {
@@ -52,14 +108,26 @@ impl World {
     }
 
     /// A touch on a worn item (SPEC 19.6): within touch range of the wearer.
-    fn worn_touch(&self, actor: EntityId, id: EntityId) -> Result<Vec<Event>, WorldError> {
+    /// The script of `member` reacts, if that member's script handles touch.
+    fn worn_touch(
+        &self,
+        actor: EntityId,
+        id: EntityId,
+        member: u32,
+    ) -> Result<Vec<Event>, WorldError> {
         let toucher = self.actor(actor)?;
         let item = &self.inventories[&id];
         let wearer = self.avatar_of_user(&item.owner).filter(|_| item.worn_at.is_some());
         let Some(wearer) = wearer else { return Err(not_found(id)) };
-        if !(item.touchable && self.worn_script_runs(id)) {
+        if !(item.touchable_members.contains(&member) && self.worn_script_runs(id)) {
             return Err(invalid(format!("item {id} does not react to touch")));
         }
+        let key = item.script_keys.iter().find(|(m, _)| *m == member).map(|(_, k)| *k);
+        let key = match (member, key) {
+            (0, _) => id,
+            (_, Some(key)) => key,
+            (_, None) => return Err(invalid(format!("item {id} does not react to touch"))),
+        };
         let radius = self.config.limits.touch_radius;
         let distance = toucher.transform.position.distance(wearer.transform.position);
         if distance.is_nan() || distance > radius {
@@ -71,7 +139,7 @@ impl World {
             ack(actor),
             Event::new(
                 Audience::Host,
-                EventKind::ObjectTouched { object: id, by: Box::new(toucher.clone()) },
+                EventKind::ObjectTouched { object: key, by: Box::new(toucher.clone()) },
             ),
         ])
     }
@@ -97,15 +165,25 @@ impl World {
         Ok(item)
     }
 
+    /// The item's member `member`, checked to exist.
+    fn item_member(item: &InventoryItem, member: u32) -> Result<(), WorldError> {
+        if member as usize >= item.objects.len() {
+            return Err(invalid(format!("item {} has no member {member}", item.id)));
+        }
+        Ok(())
+    }
+
     pub(super) fn item_script_get(
         &mut self,
         actor: EntityId,
         item_id: EntityId,
+        member: u32,
     ) -> Result<Vec<Event>, WorldError> {
-        self.script_item(actor, item_id)?;
+        let item = self.script_item(actor, item_id)?;
+        Self::item_member(item, member)?;
         Ok(vec![Event::new(
             Audience::Host,
-            EventKind::ItemScriptRequested { item: item_id, by: actor },
+            EventKind::ItemScriptRequested { item: item_id, member, by: actor },
         )])
     }
 
@@ -113,9 +191,11 @@ impl World {
         &mut self,
         actor: EntityId,
         item_id: EntityId,
+        member: u32,
         source: String,
     ) -> Result<Vec<Event>, WorldError> {
         let item = self.script_item(actor, item_id)?;
+        Self::item_member(item, member)?;
         if item.worn_at.is_some() {
             return Err(WorldError::PermissionDenied("take it off first".to_owned()));
         }
@@ -128,7 +208,7 @@ impl World {
         }
         Ok(vec![Event::new(
             Audience::Host,
-            EventKind::ItemScriptSubmitted { item: item_id, by: actor, source },
+            EventKind::ItemScriptSubmitted { item: item_id, member, by: actor, source },
         )])
     }
 
@@ -146,7 +226,7 @@ impl World {
         item.run_while_worn = run_while_worn;
         let running = self.worn_script_runs(item_id);
         if running && !was_running {
-            // The count already includes this item.
+            // The count already includes this item's scripts.
             let max = self.config.limits.max_scripted_objects;
             if self.scripted_count() > max {
                 self.inventories.get_mut(&item_id).expect("checked above").run_while_worn = before;
@@ -229,8 +309,8 @@ impl World {
         scripted: bool,
         touchable: bool,
     ) -> Result<Vec<Event>, WorldError> {
-        if !self.objects.contains_key(&object) && self.inventories.contains_key(&object) {
-            return Ok(self.item_script_flags(object, scripted, touchable));
+        if let Some((item, member)) = self.script_owner(object) {
+            return Ok(self.item_script_flags(item, member, scripted, touchable));
         }
         let touchable = touchable && scripted && self.config.scripts_enabled;
         let stored = self.objects.get_mut(&object).ok_or_else(|| not_found(object))?;
@@ -245,17 +325,41 @@ impl World {
         )])
     }
 
-    /// `set_script_flags` for an item.
-    fn item_script_flags(&mut self, id: EntityId, scripted: bool, touchable: bool) -> Vec<Event> {
+    /// `set_script_flags` for the script of member `member` of an item.
+    fn item_script_flags(
+        &mut self,
+        id: EntityId,
+        member: u32,
+        scripted: bool,
+        touchable: bool,
+    ) -> Vec<Event> {
         let before = {
             let item = &self.inventories[&id];
-            (item.scripted, item.touchable)
+            (
+                item.scripted,
+                item.touchable,
+                item.scripted_members.clone(),
+                item.touchable_members.clone(),
+            )
         };
-        self.inventories.get_mut(&id).expect("checked by the caller").scripted = scripted;
-        let touchable = touchable && self.worn_script_runs(id);
+        let touchable = touchable && scripted && self.config.scripts_enabled;
+        {
+            let item = self.inventories.get_mut(&id).expect("checked by the caller");
+            set_member(&mut item.scripted_members, member, scripted);
+            set_member(&mut item.touchable_members, member, touchable);
+            item.scripted = !item.scripted_members.is_empty();
+        }
+        let running = self.worn_script_runs(id);
         let item = self.inventories.get_mut(&id).expect("checked by the caller");
-        item.touchable = touchable;
-        if before == (scripted, touchable) {
+        item.touchable = running && !item.touchable_members.is_empty();
+        // A change of members changes the item too, so it is saved with its keys.
+        let after = (
+            item.scripted,
+            item.touchable,
+            item.scripted_members.clone(),
+            item.touchable_members.clone(),
+        );
+        if before == after {
             return Vec::new();
         }
         let item = item.clone();
@@ -272,12 +376,15 @@ impl World {
         events
     }
 
-    /// `script_update` for a worn item: only what does not move it.
+    /// `script_update` for a worn item's script: only what does not move it.
     fn item_update_by_script(
         &mut self,
-        id: EntityId,
+        key: EntityId,
         patch: ObjectPatch,
     ) -> Result<Vec<Event>, WorldError> {
+        let Some((id, member)) = self.script_owner(key) else {
+            return Err(not_found(key));
+        };
         if !self.worn_script_runs(id) {
             return Err(invalid(format!("item {id} is not worn")));
         }
@@ -293,28 +400,29 @@ impl World {
                 "a worn item's script may change only its name, colour, material, solid and text",
             ));
         }
-        // The name a script sees is the item's name.
+        // The name a script sees is the name of its member.
         let name = match &patch.name {
             Some(name) => Some(validate::display_name(name, self.config.limits.max_name_chars)?),
             None => None,
         };
         let item = &self.inventories[&id];
-        let old = item.objects.first().cloned().unwrap_or_default();
+        let old = item.objects.get(member as usize).cloned().unwrap_or_default();
         let merged = ObjectSpec {
             color: patch.color.unwrap_or(old.color),
             material: patch.material.unwrap_or(old.material),
             solid: patch.solid.unwrap_or(old.solid),
             text: patch.text.unwrap_or_else(|| old.text.clone()),
+            name: name.clone().unwrap_or_else(|| old.name.clone()),
             ..old.clone()
         };
         // Validated where every world accepts a position: the spawn point.
         let at_spawn = ObjectSpec { position: self.config.spawn_point, ..merged.clone() };
         validate::object_spec(&self.config, at_spawn)?;
         let item = self.inventories.get_mut(&id).expect("checked above");
-        if let Some(first) = item.objects.first_mut() {
-            *first = merged;
+        if let Some(spec) = item.objects.get_mut(member as usize) {
+            *spec = merged;
         }
-        if let Some(name) = name {
+        if let (0, Some(name)) = (member, name) {
             item.name = name;
         }
         let item = item.clone();
@@ -334,7 +442,7 @@ impl World {
         object: EntityId,
         patch: ObjectPatch,
     ) -> Result<Vec<Event>, WorldError> {
-        if !self.objects.contains_key(&object) && self.inventories.contains_key(&object) {
+        if !self.objects.contains_key(&object) && self.script_owner(object).is_some() {
             return self.item_update_by_script(object, patch);
         }
         if !self.objects.contains_key(&object) {
@@ -355,15 +463,17 @@ impl World {
         text: &str,
         now_ms: i64,
     ) -> Result<Vec<Event>, WorldError> {
-        let (owner, name, position) = match self.objects.get(&object) {
+        // Who speaks: an object, or a worn item's member through the item.
+        let (owner, name, position, sender_object) = match self.objects.get(&object) {
             Some(speaker) => {
-                (speaker.owner.clone(), speaker.spec.name.clone(), speaker.spec.position)
+                (speaker.owner.clone(), speaker.spec.name.clone(), speaker.spec.position, object)
             }
             None => {
-                // An item speaks from its owner's avatar.
-                let item = self.inventories.get(&object).ok_or_else(|| not_found(object))?;
+                let (item_id, member) =
+                    self.script_owner(object).ok_or_else(|| not_found(object))?;
+                let item = &self.inventories[&item_id];
                 let wearer = self.avatar_of_user(&item.owner).ok_or_else(|| not_found(object))?;
-                (item.owner.clone(), item.name.clone(), wearer.transform.position)
+                (item.owner.clone(), member_name(item, member), wearer.transform.position, item_id)
             }
         };
         let text = validate::chat_text(text, self.config.limits.max_chat_chars)?;
@@ -376,9 +486,18 @@ impl World {
             channel: ChatChannel::Local,
             text: text.to_owned(),
             timestamp_ms: now_ms,
-            sender_object: Some(object),
+            sender_object: Some(sender_object),
         };
         let audience = self.within_hearing(position);
         Ok(vec![Event::new(audience, EventKind::Chat(entry))])
+    }
+}
+
+/// Puts `member` into the sorted list `members`, or takes it out.
+fn set_member(members: &mut Vec<u32>, member: u32, present: bool) {
+    members.retain(|m| *m != member);
+    if present {
+        members.push(member);
+        members.sort_unstable();
     }
 }

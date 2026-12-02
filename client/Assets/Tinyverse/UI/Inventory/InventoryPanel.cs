@@ -44,6 +44,8 @@ namespace Tinyverse.UI
         bool _rightsCopy, _rightsTransfer, _rightsModify;
         readonly VisualElement _dialog;
         ulong _scripting;
+        /// <summary>The member of the item whose script the editor shows (SPEC 19.6.1); 0 is the first.</summary>
+        uint _scriptMember;
         string _scriptText = "";
         bool _scriptLoaded, _scriptSaving;
         string _scriptError = "";
@@ -71,9 +73,9 @@ namespace Tinyverse.UI
         public event Action<ulong, Vector3, Quaternion, Vector3> FitRequested;
 
         /// <summary>The Script button was pressed: load the item's source (id).</summary>
-        public event Action<ulong> ScriptRequested;
+        public event Action<ulong, uint> ScriptRequested;
         /// <summary>Save pressed in the item script editor: id, source (empty removes the script).</summary>
-        public event Action<ulong, string> ScriptSaveRequested;
+        public event Action<ulong, uint, string> ScriptSaveRequested;
         /// <summary>The "Runs while worn" toggle was switched: id, on.</summary>
         public event Action<ulong, bool> RunWhileWornRequested;
 
@@ -444,19 +446,34 @@ namespace Tinyverse.UI
         {
             if (!_model.TryGet(id, out var it) || !InventoryRules.CanEditScript(it.IsCreator, it.Modify, it.IsWorn)) return;
             _scripting = id;
+            // The first member with a script, or the first member.
+            _scriptMember = it.ScriptedMembers.Length > 0 ? it.ScriptedMembers[0] : 0;
             _scriptText = "";
             _scriptLoaded = false;
             _scriptSaving = false;
             _scriptError = "";
             _giving = _rights = _wearing = _adjusting = 0;
             Rebuild();
-            ScriptRequested?.Invoke(id);
+            ScriptRequested?.Invoke(id, _scriptMember);
+        }
+
+        /// <summary>Shows the script of another member of the item being edited (SPEC 19.6.1).</summary>
+        public void SelectScriptMember(uint member)
+        {
+            if (_scripting == 0 || member == _scriptMember) return;
+            _scriptMember = member;
+            _scriptText = "";
+            _scriptLoaded = false;
+            _scriptSaving = false;
+            _scriptError = "";
+            Rebuild();
+            ScriptRequested?.Invoke(_scripting, member);
         }
 
         /// <summary>The source of the item being edited arrived (InventoryScript).</summary>
-        public void SetScriptSource(ulong id, string source)
+        public void SetScriptSource(ulong id, uint member, string source)
         {
-            if (_scripting != id) return;
+            if (_scripting != id || member != _scriptMember) return;
             _scriptText = source ?? "";
             _scriptLoaded = true;
             _scriptSaving = false;
@@ -483,7 +500,7 @@ namespace Tinyverse.UI
             _scriptSaving = true;
             _scriptError = "";
             Rebuild();
-            ScriptSaveRequested?.Invoke(id, text);
+            ScriptSaveRequested?.Invoke(id, _scriptMember, text);
         }
 
         /// <summary>The server took the script: close the editor.</summary>
@@ -712,6 +729,23 @@ namespace Tinyverse.UI
         {
             _model.TryGet(_scripting, out var item);
             _dialog.Add(UIUtil.PlainLabel($"Script of \"{item.Name}\":", "tv-person__name"));
+            if (item.ObjectCount > 1)
+            {
+                // One script per scripted member (SPEC 19.6.1): a row of members, the shown one is off.
+                var members = new VisualElement { name = "inventoryScriptMembers" };
+                members.style.flexDirection = FlexDirection.Row;
+                members.style.flexWrap = Wrap.Wrap;
+                for (int m = 0; m < item.ObjectCount; m++)
+                {
+                    uint index = (uint)m;
+                    bool scripted = System.Array.IndexOf(item.ScriptedMembers, index) >= 0;
+                    var button = UIUtil.Button($"Part {m + 1}{(scripted ? " *" : "")}", null, () => SelectScriptMember(index));
+                    button.name = $"inventoryScriptMember{m}";
+                    button.SetEnabled(index != _scriptMember);
+                    members.Add(button);
+                }
+                _dialog.Add(members);
+            }
             var host = new VisualElement { name = "inventoryScriptCode" };
             host.style.height = 220;
             host.style.flexShrink = 0;

@@ -793,9 +793,10 @@ namespace Tinyverse.Net
         public uint DuplicateObject(ulong objectId, P.Vec3 offset) =>
             Send(new P.ClientMessage { ObjectDuplicate = new P.ObjectDuplicate { ObjectId = objectId, Offset = offset } });
 
-        /// <summary>Touch an object, as a click does. Answered by Ack or Error.</summary>
-        public uint TouchObject(ulong objectId) =>
-            Send(new P.ClientMessage { ObjectTouch = new P.ObjectTouch { ObjectId = objectId } });
+        /// <summary>Touch an object, as a click does. For a worn item, <paramref name="member"/> is the touched member
+        /// (SPEC 19.6.1). Answered by Ack or Error.</summary>
+        public uint TouchObject(ulong objectId, uint member = 0) =>
+            Send(new P.ClientMessage { ObjectTouch = new P.ObjectTouch { ObjectId = objectId, Member = member } });
 
         /// <summary>Ask for the script of an object. Answered by ScriptInfo or Error.</summary>
         public uint GetScript(ulong objectId) =>

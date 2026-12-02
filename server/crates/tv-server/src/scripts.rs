@@ -66,13 +66,21 @@ pub struct Scripts {
     sources: BTreeMap<EntityId, String>,
     /// What each script stored last; given to the next script of the object.
     data: BTreeMap<EntityId, Vec<(String, Value)>>,
+    /// The keys of the scripts of each item's members (SPEC 19.6.1), so that
+    /// deleting an item forgets all of them.
+    item_keys: BTreeMap<EntityId, Vec<EntityId>>,
 }
 
 impl Scripts {
     /// No scripts yet. The engine runs only if the world allows scripts.
     pub fn new(config: &WorldConfig, now_ms: i64) -> Self {
         let engine = config.scripts_enabled.then(|| Engine::new(limits_for(config), now_ms));
-        Scripts { engine, sources: BTreeMap::new(), data: BTreeMap::new() }
+        Scripts {
+            engine,
+            sources: BTreeMap::new(),
+            data: BTreeMap::new(),
+            item_keys: BTreeMap::new(),
+        }
     }
 
     pub fn enabled(&self) -> bool {
@@ -94,22 +102,33 @@ impl Scripts {
     pub fn load_items(&mut self, records: Vec<ScriptRecord>, world: &mut World) -> usize {
         let mut count = 0;
         for record in records {
-            let item = record.object;
-            if world.inventory_item(item).is_none() {
-                continue;
-            }
+            let key = record.object;
+            let Some((item, _)) = world.script_owner(key) else { continue };
             let data = record.data.into_iter().map(|(k, v)| (k, value_from_stored(v))).collect();
-            let _ = world.set_script_flags(item, true, false);
-            self.sources.insert(item, record.source);
-            self.data.insert(item, data);
+            let _ = world.set_script_flags(key, true, false);
+            self.remember_item_key(item, key);
+            self.sources.insert(key, record.source);
+            self.data.insert(key, data);
             count += 1;
         }
         count
     }
 
-    /// The stored source of an item's script, empty if it has none.
-    pub fn item_source(&self, item: EntityId) -> String {
-        self.sources.get(&item).cloned().unwrap_or_default()
+    /// Notes that `key` is a script of the item `item`.
+    fn remember_item_key(&mut self, item: EntityId, key: EntityId) {
+        let keys = self.item_keys.entry(item).or_default();
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+
+    /// The stored source of the script of member `member` of an item, empty
+    /// if it has none.
+    pub fn item_source(&self, world: &mut World, item: EntityId, member: u32) -> String {
+        world
+            .item_script_key(item, member)
+            .and_then(|key| self.sources.get(&key).cloned())
+            .unwrap_or_default()
     }
 
     /// An `InventoryScriptSet` the world accepted: stores `source` as the
@@ -120,6 +139,7 @@ impl Scripts {
     pub fn submit_item(
         &mut self,
         item: EntityId,
+        member: u32,
         source: String,
         world: &mut World,
         store: &StoreHandle,
@@ -130,27 +150,34 @@ impl Scripts {
         if world.inventory_item(item).is_none() {
             return Err(WorldError::NotFound(format!("inventory item {item}")));
         }
+        let key = world
+            .item_script_key(item, member)
+            .ok_or_else(|| WorldError::NotFound(format!("member {member} of item {item}")))?;
+        self.remember_item_key(item, key);
         if source.is_empty() {
-            self.data.remove(&item);
-            if self.sources.remove(&item).is_some() {
+            self.data.remove(&key);
+            if self.sources.remove(&key).is_some() {
                 store.submit(move |s| {
-                    if let Err(e) = s.delete_script(item) {
-                        tracing::error!(item, "cannot delete the script of an item: {e}");
+                    if let Err(e) = s.delete_script(key) {
+                        tracing::error!(key, "cannot delete the script of an item: {e}");
                     }
                 });
             }
-            let events = world.set_script_flags(item, false, false)?;
-            return Ok((v1::InventoryScript { item_id: item, source: String::new() }, events));
+            let events = world.set_script_flags(key, false, false)?;
+            return Ok((
+                v1::InventoryScript { member, item_id: item, source: String::new() },
+                events,
+            ));
         }
         let saved = source.clone();
         store.submit(move |s| {
-            if let Err(e) = s.save_script(item, &saved) {
-                tracing::error!(item, "cannot store the script of an item: {e}");
+            if let Err(e) = s.save_script(key, &saved) {
+                tracing::error!(key, "cannot store the script of an item: {e}");
             }
         });
-        self.sources.insert(item, source.clone());
-        let events = world.set_script_flags(item, true, false)?;
-        Ok((v1::InventoryScript { item_id: item, source }, events))
+        self.sources.insert(key, source.clone());
+        let events = world.set_script_flags(key, true, false)?;
+        Ok((v1::InventoryScript { member, item_id: item, source }, events))
     }
 
     /// Start-up: takes the stored scripts, compiles each (one that no longer
@@ -308,6 +335,9 @@ impl Scripts {
                 // A one-of-a-kind item given away is removed for the giver
                 // but still exists.
                 if world.inventory_item(*id).is_none() {
+                    for key in self.item_keys.remove(id).unwrap_or_default() {
+                        self.forget(key);
+                    }
                     self.forget(*id);
                 }
             }
@@ -357,6 +387,12 @@ impl Scripts {
             }
             self.sources.remove(&from);
             self.data.remove(&from);
+            for keys in self.item_keys.values_mut() {
+                keys.retain(|key| *key != from);
+            }
+        }
+        if let (None, Some((item, _))) = (world.object(to), world.script_owner(to)) {
+            self.remember_item_key(item, to);
         }
         let stored: Vec<(String, StoredValue)> =
             data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
@@ -378,7 +414,7 @@ impl Scripts {
         world.set_script_flags(to, true, touchable).unwrap_or_default()
     }
 
-    /// `WornScriptStarted`: loads the item's script and tells it
+    /// `WornScriptStarted`: loads each script of the item and tells it
     /// `on_wear(wearer)` (after `on_start`).
     fn wear(
         &mut self,
@@ -388,23 +424,26 @@ impl Scripts {
         now_ms: i64,
     ) -> TickOutcome {
         let mut out = TickOutcome::default();
-        let (Some(engine), Some(source)) = (&mut self.engine, self.sources.get(&item)) else {
-            return out;
-        };
-        let data = self.data.get(&item).cloned().unwrap_or_default();
-        let status = engine.load(item, source, data, world, now_ms);
-        engine.wear(item, wearer);
-        if status.state == ScriptState::Failed {
-            tracing::info!(item, error = ?status.error, "a worn script does not start");
-            out.failed.push((item, convert::script_info(item, Some(source), Some(&status))));
+        let Some(engine) = &mut self.engine else { return out };
+        for (member, key) in world.item_scripts(item) {
+            let Some(source) = self.sources.get(&key) else { continue };
+            let data = self.data.get(&key).cloned().unwrap_or_default();
+            let status = engine.load(key, source, data, world, now_ms);
+            engine.wear(key, wearer);
+            if status.state == ScriptState::Failed {
+                tracing::info!(item, member, error = ?status.error, "a worn script does not start");
+                out.failed.push(item_info(item, member, source, &status));
+            }
+            out.events.extend(
+                world.set_script_flags(key, true, status.handlers.touch).unwrap_or_default(),
+            );
         }
-        out.events = world.set_script_flags(item, true, status.handlers.touch).unwrap_or_default();
         out
     }
 
-    /// `WornScriptStopped`: runs `on_take_off(wearer)`, carries out what it
-    /// asks for, and unloads the script. Its source and data stay with the
-    /// item.
+    /// `WornScriptStopped`: runs `on_take_off(wearer)` for each script of the
+    /// item, carries out what they ask for, and unloads them. Their sources and
+    /// data stay with the item.
     fn take_off(
         &mut self,
         item: EntityId,
@@ -414,12 +453,16 @@ impl Scripts {
         now_ms: i64,
     ) -> TickOutcome {
         let mut out = TickOutcome::default();
-        let Some(engine) = &mut self.engine else { return out };
-        let actions = engine.take_off(item, wearer, world, now_ms);
-        self.carry_out(actions, world, store, now_ms, &mut out);
+        for (_, key) in world.item_scripts(item) {
+            let Some(engine) = &mut self.engine else { return out };
+            let actions = engine.take_off(key, wearer, world, now_ms);
+            self.carry_out(actions, world, store, now_ms, &mut out);
+        }
         if world.inventory_item(item).is_some() {
-            let scripted = self.sources.contains_key(&item);
-            out.events.extend(world.set_script_flags(item, scripted, false).unwrap_or_default());
+            for (_, key) in world.item_scripts(item) {
+                let scripted = self.sources.contains_key(&key);
+                out.events.extend(world.set_script_flags(key, scripted, false).unwrap_or_default());
+            }
         }
         out
     }
@@ -485,4 +528,17 @@ impl Scripts {
             }
         }
     }
+}
+
+/// The `ScriptInfo` of member `member` of the worn item `item`, reported as
+/// the item's script (SPEC 19.6.1).
+fn item_info(
+    item: EntityId,
+    member: u32,
+    source: &str,
+    status: &tv_script::ScriptStatus,
+) -> (EntityId, v1::ScriptInfo) {
+    let mut info = convert::script_info(item, Some(source), Some(status));
+    info.member = member;
+    (item, info)
 }

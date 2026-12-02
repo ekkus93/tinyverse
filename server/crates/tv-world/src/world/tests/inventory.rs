@@ -109,7 +109,7 @@ fn take_refuses_the_group_if_any_member_is_not_the_actors() {
 }
 
 #[test]
-fn take_refuses_two_scripts_and_unknown_objects() {
+fn take_keeps_a_script_for_each_scripted_member() {
     let mut w = world();
     let b = join(&mut w, "b", Role::Builder);
     let x = create(&mut w, b, spec_at(Vec3::ZERO));
@@ -117,11 +117,20 @@ fn take_refuses_two_scripts_and_unknown_objects() {
     w.apply(b, Command::ObjectLink { ids: vec![x, y] }, T0).unwrap();
     w.set_script_flags(x, true, false).unwrap();
     w.set_script_flags(y, true, false).unwrap();
-    match take(&mut w, b, x) {
-        Err(WorldError::InvalidArgument(m)) => assert!(m.contains("one script")),
-        other => panic!("{other:?}"),
-    }
-    assert!(w.object(x).is_some());
+    let events = take(&mut w, b, x).unwrap();
+    let item = w.inventory(&"b".into())[0].clone();
+    assert_eq!(item.scripted_members, vec![0, 1]);
+    assert_eq!(item.script_keys.len(), 1, "the first member's key is the item's id");
+    let moved: Vec<EntityId> = events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::ScriptCopied { to, moved: true, .. } => Some(*to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moved.len(), 2, "one script moves for each member");
+    assert!(moved.contains(&item.id) && moved.contains(&item.script_keys[0].1));
+    assert!(w.object(x).is_none() && w.object(y).is_none());
     assert!(matches!(take(&mut w, b, 999), Err(WorldError::NotFound(_))));
 }
 
@@ -295,6 +304,9 @@ fn a_visitor_can_delete_items_it_holds() {
     let mut w = world();
     let v = join(&mut w, "v", Role::Visitor);
     let item = InventoryItem {
+        script_keys: Vec::new(),
+        scripted_members: Vec::new(),
+        touchable_members: Vec::new(),
         id: 50,
         owner: "v".into(),
         creator: "z".into(),

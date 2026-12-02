@@ -119,10 +119,13 @@ namespace Tinyverse.Bootstrap
 
         // ---------------------------------------------------------------- touch
 
-        void OnTouched(ulong id)
+        void OnTouched(ulong id) => SendTouch(id, 0);
+
+        /// <summary>Sends a touch; for a worn item, <paramref name="member"/> is the member touched (SPEC 19.6.1).</summary>
+        void SendTouch(ulong id, uint member)
         {
             if (!TouchAllowed) return;
-            uint seq = conn.TouchObject(id);
+            uint seq = conn.TouchObject(id, member);
             if (seq == 0)
             {
                 Toast("Not connected: the touch was not sent.", ToastKind.Warning);
@@ -133,10 +136,10 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>A click on a worn item: sent with the item's id, only if its script reacts to touches.</summary>
-        void OnWornTouched(ulong itemId)
+        void OnWornTouched(ulong itemId, uint member)
         {
             if (!WornAvatars.CanTouch(Worn.FindWorn(itemId))) return;
-            OnTouched(itemId);
+            SendTouch(itemId, member);
         }
 
         void OnAnyMessage(P.ServerMessage m)

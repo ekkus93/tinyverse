@@ -106,6 +106,20 @@ impl<'a> Args<'a> {
         }
     }
 
+    /// A whole number from zero up, given as a number or a string of digits (for an index).
+    pub fn index(&self, key: &str) -> Result<Option<u32>, String> {
+        let Some(v) = self.get(key) else { return Ok(None) };
+        let parsed = match v {
+            Value::Number(n) => n.as_u64(),
+            Value::String(s) => s.trim().parse::<u64>().ok(),
+            _ => None,
+        };
+        match parsed.and_then(|n| u32::try_from(n).ok()) {
+            Some(index) => Ok(Some(index)),
+            None => Err(self.err(format!("`{key}` must be a whole number from 0, got {v}"))),
+        }
+    }
+
     /// A 64-bit entity id, given as a number or a string of digits.
     pub fn id(&self, key: &str) -> Result<Option<u64>, String> {
         let Some(v) = self.get(key) else { return Ok(None) };

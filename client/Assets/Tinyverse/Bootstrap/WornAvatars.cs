@@ -22,6 +22,8 @@ namespace Tinyverse.Bootstrap
         {
             public ulong ItemId;
             public bool Touchable;
+            /// <summary>The members whose script handles touch (SPEC 19.6.1), ascending.</summary>
+            public List<uint> TouchMembers = new List<uint>();
             public List<P.ObjectSpec> Specs;
             public ObjectRegistry Registry;
         }
@@ -51,23 +53,34 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>Whether a collider is one of a touchable worn item's: its id and the position of its wearer.</summary>
-        public bool TryResolve(Collider collider, out ulong itemId, out Vector3 wearerPosition)
+        public bool TryResolve(Collider collider, out ulong itemId, out Vector3 wearerPosition, out uint member)
         {
             itemId = 0;
             wearerPosition = default;
+            member = 0;
             if (collider == null) return false;
             foreach (var s in avatars.Values)
             {
                 if (s.Target == null) continue;
                 foreach (var d in s.Drawn.Values)
                 {
-                    if (!d.Touchable || !d.Registry.TryGetId(collider, out _)) continue;
+                    if (!d.Touchable || !d.Registry.TryGetId(collider, out var prim)) continue;
                     itemId = d.ItemId;
                     wearerPosition = s.Target.transform.position;
+                    member = MemberTouched(d, prim);
                     return true;
                 }
             }
             return false;
+        }
+
+        /// <summary>The member a click on the drawn prim <paramref name="prim"/> touches: the prim's own member (prims
+        /// are numbered from 1 in the item's order), or the item's first touchable member if that one does not react.</summary>
+        static uint MemberTouched(Drawn d, ulong prim)
+        {
+            uint member = (uint)(prim - 1);
+            if (d.TouchMembers.Count == 0 || d.TouchMembers.Contains(member)) return member;
+            return d.TouchMembers[0];
         }
 
         /// <summary>How many colliders the shapes drawn for the item on a point of an avatar have.</summary>
@@ -152,14 +165,14 @@ namespace Tinyverse.Bootstrap
                 var point = kv.Key;
                 var item = kv.Value;
                 var fit = ProtoConvert.ToFit(item);
-                if (s.Drawn.TryGetValue(point, out var d) && d.ItemId == item.Id && d.Touchable == item.Touchable && d.Specs.SequenceEqual(item.Objects) && target.Holder(point) != null)
+                if (s.Drawn.TryGetValue(point, out var d) && d.ItemId == item.Id && d.Touchable == item.Touchable && d.TouchMembers.SequenceEqual(item.TouchableMembers) && d.Specs.SequenceEqual(item.Objects) && target.Holder(point) != null)
                 {
                     target.Mount(point, fit); // the same item: only its fit may have changed
                     continue;
                 }
                 target.Unmount(point);
                 var holder = target.Mount(point, fit);
-                s.Drawn[point] = new Drawn { ItemId = item.Id, Touchable = item.Touchable, Specs = item.Objects.ToList(), Registry = Draw(holder, item) };
+                s.Drawn[point] = new Drawn { ItemId = item.Id, Touchable = item.Touchable, TouchMembers = item.TouchableMembers.ToList(), Specs = item.Objects.ToList(), Registry = Draw(holder, item) };
             }
         }
 

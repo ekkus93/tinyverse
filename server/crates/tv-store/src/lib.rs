@@ -418,6 +418,9 @@ impl Store {
                     StoreError::Corrupt(format!("inventory item {raw}: id is not positive"))
                 })?;
                 items.push(InventoryItem {
+                    script_keys: Vec::new(),
+                    scripted_members: Vec::new(),
+                    touchable_members: Vec::new(),
                     id,
                     owner: row.get::<_, String>(1).map_err(corrupt)?.into(),
                     creator: row.get::<_, String>(2).map_err(corrupt)?.into(),
@@ -448,6 +451,35 @@ impl Store {
                     scripted: false,
                     touchable: false,
                 });
+            }
+        }
+        // The keys of the members' scripts (SPEC 19.6.1), per item.
+        let mut keys: std::collections::HashMap<EntityId, Vec<(u32, EntityId)>> =
+            std::collections::HashMap::new();
+        {
+            let mut stmt = tx.prepare_cached(
+                "SELECT item, member, key FROM item_script_keys ORDER BY item, member",
+            )?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let corrupt =
+                    |e: rusqlite::Error| StoreError::Corrupt(format!("item script key: {e}"));
+                let item: i64 = row.get(0).map_err(corrupt)?;
+                let member: i64 = row.get(1).map_err(corrupt)?;
+                let key: i64 = row.get(2).map_err(corrupt)?;
+                let (Some(item), Some(key), Ok(member)) =
+                    (codec::positive_id(item), codec::positive_id(key), u32::try_from(member))
+                else {
+                    return Err(StoreError::Corrupt(format!(
+                        "item script key of item {item}: not a valid id or member"
+                    )));
+                };
+                keys.entry(item).or_default().push((member, key));
+            }
+        }
+        for item in &mut items {
+            if let Some(list) = keys.remove(&item.id) {
+                item.script_keys = list;
             }
         }
         let mut stmt = tx.prepare_cached(&format!(
@@ -494,6 +526,10 @@ impl Store {
              fit_scale_z = excluded.fit_scale_z, run_while_worn = excluded.run_while_worn",
         )?;
         let mut clear = tx.prepare_cached("DELETE FROM inventory_objects WHERE id = ?1")?;
+        let mut clear_keys = tx.prepare_cached("DELETE FROM item_script_keys WHERE item = ?1")?;
+        let mut insert_key = tx.prepare_cached(
+            "INSERT INTO item_script_keys (key, item, member) VALUES (?1, ?2, ?3)",
+        )?;
         let mut insert = tx.prepare_cached(INSERT_INVENTORY_OBJECT)?;
         for item in upserts {
             let id = to_i64(item.id)?;
@@ -518,6 +554,10 @@ impl Store {
                 item.run_while_worn
             ])?;
             clear.execute([id])?;
+            clear_keys.execute([id])?;
+            for &(member, key) in &item.script_keys {
+                insert_key.execute(params![to_i64(key)?, id, i64::from(member)])?;
+            }
             for (seq, s) in item.objects.iter().enumerate() {
                 insert.execute(params![
                     id,
@@ -555,9 +595,19 @@ impl Store {
         let mut delete = tx.prepare_cached("DELETE FROM inventory_items WHERE id = ?1")?;
         let mut delete_data = tx.prepare_cached(DELETE_SCRIPT_DATA)?;
         let mut delete_script = tx.prepare_cached(DELETE_SCRIPT)?;
+        let mut delete_key_data = tx.prepare_cached(
+            "DELETE FROM script_data WHERE object IN \
+             (SELECT key FROM item_script_keys WHERE item = ?1)",
+        )?;
+        let mut delete_key_script = tx.prepare_cached(
+            "DELETE FROM scripts WHERE object IN (SELECT key FROM item_script_keys WHERE item = ?1)",
+        )?;
         for &id in deletes {
             if let Ok(id) = i64::try_from(id) {
                 clear.execute([id])?;
+                delete_key_data.execute([id])?;
+                delete_key_script.execute([id])?;
+                clear_keys.execute([id])?;
                 delete.execute([id])?;
                 delete_data.execute([id])?;
                 delete_script.execute([id])?;
@@ -590,7 +640,11 @@ impl Store {
     /// item order; `ScriptRecord::object` is the item's id. A script whose
     /// item no longer exists is not returned.
     pub fn load_item_scripts(&self) -> Result<Vec<ScriptRecord>, StoreError> {
-        self.load_scripts_of("inventory_items")
+        // An item's first member keeps its script under the item's id; the
+        // others under their keys (SPEC 19.6.1).
+        self.load_scripts_of(
+            "(SELECT id FROM inventory_items UNION SELECT key AS id FROM item_script_keys)",
+        )
     }
 
     /// The scripts whose id is in `table` (`objects` or `inventory_items`).

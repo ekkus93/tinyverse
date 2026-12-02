@@ -630,14 +630,15 @@ impl Hub {
                     }
                 }
             }
-            EventKind::ItemScriptRequested { item, by } => {
-                let source = self.scripts.item_source(item);
-                let body = S::InventoryScript(v1::InventoryScript { item_id: item, source });
+            EventKind::ItemScriptRequested { item, member, by } => {
+                let source = self.scripts.item_source(&mut self.world, item, member);
+                let body =
+                    S::InventoryScript(v1::InventoryScript { member, item_id: item, source });
                 self.send_direct(by, Self::reply_to(by, cause), body, follow);
             }
-            EventKind::ItemScriptSubmitted { item, by, source } => {
+            EventKind::ItemScriptSubmitted { item, member, by, source } => {
                 let reply_to = Self::reply_to(by, cause);
-                match self.scripts.submit_item(item, source, &mut self.world, &self.store) {
+                match self.scripts.submit_item(item, member, source, &mut self.world, &self.store) {
                     Ok((reply, events)) => {
                         tracing::info!(item, by, "item script saved");
                         self.send_direct(by, reply_to, S::InventoryScript(reply), follow);
