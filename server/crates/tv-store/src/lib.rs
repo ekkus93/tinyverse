@@ -105,9 +105,9 @@ const TOKEN_BYTES: usize = 32;
 const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
      color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water, \
-     link_group) \
+     link_group, texture) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
-     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25) \
+     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26) \
      ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, name = excluded.name, \
      shape = excluded.shape, pos_x = excluded.pos_x, pos_y = excluded.pos_y, \
      pos_z = excluded.pos_z, rot_x = excluded.rot_x, rot_y = excluded.rot_y, \
@@ -116,14 +116,14 @@ const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      color_g = excluded.color_g, color_b = excluded.color_b, color_a = excluded.color_a, \
      material = excluded.material, solid = excluded.solid, locked = excluded.locked, \
      text = excluded.text, seat = excluded.seat, water = excluded.water, \
-     link_group = excluded.link_group";
+     link_group = excluded.link_group, texture = excluded.texture";
 
 const INSERT_INVENTORY_OBJECT: &str = "INSERT INTO inventory_objects (id, seq, owner, name, \
      shape, pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
      color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water, \
-     link_group) \
+     link_group, texture) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
-     ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)";
+     ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)";
 
 /// Replaces the source of a script but never the row, so its data stays.
 const UPSERT_SCRIPT: &str = "INSERT INTO scripts (object, source) VALUES (?1, ?2) \
@@ -252,6 +252,7 @@ impl Store {
                     s.seat,
                     s.water,
                     to_i64(s.link_group)?,
+                    s.texture.as_str(),
                 ])?;
             }
             // Deletes run after upserts, so an id in both lists ends up absent.
@@ -586,6 +587,7 @@ impl Store {
                     s.seat,
                     s.water,
                     0_i64,
+                    s.texture.as_str(),
                 ])?;
             }
         }
@@ -830,4 +832,50 @@ fn new_token() -> String {
 /// 256 bits of entropy, so a plain hash suffices and no KDF is needed.
 fn token_digest(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
+}
+
+/// Images (SPEC 21): the assets a world keeps.
+impl Store {
+    /// Every asset with its owner, content type and bytes, in name order.
+    pub fn load_assets(&self) -> Result<Vec<StoredAsset>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT name, owner, content_type, data FROM assets ORDER BY name")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(StoredAsset {
+                name: row.get(0)?,
+                owner: row.get(1)?,
+                content_type: row.get(2)?,
+                data: row.get(3)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(StoreError::from)
+    }
+
+    /// Stores an asset under `name`, replacing one of that name (the owner is set by the caller).
+    pub fn save_asset(
+        &mut self,
+        name: &str,
+        owner: &str,
+        content_type: &str,
+        data: &[u8],
+    ) -> Result<(), StoreError> {
+        self.conn
+            .prepare_cached(
+                "INSERT INTO assets (name, owner, content_type, data) VALUES (?1, ?2, ?3, ?4) \
+                 ON CONFLICT (name) DO UPDATE SET owner = excluded.owner, \
+                 content_type = excluded.content_type, data = excluded.data",
+            )?
+            .execute(params![name, owner, content_type, data])?;
+        Ok(())
+    }
+}
+
+/// An asset as stored (SPEC 21.1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredAsset {
+    pub name: String,
+    pub owner: String,
+    pub content_type: String,
+    pub data: Vec<u8>,
 }

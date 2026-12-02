@@ -46,8 +46,20 @@ pub enum Outbound {
 #[derive(Debug)]
 pub enum ToWorld {
     Join(Box<JoinMsg>),
-    Command { avatar: EntityId, seq: u32, command: Command },
-    Leave { avatar: EntityId },
+    Command {
+        avatar: EntityId,
+        seq: u32,
+        command: Command,
+    },
+    /// An image request (SPEC 21), answered by the hub itself.
+    Asset {
+        avatar: EntityId,
+        seq: u32,
+        request: crate::assets::AssetRequest,
+    },
+    Leave {
+        avatar: EntityId,
+    },
 }
 
 /// A request to put an authenticated user into the world.
@@ -278,6 +290,8 @@ pub struct Hub {
     /// The world's object scripts; they run on this task, after the world's
     /// own tick.
     scripts: Scripts,
+    /// The world's images (SPEC 21), in memory; the store keeps them too.
+    assets: crate::assets::Assets,
     fanout: Fanout,
     dirty: Dirty,
     store: StoreHandle,
@@ -314,6 +328,7 @@ impl Hub {
     pub fn new(
         world: World,
         scripts: Scripts,
+        assets: crate::assets::Assets,
         saved_next_id: EntityId,
         store: StoreHandle,
         users: Arc<AtomicUsize>,
@@ -323,6 +338,7 @@ impl Hub {
         Hub {
             world,
             scripts,
+            assets,
             fanout: Fanout::default(),
             dirty: Dirty::new(saved_next_id),
             store,
@@ -395,6 +411,7 @@ impl Hub {
                     self.apply(avatar, seq, command);
                 }
             }
+            ToWorld::Asset { avatar, seq, request } => self.asset(avatar, seq, request),
             ToWorld::Leave { avatar } => self.drop_avatar(avatar),
         }
     }
@@ -560,6 +577,45 @@ impl Hub {
 
     /// Sends one message outside the world's events; a session dropped on
     /// the way leaves the world with the `follow` events.
+    /// An image request (SPEC 21): an `AssetGet` answers with the image; an `AssetPut` checks the upload, keeps
+    /// it in memory and sends it to the store, then answers with Ack.
+    fn asset(&mut self, avatar: EntityId, seq: u32, request: crate::assets::AssetRequest) {
+        use crate::assets::AssetRequest;
+        let body = match request {
+            AssetRequest::Get { name } => match self.assets.get(&name) {
+                Some(asset) => {
+                    S::AssetData(v1::AssetData { name, data: asset.data.as_ref().clone() })
+                }
+                None => {
+                    Refusal::new(v1::ErrorCode::NotFound, format!("no asset named {name}")).body()
+                }
+            },
+            AssetRequest::Put { name, data } => {
+                let Some(actor) = self.world.avatar(avatar) else { return };
+                let (user, role) = (actor.user_id.0.clone(), actor.role);
+                let config = self.world.config().clone();
+                match self.assets.check_put(&config, role, &user, &name, &data) {
+                    Ok(content_type) => {
+                        let (owner, stored) = (user.clone(), data.clone());
+                        let (n, ct) = (name.clone(), content_type.to_owned());
+                        self.store.submit(move |s| {
+                            if let Err(e) = s.save_asset(&n, &owner, &ct, &stored) {
+                                tracing::error!(asset = %n, "cannot store an asset: {e}");
+                            }
+                        });
+                        self.assets.insert(&name, &user, content_type, data);
+                        tracing::info!(asset = %name, user = %user, "asset stored");
+                        S::Ack(v1::Ack {})
+                    }
+                    Err(refusal) => refusal.body(),
+                }
+            }
+        };
+        if let Some(dropped) = self.fanout.send(avatar, seq, body) {
+            self.drop_avatar(dropped);
+        }
+    }
+
     fn send_direct(&mut self, avatar: EntityId, reply_to: u32, body: S, follow: &mut Vec<Event>) {
         if let Some(dropped) = self.fanout.send(avatar, reply_to, body) {
             follow.extend(self.world.leave(dropped, now_ms()));

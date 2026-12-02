@@ -1104,3 +1104,40 @@ own). Ignored while typing. The hint line names the reset key.
 The client only: `Avatar` (`OrbitCamera` gains held-rate turning and zooming
 and a reset), `UI` (the view cube and its buttons, the setting), `Bootstrap` (the glue). No
 protocol or server change.
+
+## 21. Image mapping
+
+An object can show a picture on its surface. The picture is an asset: an
+image the world's host stores and every client fetches once.
+
+### 21.1 Assets
+
+- An asset is a PNG or JPEG image, at most `Limits.max_asset_bytes` (512 KiB)
+  and at most 1024 by 1024 pixels. Its name is 1 to 32 characters of `a-z`,
+  `0-9`, `_` and `-`.
+- The host keeps assets in the world database, so the world is still one file.
+- A builder (any role that may create objects) may upload an asset with
+  `AssetPut`. Uploading a name that exists replaces it, and only its uploader
+  or the world owner may do that. At most `Limits.max_assets` (200) assets.
+- Anyone who may join may read an asset with `AssetGet`; the server answers
+  with `AssetData`, or an error if the name is unknown.
+
+### 21.2 Objects
+
+- `ObjectSpec.texture` names the asset on the object's surface. Empty means no
+  picture. The colour multiplies the picture, so a white colour shows it as it
+  is. Unity's primitive meshes carry their own UVs, so every shape can show it.
+- An object whose asset is not loaded yet shows its colour until it is.
+- Copies, duplicates and items keep the texture, because they keep the spec. A
+  texture that names an asset that does not exist shows the colour, and the
+  object keeps the name.
+- Scripts cannot set textures in this version.
+
+### 21.3 What changes where
+
+- Protocol: `ObjectSpec.texture`; `AssetPut` and `AssetGet` requests;
+  `AssetData` reply. Fields are added, none renumbered.
+- Server: the `assets` table, the limits, the checks in `tv-world`, the
+  handlers in `tv-server`.
+- Client: a cache of assets by name, a texture on each object's material, and
+  an upload in the build panel.

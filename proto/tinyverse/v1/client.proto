@@ -49,7 +49,22 @@ message ClientMessage {
     InventoryScriptGet inventory_script_get = 41;
     InventoryScriptSet inventory_script_set = 42;
     InventoryRunWhileWornSet inventory_run_while_worn_set = 43;
+    AssetPut asset_put = 44;
+    AssetGet asset_get = 45;
   }
+}
+
+// Store an image as an asset (SPEC 21.1): a PNG or JPEG under a name, replacing one of that name. Builders only.
+// Answered by Ack, or Error (LIMIT_EXCEEDED for size or count, INVALID_ARGUMENT for a bad image or name,
+// PERMISSION_DENIED for a name another user owns).
+message AssetPut {
+  string name = 1;
+  bytes data = 2;
+}
+
+// Read an asset (SPEC 21.1). Answered by AssetData, or Error (NOT_FOUND).
+message AssetGet {
+  string name = 1;
 }
 
 // Must be the first message on a connection. Answered by Welcome, or by Error

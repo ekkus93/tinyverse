@@ -142,6 +142,11 @@ pub enum Command {
     },
     /// Create an object and print it.
     Create(CreateArgs),
+    /// Upload or read an image (an asset, SPEC 21).
+    Asset {
+        #[command(subcommand)]
+        asset: AssetCommand,
+    },
     /// Change properties of an object and print the result.
     Update(UpdateArgs),
     /// Delete an object.
@@ -208,6 +213,9 @@ pub struct CreateArgs {
     /// Optional label.
     #[arg(long = "object-name", value_name = "NAME", default_value = "")]
     pub object_name: String,
+    /// An asset (an uploaded image) on the object's surface, tinted by the colour (SPEC 21).
+    #[arg(long, value_name = "ASSET", default_value = "")]
+    pub texture: String,
     /// Whether avatars collide with it.
     #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
     pub solid: bool,
@@ -262,6 +270,24 @@ pub struct UpdateArgs {
     /// Make it water or not (`--water` alone means true).
     #[arg(long, num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set)]
     pub water: Option<bool>,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum AssetCommand {
+    /// Upload a PNG or JPEG under a name (1 to 32 characters of a-z, 0-9, _ and -), replacing one of that name.
+    Put {
+        /// The name the objects use.
+        name: String,
+        /// The image file.
+        file: std::path::PathBuf,
+    },
+    /// Write an asset's image to a file.
+    Get {
+        /// The asset's name.
+        name: String,
+        /// Where to write the image.
+        file: std::path::PathBuf,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -482,6 +508,49 @@ async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(
         Command::Touch { id } => touch(g, *id, out).await,
         Command::Sit { id, hold } => sit(g, *id, *hold, out).await,
         Command::Stand => stand(g, out).await,
+        Command::Asset { asset } => match asset {
+            AssetCommand::Put { name, file } => {
+                let data = std::fs::read(file)
+                    .map_err(|e| Failure::Failed(format!("cannot read {}: {e}", file.display())))?;
+                let size = data.len();
+                let body = CBody::AssetPut(tv_proto::v1::AssetPut { name: name.clone(), data });
+                let reply = join_request(g, body).await?;
+                match reply.body {
+                    Some(SBody::Ack(_)) => {
+                        emit(out, format!("stored the asset {name} ({size} bytes)"));
+                        Ok(())
+                    }
+                    other => Err(Failure::Failed(format!(
+                        "expected Ack, got {}",
+                        crate::client::body_name(&other)
+                    ))),
+                }
+            }
+            AssetCommand::Get { name, file } => {
+                let body = CBody::AssetGet(tv_proto::v1::AssetGet { name: name.clone() });
+                let reply = join_request(g, body).await?;
+                match reply.body {
+                    Some(SBody::AssetData(a)) => {
+                        std::fs::write(file, &a.data).map_err(|e| {
+                            Failure::Failed(format!("cannot write {}: {e}", file.display()))
+                        })?;
+                        emit(
+                            out,
+                            format!(
+                                "wrote the asset {name} ({} bytes) to {}",
+                                a.data.len(),
+                                file.display()
+                            ),
+                        );
+                        Ok(())
+                    }
+                    other => Err(Failure::Failed(format!(
+                        "expected AssetData, got {}",
+                        crate::client::body_name(&other)
+                    ))),
+                }
+            }
+        },
         Command::Script { script } => match script {
             ScriptCommand::Get { id } => script_get(g, *id, out, err).await,
             ScriptCommand::Set { id, file } => {
@@ -716,6 +785,7 @@ pub fn create_spec(a: &CreateArgs) -> ObjectSpec {
     let mut spec = default_spec(tv_proto::v1::Shape::Box, a.position);
     spec.shape = a.shape;
     spec.name = a.object_name.clone();
+    spec.texture = a.texture.clone();
     if let Some(r) = a.rotation {
         spec.rotation = Some(r);
     }
@@ -904,6 +974,14 @@ fn read_source(path: &std::path::Path) -> Result<String, Failure> {
 }
 
 /// Sends `body` and returns the `ScriptInfo` it is answered with.
+/// One request on its own connection, for the reply.
+async fn join_request(g: &Global, body: CBody) -> Result<tv_proto::v1::ServerMessage, Failure> {
+    let mut client = join(g).await?;
+    let reply = client.request(body, REPLY_TIMEOUT).await;
+    client.close().await;
+    Ok(reply?)
+}
+
 async fn script_request(g: &Global, body: CBody) -> Result<ScriptInfo, Failure> {
     let mut client = join(g).await?;
     let reply = client.request(body, REPLY_TIMEOUT).await;

@@ -115,6 +115,9 @@ pub(super) fn object_spec(
     }
 
     let text = floating_text(&spec.text, limits.max_text_chars)?;
+    if !spec.texture.is_empty() && !crate::types::asset_name_ok(&spec.texture) {
+        return Err(invalid("the texture name is 1 to 32 characters of a-z, 0-9, _ and -"));
+    }
 
     let mut scale = spec.scale;
     if spec.shape == Shape::Plane {

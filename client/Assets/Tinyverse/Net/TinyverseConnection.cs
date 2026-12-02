@@ -57,6 +57,9 @@ namespace Tinyverse.Net
         public event Action<P.InventoryRemoved, uint> InventoryRemoved;
         /// <summary>The script source of an item of the own inventory: the reply to InventoryScriptGet and InventoryScriptSet.</summary>
         public event Action<P.InventoryScript, uint> InventoryScript;
+
+        /// <summary>An asset's image: the reply to AssetGet (SPEC 21).</summary>
+        public event Action<P.AssetData, uint> AssetData;
         /// <summary>What an avatar wears changed: the avatar's full worn list (SPEC 19.5).</summary>
         public event Action<P.AvatarWorn, uint> AvatarWorn;
 
@@ -674,6 +677,7 @@ namespace Tinyverse.Net
                 case P.ServerMessage.BodyOneofCase.InventoryUpdated: InventoryUpdated?.Invoke(msg.InventoryUpdated, r); break;
                 case P.ServerMessage.BodyOneofCase.InventoryRemoved: InventoryRemoved?.Invoke(msg.InventoryRemoved, r); break;
                 case P.ServerMessage.BodyOneofCase.InventoryScript: InventoryScript?.Invoke(msg.InventoryScript, r); break;
+                case P.ServerMessage.BodyOneofCase.AssetData: AssetData?.Invoke(msg.AssetData, r); break;
                 case P.ServerMessage.BodyOneofCase.AvatarWorn: AvatarWorn?.Invoke(msg.AvatarWorn, r); break;
             }
         }
@@ -832,6 +836,10 @@ namespace Tinyverse.Net
         /// <summary>Set the copy, transfer and modify flags of an item; the creator only. Answered by Ack and InventoryUpdated, or Error.</summary>
         public uint SetItemFlags(ulong itemId, bool copy, bool transfer, bool modify) =>
             Send(new P.ClientMessage { InventorySetFlags = new P.InventorySetFlags { ItemId = itemId, Copy = copy, Transfer = transfer, Modify = modify } });
+
+        /// <summary>Ask for an asset's image (SPEC 21). Answered by AssetData or Error.</summary>
+        public uint GetAsset(string name) =>
+            Send(new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } });
 
         /// <summary>Ask for the script of an item of the own inventory. Answered by InventoryScript or Error.</summary>
         public uint GetInventoryScript(ulong itemId) =>

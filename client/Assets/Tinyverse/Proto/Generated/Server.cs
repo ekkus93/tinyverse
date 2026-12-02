@@ -25,7 +25,7 @@ namespace Tinyverse.Proto {
       byte[] descriptorData = global::System.Convert.FromBase64String(
           string.Concat(
             "Chl0aW55dmVyc2UvdjEvc2VydmVyLnByb3RvEgx0aW55dmVyc2UudjEaGXRp",
-            "bnl2ZXJzZS92MS9jb21tb24ucHJvdG8irQkKDVNlcnZlck1lc3NhZ2USEAoI",
+            "bnl2ZXJzZS92MS9jb21tb24ucHJvdG8i3AkKDVNlcnZlck1lc3NhZ2USEAoI",
             "cmVwbHlfdG8YASABKA0SKAoHd2VsY29tZRgKIAEoCzIVLnRpbnl2ZXJzZS52",
             "MS5XZWxjb21lSAASKgoIc25hcHNob3QYCyABKAsyFi50aW55dmVyc2UudjEu",
             "U25hcHNob3RIABIzCg1hdmF0YXJfam9pbmVkGAwgASgLMhoudGlueXZlcnNl",
@@ -52,59 +52,62 @@ namespace Tinyverse.Proto {
             "dmVyc2UudjEuSW52ZW50b3J5UmVtb3ZlZEgAEi8KC2F2YXRhcl93b3JuGB8g",
             "ASgLMhgudGlueXZlcnNlLnYxLkF2YXRhcldvcm5IABI5ChBpbnZlbnRvcnlf",
             "c2NyaXB0GCAgASgLMh0udGlueXZlcnNlLnYxLkludmVudG9yeVNjcmlwdEgA",
-            "QgYKBGJvZHkivgIKB1dlbGNvbWUSGAoQcHJvdG9jb2xfdmVyc2lvbhgBIAEo",
-            "DRIPCgd1c2VyX2lkGAIgASgJEhEKCWF2YXRhcl9pZBgDIAEoBBIgCgRyb2xl",
-            "GAQgASgOMhIudGlueXZlcnNlLnYxLlJvbGUSFQoNc2Vzc2lvbl90b2tlbhgF",
-            "IAEoCRImCgV3b3JsZBgGIAEoCzIXLnRpbnl2ZXJzZS52MS5Xb3JsZEluZm8S",
-            "JAoGbGltaXRzGAcgASgLMhQudGlueXZlcnNlLnYxLkxpbWl0cxIUCgx0aWNr",
-            "X3JhdGVfaHoYCCABKA0SFgoOc2VydmVyX3RpbWVfbXMYCSABKAMSFgoOc2Vy",
-            "dmVyX3ZlcnNpb24YCiABKAkSKAoGYXZhdGFyGAsgASgLMhgudGlueXZlcnNl",
-            "LnYxLkF2YXRhckluZm8ibgoIU25hcHNob3QSKQoHYXZhdGFycxgBIAMoCzIY",
-            "LnRpbnl2ZXJzZS52MS5BdmF0YXJJbmZvEikKB29iamVjdHMYAiADKAsyGC50",
-            "aW55dmVyc2UudjEuT2JqZWN0SW5mbxIMCgRsYXN0GAMgASgIIjgKDEF2YXRh",
-            "ckpvaW5lZBIoCgZhdmF0YXIYASABKAsyGC50aW55dmVyc2UudjEuQXZhdGFy",
-            "SW5mbyIfCgpBdmF0YXJMZWZ0EhEKCWF2YXRhcl9pZBgBIAEoBCKmAQoMQXZh",
-            "dGFyU3RhdGVzEhYKDnNlcnZlcl90aW1lX21zGAEgASgDEjAKBnN0YXRlcxgC",
-            "IAMoCzIgLnRpbnl2ZXJzZS52MS5BdmF0YXJTdGF0ZXMuRW50cnkaTAoFRW50",
-            "cnkSEQoJYXZhdGFyX2lkGAEgASgEEjAKCXRyYW5zZm9ybRgCIAEoCzIdLnRp",
-            "bnl2ZXJzZS52MS5BdmF0YXJUcmFuc2Zvcm0iVAoQQXZhdGFyQ29ycmVjdGlv",
-            "bhIwCgl0cmFuc2Zvcm0YASABKAsyHS50aW55dmVyc2UudjEuQXZhdGFyVHJh",
-            "bnNmb3JtEg4KBnJlYXNvbhgCIAEoCSI5Cg1BdmF0YXJVcGRhdGVkEigKBmF2",
-            "YXRhchgBIAEoCzIYLnRpbnl2ZXJzZS52MS5BdmF0YXJJbmZvIjUKC0NoYXRN",
-            "ZXNzYWdlEiYKBWVudHJ5GAEgASgLMhcudGlueXZlcnNlLnYxLkNoYXRFbnRy",
-            "eSI3CgtDaGF0SGlzdG9yeRIoCgdlbnRyaWVzGAEgAygLMhcudGlueXZlcnNl",
-            "LnYxLkNoYXRFbnRyeSJPCg1PYmplY3RDcmVhdGVkEigKBm9iamVjdBgBIAEo",
-            "CzIYLnRpbnl2ZXJzZS52MS5PYmplY3RJbmZvEhQKDGJ5X2F2YXRhcl9pZBgC",
-            "IAEoBCJPCg1PYmplY3RVcGRhdGVkEigKBm9iamVjdBgBIAEoCzIYLnRpbnl2",
-            "ZXJzZS52MS5PYmplY3RJbmZvEhQKDGJ5X2F2YXRhcl9pZBgCIAEoBCIxCg1P",
-            "YmplY3REZWxldGVkEgoKAmlkGAEgASgEEhQKDGJ5X2F2YXRhcl9pZBgCIAEo",
-            "BCKNAwoLT2JzZXJ2YXRpb24SJgoEc2VsZhgBIAEoCzIYLnRpbnl2ZXJzZS52",
-            "MS5BdmF0YXJJbmZvEjUKB2F2YXRhcnMYAiADKAsyJC50aW55dmVyc2UudjEu",
-            "T2JzZXJ2YXRpb24uU2VlbkF2YXRhchI1CgdvYmplY3RzGAMgAygLMiQudGlu",
-            "eXZlcnNlLnYxLk9ic2VydmF0aW9uLlNlZW5PYmplY3QSDwoHc3VtbWFyeRgE",
-            "IAEoCRIRCgl0cnVuY2F0ZWQYBSABKAgSDgoGcmFkaXVzGAYgASgCGlkKClNl",
-            "ZW5BdmF0YXISKAoGYXZhdGFyGAEgASgLMhgudGlueXZlcnNlLnYxLkF2YXRh",
-            "ckluZm8SEAoIZGlzdGFuY2UYAiABKAISDwoHYmVhcmluZxgDIAEoAhpZCgpT",
-            "ZWVuT2JqZWN0EigKBm9iamVjdBgBIAEoCzIYLnRpbnl2ZXJzZS52MS5PYmpl",
-            "Y3RJbmZvEhAKCGRpc3RhbmNlGAIgASgCEg8KB2JlYXJpbmcYAyABKAIiPwoF",
-            "RXJyb3ISJQoEY29kZRgBIAEoDjIXLnRpbnl2ZXJzZS52MS5FcnJvckNvZGUS",
-            "DwoHbWVzc2FnZRgCIAEoCSIYCgZLaWNrZWQSDgoGcmVhc29uGAEgASgJIjYK",
-            "BFBvbmcSFgoOY2xpZW50X3RpbWVfbXMYASABKAMSFgoOc2VydmVyX3RpbWVf",
-            "bXMYAiABKAMiBQoDQWNrIowBCgpTY3JpcHRJbmZvEhEKCW9iamVjdF9pZBgB",
-            "IAEoBBIOCgZzb3VyY2UYAiABKAkSKAoFc3RhdGUYAyABKA4yGS50aW55dmVy",
-            "c2UudjEuU2NyaXB0U3RhdGUSDQoFZXJyb3IYBCABKAkSEgoKZXJyb3JfbGlu",
-            "ZRgFIAEoDRIOCgZtZW1iZXIYBiABKA0iOwoNSW52ZW50b3J5TGlzdBIqCgVp",
-            "dGVtcxgBIAMoCzIbLnRpbnl2ZXJzZS52MS5JbnZlbnRvcnlJdGVtIj0KEElu",
-            "dmVudG9yeVVwZGF0ZWQSKQoEaXRlbRgBIAEoCzIbLnRpbnl2ZXJzZS52MS5J",
-            "bnZlbnRvcnlJdGVtIiMKEEludmVudG9yeVJlbW92ZWQSDwoHaXRlbV9pZBgB",
-            "IAEoBCJLCgpBdmF0YXJXb3JuEhEKCWF2YXRhcl9pZBgBIAEoBBIqCgVpdGVt",
-            "cxgCIAMoCzIbLnRpbnl2ZXJzZS52MS5JbnZlbnRvcnlJdGVtIkIKD0ludmVu",
-            "dG9yeVNjcmlwdBIPCgdpdGVtX2lkGAEgASgEEg4KBnNvdXJjZRgCIAEoCRIO",
-            "CgZtZW1iZXIYAyABKA1CEqoCD1Rpbnl2ZXJzZS5Qcm90b2IGcHJvdG8z"));
+            "Ei0KCmFzc2V0X2RhdGEYISABKAsyFy50aW55dmVyc2UudjEuQXNzZXREYXRh",
+            "SABCBgoEYm9keSInCglBc3NldERhdGESDAoEbmFtZRgBIAEoCRIMCgRkYXRh",
+            "GAIgASgMIr4CCgdXZWxjb21lEhgKEHByb3RvY29sX3ZlcnNpb24YASABKA0S",
+            "DwoHdXNlcl9pZBgCIAEoCRIRCglhdmF0YXJfaWQYAyABKAQSIAoEcm9sZRgE",
+            "IAEoDjISLnRpbnl2ZXJzZS52MS5Sb2xlEhUKDXNlc3Npb25fdG9rZW4YBSAB",
+            "KAkSJgoFd29ybGQYBiABKAsyFy50aW55dmVyc2UudjEuV29ybGRJbmZvEiQK",
+            "BmxpbWl0cxgHIAEoCzIULnRpbnl2ZXJzZS52MS5MaW1pdHMSFAoMdGlja19y",
+            "YXRlX2h6GAggASgNEhYKDnNlcnZlcl90aW1lX21zGAkgASgDEhYKDnNlcnZl",
+            "cl92ZXJzaW9uGAogASgJEigKBmF2YXRhchgLIAEoCzIYLnRpbnl2ZXJzZS52",
+            "MS5BdmF0YXJJbmZvIm4KCFNuYXBzaG90EikKB2F2YXRhcnMYASADKAsyGC50",
+            "aW55dmVyc2UudjEuQXZhdGFySW5mbxIpCgdvYmplY3RzGAIgAygLMhgudGlu",
+            "eXZlcnNlLnYxLk9iamVjdEluZm8SDAoEbGFzdBgDIAEoCCI4CgxBdmF0YXJK",
+            "b2luZWQSKAoGYXZhdGFyGAEgASgLMhgudGlueXZlcnNlLnYxLkF2YXRhcklu",
+            "Zm8iHwoKQXZhdGFyTGVmdBIRCglhdmF0YXJfaWQYASABKAQipgEKDEF2YXRh",
+            "clN0YXRlcxIWCg5zZXJ2ZXJfdGltZV9tcxgBIAEoAxIwCgZzdGF0ZXMYAiAD",
+            "KAsyIC50aW55dmVyc2UudjEuQXZhdGFyU3RhdGVzLkVudHJ5GkwKBUVudHJ5",
+            "EhEKCWF2YXRhcl9pZBgBIAEoBBIwCgl0cmFuc2Zvcm0YAiABKAsyHS50aW55",
+            "dmVyc2UudjEuQXZhdGFyVHJhbnNmb3JtIlQKEEF2YXRhckNvcnJlY3Rpb24S",
+            "MAoJdHJhbnNmb3JtGAEgASgLMh0udGlueXZlcnNlLnYxLkF2YXRhclRyYW5z",
+            "Zm9ybRIOCgZyZWFzb24YAiABKAkiOQoNQXZhdGFyVXBkYXRlZBIoCgZhdmF0",
+            "YXIYASABKAsyGC50aW55dmVyc2UudjEuQXZhdGFySW5mbyI1CgtDaGF0TWVz",
+            "c2FnZRImCgVlbnRyeRgBIAEoCzIXLnRpbnl2ZXJzZS52MS5DaGF0RW50cnki",
+            "NwoLQ2hhdEhpc3RvcnkSKAoHZW50cmllcxgBIAMoCzIXLnRpbnl2ZXJzZS52",
+            "MS5DaGF0RW50cnkiTwoNT2JqZWN0Q3JlYXRlZBIoCgZvYmplY3QYASABKAsy",
+            "GC50aW55dmVyc2UudjEuT2JqZWN0SW5mbxIUCgxieV9hdmF0YXJfaWQYAiAB",
+            "KAQiTwoNT2JqZWN0VXBkYXRlZBIoCgZvYmplY3QYASABKAsyGC50aW55dmVy",
+            "c2UudjEuT2JqZWN0SW5mbxIUCgxieV9hdmF0YXJfaWQYAiABKAQiMQoNT2Jq",
+            "ZWN0RGVsZXRlZBIKCgJpZBgBIAEoBBIUCgxieV9hdmF0YXJfaWQYAiABKAQi",
+            "jQMKC09ic2VydmF0aW9uEiYKBHNlbGYYASABKAsyGC50aW55dmVyc2UudjEu",
+            "QXZhdGFySW5mbxI1CgdhdmF0YXJzGAIgAygLMiQudGlueXZlcnNlLnYxLk9i",
+            "c2VydmF0aW9uLlNlZW5BdmF0YXISNQoHb2JqZWN0cxgDIAMoCzIkLnRpbnl2",
+            "ZXJzZS52MS5PYnNlcnZhdGlvbi5TZWVuT2JqZWN0Eg8KB3N1bW1hcnkYBCAB",
+            "KAkSEQoJdHJ1bmNhdGVkGAUgASgIEg4KBnJhZGl1cxgGIAEoAhpZCgpTZWVu",
+            "QXZhdGFyEigKBmF2YXRhchgBIAEoCzIYLnRpbnl2ZXJzZS52MS5BdmF0YXJJ",
+            "bmZvEhAKCGRpc3RhbmNlGAIgASgCEg8KB2JlYXJpbmcYAyABKAIaWQoKU2Vl",
+            "bk9iamVjdBIoCgZvYmplY3QYASABKAsyGC50aW55dmVyc2UudjEuT2JqZWN0",
+            "SW5mbxIQCghkaXN0YW5jZRgCIAEoAhIPCgdiZWFyaW5nGAMgASgCIj8KBUVy",
+            "cm9yEiUKBGNvZGUYASABKA4yFy50aW55dmVyc2UudjEuRXJyb3JDb2RlEg8K",
+            "B21lc3NhZ2UYAiABKAkiGAoGS2lja2VkEg4KBnJlYXNvbhgBIAEoCSI2CgRQ",
+            "b25nEhYKDmNsaWVudF90aW1lX21zGAEgASgDEhYKDnNlcnZlcl90aW1lX21z",
+            "GAIgASgDIgUKA0FjayKMAQoKU2NyaXB0SW5mbxIRCglvYmplY3RfaWQYASAB",
+            "KAQSDgoGc291cmNlGAIgASgJEigKBXN0YXRlGAMgASgOMhkudGlueXZlcnNl",
+            "LnYxLlNjcmlwdFN0YXRlEg0KBWVycm9yGAQgASgJEhIKCmVycm9yX2xpbmUY",
+            "BSABKA0SDgoGbWVtYmVyGAYgASgNIjsKDUludmVudG9yeUxpc3QSKgoFaXRl",
+            "bXMYASADKAsyGy50aW55dmVyc2UudjEuSW52ZW50b3J5SXRlbSI9ChBJbnZl",
+            "bnRvcnlVcGRhdGVkEikKBGl0ZW0YASABKAsyGy50aW55dmVyc2UudjEuSW52",
+            "ZW50b3J5SXRlbSIjChBJbnZlbnRvcnlSZW1vdmVkEg8KB2l0ZW1faWQYASAB",
+            "KAQiSwoKQXZhdGFyV29ybhIRCglhdmF0YXJfaWQYASABKAQSKgoFaXRlbXMY",
+            "AiADKAsyGy50aW55dmVyc2UudjEuSW52ZW50b3J5SXRlbSJCCg9JbnZlbnRv",
+            "cnlTY3JpcHQSDwoHaXRlbV9pZBgBIAEoBBIOCgZzb3VyY2UYAiABKAkSDgoG",
+            "bWVtYmVyGAMgASgNQhKqAg9UaW55dmVyc2UuUHJvdG9iBnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Tinyverse.Proto.CommonReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ServerMessage), global::Tinyverse.Proto.ServerMessage.Parser, new[]{ "ReplyTo", "Welcome", "Snapshot", "AvatarJoined", "AvatarLeft", "AvatarStates", "AvatarCorrection", "AvatarUpdated", "ChatMessage", "ChatHistory", "ObjectCreated", "ObjectUpdated", "ObjectDeleted", "Observation", "Error", "Kicked", "Pong", "Ack", "ScriptInfo", "InventoryList", "InventoryUpdated", "InventoryRemoved", "AvatarWorn", "InventoryScript" }, new[]{ "Body" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ServerMessage), global::Tinyverse.Proto.ServerMessage.Parser, new[]{ "ReplyTo", "Welcome", "Snapshot", "AvatarJoined", "AvatarLeft", "AvatarStates", "AvatarCorrection", "AvatarUpdated", "ChatMessage", "ChatHistory", "ObjectCreated", "ObjectUpdated", "ObjectDeleted", "Observation", "Error", "Kicked", "Pong", "Ack", "ScriptInfo", "InventoryList", "InventoryUpdated", "InventoryRemoved", "AvatarWorn", "InventoryScript", "AssetData" }, new[]{ "Body" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AssetData), global::Tinyverse.Proto.AssetData.Parser, new[]{ "Name", "Data" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Welcome), global::Tinyverse.Proto.Welcome.Parser, new[]{ "ProtocolVersion", "UserId", "AvatarId", "Role", "SessionToken", "World", "Limits", "TickRateHz", "ServerTimeMs", "ServerVersion", "Avatar" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Snapshot), global::Tinyverse.Proto.Snapshot.Parser, new[]{ "Avatars", "Objects", "Last" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AvatarJoined), global::Tinyverse.Proto.AvatarJoined.Parser, new[]{ "Avatar" }, null, null, null, null),
@@ -242,6 +245,9 @@ namespace Tinyverse.Proto {
           break;
         case BodyOneofCase.InventoryScript:
           InventoryScript = other.InventoryScript.Clone();
+          break;
+        case BodyOneofCase.AssetData:
+          AssetData = other.AssetData.Clone();
           break;
       }
 
@@ -546,6 +552,18 @@ namespace Tinyverse.Proto {
       }
     }
 
+    /// <summary>Field number for the "asset_data" field.</summary>
+    public const int AssetDataFieldNumber = 33;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tinyverse.Proto.AssetData AssetData {
+      get { return bodyCase_ == BodyOneofCase.AssetData ? (global::Tinyverse.Proto.AssetData) body_ : null; }
+      set {
+        body_ = value;
+        bodyCase_ = value == null ? BodyOneofCase.None : BodyOneofCase.AssetData;
+      }
+    }
+
     private object body_;
     /// <summary>Enum of possible cases for the "body" oneof.</summary>
     public enum BodyOneofCase {
@@ -573,6 +591,7 @@ namespace Tinyverse.Proto {
       InventoryRemoved = 30,
       AvatarWorn = 31,
       InventoryScript = 32,
+      AssetData = 33,
     }
     private BodyOneofCase bodyCase_ = BodyOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -627,6 +646,7 @@ namespace Tinyverse.Proto {
       if (!object.Equals(InventoryRemoved, other.InventoryRemoved)) return false;
       if (!object.Equals(AvatarWorn, other.AvatarWorn)) return false;
       if (!object.Equals(InventoryScript, other.InventoryScript)) return false;
+      if (!object.Equals(AssetData, other.AssetData)) return false;
       if (BodyCase != other.BodyCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -659,6 +679,7 @@ namespace Tinyverse.Proto {
       if (bodyCase_ == BodyOneofCase.InventoryRemoved) hash ^= InventoryRemoved.GetHashCode();
       if (bodyCase_ == BodyOneofCase.AvatarWorn) hash ^= AvatarWorn.GetHashCode();
       if (bodyCase_ == BodyOneofCase.InventoryScript) hash ^= InventoryScript.GetHashCode();
+      if (bodyCase_ == BodyOneofCase.AssetData) hash ^= AssetData.GetHashCode();
       hash ^= (int) bodyCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -774,6 +795,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(130, 2);
         output.WriteMessage(InventoryScript);
       }
+      if (bodyCase_ == BodyOneofCase.AssetData) {
+        output.WriteRawTag(138, 2);
+        output.WriteMessage(AssetData);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -880,6 +905,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(130, 2);
         output.WriteMessage(InventoryScript);
       }
+      if (bodyCase_ == BodyOneofCase.AssetData) {
+        output.WriteRawTag(138, 2);
+        output.WriteMessage(AssetData);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -961,6 +990,9 @@ namespace Tinyverse.Proto {
       }
       if (bodyCase_ == BodyOneofCase.InventoryScript) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(InventoryScript);
+      }
+      if (bodyCase_ == BodyOneofCase.AssetData) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(AssetData);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -1115,6 +1147,12 @@ namespace Tinyverse.Proto {
             InventoryScript = new global::Tinyverse.Proto.InventoryScript();
           }
           InventoryScript.MergeFrom(other.InventoryScript);
+          break;
+        case BodyOneofCase.AssetData:
+          if (AssetData == null) {
+            AssetData = new global::Tinyverse.Proto.AssetData();
+          }
+          AssetData.MergeFrom(other.AssetData);
           break;
       }
 
@@ -1344,6 +1382,15 @@ namespace Tinyverse.Proto {
             InventoryScript = subBuilder;
             break;
           }
+          case 266: {
+            global::Tinyverse.Proto.AssetData subBuilder = new global::Tinyverse.Proto.AssetData();
+            if (bodyCase_ == BodyOneofCase.AssetData) {
+              subBuilder.MergeFrom(AssetData);
+            }
+            input.ReadMessage(subBuilder);
+            AssetData = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -1570,6 +1617,247 @@ namespace Tinyverse.Proto {
             InventoryScript = subBuilder;
             break;
           }
+          case 266: {
+            global::Tinyverse.Proto.AssetData subBuilder = new global::Tinyverse.Proto.AssetData();
+            if (bodyCase_ == BodyOneofCase.AssetData) {
+              subBuilder.MergeFrom(AssetData);
+            }
+            input.ReadMessage(subBuilder);
+            AssetData = subBuilder;
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// An asset's image, in reply to AssetGet (SPEC 21.1).
+  /// </summary>
+  public sealed partial class AssetData : pb::IMessage<AssetData>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<AssetData> _parser = new pb::MessageParser<AssetData>(() => new AssetData());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<AssetData> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[1]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AssetData() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AssetData(AssetData other) : this() {
+      name_ = other.name_;
+      data_ = other.data_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AssetData Clone() {
+      return new AssetData(this);
+    }
+
+    /// <summary>Field number for the "name" field.</summary>
+    public const int NameFieldNumber = 1;
+    private string name_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Name {
+      get { return name_; }
+      set {
+        name_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "data" field.</summary>
+    public const int DataFieldNumber = 2;
+    private pb::ByteString data_ = pb::ByteString.Empty;
+    /// <summary>
+    /// PNG or JPEG bytes, as they were uploaded.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pb::ByteString Data {
+      get { return data_; }
+      set {
+        data_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as AssetData);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(AssetData other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Name != other.Name) return false;
+      if (Data != other.Data) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Name.Length != 0) hash ^= Name.GetHashCode();
+      if (Data.Length != 0) hash ^= Data.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Name.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Name);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteBytes(Data);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Name.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Name);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteBytes(Data);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Name.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Name);
+      }
+      if (Data.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeBytesSize(Data);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(AssetData other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Name.Length != 0) {
+        Name = other.Name;
+      }
+      if (other.Data.Length != 0) {
+        Data = other.Data;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            Name = input.ReadString();
+            break;
+          }
+          case 18: {
+            Data = input.ReadBytes();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            Name = input.ReadString();
+            break;
+          }
+          case 18: {
+            Data = input.ReadBytes();
+            break;
+          }
         }
       }
     }
@@ -1595,7 +1883,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[1]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[2]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2201,7 +2489,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[2]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[3]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2448,7 +2736,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[3]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[4]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2649,7 +2937,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[4]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[5]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2842,7 +3130,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[5]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[6]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3304,7 +3592,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[6]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[7]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3545,7 +3833,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[7]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[8]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3746,7 +4034,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[8]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[9]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3948,7 +4236,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[9]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[10]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4126,7 +4414,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[10]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[11]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4367,7 +4655,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[11]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[12]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4605,7 +4893,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[12]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[13]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4837,7 +5125,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[13]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[14]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5772,7 +6060,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[14]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[15]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6004,7 +6292,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[15]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[16]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6193,7 +6481,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[16]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[17]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6425,7 +6713,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[17]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[18]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6584,7 +6872,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[18]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[19]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6975,7 +7263,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[19]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[20]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7158,7 +7446,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[20]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[21]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7360,7 +7648,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[21]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[22]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7556,7 +7844,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[22]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[23]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7775,7 +8063,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[23]; }
+      get { return global::Tinyverse.Proto.ServerReflection.Descriptor.MessageTypes[24]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

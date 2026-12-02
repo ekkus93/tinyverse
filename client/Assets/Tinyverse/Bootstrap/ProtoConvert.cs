@@ -328,6 +328,7 @@ namespace Tinyverse.Bootstrap
                 Water = s.Water,
                 LinkGroup = s.LinkGroup,
                 Text = s.Text ?? "",
+                Texture = s.Texture ?? "",
                 Scripted = o.Scripted,
                 Touchable = o.Touchable,
             };
@@ -351,6 +352,7 @@ namespace Tinyverse.Bootstrap
             Seat = d.Seat,
             Water = d.Water,
             Text = d.Text ?? "",
+            Texture = d.Texture ?? "",
         };
 
         /// <summary>An ObjectUpdate carrying only the fields of <paramref name="next"/> that differ from <paramref name="current"/>.</summary>

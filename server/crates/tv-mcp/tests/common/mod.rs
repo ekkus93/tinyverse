@@ -63,6 +63,7 @@ pub fn object(id: u64, owner: &str, name: &str, p: Vec3) -> ObjectInfo {
         scripted: false,
         touchable: false,
         spec: Some(ObjectSpec {
+            texture: String::new(),
             name: name.into(),
             shape: 1,
             position: Some(p),

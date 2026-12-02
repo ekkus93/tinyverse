@@ -223,6 +223,8 @@ message ObjectSpec {
   // that is deleted and duplicated as a whole. Set by the server only, with
   // ObjectLink and ObjectUnlink; 0 means not linked.
   uint64 link_group = 13;
+  // The asset (SPEC 21) on the object's surface; empty for none. Tinted by the colour.
+  string texture = 14;
 }
 
 // An object that exists in the world.

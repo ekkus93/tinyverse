@@ -99,6 +99,7 @@ impl World {
         let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
         let old = &object.spec;
         let merged = ObjectSpec {
+            texture: String::new(),
             name: patch.name.unwrap_or_else(|| old.name.clone()),
             shape: patch.shape.unwrap_or(old.shape),
             position: patch.position.unwrap_or(old.position),

@@ -209,7 +209,19 @@ CREATE TABLE item_script_keys (
 ) STRICT;
 ";
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+/// Version 11: images (SPEC 21). An object's texture names an asset in `assets`; the empty name is no texture.
+const V11: &str = "
+ALTER TABLE objects ADD COLUMN texture TEXT NOT NULL DEFAULT '';
+ALTER TABLE inventory_objects ADD COLUMN texture TEXT NOT NULL DEFAULT '';
+CREATE TABLE assets (
+    name         TEXT PRIMARY KEY NOT NULL,
+    owner        TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    data         BLOB NOT NULL
+) STRICT;
+";
+
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

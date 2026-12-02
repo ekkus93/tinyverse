@@ -114,6 +114,8 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::Admin(_) => MessageType::Admin,
         C::Ping(_) => MessageType::Ping,
         C::ObjectTouch(_) => MessageType::ObjectTouch,
+        C::AssetPut(_) => MessageType::AssetPut,
+        C::AssetGet(_) => MessageType::AssetGet,
         C::Sit(_) => MessageType::Sit,
         C::Stand(_) => MessageType::Stand,
         C::ScriptSet(_) => MessageType::ScriptSet,
@@ -296,6 +298,7 @@ pub fn transform_from(
 pub fn spec_from(s: Option<&v1::ObjectSpec>, field: &str) -> Result<w::ObjectSpec, Refusal> {
     let s = s.ok_or_else(|| Refusal::missing(field))?;
     Ok(w::ObjectSpec {
+        texture: s.texture.clone(),
         name: s.name.clone(),
         shape: shape_from(s.shape, &format!("{field}.shape"))?,
         position: required_vec3(s.position.as_ref(), &format!("{field}.position"))?,
@@ -411,6 +414,10 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
         },
         C::Observe(o) => Command::Observe { radius: o.radius },
         C::ObjectTouch(t) => Command::ObjectTouch { id: t.object_id, member: t.member },
+        // Images are kept by the hub, not the world: the session sends these to the hub (SPEC 21).
+        C::AssetPut(_) | C::AssetGet(_) => {
+            return Err(Refusal::bad_request("asset messages are not world commands"));
+        }
         C::Sit(s) => Command::Sit { id: s.object_id },
         C::Stand(_) => Command::Stand,
         C::ScriptGet(g) => Command::ScriptGet { id: g.object_id },
@@ -555,6 +562,7 @@ pub fn avatar_to(a: &w::Avatar) -> v1::AvatarInfo {
 
 pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
     v1::ObjectSpec {
+        texture: s.texture.clone(),
         name: s.name.clone(),
         shape: shape_to(s.shape) as i32,
         position: Some(vec3_to(s.position)),
@@ -895,6 +903,7 @@ mod tests {
             scripted: false,
             touchable: false,
             spec: w::ObjectSpec {
+                texture: String::new(),
                 name: "door".into(),
                 shape: w::Shape::Wedge,
                 position: w::Vec3::new(1.0, 2.0, 3.0),

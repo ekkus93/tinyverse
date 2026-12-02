@@ -132,6 +132,7 @@ namespace Tinyverse.Bootstrap
             objectsRoot.SetParent(root.transform, false);
             Environment = new WorldEnvironment(root.transform);
             Objects = new ObjectRegistry(objectsRoot);
+            TextureAssets.Loaded += onImageLoaded;
 
             Subscribe();
             if (ui != null) WireUI();
@@ -264,10 +265,30 @@ namespace Tinyverse.Bootstrap
             }
         }
 
+        /// <summary>Puts an object into the registry, asking for its image if it names one not yet loaded (SPEC 21).</summary>
+        void UpsertObject(PrimData d)
+        {
+            Objects.Upsert(d);
+            RequestImage(d.Texture);
+        }
+
+        /// <summary>Asks the server for an asset's image, once; the object is drawn again when it arrives.</summary>
+        void RequestImage(string name)
+        {
+            if (!TextureAssets.NeedsRequest(name)) return;
+            Request(new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } },
+                reply =>
+                {
+                    if (reply.AssetData == null || !TextureAssets.Put(name, reply.AssetData.Data.ToByteArray()))
+                        TextureAssets.Failed(name);
+                },
+                _ => TextureAssets.Failed(name));
+        }
+
         void OnSnapshot(P.Snapshot chunk, uint _)
         {
             foreach (var a in chunk.Avatars) OnAvatarJoined(a, announce: false);
-            foreach (var o in chunk.Objects) Objects.Upsert(ProtoConvert.ToPrim(o));
+            foreach (var o in chunk.Objects) UpsertObject(ProtoConvert.ToPrim(o));
         }
 
         void OnSnapshotComplete()
@@ -383,7 +404,7 @@ namespace Tinyverse.Bootstrap
         void OnObjectCreated(P.ObjectCreated m, uint replyTo)
         {
             if (m.Object == null) return;
-            Objects.Upsert(ProtoConvert.ToPrim(m.Object));
+            UpsertObject(ProtoConvert.ToPrim(m.Object));
             BuildObjectCreated(m, replyTo);
         }
 
@@ -391,7 +412,9 @@ namespace Tinyverse.Bootstrap
         {
             if (m.Object == null) return;
             // Smooth edits made by others; our own land where we put them.
-            Objects.Upsert(ProtoConvert.ToPrim(m.Object), smooth: m.ByAvatarId != OwnAvatarId);
+            var updated = ProtoConvert.ToPrim(m.Object);
+            Objects.Upsert(updated, smooth: m.ByAvatarId != OwnAvatarId);
+            RequestImage(updated.Texture);
             BuildObjectChanged(m.Object.Id);
             SeatObjectChanged(m.Object.Id);
         }
@@ -470,8 +493,12 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>Closes the connection and destroys everything this session created.</summary>
+        /// <summary>An image arrived: the objects that show it are drawn again (SPEC 21).</summary>
+        void onImageLoaded(string name) => Objects?.RefreshTexture(name);
+
         public void Dispose()
         {
+            TextureAssets.Loaded -= onImageLoaded;
             if (disposed) return;
             disposed = true;
             foreach (var u in unsubscribe)

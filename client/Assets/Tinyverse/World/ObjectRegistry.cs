@@ -389,7 +389,18 @@ namespace Tinyverse.World
             block.Clear();
             block.SetVector(PrimMaterials.ColorId, PrimMaterials.ToShaderColor(e.Data.Color));
             block.SetFloat(PrimMaterials.HighlightId, e.Highlighted ? 1f : 0f);
+            // The image of the object's asset, when it is loaded (SPEC 21); the colour tints it.
+            var image = TextureAssets.Get(e.Data.Texture);
+            if (image != null) block.SetTexture("_MainTex", image);
+            block.SetFloat("_UseTex", image != null ? 1f : 0f);
             e.Renderer.SetPropertyBlock(block);
+        }
+
+        /// <summary>Draws again the objects whose image is the asset <paramref name="name"/>, once it has loaded.</summary>
+        public void RefreshTexture(string name)
+        {
+            foreach (var e in entries.Values)
+                if (e.Data.Texture == name) ApplyProperties(e);
         }
 
         static ColliderKind KindFor(in PrimData d)

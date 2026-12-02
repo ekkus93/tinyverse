@@ -146,6 +146,9 @@ impl World {
         let role = self.avatars[&me].info.role;
         match body {
             C::Hello(_) => self.send(me, seq, err(ErrorCode::BadRequest, "already joined")),
+            C::AssetPut(_) | C::AssetGet(_) => {
+                self.send(me, seq, err(ErrorCode::BadRequest, "the fake world keeps no images"))
+            }
             C::AvatarState(s) => {
                 let mut t = s.transform.unwrap_or_default();
                 t.seated_on = 0;
