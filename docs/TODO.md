@@ -320,7 +320,7 @@ M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`
 - [x] **M11.C Floating labels** — C#; owns the floating text code in `client/Assets/Tinyverse/World` and its materials.
   - [x] A lifted label has no line back to its object
   - [x] Labels still hidden at 8 to 15 m; a "…" marker can look as if it belongs to the neighbouring label
-- [x] **M11.D Integration** (coordinator) — all merged, all checks pass, player rebuilt (2026-11-30). Not yet seen in the player: the Outfit row of the appearance editor.
+- [x] **M11.D Integration** (coordinator) — all merged, all checks pass, player rebuilt (2026-11-30). The Outfit row of the appearance editor was checked in the player on 2026-12-02: Casual, Long sleeves and Formal are shown, and Formal puts a jacket and tie on the avatar.
 
 ## Milestone M12: inventory and wearing (built 2026-11-30)
 
