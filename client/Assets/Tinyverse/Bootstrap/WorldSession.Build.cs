@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Tinyverse.Avatars;
 using Tinyverse.Building;
 using Tinyverse.UI;
@@ -260,10 +261,15 @@ namespace Tinyverse.Bootstrap
                 error => Toast(error, ToastKind.Error));
         }
 
-        void OnBuildDuplicate(ulong id, Vector3 offset)
+        // Undo batch of each duplicate request, by its seq: the copies the server makes carry that seq as reply_to.
+        readonly Dictionary<uint, int> duplicateBatches = new Dictionary<uint, int>();
+
+        void OnBuildDuplicate(ulong id, Vector3 offset, int batch)
         {
-            Request(new P.ClientMessage { ObjectDuplicate = new P.ObjectDuplicate { ObjectId = id, Offset = ProtoConvert.ToProto(offset) } },
-                null, error => Toast(error, ToastKind.Error));
+            var message = new P.ClientMessage { ObjectDuplicate = new P.ObjectDuplicate { ObjectId = id, Offset = ProtoConvert.ToProto(offset) } };
+            // Request sets the seq before it returns, so it is known here.
+            Request(message, null, error => Toast(error, ToastKind.Error));
+            if (message.Seq != 0) duplicateBatches[message.Seq] = batch;
         }
 
         void OnBuildDelete(ulong id)
@@ -277,7 +283,11 @@ namespace Tinyverse.Bootstrap
             });
         }
 
-        void BuildObjectCreated(P.ObjectCreated m, uint replyTo) { }
+        void BuildObjectCreated(P.ObjectCreated m, uint replyTo)
+        {
+            if (build != null && replyTo != 0 && duplicateBatches.TryGetValue(replyTo, out int batch))
+                build.NotifyDuplicated(batch, ProtoConvert.ToPrim(m.Object));
+        }
 
         void BuildObjectChanged(ulong id)
         {

@@ -165,6 +165,27 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
+        public void UndoOfADuplicatedGroupRemovesEveryCopy()
+        {
+            var w = new FakeWorld();
+            var h = new UndoHistory();
+            ulong a = w.Add(Box(new Vector3(5, 0, 0)));
+            ulong b = w.Add(Box(new Vector3(6, 0, 0)));
+            w.SetGroup(a, 77);
+            w.SetGroup(b, 77);
+            int batch = h.NextBatch();
+            h.RecordCreate(w.Prims[a], batch);
+            h.RecordCreate(w.Prims[b], batch);
+
+            // The server deletes the whole group on the first delete and tells the client later, so the second copy
+            // still reads as present here: the undo must not ask for it again, or the server would refuse it.
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.Deletes, Is.EqualTo(1), "one delete for the group");
+            Assert.That(h.UndoCount, Is.EqualTo(0), "one undo took every copy");
+            Assert.That(h.RedoCount, Is.EqualTo(2), "both copies can be redone");
+        }
+
+        [Test]
         public void CreateUndoDeletesRedoRecreatesWithNewId()
         {
             var w = new FakeWorld();
