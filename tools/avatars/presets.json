@@ -66,9 +66,9 @@
   "eyes": { "mesh": "low-poly/low-poly.mhclo", "texture": "materials/brown_eye.png" },
   "eyebrows": "eyebrow001/eyebrow001.mhclo",
   "eyelashes": "eyelashes01/eyelashes01.mhclo",
-  "hair_radial_normals": { "afro": 1.0, "short": 1.0, "beard": 0.75 },
+  "hair_radial_normals": { "afro": 1.0, "short": 1.0, "beard": 1.0 },
   "hair_radial_masculine_only": ["short"],
-  "hair_share": { "beard": [0.5, 0.5] },
+  "hair_share": { "beard": [0.3, 0.7] },
   "hair": {
     "short":  { "masculine": ["short02/short02.mhclo"], "feminine": ["bob02/bob02.mhclo"] },
     "buzzed": { "masculine": ["short04/short04.mhclo"], "feminine": ["short04/short04.mhclo"] },

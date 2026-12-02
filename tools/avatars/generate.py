@@ -621,7 +621,7 @@ def build_cloth_atlases(a, preset, size):
 
 
 HAIR_HIGHPASS = {"afro_diffuse.png"}  # strand textures with baked broad shadow blotches
-HAIR_ALPHA_GAIN = {"BeardViking.png": 1.8}  # thin strands that vanish at a distance
+HAIR_ALPHA_GAIN = {"BeardViking.png": 2.6}  # thin strands that vanish at a distance
 HAIR_FLATTEN = 0.5  # share of the strand texture's light-dark contrast kept (1.0: all of it)
 
 
