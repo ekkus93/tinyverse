@@ -940,12 +940,6 @@ namespace Tinyverse.Building
             if (!selected.HasValue || !registry.TryGet(selected.Value, out var data) || !Editable(data)) return;
             if (members.Count > 1)
             {
-                // A group only moves: turning or sizing it would need every member's own transform kept in step.
-                if (!GizmoGeometry.IsMoveAxis(h) && !GizmoGeometry.IsMovePlane(h))
-                {
-                    Refuse(SelectionIsGroup ? "Unlink the group to rotate or scale it." : "Select one object to rotate or scale it.");
-                    return;
-                }
                 if (!AllMembersEditable())
                 {
                     Refuse("You can't edit all of these objects.");
@@ -1092,9 +1086,9 @@ namespace Tinyverse.Building
             if (BuildMath.SameTransform(c, dragLive) && c.Position == dragLive.Position && c.Scale == dragLive.Scale
                 && c.Rotation == dragLive.Rotation)
                 return;
+            if (!MoveDragMembers(c)) return;
             dragLive = c;
             ApplyTransform(c);
-            MoveDragMembers(BuildGroups.MoveOffset(dragStart.Position, c.Position));
             SelectedDataChanged?.Invoke(c);
             if (now - lastSendTime >= 1f / UpdateRate - 1e-4f && !BuildMath.SameTransform(dragLive, lastSent))
                 SendDrag();
@@ -1114,16 +1108,24 @@ namespace Tinyverse.Building
             }
         }
 
-        /// <summary>Puts every other prim of a dragged group where the dragged one's offset says.</summary>
-        void MoveDragMembers(Vector3 offset)
+        /// <summary>
+        /// Puts every other prim of a dragged group where the dragged prim's change (from its start to <paramref name="to"/>)
+        /// takes it: moved, turned and sized with it. False, and nothing changes, when a member would leave the scale limits.
+        /// </summary>
+        bool MoveDragMembers(PrimData to)
         {
-            for (int i = 0; i < dragMemberStart.Count; i++)
+            var next = new List<PrimData>(dragMemberStart.Count);
+            foreach (var start in dragMemberStart)
             {
-                var m = dragMemberStart[i];
-                m.Position = BuildGroups.MovedPosition(m.Position, offset, limits.BoundsMin, limits.BoundsMax);
-                dragMemberLive[i] = m;
-                ApplyTransform(m);
+                if (!BuildGroups.TryTransformed(start, dragStart, to, limits, out var m)) return false;
+                next.Add(m);
             }
+            for (int i = 0; i < next.Count; i++)
+            {
+                dragMemberLive[i] = next[i];
+                ApplyTransform(next[i]);
+            }
+            return true;
         }
 
         void EndDrag()
@@ -1362,30 +1364,27 @@ namespace Tinyverse.Building
             if (BuildMath.SameState(d, data)) return;
             if (members.Count > 1)
             {
-                // Typed values of a group: a new position moves every member by the same offset; turning and sizing are refused.
-                var probe = data;
-                probe.Position = d.Position;
-                if (!BuildMath.SameTransform(probe, d))
-                {
-                    Refuse(SelectionIsGroup ? "Unlink the group to rotate or scale it." : "Select one object to rotate or scale it.");
-                    return;
-                }
+                // Typed values of a group: every member takes the same change as the selected prim (moved, turned, sized).
                 if (!AllMembersEditable())
                 {
                     Refuse("You can't edit all of these objects.");
                     return;
                 }
-                var offset = BuildGroups.MoveOffset(d.Position, data.Position);
-                int batch = history.NextBatch();
-                RequestEdit(d, data, batch);
+                var edits = new List<(PrimData before, PrimData after)>();
                 foreach (var id in members)
                 {
-                    if (id == d.Id || !TryGetShownData(id, out var m)) continue;
-                    var after = m;
-                    after.Position = BuildGroups.MovedPosition(m.Position, offset, limits.BoundsMin, limits.BoundsMax);
+                    if (!TryGetShownData(id, out var m)) continue;
+                    var after = data;
+                    if (id != d.Id && !BuildGroups.TryTransformed(m, d, data, limits, out after))
+                    {
+                        Refuse("A member of the group would go past the size limits.");
+                        return;
+                    }
                     if (BuildMath.SameState(m, after)) continue;
-                    RequestEdit(m, after, batch);
+                    edits.Add((m, after));
                 }
+                int batch = history.NextBatch();
+                foreach (var (before, after) in edits) RequestEdit(before, after, batch);
                 return;
             }
             RequestEdit(d, data);

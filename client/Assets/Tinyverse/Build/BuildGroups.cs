@@ -100,5 +100,29 @@ namespace Tinyverse.Building
         /// <summary>Where a member goes when the group moves by <paramref name="offset"/>, kept inside the world bounds.</summary>
         public static Vector3 MovedPosition(Vector3 start, Vector3 offset, Vector3 boundsMin, Vector3 boundsMax) =>
             BuildMath.ClampToBounds(start + offset, boundsMin, boundsMax);
+
+        /// <summary>
+        /// The member of a group after its dragged prim went from <paramref name="from"/> to <paramref name="to"/>:
+        /// the same turn and the same per-axis size change, applied about the dragged prim's position. A move alone
+        /// shifts every member by the same offset. False when a member would leave the scale limits; the caller
+        /// then keeps the change from happening rather than cutting the group out of proportion.
+        /// </summary>
+        public static bool TryTransformed(PrimData member, PrimData from, PrimData to, BuildLimits limits, out PrimData result)
+        {
+            Quaternion turn = BuildMath.Normalised(to.Rotation * Quaternion.Inverse(from.Rotation));
+            Vector3 ratio = new Vector3(SizeRatio(to.Scale.x, from.Scale.x), SizeRatio(to.Scale.y, from.Scale.y), SizeRatio(to.Scale.z, from.Scale.z));
+
+            result = member;
+            result.Scale = Vector3.Scale(member.Scale, ratio);
+            for (int axis = 0; axis < 3; axis++)
+                if (result.Scale[axis] < limits.MinScale - 1e-5f || result.Scale[axis] > limits.MaxScale + 1e-5f) return false;
+
+            Vector3 offset = turn * Vector3.Scale(member.Position - from.Position, ratio);
+            result.Position = BuildMath.ClampToBounds(to.Position + offset, limits.BoundsMin, limits.BoundsMax);
+            result.Rotation = BuildMath.Normalised(turn * member.Rotation);
+            return true;
+        }
+
+        static float SizeRatio(float to, float from) => from > 0f ? to / from : 1f;
     }
 }

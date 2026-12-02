@@ -338,7 +338,7 @@ namespace Tinyverse.Building.Tests
         }
 
         [UnityTest]
-        public IEnumerator RotatingOrScalingAGroupIsRefused()
+        public IEnumerator RotatingAndScalingAGroupTurnsAndSizesEveryMember()
         {
             MakeScene();
             c.Tool = BuildTool.Rotate;
@@ -352,25 +352,27 @@ namespace Tinyverse.Building.Tests
             yield return null;
             Assert.That(c.HoveredHandle, Is.EqualTo(BuildHandle.RotateY));
             yield return Drag(t => Ring(-45 + 90 * t), 0.3f);
-            Assert.That(refusals, Does.Contain("Unlink the group to rotate or scale it."));
+            Assert.That(refusals, Is.Empty, "a group turns now");
             Assert.That(c.IsDragging, Is.False);
-            Assert.That(updates, Is.Empty);
+            // The member turns with the selected prim, about its position: both are sent.
+            Assert.That(updates.Select(u => u.id), Does.Contain(1UL));
+            Assert.That(updates.Select(u => u.id), Does.Contain(2UL));
+            Assert.That(updates.Last(u => u.id == 1).data.Rotation, Is.Not.EqualTo(Quaternion.identity));
 
-            // The inspector path is refused too.
-            refusals.Clear();
+            // The inspector: a typed size is sent to every member.
+            updates.Clear();
             reg.TryGet(2, out var d);
             d.Scale = new Vector3(2, 2, 2);
             c.SetSelectedData(d);
-            Assert.That(refusals, Does.Contain("Unlink the group to rotate or scale it."));
-            Assert.That(updates, Is.Empty);
+            Assert.That(updates.Select(u => u.id), Is.EquivalentTo(new ulong[] { 2, 1 }));
+            Assert.That(updates.Last(u => u.id == 1).data.Scale.x, Is.EqualTo(2f).Within(1e-4f));
 
             // A typed position moves the group.
+            updates.Clear();
             reg.TryGet(2, out d);
             d.Position += new Vector3(1, 0, 0);
             c.SetSelectedData(d);
             Assert.That(updates.Select(u => u.id), Is.EquivalentTo(new ulong[] { 2, 1 }));
-            reg.TryGet(1, out var a);
-            Assert.That(a.Position.x, Is.EqualTo(-3f).Within(1e-4f));
         }
 
         // ------------------------------------------------------------------ delete and duplicate

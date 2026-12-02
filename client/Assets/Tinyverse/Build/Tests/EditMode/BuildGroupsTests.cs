@@ -97,5 +97,55 @@ namespace Tinyverse.Building.Tests
             Assert.That(BuildGroups.MovedPosition(new Vector3(4, 1, 4), offset, min, max), Is.EqualTo(new Vector3(6, 1, 3)));
             Assert.That(BuildGroups.MovedPosition(new Vector3(9, 1, 4), offset, min, max), Is.EqualTo(new Vector3(10, 1, 3)), "kept in bounds");
         }
+
+        static PrimData Prim(Vector3 position, Vector3 scale, Quaternion rotation) =>
+            new PrimData { Position = position, Scale = scale, Rotation = rotation };
+
+        [Test]
+        public void AMoveAloneShiftsEveryMemberByTheSameOffset()
+        {
+            var from = Prim(new Vector3(0, 0, 0), Vector3.one, Quaternion.identity);
+            var to = Prim(new Vector3(1, 0, 0), Vector3.one, Quaternion.identity);
+            var member = Prim(new Vector3(2, 0.5f, 3), new Vector3(2, 1, 1), Quaternion.Euler(0, 30, 0));
+
+            Assert.That(BuildGroups.TryTransformed(member, from, to, BuildLimits.Default, out var moved), Is.True);
+            Assert.That(moved.Position, Is.EqualTo(new Vector3(3, 0.5f, 3)));
+            Assert.That(moved.Scale, Is.EqualTo(new Vector3(2, 1, 1)), "size unchanged");
+            Assert.That(Quaternion.Angle(moved.Rotation, Quaternion.Euler(0, 30, 0)), Is.LessThan(0.01f), "turn unchanged");
+        }
+
+        [Test]
+        public void AQuarterTurnAboutTheSelectedPrimMovesTheMembersAroundIt()
+        {
+            var from = Prim(new Vector3(5, 0, 5), Vector3.one, Quaternion.identity);
+            var to = Prim(new Vector3(5, 0, 5), Vector3.one, Quaternion.Euler(0, 90, 0));
+            var member = Prim(new Vector3(6, 0, 5), Vector3.one, Quaternion.identity);
+
+            Assert.That(BuildGroups.TryTransformed(member, from, to, BuildLimits.Default, out var turned), Is.True);
+            Assert.That(Vector3.Distance(turned.Position, new Vector3(5, 0, 4)), Is.LessThan(0.001f), "a quarter turn about +Y, around (5,0,5)");
+            Assert.That(Quaternion.Angle(turned.Rotation, Quaternion.Euler(0, 90, 0)), Is.LessThan(0.01f), "the member turns with it");
+        }
+
+        [Test]
+        public void SizingDoublesTheOffsetsAndTheSizesOfEveryMember()
+        {
+            var from = Prim(Vector3.zero, Vector3.one, Quaternion.identity);
+            var to = Prim(Vector3.zero, new Vector3(2, 1, 1), Quaternion.identity);
+            var member = Prim(new Vector3(1, 0, 0), Vector3.one, Quaternion.identity);
+
+            Assert.That(BuildGroups.TryTransformed(member, from, to, BuildLimits.Default, out var sized), Is.True);
+            Assert.That(sized.Position, Is.EqualTo(new Vector3(2, 0, 0)));
+            Assert.That(sized.Scale, Is.EqualTo(new Vector3(2, 1, 1)));
+        }
+
+        [Test]
+        public void AMemberThatWouldPassTheScaleLimitRefusesTheWholeChange()
+        {
+            var from = Prim(Vector3.zero, Vector3.one, Quaternion.identity);
+            var to = Prim(Vector3.zero, new Vector3(2, 2, 2), Quaternion.identity);
+            var member = Prim(new Vector3(1, 0, 0), new Vector3(40, 1, 1), Quaternion.identity);
+
+            Assert.That(BuildGroups.TryTransformed(member, from, to, BuildLimits.Default, out _), Is.False);
+        }
     }
 }
