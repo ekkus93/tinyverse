@@ -81,6 +81,18 @@ namespace Tinyverse.Avatars
         /// <summary>How long a view-cube swing or a reset takes, seconds.</summary>
         public float EaseDuration { get; set; } = 0.4f;
 
+        /// <summary>Whether the camera eases behind the followed avatar while it walks (SPEC 20.5).</summary>
+        public bool FollowBehind { get; set; } = true;
+
+        /// <summary>Seconds after the player last turned the view before the camera follows the avatar again.</summary>
+        public float FollowBehindDelay { get; set; } = 1f;
+
+        /// <summary>Time constant of the swing behind the avatar, seconds.</summary>
+        public float FollowBehindSmoothTime { get; set; } = 0.5f;
+
+        /// <summary>When the player last turned the view (real time), for <see cref="FollowBehindDelay"/>.</summary>
+        private float userTurnedAt = float.NegativeInfinity;
+
         /// <summary>Time constant of the pivot following the target, seconds.</summary>
         public float FollowSmoothTime { get; set; } = 0.06f;
 
@@ -182,6 +194,7 @@ namespace Tinyverse.Avatars
         public void Orbit(Vector2 degrees)
         {
             if (degrees == Vector2.zero) return;
+            userTurnedAt = Time.unscaledTime;
             StopEasing();
             Yaw = AvatarMotion.NormalizeYaw(Yaw + degrees.x);
             Pitch = Mathf.Clamp(Pitch + degrees.y, MinPitch, MaxPitch);
@@ -200,6 +213,7 @@ namespace Tinyverse.Avatars
         /// </summary>
         public void LookFrom(Vector3 direction)
         {
+            userTurnedAt = Time.unscaledTime;
             var (yaw, pitch) = CameraView.LookFrom(direction, Yaw, Pitch, MinPitch, MaxPitch);
             EaseTo(yaw, pitch, null);
         }
@@ -210,6 +224,7 @@ namespace Tinyverse.Avatars
         /// </summary>
         public void ResetView()
         {
+            userTurnedAt = Time.unscaledTime;
             float yaw = followed != null ? followed.CurrentPose.Yaw : Target != null ? Target.eulerAngles.y : Yaw;
             EaseTo(yaw, DefaultPitch, DefaultDistance);
         }
@@ -248,6 +263,19 @@ namespace Tinyverse.Avatars
         }
 
         private void StopEasing() => easing = false;
+
+        /// <summary>
+        /// While the followed avatar walks and the player is not turning the camera, the camera eases behind the
+        /// avatar (SPEC 20.5). It waits <see cref="FollowBehindDelay"/> seconds after the player last turned the view,
+        /// so a drag is never fought. Keys and movement are unchanged: walking is relative to the camera, so the avatar
+        /// turns toward where it walks and the camera settles behind it.
+        /// </summary>
+        private void StepFollowBehind(float dt)
+        {
+            if (!FollowBehind || followed == null || easing || followed.IsSeated || !followed.IsMoving) return;
+            if (Time.unscaledTime - userTurnedAt < FollowBehindDelay) return;
+            Yaw = CameraView.FollowBehind(Yaw, followed.CurrentPose.Yaw, dt, FollowBehindSmoothTime);
+        }
 
         /// <summary>
         /// Turns, tilts and zooms at the held-key rates for <paramref name="dt"/> seconds: <paramref name="turn"/> +1
@@ -359,6 +387,7 @@ namespace Tinyverse.Avatars
             ReadKeys(dt);
             StepHeldZoom(dt);
             StepEase(dt);
+            StepFollowBehind(dt);
             if (Target == null) return;
             if (!initialised) SnapToTarget();
             Apply(snap: false);

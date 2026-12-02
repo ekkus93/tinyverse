@@ -9,6 +9,19 @@ namespace Tinyverse.Avatars
     public static class CameraView
     {
         /// <summary>
+        /// The heading after <paramref name="dt"/> seconds of easing from <paramref name="yaw"/> toward the avatar's
+        /// heading <paramref name="target"/>, the short way round, with a time constant of <paramref name="smoothTime"/>
+        /// seconds. Used to bring the camera behind an avatar that is walking (SPEC 20.5).
+        /// </summary>
+        public static float FollowBehind(float yaw, float target, float dt, float smoothTime)
+        {
+            float delta = Mathf.DeltaAngle(yaw, target);
+            if (dt <= 0f || smoothTime <= 0f) return target;
+            float k = 1f - Mathf.Exp(-dt / smoothTime);
+            return Mathf.Repeat(yaw + delta * k, 360f);
+        }
+
+        /// <summary>
         /// The heading and tilt that look at the pivot from <paramref name="direction"/> (world space; the sum of the
         /// clicked cube faces' normals, e.g. (0,0,1) for N, (1,1,0) for the edge between E and Top). A direction with
         /// no horizontal part (Top) keeps the heading; one with no upward part (a side face or an edge between two
