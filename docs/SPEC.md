@@ -1015,7 +1015,9 @@ Known limits:
   again). Undo of duplicating a group removes every copy; redo brings the
   copies back as separate objects, unlinked, because the server does not keep
   a link group on create. A duplicated single object is undone like a create.
-  Undoing the delete of a group brings the members back unlinked.
+  Undoing the delete of a group brings the members back and links them again
+  once they are all present; the server creates them unlinked, so there is a
+  short moment when they are not linked.
 - A linked group turns and sizes about the selected object's position: every
   member is moved, turned and resized by the same change. A change that would
   take a member past the scale limits is refused whole.

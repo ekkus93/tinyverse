@@ -114,6 +114,12 @@ namespace Tinyverse.Building
         /// </summary>
         public event Action<ulong, string> ScriptRestoreRequested;
 
+        /// <summary>
+        /// The members of a deleted linked group that an undo brought back (their new ids, at least two), once they
+        /// are all present again: the glue links them, as the server creates them unlinked.
+        /// </summary>
+        public event Action<IReadOnlyList<ulong>> GroupRestored;
+
         public void RecordCreate(PrimData created, int batch = 0) =>
             Record(new UndoStep { Kind = UndoKind.Create, Id = created.Id, After = created, Batch = batch });
 
@@ -287,6 +293,7 @@ namespace Tinyverse.Building
             step.Before.Id = newId;
             step.After.Id = newId;
             if (!string.IsNullOrEmpty(script)) ScriptRestoreRequested?.Invoke(newId, script);
+            RelinkRestoredGroup(step);
             return true;
         }
 
@@ -298,9 +305,30 @@ namespace Tinyverse.Building
             step.PendingToken = 0;
             undo.Remove(step);
             redo.Remove(step);
+            // The members that did come back are still a group to link, or redo would delete only part of it.
+            RelinkRestoredGroup(step);
             Changed?.Invoke();
             return true;
         }
+
+        /// <summary>
+        /// When every member of a deleted group that an undo recreated is back (none still pending), raises
+        /// <see cref="GroupRestored"/> with their ids, once. A member that failed to come back is left out.
+        /// </summary>
+        void RelinkRestoredGroup(UndoStep step)
+        {
+            if (step.Kind != UndoKind.Delete || step.Batch == 0 || LinkGroupOf(step) == 0) return;
+            foreach (var p in pending.Values)
+                if (SameGroup(p, step)) return;
+            var ids = new List<ulong>();
+            foreach (var s in redo)
+                if (SameGroup(s, step) && s.Id != 0) ids.Add(s.Id);
+            if (ids.Count > 1) GroupRestored?.Invoke(ids);
+        }
+
+        /// <summary>True when both steps are deletes of members of one group, recorded in one batch.</summary>
+        static bool SameGroup(UndoStep s, UndoStep step) =>
+            s.Kind == step.Kind && s.Batch == step.Batch && LinkGroupOf(s) == LinkGroupOf(step);
 
         /// <summary>Replaces an id in every step.</summary>
         public void Remap(ulong oldId, ulong newId)
