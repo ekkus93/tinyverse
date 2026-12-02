@@ -369,6 +369,7 @@ namespace Tinyverse.Building
             registry.Changed += OnChanged;
             registry.Removed += OnRemoved;
             history.Changed += () => UndoStateChanged?.Invoke(history.CanUndo, history.CanRedo);
+            history.GroupRestored += ids => LinkRequested?.Invoke(new List<ulong>(ids));
 
             gizmo = new TransformGizmo(transform);
             preview = new GameObject("BuildPreview");

@@ -186,6 +186,54 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
+        public void UndoOfADeletedGroupLinksTheMembersAgainOnceAllAreBack()
+        {
+            var w = new FakeWorld();
+            var h = new UndoHistory();
+            ulong a = w.Add(Box(new Vector3(5, 0, 0)));
+            ulong b = w.Add(Box(new Vector3(6, 0, 0)));
+            w.SetGroup(a, 77);
+            w.SetGroup(b, 77);
+            var restored = new List<List<ulong>>();
+            h.GroupRestored += ids => restored.Add(new List<ulong>(ids));
+            int batch = h.NextBatch();
+            h.RecordDelete(w.Prims[a], batch);
+            h.RecordDelete(w.Prims[b], batch);
+            w.RequestDelete(a);
+            w.RequestDelete(b);
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.PendingCreates.Count, Is.EqualTo(2));
+            var ids = w.CompleteCreates(h);
+            Assert.That(restored.Count, Is.EqualTo(1), "linked once, after the last member came back");
+            Assert.That(restored[0], Is.EquivalentTo(ids));
+        }
+
+        [Test]
+        public void AMemberThatFailsToComeBackStillLinksTheRest()
+        {
+            var w = new FakeWorld();
+            var h = new UndoHistory();
+            ulong a = w.Add(Box(new Vector3(5, 0, 0)));
+            ulong b = w.Add(Box(new Vector3(6, 0, 0)));
+            ulong c = w.Add(Box(new Vector3(7, 0, 0)));
+            foreach (var id in new[] { a, b, c }) w.SetGroup(id, 77);
+            var restored = new List<List<ulong>>();
+            h.GroupRestored += ids => restored.Add(new List<ulong>(ids));
+            int batch = h.NextBatch();
+            foreach (var id in new[] { a, b, c }) h.RecordDelete(w.Prims[id], batch);
+            foreach (var id in new[] { a, b, c }) w.RequestDelete(id);
+
+            Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            var (_, failedToken) = w.PendingCreates[2];
+            w.PendingCreates.RemoveAt(2);
+            Assert.That(h.NotifyCreateFailed(failedToken), Is.True);
+            var ids = w.CompleteCreates(h);
+            Assert.That(restored.Count, Is.EqualTo(1));
+            Assert.That(restored[0], Is.EquivalentTo(ids), "the two that came back are linked");
+        }
+
+        [Test]
         public void CreateUndoDeletesRedoRecreatesWithNewId()
         {
             var w = new FakeWorld();
