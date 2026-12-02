@@ -93,7 +93,7 @@ namespace Tinyverse.UI
     }
 
     /// <summary>Whether Take is available, or why not; the panel shows <see cref="InventoryRules.TakeText"/> for it.</summary>
-    public enum TakeAvailability { Available, NothingSelected, NotYours, Scripted, InventoryFull }
+    public enum TakeAvailability { Available, NothingSelected, NotYours, InventoryFull }
 
     /// <summary>The list of items, kept in display order: by name (ignoring case), then by id.</summary>
     public sealed class InventoryModel
@@ -172,12 +172,12 @@ namespace Tinyverse.UI
         public static bool CanTakeObject(Role role, string localUserId, string creatorId) =>
             role == Role.Owner || (!string.IsNullOrEmpty(localUserId) && localUserId == creatorId);
 
-        /// <summary>Take is available when something is selected, it is the user's (or the user owns the world), has no script and there is room.</summary>
-        public static TakeAvailability TakeState(bool hasSelection, bool mayTake, bool scripted, bool full)
+        /// <summary>Take is available when something is selected, it is the user's (or the user owns the world) and there is room.
+        /// Scripted objects can be taken: their scripts move into the item (SPEC 19.6).</summary>
+        public static TakeAvailability TakeState(bool hasSelection, bool mayTake, bool full)
         {
             if (!hasSelection) return TakeAvailability.NothingSelected;
             if (!mayTake) return TakeAvailability.NotYours;
-            if (scripted) return TakeAvailability.Scripted;
             if (full) return TakeAvailability.InventoryFull;
             return TakeAvailability.Available;
         }
@@ -186,7 +186,6 @@ namespace Tinyverse.UI
         {
             TakeAvailability.NothingSelected => "Select an object to take.",
             TakeAvailability.NotYours => "Only its creator or a world owner can take this.",
-            TakeAvailability.Scripted => "Objects with a script can't be taken yet.",
             TakeAvailability.InventoryFull => "Your inventory is full. Delete an item first.",
             _ => "Move the selection, with its group, into your inventory.",
         };

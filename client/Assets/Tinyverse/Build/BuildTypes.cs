@@ -20,8 +20,6 @@ namespace Tinyverse.Building
         NothingSelected,
         /// <summary>Not created by the user, who is not an owner either.</summary>
         NotYours,
-        /// <summary>A script on it; the server refuses these for now.</summary>
-        Scripted,
         InventoryFull,
     }
 
@@ -31,7 +29,6 @@ namespace Tinyverse.Building
         {
             TakeBlock.NothingSelected => "Select an object first.",
             TakeBlock.NotYours => "Only its creator or a world owner can take this.",
-            TakeBlock.Scripted => "Objects with a script can't be taken yet.",
             TakeBlock.InventoryFull => "Your inventory is full.",
             _ => "",
         };

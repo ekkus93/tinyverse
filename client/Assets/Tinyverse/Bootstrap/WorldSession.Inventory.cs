@@ -198,7 +198,6 @@ namespace Tinyverse.Bootstrap
                 {
                     TakeBlock.None => TakeAvailability.Available,
                     TakeBlock.NotYours => TakeAvailability.NotYours,
-                    TakeBlock.Scripted => TakeAvailability.Scripted,
                     TakeBlock.InventoryFull => TakeAvailability.InventoryFull,
                     _ => TakeAvailability.NothingSelected,
                 };

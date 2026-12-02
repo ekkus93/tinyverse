@@ -1457,7 +1457,6 @@ namespace Tinyverse.Building
                 {
                     if (!registry.TryGet(id, out var d)) continue;
                     if (CanTake != null && !CanTake(d)) return TakeBlock.NotYours;
-                    if (d.Scripted) return TakeBlock.Scripted;
                 }
                 if (InventoryHasRoom != null && !InventoryHasRoom()) return TakeBlock.InventoryFull;
                 return TakeBlock.None;
