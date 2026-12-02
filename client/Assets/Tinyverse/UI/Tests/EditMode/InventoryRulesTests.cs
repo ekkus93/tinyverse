@@ -116,11 +116,10 @@ namespace Tinyverse.UI.Tests
         [Test]
         public void TakeStatePicksTheFirstReason()
         {
-            Assert.That(InventoryRules.TakeState(false, true, false, false), Is.EqualTo(TakeAvailability.NothingSelected));
-            Assert.That(InventoryRules.TakeState(true, false, true, true), Is.EqualTo(TakeAvailability.NotYours));
-            Assert.That(InventoryRules.TakeState(true, true, true, true), Is.EqualTo(TakeAvailability.Scripted));
-            Assert.That(InventoryRules.TakeState(true, true, false, true), Is.EqualTo(TakeAvailability.InventoryFull));
-            Assert.That(InventoryRules.TakeState(true, true, false, false), Is.EqualTo(TakeAvailability.Available));
+            Assert.That(InventoryRules.TakeState(false, true, false), Is.EqualTo(TakeAvailability.NothingSelected));
+            Assert.That(InventoryRules.TakeState(true, false, true), Is.EqualTo(TakeAvailability.NotYours));
+            Assert.That(InventoryRules.TakeState(true, true, true), Is.EqualTo(TakeAvailability.InventoryFull));
+            Assert.That(InventoryRules.TakeState(true, true, false), Is.EqualTo(TakeAvailability.Available), "a scripted object can be taken");
             Assert.That(InventoryRules.TakeText(TakeAvailability.InventoryFull), Is.Not.Empty);
         }
 

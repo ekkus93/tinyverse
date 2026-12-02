@@ -324,6 +324,9 @@ async fn an_item_of_two_scripted_objects_keeps_and_runs_both_scripts() {
         get_member_script(&mut a, item.id, 0).await.unwrap(),
         get_member_script(&mut a, item.id, 1).await.unwrap(),
     ];
+    // Each member answers with its own script.
+    assert_eq!(get_member_script(&mut a, item.id, 0).await.unwrap(), FIRST);
+    assert_eq!(get_member_script(&mut a, item.id, 1).await.unwrap(), SECOND);
     sources.sort();
     let mut expected = vec![FIRST.to_owned(), SECOND.to_owned()];
     expected.sort();
