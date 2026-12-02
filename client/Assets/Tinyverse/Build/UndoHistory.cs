@@ -114,8 +114,8 @@ namespace Tinyverse.Building
         /// </summary>
         public event Action<ulong, string> ScriptRestoreRequested;
 
-        public void RecordCreate(PrimData created) =>
-            Record(new UndoStep { Kind = UndoKind.Create, Id = created.Id, After = created });
+        public void RecordCreate(PrimData created, int batch = 0) =>
+            Record(new UndoStep { Kind = UndoKind.Create, Id = created.Id, After = created, Batch = batch });
 
         int lastBatch;
 
@@ -222,7 +222,9 @@ namespace Tinyverse.Building
                 if (!target.IsInState(step.Id, expected)) return Drop(from);
                 from.RemoveAt(from.Count - 1);
                 to.Add(step);
-                target.RequestDelete(step.Id);
+                // The server deletes a linked prim's whole group with it, so an earlier step of this batch that
+                // removed the same group has already removed this one; asking again would fail.
+                if (!GroupRemovedInBatch(step, to)) target.RequestDelete(step.Id);
             }
             else
             {
@@ -240,6 +242,23 @@ namespace Tinyverse.Building
             Changed?.Invoke();
             return UndoResult.Applied;
         }
+
+        /// <summary>
+        /// True when a step of the same batch, already run in this direction, removes a member of the same link
+        /// group as <paramref name="step"/> (a removing step: a Create to undo or a Delete to redo).
+        /// </summary>
+        static bool GroupRemovedInBatch(UndoStep step, List<UndoStep> done)
+        {
+            ulong group = LinkGroupOf(step);
+            if (group == 0 || step.Batch == 0) return false;
+            foreach (var other in done)
+                if (other.Kind == step.Kind && other.Batch == step.Batch && other.Id != step.Id && LinkGroupOf(other) == group)
+                    return true;
+            return false;
+        }
+
+        static ulong LinkGroupOf(UndoStep step) =>
+            step.Kind == UndoKind.Create ? step.After.LinkGroup : step.Before.LinkGroup;
 
         UndoResult Drop(List<UndoStep> from)
         {

@@ -63,7 +63,7 @@ namespace Tinyverse.Building
         /// <summary>Dissolve the group this prim is in.</summary>
         public event Action<ulong> UnlinkRequested;
         /// <summary>Copy this prim, or its whole group, moved by the offset. The copies arrive from the server.</summary>
-        public event Action<ulong, Vector3> DuplicateRequested;
+        public event Action<ulong, Vector3, int> DuplicateRequested;
         /// <summary>
         /// The selection changed (also when a group's membership did); null when nothing is selected. The argument is
         /// the primary prim: the last one picked.
@@ -1432,9 +1432,16 @@ namespace Tinyverse.Building
                 if (registry.TryGet(id, out var m) && !BuildMath.InBounds(m.Position + Vector3.right * step, limits.BoundsMin, limits.BoundsMax))
                     sign = -1f;
             var offset = Vector3.right * (step * sign);
+            int batch = history.NextBatch();
             foreach (var unit in BuildGroups.Units(members, GroupOfId))
-                DuplicateRequested?.Invoke(unit, offset);
+                DuplicateRequested?.Invoke(unit, offset, batch);
         }
+
+        /// <summary>
+        /// A copy the server made for a duplicate action (batch from <see cref="DuplicateRequested"/>): recorded so
+        /// undo removes it with the rest of that action's copies.
+        /// </summary>
+        public void NotifyDuplicated(int batch, PrimData copy) => history.RecordCreate(copy, batch);
 
         /// <summary>
         /// Deletes the selected prims (undoable): one request per group or loose prim, and every member is recorded for

@@ -95,7 +95,7 @@ namespace Tinyverse.Building.Tests
                 foreach (var m in groups.Where(kv => kv.Value == g).Select(kv => kv.Key).ToList()) groups.Remove(m);
                 foreach (var d in reg.All.ToList()) reg.Upsert(d);
             };
-            c.DuplicateRequested += (id, offset) => duplicates.Add((id, offset));
+            c.DuplicateRequested += (id, offset, batch) => duplicates.Add((id, offset));
             c.Refused += m => refusals.Add(m);
             Physics.SyncTransforms();
         }
