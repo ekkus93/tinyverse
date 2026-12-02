@@ -71,7 +71,7 @@
     "beard": {
       "model": "Hair_masculine_heavy_beard",
       "texture": "Hair_short02_diffuse_BeardViking.png",
-      "triangles": 3145
+      "triangles": 3144
     },
     "braid": {
       "model": "Hair_masculine_heavy_braid",
