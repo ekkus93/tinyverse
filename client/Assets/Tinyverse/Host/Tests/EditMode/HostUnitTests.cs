@@ -90,6 +90,49 @@ namespace Tinyverse.Host.Tests
         }
 
         [Test]
+        public void Development_AWorktreeUsesItsOwnBuild_NotTheCheckoutAroundIt()
+        {
+            // The main checkout has a release build; a git worktree inside it has only a debug build.
+            string bin = ServerLocator.BinaryName;
+            Touch("repo", "server", "Cargo.toml");
+            Touch("repo", "server", "target", "release", bin);
+            string[] worktree = { "repo", ".claude", "worktrees", "fix" };
+            Touch(worktree.Concat(new[] { "server", "Cargo.toml" }).ToArray());
+            string own = Touch(worktree.Concat(new[] { "server", "target", "debug", bin }).ToArray());
+            string start = Dir(worktree.Concat(new[] { "client" }).ToArray());
+
+            ServerLocation l = ServerLocator.Locate(null, null, null, start, true, _root);
+            Assert.That(l.Path, Is.EqualTo(own), "the worktree's own debug build, not the outer release build");
+            Assert.That(l.Searched, Has.None.StartsWith(Path.Combine(_root, "repo", "server")));
+        }
+
+        [Test]
+        public void Development_AWorktreeWithoutABuildFindsNothing_RatherThanTheOuterBuild()
+        {
+            string bin = ServerLocator.BinaryName;
+            Touch("repo", "server", "Cargo.toml");
+            Touch("repo", "server", "target", "release", bin);
+            string[] worktree = { "repo", ".claude", "worktrees", "fix" };
+            Touch(worktree.Concat(new[] { "server", "Cargo.toml" }).ToArray());
+            string start = Dir(worktree.Concat(new[] { "client" }).ToArray());
+
+            ServerLocation l = ServerLocator.Locate(null, null, null, start, true, _root);
+            Assert.That(l.Found, Is.False);
+            Assert.That(l.Explanation, Does.Contain("cargo build --release"), "says how to build it");
+        }
+
+        [Test]
+        public void Development_APlayerBuiltInsideTheCheckoutFindsItsServer()
+        {
+            // client/Builds/Linux is below the checkout: the walk goes up to the checkout and finds its build.
+            string bin = ServerLocator.BinaryName;
+            Touch("repo", "server", "Cargo.toml");
+            string release = Touch("repo", "server", "target", "release", bin);
+            string start = Dir("repo", "client", "Builds", "Linux");
+            Assert.That(ServerLocator.Locate(null, null, null, start, true, _root).Path, Is.EqualTo(release));
+        }
+
+        [Test]
         public void Development_IsSkippedInReleaseBuilds()
         {
             string start = Dir("repo", "client");
