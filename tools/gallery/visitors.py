@@ -18,14 +18,17 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TV = os.environ.get("TV", os.path.join(HERE, "..", "..", "server", "target", "debug", "tv-cli"))
-SPAWN = (0.0, -8.0)
+SPAWN = (0.0, 0.0)  # where a joining avatar appears: the world's spawn point
 WALK = 2.0  # m/s, the world's default walk speed
 
 # A route: a way in from the spawn point, then a loop. A step is (x, z) to walk through, or
-# (x, z, seconds, line) to stop there for a while, with a line to say on arrival or None.
+# (x, z, seconds, line) to stop there for a while, with a line to say on arrival or None. Each leg was checked
+# against the solid objects (plinths, sculptures, the Pietà, its plaque and bench, the plaques), as MoveTo's
+# sweep sees them, so a straight walk does not end early. Moving a sculpture or plaque needs the legs near it
+# checked again.
 VISITORS = {
     "Ada": (
-        [(-7.0, -8.5)],
+        [(-2.5, -2.5), (-2.5, -7.5), (-7.0, -8.5)],
         [
             (-9.4, -8.0, 6, "Van Gogh painted this from memory, in the asylum."),
             (-9.4, 0.0, 5, None),
@@ -36,7 +39,7 @@ VISITORS = {
         ],
     ),
     "Ben": (
-        [(7.0, -8.5)],
+        [(0.0, -2.5), (3.0, -2.5), (3.0, -7.5), (7.0, -8.5)],
         [
             (9.4, -8.0, 6, None),
             (9.4, 0.0, 6, "The gold is real gold leaf."),
@@ -47,7 +50,7 @@ VISITORS = {
         ],
     ),
     "Chloe": (
-        [(-2.5, -7.0)],
+        [(-2.5, -2.5), (-2.5, -7.0)],
         [
             (-5.0, -7.0, 6, "Look how relaxed she sits."),
             (-2.5, -7.0),
@@ -60,10 +63,11 @@ VISITORS = {
         ],
     ),
     "Dev": (
-        [(2.8, -7.0), (2.8, 3.0)],
+        [(0.0, -2.5), (2.8, -2.5), (2.8, -7.0), (2.8, 3.0)],
         [
             (5.0, 3.0, 6, None),
             (-5.0, 3.0, 6, "Three thousand years old, this bronze."),
+            (-3.0, 3.0),
             (-2.5, 7.0),
             (0.0, 9.4, 5, None),
             (2.8, 7.0),
