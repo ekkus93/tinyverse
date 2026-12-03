@@ -115,6 +115,9 @@ pub(super) fn object_spec(
     }
 
     let text = floating_text(&spec.text, limits.max_text_chars)?;
+    if !spec.mesh.is_empty() && !crate::types::asset_name_ok(&spec.mesh) {
+        return Err(invalid("the mesh name is 1 to 32 characters of a-z, 0-9, _ and -"));
+    }
     if !spec.texture.is_empty() && !crate::types::asset_name_ok(&spec.texture) {
         return Err(invalid("the texture name is 1 to 32 characters of a-z, 0-9, _ and -"));
     }

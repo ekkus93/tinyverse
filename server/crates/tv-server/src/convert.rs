@@ -19,6 +19,8 @@ use crate::ratelimit::MessageType;
 
 /// Largest inbound frame accepted, in bytes (SPEC 4.1).
 pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+/// Largest inbound frame that may carry an `AssetPut` (SPEC 21.1): a 512 KiB image, base64 in JSON, and its envelope.
+pub const MAX_ASSET_FRAME_BYTES: usize = 2 * 1024 * 1024 + 256 * 1024;
 /// How often the world task ticks and sends `AvatarStates`.
 pub const TICK_RATE_HZ: u32 = 20;
 /// Most objects in one `Snapshot` chunk.
@@ -298,6 +300,7 @@ pub fn transform_from(
 pub fn spec_from(s: Option<&v1::ObjectSpec>, field: &str) -> Result<w::ObjectSpec, Refusal> {
     let s = s.ok_or_else(|| Refusal::missing(field))?;
     Ok(w::ObjectSpec {
+        mesh: s.mesh.clone(),
         texture: s.texture.clone(),
         name: s.name.clone(),
         shape: shape_from(s.shape, &format!("{field}.shape"))?,
@@ -562,6 +565,7 @@ pub fn avatar_to(a: &w::Avatar) -> v1::AvatarInfo {
 
 pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
     v1::ObjectSpec {
+        mesh: s.mesh.clone(),
         texture: s.texture.clone(),
         name: s.name.clone(),
         shape: shape_to(s.shape) as i32,
@@ -903,6 +907,7 @@ mod tests {
             scripted: false,
             touchable: false,
             spec: w::ObjectSpec {
+                mesh: String::new(),
                 texture: String::new(),
                 name: "door".into(),
                 shape: w::Shape::Wedge,

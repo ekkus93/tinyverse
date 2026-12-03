@@ -63,6 +63,23 @@ namespace Tinyverse.World
             return loaded;
         }
 
+        static readonly Material[] twoSided = new Material[5];
+
+        /// <summary>
+        /// The preset's material drawn from both sides, for meshes (SPEC 22): a photographed model is often an open
+        /// shell, and single-sided faces would show through it. Shared per preset; never modify it.
+        /// </summary>
+        public static Material TwoSided(PrimMaterial material)
+        {
+            int i = (int)material;
+            if (i < 0 || i >= twoSided.Length) i = 0;
+            if (twoSided[i] != null) return twoSided[i];
+            var copy = new Material(Get((PrimMaterial)i)) { name = "Prim" + (PrimMaterial)i + " two-sided" };
+            copy.SetFloat("_Cull", 0f); // Cull Off
+            twoSided[i] = copy;
+            return copy;
+        }
+
         // ------------------------------------------------------------ selection outline
 
         public const string OutlineShaderName = "Tinyverse/World/PrimOutline";

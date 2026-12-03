@@ -133,6 +133,7 @@ namespace Tinyverse.Bootstrap
             Environment = new WorldEnvironment(root.transform);
             Objects = new ObjectRegistry(objectsRoot);
             TextureAssets.Loaded += onImageLoaded;
+            MeshAssets.Loaded += onMeshLoaded;
 
             Subscribe();
             if (ui != null) WireUI();
@@ -270,9 +271,22 @@ namespace Tinyverse.Bootstrap
         {
             Objects.Upsert(d);
             RequestImage(d.Texture);
+            RequestMesh(d.Mesh);
         }
 
         /// <summary>Asks the server for an asset's image, once; the object is drawn again when it arrives.</summary>
+        void RequestMesh(string name)
+        {
+            if (!MeshAssets.NeedsRequest(name)) return;
+            Request(new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } },
+                reply =>
+                {
+                    if (reply.AssetData == null || !MeshAssets.Put(name, reply.AssetData.Data.ToByteArray()))
+                        MeshAssets.Failed(name);
+                },
+                _ => MeshAssets.Failed(name));
+        }
+
         void RequestImage(string name)
         {
             if (!TextureAssets.NeedsRequest(name)) return;
@@ -415,6 +429,7 @@ namespace Tinyverse.Bootstrap
             var updated = ProtoConvert.ToPrim(m.Object);
             Objects.Upsert(updated, smooth: m.ByAvatarId != OwnAvatarId);
             RequestImage(updated.Texture);
+            RequestMesh(updated.Mesh);
             BuildObjectChanged(m.Object.Id);
             SeatObjectChanged(m.Object.Id);
         }
@@ -496,9 +511,13 @@ namespace Tinyverse.Bootstrap
         /// <summary>An image arrived: the objects that show it are drawn again (SPEC 21).</summary>
         void onImageLoaded(string name) => Objects?.RefreshTexture(name);
 
+        /// <summary>A mesh arrived: the objects that use it are drawn with it (SPEC 22).</summary>
+        void onMeshLoaded(string name) => Objects?.RefreshMesh(name);
+
         public void Dispose()
         {
             TextureAssets.Loaded -= onImageLoaded;
+            MeshAssets.Loaded -= onMeshLoaded;
             if (disposed) return;
             disposed = true;
             foreach (var u in unsubscribe)

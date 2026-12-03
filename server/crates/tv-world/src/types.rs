@@ -206,6 +206,8 @@ pub struct ObjectSpec {
     /// The asset on the object's surface (SPEC 21.2); empty for none. The name is
     /// checked by [`asset_name_ok`].
     pub texture: String,
+    /// The mesh asset drawn instead of the primitive shape (SPEC 22.2); empty for none.
+    pub mesh: String,
 }
 
 /// Whether `name` is a valid asset name (SPEC 21.1): 1 to 32 characters of `a-z`, `0-9`, `_` and `-`.
@@ -219,6 +221,7 @@ pub fn asset_name_ok(name: &str) -> bool {
 impl Default for ObjectSpec {
     fn default() -> Self {
         ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: String::new(),
             shape: Shape::Box,
@@ -425,6 +428,8 @@ pub struct Limits {
     pub max_script_bytes: usize,
     /// Largest asset (an uploaded image), in bytes (SPEC 21.1).
     pub max_asset_bytes: usize,
+    /// Largest mesh (a GLB file, SPEC 22.1), in bytes.
+    pub max_mesh_bytes: usize,
     /// Most assets the host keeps.
     pub max_assets: usize,
     /// Most objects that may carry a script.
@@ -461,6 +466,7 @@ impl Default for Limits {
             max_text_chars: 100,
             max_script_bytes: 16 * 1024,
             max_asset_bytes: 512 * 1024,
+            max_mesh_bytes: 1024 * 1024,
             max_assets: 200,
             max_scripted_objects: 200,
             touch_radius: 10.0,

@@ -17,7 +17,7 @@ use tv_proto::v1::{self, ErrorCode, client_message::Body as C, server_message::B
 use tv_proto::{Encoding, Frame};
 use tv_world::{ClientKind, EntityId, JoinRequest, Role, UserId};
 
-use crate::convert::{self, MAX_MESSAGE_BYTES, Refusal};
+use crate::convert::{self, MAX_ASSET_FRAME_BYTES, MAX_MESSAGE_BYTES, Refusal};
 use crate::hub::{JoinMsg, Joined, Outbound, ToWorld};
 use crate::now_ms;
 use crate::ratelimit::{RateLimiter, RateLimits};
@@ -94,14 +94,14 @@ impl Conn {
             None | Some(Err(_)) | Some(Ok(Message::Close(_))) => Incoming::Closed,
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => Incoming::Control,
             Some(Ok(Message::Text(text))) => {
-                if text.len() > MAX_MESSAGE_BYTES {
+                if text.len() > MAX_ASSET_FRAME_BYTES {
                     Incoming::TooLarge(text.len())
                 } else {
                     Incoming::Data(Frame::Text(text.as_str().to_owned()))
                 }
             }
             Some(Ok(Message::Binary(bytes))) => {
-                if bytes.len() > MAX_MESSAGE_BYTES {
+                if bytes.len() > MAX_ASSET_FRAME_BYTES {
                     Incoming::TooLarge(bytes.len())
                 } else {
                     Incoming::Data(Frame::Binary(bytes.to_vec()))
@@ -434,6 +434,10 @@ impl FrameHandler {
             }
         };
         let seq = msg.seq;
+        // Only an upload may be larger than an ordinary message (SPEC 21.1).
+        if frame.len() > MAX_MESSAGE_BYTES && !matches!(msg.body, Some(C::AssetPut(_))) {
+            return Step::ReplyAndClose(seq, too_large(frame.len()).body());
+        }
         let body = match msg.body {
             None => return self.bad(seq, Refusal::bad_request(NO_BODY)),
             Some(C::Hello(_)) => {

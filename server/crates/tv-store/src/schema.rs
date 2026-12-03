@@ -221,7 +221,13 @@ CREATE TABLE assets (
 ) STRICT;
 ";
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
+/// Version 12: meshes (SPEC 22). An object's mesh names an asset in `assets`; the empty name is the primitive shape.
+const V12: &str = "
+ALTER TABLE objects ADD COLUMN mesh TEXT NOT NULL DEFAULT '';
+ALTER TABLE inventory_objects ADD COLUMN mesh TEXT NOT NULL DEFAULT '';
+";
+
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

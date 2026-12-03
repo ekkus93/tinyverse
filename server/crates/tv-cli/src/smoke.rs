@@ -855,6 +855,7 @@ impl Ctx<'_> {
         let user = self.a()?.user_id().to_string();
         let pos = self.a_pos + V3::new(2.0, 0.5, 2.0);
         let spec = ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: format!("smoke-{}", self.tag),
             shape: Shape::Box as i32,
@@ -1153,6 +1154,7 @@ impl Ctx<'_> {
         }
         let pos = (self.a_pos + self.b_pos) * 0.5 + V3::new(0.0, 0.5, 0.0);
         let spec = ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: format!("smoke-script-{}", self.tag),
             shape: Shape::Box as i32,
@@ -1436,6 +1438,7 @@ impl Ctx<'_> {
         let centre = (self.a_pos + self.b_pos) * 0.5 + V3::new(1.0, 0.45, 0.0);
         let point = centre + V3::new(0.0, 0.05, 0.0);
         let spec = ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: format!("smoke-seat-{}", self.tag),
             shape: Shape::Box as i32,

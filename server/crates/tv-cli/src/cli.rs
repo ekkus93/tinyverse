@@ -216,6 +216,9 @@ pub struct CreateArgs {
     /// An asset (an uploaded image) on the object's surface, tinted by the colour (SPEC 21).
     #[arg(long, value_name = "ASSET", default_value = "")]
     pub texture: String,
+    /// A mesh asset (an uploaded GLB file) drawn instead of the shape (SPEC 22).
+    #[arg(long, value_name = "ASSET", default_value = "")]
+    pub mesh: String,
     /// Whether avatars collide with it.
     #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
     pub solid: bool,
@@ -786,6 +789,7 @@ pub fn create_spec(a: &CreateArgs) -> ObjectSpec {
     spec.shape = a.shape;
     spec.name = a.object_name.clone();
     spec.texture = a.texture.clone();
+    spec.mesh = a.mesh.clone();
     if let Some(r) = a.rotation {
         spec.rotation = Some(r);
     }

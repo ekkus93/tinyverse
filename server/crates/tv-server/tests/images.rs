@@ -82,3 +82,44 @@ async fn an_image_is_stored_read_back_and_named_by_an_object() {
     assert_eq!(get(&mut a, "brick").await.unwrap(), image);
     server.shutdown().await.unwrap();
 }
+
+/// A GLB file: the glTF 2.0 header and a padding chunk. The server checks the header, not the contents.
+fn glb(total: usize) -> Vec<u8> {
+    let mut v = b"glTF".to_vec();
+    v.extend_from_slice(&2u32.to_le_bytes());
+    v.extend_from_slice(&(total as u32).to_le_bytes());
+    v.resize(total, 0);
+    v
+}
+
+#[tokio::test]
+async fn a_mesh_is_stored_and_named_by_an_object() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "sculptor").await;
+    put(&mut a, "pieta", glb(4096)).await.unwrap();
+    assert_eq!(get(&mut a, "pieta").await.unwrap(), glb(4096));
+
+    let e = put(&mut a, "badmesh", {
+        let mut bad = glb(64);
+        bad[4] = 1; // version 1
+        bad
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(code(&e), ErrorCode::InvalidArgument);
+    let e = put(&mut a, "toobig", glb(1_200_000)).await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::LimitExceeded);
+
+    let mut spec = box_at(0.0, 0.5, 4.0);
+    spec.mesh = "pieta".into();
+    let seq = a.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(spec) })).await;
+    let created = a
+        .recv_where("ObjectCreated", |m| {
+            m.reply_to == seq && matches!(m.body, Some(S::ObjectCreated(_)))
+        })
+        .await;
+    let Some(S::ObjectCreated(c)) = created.body else { unreachable!() };
+    assert_eq!(c.object.unwrap().spec.unwrap().mesh, "pieta");
+    server.shutdown().await.unwrap();
+}

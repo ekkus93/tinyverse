@@ -225,6 +225,8 @@ message ObjectSpec {
   uint64 link_group = 13;
   // The asset (SPEC 21) on the object's surface; empty for none. Tinted by the colour.
   string texture = 14;
+  // The mesh asset (SPEC 22) drawn instead of the shape; empty for the primitive shape.
+  string mesh = 15;
 }
 
 // An object that exists in the world.
