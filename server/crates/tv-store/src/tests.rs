@@ -43,6 +43,7 @@ fn awkward_objects() -> Vec<Object> {
                 scripted: false,
                 touchable: false,
                 spec: ObjectSpec {
+                    mesh: String::new(),
                     texture: String::new(),
                     name: match mi {
                         0 => String::new(),
@@ -121,6 +122,7 @@ fn upsert_replaces_and_delete_removes() {
     let mut changed = object(2);
     changed.owner = UserId::from("someone-else");
     changed.spec = ObjectSpec {
+        mesh: String::new(),
         texture: String::new(),
         name: "changed".to_owned(),
         shape: Shape::Cone,
@@ -517,6 +519,7 @@ fn version_1_file_written_by_hand_opens() {
             scripted: false,
             touchable: false,
             spec: ObjectSpec {
+                mesh: String::new(),
                 texture: String::new(),
                 name: "hut".to_owned(),
                 shape: Shape::Wedge,
@@ -1135,6 +1138,7 @@ fn version_1_file_is_migrated_with_its_data() {
         scripted: false,
         touchable: false,
         spec: ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: "hut ⛩".to_owned(),
             shape: Shape::Wedge,
@@ -1157,6 +1161,7 @@ fn version_1_file_is_migrated_with_its_data() {
         scripted: false,
         touchable: false,
         spec: ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: String::new(),
             shape: Shape::Sphere,
@@ -1246,7 +1251,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 11".to_owned()));
+    assert!(before.contains(&"user_version 12".to_owned()));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1287,6 +1292,7 @@ fn version_2_file_is_migrated_with_its_data() {
         scripted: false,
         touchable: false,
         spec: ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: "bench".to_owned(),
             shape: Shape::Box,
@@ -1365,6 +1371,7 @@ fn version_3_file_is_migrated_with_its_data() {
         scripted: false,
         touchable: false,
         spec: ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: "pool".to_owned(),
             shape: Shape::Cylinder,
@@ -1590,7 +1597,7 @@ fn migration_8_gives_existing_items_an_identity_fit() {
     }
     assert_eq!(user_version(&path), 7);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 11);
+    assert_eq!(user_version(&path), 12);
     let it = &loaded.inventories[0];
     assert_eq!(it.fit_position, Vec3::ZERO);
     assert_eq!(it.fit_rotation, Quat::IDENTITY);
@@ -1613,7 +1620,7 @@ fn migration_7_gives_existing_items_all_flags() {
     }
     assert_eq!(user_version(&path), 6);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 11);
+    assert_eq!(user_version(&path), 12);
     let it = &loaded.inventories[0];
     assert_eq!(it.name, "old");
     assert!(it.copy && it.transfer && it.modify);
@@ -1650,7 +1657,7 @@ fn a_version_5_file_is_migrated_and_gets_empty_inventories() {
     }
     assert_eq!(user_version(&path), 5);
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 11);
+    assert_eq!(user_version(&path), 12);
     assert!(store.load_world().unwrap().inventories.is_empty());
     store.save_world(&[], &[], &[item(1, "a", 2)], &[], 2).unwrap();
     assert_eq!(store.load_world().unwrap().inventories.len(), 1);
@@ -1756,7 +1763,7 @@ fn migration_9_lets_existing_items_run_while_worn() {
     }
     assert_eq!(user_version(&path), 8);
     let store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 11);
+    assert_eq!(user_version(&path), 12);
     let it = &store.load_world().unwrap().inventories[0];
     assert!(it.run_while_worn && !it.scripted && !it.touchable);
     assert!(store.load_item_scripts().unwrap().is_empty());

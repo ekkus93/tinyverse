@@ -62,7 +62,7 @@ pub fn now_ms() -> i64 {
 
 /// Frames larger than this are cut off by the WebSocket layer itself; frames
 /// between [`convert::MAX_MESSAGE_BYTES`] and this get a proper `Error`.
-const WS_HARD_LIMIT: usize = 1024 * 1024;
+const WS_HARD_LIMIT: usize = 3 * 1024 * 1024;
 
 /// Capacity of the channel from sessions to the world task.
 const HUB_QUEUE: usize = 4096;

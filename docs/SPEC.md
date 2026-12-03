@@ -1141,3 +1141,40 @@ image the world's host stores and every client fetches once.
   handlers in `tv-server`.
 - Client: a cache of assets by name, a texture on each object's material, and
   an upload in the build panel.
+
+## 22. Meshes
+
+An object can be a mesh: a model made outside the world, such as in Blender,
+instead of a primitive shape.
+
+### 22.1 Mesh assets
+
+- A mesh is a binary glTF file (GLB, glTF 2.0), uploaded as an asset with
+  `AssetPut` like an image (SPEC 21.1). Its name follows the same rules.
+- At most `Limits.max_mesh_bytes` (1 MiB). Upload is limited to the same
+  builder role and the same asset count as images.
+- The first mesh that a scene node uses is taken, with its first primitive, and
+  that node's transform (parents included) is applied. It must have positions and
+  triangles; normals and texture coordinates are optional. Its base colour
+  image, if it has one, is the object's image when the object names no texture.
+- Animations, skins, cameras, lights and extra meshes are ignored.
+
+### 22.2 Objects
+
+- `ObjectSpec.mesh` names a mesh asset. When it is set, the object is drawn as
+  that mesh; `shape` is then ignored. Empty means a primitive shape.
+- The colour still tints the mesh, and `texture` (SPEC 21) still replaces its
+  image when set.
+- A mesh is fitted like a primitive: its bounding box is scaled to the
+  object's `scale` and centred on the object's `position`, so an object of
+  scale 1 m holds the model whatever units it was made in.
+- The client needs the mesh's bytes before it can draw the object. Until then
+  the object shows as a box of its scale, drawn in its colour.
+
+### 22.3 What changes where
+
+- Protocol: `ObjectSpec.mesh`.
+- Server: the size limit, the upload check (GLB header), the object's mesh name
+  in the store.
+- Client: a GLB reader, a mesh cache, and the object's renderer uses it.
+- Tools: `tv-cli` uploads `.glb` files and creates objects from them.

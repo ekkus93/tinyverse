@@ -43,6 +43,7 @@ impl Assets {
                 let content_type = match a.content_type.as_str() {
                     "image/png" => "image/png",
                     "image/jpeg" => "image/jpeg",
+                    "model/gltf-binary" => "model/gltf-binary",
                     _ => return None,
                 };
                 Some((a.name, Asset { owner: a.owner, content_type, data: Arc::new(a.data) }))
@@ -82,22 +83,42 @@ impl Assets {
             ));
         }
         let limits = &config.limits;
-        if data.len() > limits.max_asset_bytes {
-            return Err(Refusal::new(
-                ErrorCode::LimitExceeded,
-                format!("an image is at most {} KiB", limits.max_asset_bytes / 1024),
-            ));
-        }
-        let (content_type, width, height) =
-            image_size(data).map_err(|e| Refusal::new(ErrorCode::InvalidArgument, e))?;
-        if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
-            return Err(Refusal::new(
-                ErrorCode::InvalidArgument,
-                format!(
-                    "an image is at most {MAX_SIDE} by {MAX_SIDE} pixels, got {width} by {height}"
-                ),
-            ));
-        }
+        let content_type = if is_glb(data) {
+            // A mesh (SPEC 22.1): a binary glTF 2.0 file whose length field matches its size.
+            if data.len() > limits.max_mesh_bytes {
+                return Err(Refusal::new(
+                    ErrorCode::LimitExceeded,
+                    format!("a mesh is at most {} KiB", limits.max_mesh_bytes / 1024),
+                ));
+            }
+            let version = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
+            let length = u32::from_le_bytes([data[8], data[9], data[10], data[11]]) as usize;
+            if version != 2 || length != data.len() {
+                return Err(Refusal::new(
+                    ErrorCode::InvalidArgument,
+                    "the mesh is not a glTF 2.0 binary (GLB) file",
+                ));
+            }
+            "model/gltf-binary"
+        } else {
+            if data.len() > limits.max_asset_bytes {
+                return Err(Refusal::new(
+                    ErrorCode::LimitExceeded,
+                    format!("an image is at most {} KiB", limits.max_asset_bytes / 1024),
+                ));
+            }
+            let (content_type, width, height) =
+                image_size(data).map_err(|e| Refusal::new(ErrorCode::InvalidArgument, e))?;
+            if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+                return Err(Refusal::new(
+                    ErrorCode::InvalidArgument,
+                    format!(
+                        "an image is at most {MAX_SIDE} by {MAX_SIDE} pixels, got {width} by {height}"
+                    ),
+                ));
+            }
+            content_type
+        };
         match self.items.get(name) {
             Some(existing) if existing.owner != user && role != Role::Owner => Err(Refusal::new(
                 ErrorCode::PermissionDenied,
@@ -119,6 +140,11 @@ impl Assets {
             Asset { owner: owner.to_owned(), content_type, data: Arc::new(data) },
         );
     }
+}
+
+/// Whether the bytes are a binary glTF (GLB) file: its magic word is `glTF`.
+pub fn is_glb(data: &[u8]) -> bool {
+    data.len() >= 12 && &data[0..4] == b"glTF"
 }
 
 /// The content type and pixel size of a PNG or JPEG image, read from its header.

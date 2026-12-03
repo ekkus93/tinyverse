@@ -215,6 +215,7 @@ fn update_applies_only_present_fields() {
     assert_eq!(
         after.spec,
         ObjectSpec {
+            mesh: String::new(),
             texture: String::new(),
             name: "Lamp".into(),
             shape: Shape::Sphere,

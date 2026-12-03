@@ -87,6 +87,7 @@ commands:
 /// The default look of objects created from the command line.
 pub fn default_spec(shape: Shape, position: Vec3) -> ObjectSpec {
     ObjectSpec {
+        mesh: String::new(),
         texture: String::new(),
         name: String::new(),
         shape: shape as i32,

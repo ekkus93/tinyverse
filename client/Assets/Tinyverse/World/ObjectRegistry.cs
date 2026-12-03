@@ -130,7 +130,7 @@ namespace Tinyverse.World
 
             if (old.Shape != data.Shape)
             {
-                e.Filter.sharedMesh = PrimMeshes.Get(data.Shape);
+                e.Filter.sharedMesh = MeshFor(data);
                 if (e.Outline != null) e.Outline.sharedMesh = e.Filter.sharedMesh;
                 if (texts != null) texts.SetShape(data.Id, data.Shape);
             }
@@ -352,7 +352,7 @@ namespace Tinyverse.World
                 Filter = go.AddComponent<MeshFilter>(),
                 Renderer = go.AddComponent<MeshRenderer>(),
             };
-            e.Filter.sharedMesh = PrimMeshes.Get(data.Shape);
+            e.Filter.sharedMesh = MeshFor(data);
             e.Renderer.lightProbeUsage = LightProbeUsage.Off; // ambient probe only; keeps instancing simple
             e.Renderer.reflectionProbeUsage = ReflectionProbeUsage.Simple;
             e.Renderer.allowOcclusionWhenDynamic = true;
@@ -379,7 +379,10 @@ namespace Tinyverse.World
 
         void ApplyMaterial(Entry e)
         {
-            e.Renderer.sharedMaterial = PrimMaterials.Get(e.Data.Material);
+            // A mesh is drawn from both sides (SPEC 22); a primitive keeps its single-sided material.
+            e.Renderer.sharedMaterial = string.IsNullOrEmpty(e.Data.Mesh)
+                ? PrimMaterials.Get(e.Data.Material)
+                : PrimMaterials.TwoSided(e.Data.Material);
             e.Renderer.shadowCastingMode = e.Data.Material == PrimMaterial.Glass ? ShadowCastingMode.Off : ShadowCastingMode.On;
         }
 
@@ -390,10 +393,24 @@ namespace Tinyverse.World
             block.SetVector(PrimMaterials.ColorId, PrimMaterials.ToShaderColor(e.Data.Color));
             block.SetFloat(PrimMaterials.HighlightId, e.Highlighted ? 1f : 0f);
             // The image of the object's asset, when it is loaded (SPEC 21); the colour tints it.
-            var image = TextureAssets.Get(e.Data.Texture);
+            var image = TextureAssets.Get(e.Data.Texture) ?? MeshAssets.ImageOf(e.Data.Mesh);
             if (image != null) block.SetTexture("_MainTex", image);
             block.SetFloat("_UseTex", image != null ? 1f : 0f);
             e.Renderer.SetPropertyBlock(block);
+        }
+
+        /// <summary>The mesh an object is drawn with: its mesh asset once loaded (SPEC 22), else its primitive shape.</summary>
+        static Mesh MeshFor(PrimData d) => MeshAssets.Get(d.Mesh) ?? PrimMeshes.Get(d.Shape);
+
+        /// <summary>Draws again the objects whose mesh is the asset <paramref name="name"/>, once it has loaded.</summary>
+        public void RefreshMesh(string name)
+        {
+            foreach (var e in entries.Values)
+                if (e.Data.Mesh == name)
+                {
+                    e.Filter.sharedMesh = MeshFor(e.Data);
+                    ApplyProperties(e);
+                }
         }
 
         /// <summary>Draws again the objects whose image is the asset <paramref name="name"/>, once it has loaded.</summary>
@@ -459,7 +476,8 @@ namespace Tinyverse.World
                     sphere.radius = 0.5f;
                     break;
                 case MeshCollider mesh:
-                    mesh.sharedMesh = PrimMeshes.GetCollision(e.Data.Shape);
+                    // A mesh is collided as its box (SPEC 22).
+                    mesh.sharedMesh = PrimMeshes.GetCollision(string.IsNullOrEmpty(e.Data.Mesh) ? e.Data.Shape : PrimShape.Box);
                     break;
             }
         }
