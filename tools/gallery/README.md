@@ -1,7 +1,7 @@
 # The gallery
 
-A demo world for image mapping (SPEC 21) and meshes (SPEC 22): a white room with nine paintings, three
-sculptures that wear images, a bronze vessel, and a Pietà in the middle.
+A demo world for image mapping (SPEC 21) and meshes (SPEC 22): a white room with nine paintings, four scanned
+museum pieces on plinths, and a Pietà in the middle.
 
 ## Build it
 
@@ -17,7 +17,9 @@ Running it twice builds everything twice.
 
 `scan-to-glb.sh <unzipped-scan-dir> <out.glb>` turns a downloaded scan (a Sketchfab glTF download, unzipped)
 into a GLB within the 1 MiB mesh limit: the texture goes down to 1024 px, and the mesh is welded, closed,
-decimated to 30,000 triangles, and gets its node transforms baked in (`repair.py`). It needs Blender 4.2 or
+decimated (from 30,000 triangles down, until the file fits), and gets its node transforms baked in
+(`repair.py`). A scan with several materials gets one texture with their images side by side, and an
+animation is dropped. It needs Blender 4.2 or
 newer, ffmpeg, and python3 with numpy. Check the scan's `license.txt` first, and add its credit below.
 
 ## The Pietà
@@ -41,9 +43,16 @@ Michelangelo's was found.
   (https://sketchfab.com/3d-models/pieta-ef9c4850987c4227b2af6379d71b81f8) by MSU Broad Art Museum
   (https://sketchfab.com/msubroadartmuseum) licensed under CC-BY-4.0
   (http://creativecommons.org/licenses/by/4.0/). Changes: decimated, holes closed, texture recoloured to marble.
-- **The vessel** (`meshes/ting.glb`) is "Ting food vessel, 12th C BCE"
-  (https://sketchfab.com/3d-models/ting-food-vessel-12th-c-bce-3186ab05ebe04717af18181e5757205d) by the
-  Minneapolis Institute of Art (https://sketchfab.com/artsmia), CC0 1.0. Decimated from 64,000 triangles.
+- **The four pieces on plinths** are scans by the Minneapolis Institute of Art (https://sketchfab.com/artsmia),
+  each CC0 1.0, decimated to fit:
+
+  | File | Work |
+  | --- | --- |
+  | `meshes/guanyin.glb` | 12th C CE Water-Moon Guanyin, https://sketchfab.com/3d-models/f3316610c8b740c595c22ca1d7df54ca |
+  | `meshes/baboon.glb` | Baboon (Moon God Thoth), https://sketchfab.com/3d-models/ae5278be3e5845a0987ddec061a1c362 |
+  | `meshes/ting.glb` | Ting food vessel, 12th C BCE, https://sketchfab.com/3d-models/ting-food-vessel-12th-c-bce-3186ab05ebe04717af18181e5757205d |
+  | `meshes/owl.glb` | Owl 'Zun' wine vessel, 13th-12th century BCE, https://sketchfab.com/3d-models/ca77ae1351ca4b1c9a7d403e09e1c4af |
+
 - **The Pietà's plinth, backdrop and pilasters** (`images/pieta-*.jpg`) are crops of the photograph "Pietà by
   Michelangelo, St. Peter's Basilica (32746521038)" by Sonse, CC BY 2.0
   (https://creativecommons.org/licenses/by/2.0/), from Wikimedia Commons.
@@ -61,5 +70,3 @@ Michelangelo's was found.
   | `sunflowers.jpg` | Sunflowers, Vincent van Gogh (1888) | Vincent van Gogh - Sunflowers - VGM F458.jpg |
   | `nightwatch.jpg` | The Night Watch, Rembrandt (1642) | The Nightwatch by Rembrandt - Rijksmuseum.jpg |
   | `sunrise.jpg` | Impression, Sunrise, Claude Monet (1872) | Monet - Impression, Sunrise.jpg |
-
-- **The patterns** (`grid.png`, `circles.png`, `opart.png`) were generated for this project.
