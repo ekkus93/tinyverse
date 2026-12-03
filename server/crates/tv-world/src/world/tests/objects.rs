@@ -409,3 +409,29 @@ fn a_builder_cannot_sneak_a_lock_change_into_an_edit() {
     ));
     assert_eq!(w.object(1), Some(&object));
 }
+
+#[test]
+fn update_keeps_the_image_and_the_mesh() {
+    // A patch has no image or mesh field (SPEC 21, 22): editing anything else must not clear them.
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let mut spec = spec_at(Vec3::new(1.0, 1.0, 1.0));
+    spec.texture = "starry".into();
+    spec.mesh = "pieta".into();
+    let id = create(&mut w, b, spec);
+
+    let after = update(
+        &mut w,
+        b,
+        id,
+        ObjectPatch {
+            text: Some(String::new()),
+            name: Some("Plaque".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(after.spec.texture, "starry");
+    assert_eq!(after.spec.mesh, "pieta");
+    assert_eq!(after.spec.name, "Plaque");
+}
