@@ -26,6 +26,7 @@ namespace Tinyverse.Bootstrap.Tests
         public IEnumerator SetUp()
         {
             MeshAssets.Clear();
+            TextureAssets.Clear();
             h = new FakeSessionHarness();
             h.Server.Objects.Add(WithMesh(FakeServer.Object(Statue, "statue", new Vector3(2, 0, 3)), "pieta"));
             h.Server.Objects.Add(WithMesh(FakeServer.Object(Copy, "copy", new Vector3(-2, 0, 3)), "pieta"));
@@ -38,6 +39,15 @@ namespace Tinyverse.Bootstrap.Tests
         {
             h?.Dispose();
             MeshAssets.Clear();
+            TextureAssets.Clear();
+        }
+
+        static byte[] Png(int w, int hgt)
+        {
+            var t = new Texture2D(w, hgt, TextureFormat.RGBA32, false);
+            var bytes = t.EncodeToPNG();
+            Object.Destroy(t);
+            return bytes;
         }
 
         static P.ObjectInfo WithMesh(P.ObjectInfo o, string mesh)
@@ -146,6 +156,27 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.IsNull(MeshAssets.Get("pieta"));
             Assert.AreSame(box, Drawn(Statue), "still the plain shape");
             Assert.IsTrue(MeshAssets.NeedsRequest("pieta"), "it may be asked for again");
+        }
+
+        [UnityTest]
+        public IEnumerator LeavingTheWorldForgetsItsMeshesAndImages()
+        {
+            // Another world may use the same names for other assets: nothing of this one is kept.
+            P.ClientMessage request = null;
+            yield return FirstRequest("pieta", m => request = m);
+            Reply(request, Glb());
+            var painted = FakeServer.Object(43, "painting", new Vector3(0, 1, 6));
+            painted.Spec.Texture = "starry";
+            h.Server.Send(new P.ServerMessage { ObjectCreated = new P.ObjectCreated { Object = painted, ByAvatarId = 9 } });
+            yield return FirstRequest("starry", m => request = m);
+            Reply(request, Png(4, 4));
+            yield return Wait.For(() => MeshAssets.Get("pieta") != null && TextureAssets.Get("starry") != null, 5f, "both assets");
+
+            h.Session.Dispose();
+            Assert.IsNull(MeshAssets.Get("pieta"), "the mesh is forgotten");
+            Assert.IsNull(TextureAssets.Get("starry"), "the image is forgotten");
+            Assert.IsTrue(MeshAssets.NeedsRequest("pieta"), "the next world is asked for its own");
+            Assert.IsTrue(TextureAssets.NeedsRequest("starry"));
         }
     }
 }
