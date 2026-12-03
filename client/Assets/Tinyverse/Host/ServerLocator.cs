@@ -37,7 +37,8 @@ namespace Tinyverse.Host
     /// <summary>
     /// Finds the <c>tinyverse-server</c> binary. Order: explicit path; <c>TINYVERSE_SERVER_BIN</c>;
     /// <c>&lt;StreamingAssets&gt;/server/tinyverse-server</c>; then, in the editor or a development build only,
-    /// <c>server/target/release</c> and <c>server/target/debug</c> found by walking up from the project folder.
+    /// <c>server/target/release</c> and <c>server/target/debug</c> found by walking up from the project folder to the
+    /// nearest checkout (so a git worktree uses its own build, not that of a checkout around it).
     /// An explicit path or environment variable that points at nothing is an error rather than being skipped,
     /// so a typo never silently runs a different binary.
     /// </summary>
@@ -60,7 +61,8 @@ namespace Tinyverse.Host
 
         /// <summary>
         /// The testable core: every input is a parameter. Null or empty inputs are skipped. The development search
-        /// walks up from <paramref name="developmentSearchStart"/> to the filesystem root, or only as far as
+        /// walks up from <paramref name="developmentSearchStart"/> to the nearest checkout (a folder holding
+        /// <c>server/Cargo.toml</c>), or to the filesystem root if there is none, and never past
         /// <paramref name="developmentSearchStop"/> (included) when that is given: tests set it to their sandbox,
         /// which may sit inside a checkout whose own server build would otherwise be found.
         /// </summary>
@@ -104,6 +106,9 @@ namespace Tinyverse.Host
                 {
                     dirs.Add(d.FullName);
                     if (stop != null && SamePath(d.FullName, stop)) break;
+                    // The nearest checkout is the one being worked on: a git worktree inside another checkout
+                    // (.claude/worktrees/...) must run its own build, never the outer checkout's.
+                    if (IsCheckout(d.FullName)) break;
                 }
                 foreach (string profile in new[] { "release", "debug" })
                 {
@@ -125,6 +130,9 @@ namespace Tinyverse.Host
             sb.Append('.');
             return new ServerLocation(null, null, searched, sb.ToString());
         }
+
+        /// <summary>Whether <paramref name="dir"/> is the root of a Tinyverse checkout: it holds the server's workspace.</summary>
+        private static bool IsCheckout(string dir) => File.Exists(Path.Combine(dir, "server", "Cargo.toml"));
 
         private static bool SamePath(string a, string b) =>
             string.Equals(a.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
