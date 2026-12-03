@@ -252,6 +252,61 @@ mod tests {
         assert!(assets.check_put(&config, Role::Owner, "bob", "brick", &data).is_ok());
     }
 
+    /// A GLB file: the glTF 2.0 header, its length field set to `length`, padded to `total` bytes.
+    fn glb(total: usize, length: usize) -> Vec<u8> {
+        let mut v = b"glTF".to_vec();
+        v.extend_from_slice(&2u32.to_le_bytes());
+        v.extend_from_slice(&(length as u32).to_le_bytes());
+        v.resize(total, 0);
+        v
+    }
+
+    fn refusal(config: &WorldConfig, data: &[u8]) -> Refusal {
+        Assets::default().check_put(config, Role::Builder, "u", "statue", data).unwrap_err()
+    }
+
+    #[test]
+    fn a_mesh_is_a_glb_file_whose_length_field_matches_its_size() {
+        let config = WorldConfig::default();
+        let assets = Assets::default();
+        let ok = assets.check_put(&config, Role::Builder, "u", "statue", &glb(64, 64));
+        assert_eq!(ok, Ok("model/gltf-binary"));
+
+        for (data, what) in [
+            (glb(64, 100), "a length field larger than the file"),
+            (glb(64, 32), "a length field smaller than the file"),
+            (glb(64, 0), "a length field of zero"),
+        ] {
+            let r = refusal(&config, &data);
+            assert_eq!(r.code, ErrorCode::InvalidArgument, "{what}");
+            assert!(r.message.contains("GLB"), "{what}: {}", r.message);
+        }
+    }
+
+    #[test]
+    fn a_file_too_short_for_the_glb_header_is_not_taken_for_a_mesh() {
+        // The magic word alone, or a header cut short: not a GLB, and not an image either.
+        let config = WorldConfig::default();
+        for data in [b"glTF".to_vec(), glb(64, 64)[..11].to_vec()] {
+            assert!(!is_glb(&data), "{} bytes", data.len());
+            let r = refusal(&config, &data);
+            assert_eq!(r.code, ErrorCode::InvalidArgument, "{} bytes", data.len());
+        }
+    }
+
+    #[test]
+    fn a_mesh_has_its_own_size_limit() {
+        let mut config = WorldConfig::default();
+        config.limits.max_mesh_bytes = 1024;
+        config.limits.max_asset_bytes = 64;
+        let assets = Assets::default();
+        // Larger than an image may be, within the mesh limit: accepted as a mesh.
+        assert!(assets.check_put(&config, Role::Builder, "u", "statue", &glb(1024, 1024)).is_ok());
+        let r = refusal(&config, &glb(1028, 1028));
+        assert_eq!(r.code, ErrorCode::LimitExceeded);
+        assert!(r.message.contains("mesh"), "{}", r.message);
+    }
+
     #[test]
     fn the_world_keeps_a_limited_number_of_assets() {
         let mut config = WorldConfig::default();

@@ -1,0 +1,111 @@
+using NUnit.Framework;
+using Tinyverse.World;
+using UnityEngine;
+
+namespace Tinyverse.World.Tests
+{
+    /// <summary>The cache of mesh assets (SPEC 22): what is asked for, loaded, kept and forgotten.</summary>
+    public class MeshAssetsTests
+    {
+        [SetUp]
+        [TearDown]
+        public void Forget() => MeshAssets.Clear();
+
+        static byte[] Glb(byte[] image = null) =>
+            TestGlb.Build(TestGlb.Triangle, uvs: image == null ? null : new float[] { 0, 0, 1, 0, 0, 1 }, image: image);
+
+        static byte[] Png(int w, int h)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var bytes = t.EncodeToPNG();
+            Object.DestroyImmediate(t);
+            return bytes;
+        }
+
+        [Test]
+        public void AMeshIsAskedForOnce_AndAgainAfterAFailedFetch()
+        {
+            Assert.IsTrue(MeshAssets.NeedsRequest("statue"));
+            Assert.IsFalse(MeshAssets.NeedsRequest("statue"), "already asked for");
+            Assert.IsFalse(MeshAssets.NeedsRequest(""), "no name, nothing to ask for");
+            Assert.IsFalse(MeshAssets.NeedsRequest(null));
+            MeshAssets.Failed("statue");
+            Assert.IsTrue(MeshAssets.NeedsRequest("statue"), "a failed fetch may be tried again");
+        }
+
+        [Test]
+        public void ALoadedMeshIsKeptByName_AndLoadedSaysSo()
+        {
+            string got = null;
+            System.Action<string> handler = n => got = n;
+            MeshAssets.Loaded += handler;
+            try
+            {
+                Assert.IsTrue(MeshAssets.NeedsRequest("statue"));
+                Assert.IsTrue(MeshAssets.Put("statue", Glb()));
+            }
+            finally
+            {
+                MeshAssets.Loaded -= handler;
+            }
+            Assert.AreEqual("statue", got);
+            var mesh = MeshAssets.Get("statue");
+            Assert.IsNotNull(mesh);
+            Assert.AreEqual(3, mesh.vertexCount);
+            Assert.IsNull(MeshAssets.Get("vase"), "a mesh that was not loaded");
+            Assert.IsNull(MeshAssets.Get(""));
+            Assert.IsNull(MeshAssets.ImageOf("statue"), "this model has no image of its own");
+            Assert.IsFalse(MeshAssets.NeedsRequest("statue"), "loaded, so not asked for again");
+        }
+
+        [Test]
+        public void BytesThatAreNotAGlbAreRefused_AndMayBeAskedForAgain()
+        {
+            bool raised = false;
+            System.Action<string> handler = _ => raised = true;
+            MeshAssets.Loaded += handler;
+            try
+            {
+                Assert.IsTrue(MeshAssets.NeedsRequest("bad"));
+                Assert.IsFalse(MeshAssets.Put("bad", new byte[] { 1, 2, 3 }));
+            }
+            finally
+            {
+                MeshAssets.Loaded -= handler;
+            }
+            Assert.IsFalse(raised, "nothing loaded, nothing to redraw");
+            Assert.IsNull(MeshAssets.Get("bad"));
+            Assert.IsTrue(MeshAssets.NeedsRequest("bad"), "may be tried again");
+        }
+
+        [Test]
+        public void TheModelsOwnImageBecomesATexture()
+        {
+            Assert.IsTrue(MeshAssets.Put("ting", Glb(Png(8, 4))));
+            var image = MeshAssets.ImageOf("ting");
+            Assert.IsNotNull(image);
+            Assert.AreEqual(8, image.width);
+            Assert.AreEqual(4, image.height);
+            Assert.IsNull(MeshAssets.ImageOf("owl"), "no such mesh");
+        }
+
+        [Test]
+        public void AnImageThatCannotBeDecodedLeavesTheMeshWithoutOne()
+        {
+            Assert.IsTrue(MeshAssets.Put("owl", Glb(new byte[] { 1, 2, 3, 4 })), "the mesh itself is fine");
+            Assert.IsNotNull(MeshAssets.Get("owl"));
+            Assert.IsNull(MeshAssets.ImageOf("owl"));
+        }
+
+        [Test]
+        public void ClearForgetsEverything()
+        {
+            MeshAssets.Put("ting", Glb(Png(2, 2)));
+            MeshAssets.NeedsRequest("vase");
+            MeshAssets.Clear();
+            Assert.IsNull(MeshAssets.Get("ting"));
+            Assert.IsNull(MeshAssets.ImageOf("ting"));
+            Assert.IsTrue(MeshAssets.NeedsRequest("vase"), "the request was forgotten too");
+        }
+    }
+}
