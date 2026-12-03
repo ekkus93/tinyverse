@@ -282,7 +282,9 @@ pub fn definitions() -> Vec<Value> {
             "name": "move_to",
             "title": "Walk, run or fly to a point",
             "description": format!(
-                "Move your avatar in a straight line to a point (obstacles are ignored). Walking \
+                "Move your avatar in a straight line to a point. A solid object in the way \
+                 stops you where you meet it (there is no path finding: go around it with \
+                 shorter moves); low things up to 0.4 m high are stepped over. Walking \
                  and running ignore y and end on the ground (y = 0), coming down on the way if \
                  you were in the air; flying moves in 3D. With \
                  wait=true (the default) this returns when you arrive, stop, or the timeout \

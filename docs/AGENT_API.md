@@ -712,8 +712,8 @@ Behaviour:
   moves you from there. A refused `moveTo` leaves you seated.
 - **Fly** moves in a straight 3D line to `target` at 16 m/s.
 - **Walk and run** ignore `target.y`. They go to *ground level*: the plane
-  y = 0, clamped into the world bounds (the server knows no other floor; it
-  has no collision). Each tick they move horizontally towards the target at
+  y = 0, clamped into the world bounds (the server knows no other floor).
+  Each tick they move horizontally towards the target at
   the mode's speed and, at the same time, bring y towards ground level at up
   to 10 m/s, up or down. So an avatar that walks off while flying comes down
   as it goes.
@@ -725,7 +725,14 @@ Behaviour:
   when only y is changing), sets `velocity`, sets `moveMode` to the mode and
   sets `animation` to `walk`, `run` or `fly`, or to `fall` while a walk or run
   is still more than 0.5 m above ground level.
-- Obstacles are ignored: you walk through objects and people.
+- **Obstacles:** a solid object (`solid` set, and not water) in the way
+  stops the move where your body meets it (a column 0.3 m in radius and
+  1.8 m tall, as a player's): you stay there with zero velocity and the
+  move ends, as if you had sent `stop`, and a state is sent even if you
+  did not move at all. Anything up to 0.4 m high is stepped over, flying
+  over an object is fine, and an object you start inside or stand on (a
+  chair you get up from) does not stop you. There is no path finding: go
+  round an obstacle with shorter moves. Other avatars never stop you.
 - A new `moveTo` replaces the current one. `stop` cancels it. An `avatarState`
   from you also cancels it.
 - While the server moves you, your own avatar **is** included in the
@@ -737,7 +744,8 @@ whose entry has `position` equal to the target (for walk and run: the
 horizontal target *and* y at ground level), `velocity` zero and `animation`
 `"idle"` (`"fly"` when a flight ends above the ground, where you hover); after that no more entries for you arrive. Checking only x and z is
 not enough: a walk that starts in the air can reach the horizontal target
-while still coming down. Expect arrival after the longer of horizontal
+while still coming down. A move that a solid object ends early looks the
+same, at rest, but short of the target. Expect arrival after the longer of horizontal
 distance ÷ speed and height above ground ÷ 10 m/s.
 
 A walk on the ground from (0, 0, 0) to (6, 5, 8): 10 m at 2 m/s, so 5 s and

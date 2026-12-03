@@ -305,5 +305,6 @@ runs, nothing can be clicked, and nobody can save a script.
 - Scripts cannot yet create or delete objects, move avatars, or run on avatars. Undoing the deletion
   of a scripted object brings the object back with its script (its stored values are lost), and a
   duplicate has no script.
-- The server does no physics: collisions with built objects are worked out in each client, and
-  agents moving with `MoveTo` walk through walls.
+- The server does no physics for players: their collisions with built objects are worked out in each
+  client. Agents moving with `MoveTo` stop at solid objects, but the server finds no way around them,
+  and they walk only on the ground (y = 0), never on top of what is built.

@@ -1,12 +1,14 @@
 //! The world itself. Signatures are frozen; the rules live in the private
-//! submodules: `movement`, `chat`, `objects`, `observe`, `admin`,
-//! `scripting` and `sitting`.
+//! submodules: `movement` (with `collision` for the moves it makes), `chat`,
+//! `objects`, `observe`, `admin`, `scripting` and `sitting`.
 
 mod admin;
 mod allowance;
 mod chat;
+mod collision;
 mod inventory;
 mod movement;
+mod object_map;
 mod objects;
 mod observe;
 mod scripting;
@@ -19,6 +21,7 @@ mod tests;
 use std::collections::{BTreeMap, VecDeque};
 
 use self::allowance::Allowance;
+use self::object_map::ObjectMap;
 use crate::command::{Command, JoinRequest};
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
@@ -32,7 +35,10 @@ use crate::types::{
 pub struct World {
     config: WorldConfig,
     avatars: BTreeMap<EntityId, Presence>,
-    objects: BTreeMap<EntityId, Object>,
+    objects: ObjectMap,
+    /// The blocking objects by place, for the moves the world makes itself;
+    /// refreshed from `objects` when they have changed.
+    grid: collision::Grid,
     /// Inventory items of all users, by id.
     inventories: BTreeMap<EntityId, InventoryItem>,
     next_id: EntityId,
@@ -92,7 +98,8 @@ impl World {
         World {
             config,
             avatars: BTreeMap::new(),
-            objects,
+            objects: ObjectMap::new(objects),
+            grid: collision::Grid::default(),
             inventories: BTreeMap::new(),
             next_id: next_entity_id.max(above_objects).max(1),
             chat: VecDeque::new(),

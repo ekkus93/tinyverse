@@ -4,7 +4,7 @@ say something in local chat. For demos and screenshots.
     python3 tools/gallery/visitors.py [--url ws://127.0.0.1:7901/ws] [--minutes 5]
 
 Each visitor is a `tv-cli connect` session fed /goto and /local lines. A MoveTo walks in a straight line and
-nothing stops it at an object, so the routes keep to the open floor: the aisles along the walls (x = +-8,
+stops at the first solid object in its way, so the routes keep to the open floor: the aisles along the walls (x = +-8,
 z = 8 to 9.5), the cross aisle in front of the Pietà (z = -2.5) and the front aisle (z = -7). Press Ctrl-C
 to send them all home.
 """

@@ -3,7 +3,7 @@
 use super::*;
 use crate::error::WorldError;
 use crate::event::AvatarStateUpdate;
-use crate::types::Limits;
+use crate::types::{Limits, ObjectPatch};
 use crate::world::movement::speed;
 
 /// Sends an AvatarState at `now` and says whether it was accepted.
@@ -826,4 +826,131 @@ fn tick_ignores_bad_dt() {
         w.tick(dt, T0 + 100);
         assert_eq!(w.avatar(id).unwrap().transform.position, Vec3::ZERO);
     }
+}
+
+// ---------------------------------------------------------------- obstacles
+
+/// A solid wall 0.2 m thick, 3 m high and 4 m wide, across the x axis at `x`.
+fn wall_at(x: f32) -> ObjectSpec {
+    ObjectSpec {
+        position: Vec3::new(x, 1.5, 0.0),
+        scale: Vec3::new(0.2, 3.0, 4.0),
+        ..ObjectSpec::default()
+    }
+}
+
+/// Ticks half a second at a time until the avatar has stopped; returns its
+/// last state.
+fn walk_until_stopped(w: &mut World, id: EntityId) -> AvatarStateUpdate {
+    let mut last = None;
+    for i in 1..=40 {
+        let updates = states(&w.tick(0.5, T0 + i * 500));
+        if let Some(u) = updates.into_iter().find(|u| u.id == id) {
+            last = Some(u);
+        }
+        if w.avatars.get(&id).unwrap().move_to.is_none() {
+            break;
+        }
+    }
+    assert!(w.avatars.get(&id).unwrap().move_to.is_none(), "still moving after 20 s");
+    last.expect("a state")
+}
+
+#[test]
+fn a_walk_stops_where_it_meets_a_wall() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    create(&mut w, id, wall_at(3.0));
+    moving(&mut w, id, Vec3::new(6.0, 0.0, 0.0), MoveMode::Walk);
+
+    let end = walk_until_stopped(&mut w, id);
+    // The wall's near face is at x = 2.9 and the avatar is 0.3 m wide each way.
+    let x = end.transform.position.x;
+    assert!(x > 2.45 && x <= 2.6 + 1e-4, "stopped at {x}");
+    assert_eq!(end.transform.velocity, Vec3::ZERO);
+    assert_eq!(end.transform.animation, "idle");
+    assert!(end.server_driven);
+    assert!(w.tick(0.5, T0 + 60_000).is_empty(), "nothing more once stopped");
+}
+
+#[test]
+fn a_move_blocked_at_its_first_step_still_sends_a_state() {
+    // Whoever waits for the move (an agent's move_to tool) needs a state to see that it ended.
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    create(&mut w, id, wall_at(0.45));
+    states(&w.tick(0.05, T0));
+    moving(&mut w, id, Vec3::new(6.0, 0.0, 0.0), MoveMode::Walk);
+    let updates = states(&w.tick(0.05, T0 + 50));
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].transform.position, Vec3::ZERO, "it did not move");
+    assert_eq!(updates[0].transform.velocity, Vec3::ZERO);
+    assert!(w.avatars.get(&id).unwrap().move_to.is_none());
+}
+
+#[test]
+fn objects_built_or_changed_during_a_walk_are_seen() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    moving(&mut w, id, Vec3::new(8.0, 0.0, 0.0), MoveMode::Walk);
+    states(&w.tick(0.5, T0 + 500));
+    // Built in its way after it set off.
+    let wall = create(&mut w, id, wall_at(4.0));
+    let end = walk_until_stopped(&mut w, id);
+    assert!(end.transform.position.x < 3.7, "stopped at {}", end.transform.position);
+
+    // Opened (no longer solid, as a scripted door does): the next walk goes through.
+    let open = ObjectPatch { solid: Some(false), ..ObjectPatch::default() };
+    w.apply(id, Command::ObjectUpdate { id: wall, patch: open }, T0).unwrap();
+    moving(&mut w, id, Vec3::new(8.0, 0.0, 0.0), MoveMode::Walk);
+    let end = walk_until_stopped(&mut w, id);
+    assert_eq!(end.transform.position, Vec3::new(8.0, 0.0, 0.0));
+
+    // Deleted after being made solid again: gone, so no longer in the way back.
+    let shut = ObjectPatch { solid: Some(true), ..ObjectPatch::default() };
+    w.apply(id, Command::ObjectUpdate { id: wall, patch: shut }, T0).unwrap();
+    w.apply(id, Command::ObjectDelete { id: wall }, T0).unwrap();
+    moving(&mut w, id, Vec3::ZERO, MoveMode::Walk);
+    assert_eq!(walk_until_stopped(&mut w, id).transform.position, Vec3::ZERO);
+}
+
+#[test]
+fn flying_over_a_wall_is_not_stopped_but_flying_into_it_is() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    create(&mut w, id, wall_at(3.0));
+    moving(&mut w, id, Vec3::new(0.0, 5.0, 0.0), MoveMode::Fly);
+    walk_until_stopped(&mut w, id);
+    moving(&mut w, id, Vec3::new(6.0, 5.0, 0.0), MoveMode::Fly);
+    let over = walk_until_stopped(&mut w, id);
+    assert_eq!(over.transform.position, Vec3::new(6.0, 5.0, 0.0), "the wall is 3 m high");
+
+    moving(&mut w, id, Vec3::new(6.0, 1.0, 0.0), MoveMode::Fly);
+    walk_until_stopped(&mut w, id);
+    moving(&mut w, id, Vec3::new(0.0, 1.0, 0.0), MoveMode::Fly);
+    let into = walk_until_stopped(&mut w, id);
+    assert!(into.transform.position.x > 3.1, "stopped at {}", into.transform.position);
+    assert_eq!(into.transform.animation, "fly", "hovers where it stopped");
+}
+
+#[test]
+fn flying_down_onto_a_roof_stops_above_it() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    let roof = ObjectSpec {
+        position: Vec3::new(8.0, 5.0, 0.0),
+        scale: Vec3::new(4.0, 0.2, 4.0),
+        ..ObjectSpec::default()
+    };
+    create(&mut w, id, roof);
+    moving(&mut w, id, Vec3::new(0.0, 10.0, 0.0), MoveMode::Fly);
+    walk_until_stopped(&mut w, id);
+    // Up in open air, across, then straight down onto the roof.
+    moving(&mut w, id, Vec3::new(8.0, 10.0, 0.0), MoveMode::Fly);
+    walk_until_stopped(&mut w, id);
+    moving(&mut w, id, Vec3::new(8.0, 0.0, 0.0), MoveMode::Fly);
+    let landed = walk_until_stopped(&mut w, id);
+    // The body (its lowest part 0.4 m above the feet) rests on the roof's top at y = 5.1.
+    let y = landed.transform.position.y;
+    assert!(y > 4.5 && y < 5.1, "stopped at {y}");
 }
