@@ -1,6 +1,6 @@
 """Prepare the scan's texture: fill its unpainted patches, then recolour terracotta to marble.
 
-    python3 texture.py <in.raw> <out.raw>      # 1024x1024 rgb24, see build-pieta.sh
+    python3 marble.py <in.raw> <out.raw>      # 1024x1024 rgb24, see scan-to-glb.sh
 
 The scan's texture atlas has black and dark-brown patches where nothing was photographed, and parts of the model
 map onto them. Pixels darker than DARK are filled from their neighbours, spreading inward. The result is then
