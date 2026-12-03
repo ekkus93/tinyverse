@@ -177,8 +177,8 @@ async def no_llm_scenario(url, tokens, tmp_path):
 
         await ada.wait_for(lambda m: m in ada.inbox[mark:] and door_moved(m), timeout=10)
         snap = (await ada.request("observe", {"radius": 30.0}))
-        note(ada, f"Ada touched the button; the server moved the door from x = -2 to x = -1 and made it "
-                  f"not solid (objectUpdated by its script)")
+        note(ada, "Ada touched the button; the server moved the door from x = -2 to x = -1 and made it "
+                  "not solid (objectUpdated by its script)")
         assert snap  # the world still answers
 
         # 8. A request by colour picks the dark blue ball, not the red one.

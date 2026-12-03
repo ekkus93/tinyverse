@@ -25,7 +25,7 @@ import addon_utils
 import bpy
 import bmesh
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Matrix, Vector
 
 MPFB = "bl_ext.user_default.mpfb"
 
@@ -439,13 +439,13 @@ def split_shirt(top, diffuse_png, threshold=0.3):
     uv = top.data.uv_layers.active.data
     sums = {}
     for p in top.data.polygons:
-        u = sum(uv[l].uv[0] for l in p.loop_indices) / p.loop_total
-        v = sum(uv[l].uv[1] for l in p.loop_indices) / p.loop_total
+        u = sum(uv[i].uv[0] for i in p.loop_indices) / p.loop_total
+        v = sum(uv[i].uv[1] for i in p.loop_indices) / p.loop_total
         x, y = min(2047, max(0, int(u * 2048))), min(2047, max(0, int(v * 2048)))
         sums.setdefault(islands[p.index], []).append(lum[y, x])
-    shirt_islands = {i for i, l in sums.items() if sum(l) / len(l) > threshold}
+    shirt_islands = {i for i, lums in sums.items() if sum(lums) / len(lums) > threshold}
     log(f"  shirt: {len(shirt_islands)} of {len(sums)} top islands; mean luminance " +
-        ", ".join(f"{sum(l) / len(l):.2f}" for l in sums.values()))
+        ", ".join(f"{sum(lums) / len(lums):.2f}" for lums in sums.values()))
     shirt = top.copy()
     shirt.data = top.data.copy()
     bpy.context.collection.objects.link(shirt)
@@ -474,8 +474,8 @@ def cut_socks(shoes, diffuse_png, above_z):
     dead = []
     zs = []
     for f in bm.faces:
-        u = sum(uv[l.index].uv[0] for l in f.loops) / len(f.loops)
-        v = sum(uv[l.index].uv[1] for l in f.loops) / len(f.loops)
+        u = sum(uv[loop.index].uv[0] for loop in f.loops) / len(f.loops)
+        v = sum(uv[loop.index].uv[1] for loop in f.loops) / len(f.loops)
         r, g, b, al = px[min(1023, max(0, int(v * 1024))), min(1023, max(0, int(u * 1024)))]
         z = f.calc_center_median().z
         if al > 0.5 and b - r > 0.05 and (r + g + b) / 3 > 0.45 or z > above_z:

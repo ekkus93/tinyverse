@@ -8,7 +8,10 @@ prints what the world sends back: the door sliding open, and closing again five
 seconds later. If the script fails to compile it prints the error and its line.
 The door stays in the world when the agent leaves.
 """
-import asyncio, json, os, sys
+import asyncio
+import json
+import os
+import sys
 import websockets
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "ws://127.0.0.1:7878/ws"
