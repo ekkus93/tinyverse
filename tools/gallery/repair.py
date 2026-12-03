@@ -9,6 +9,42 @@ WELD = float(os.environ.get("WELD", "0.000001"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+
+# An animation is dropped: every object keeps the place it has now, at the first frame.
+bpy.context.view_layer.update()
+placed = [(o, o.matrix_world.copy()) for o in bpy.data.objects]
+for o, _ in placed:
+    o.animation_data_clear()
+for o, m in placed:
+    o.matrix_world = m
+    bpy.context.view_layer.update()
+
+# Several base colour images sit side by side in the one texture (scan-to-glb.sh): move each face's texture
+# coordinates into the column of its own material's image.
+IMAGES = [n for n in os.environ.get("IMAGES", "").split("|") if n]
+
+
+def column(material):
+    if material is None or not material.use_nodes:
+        return 0
+    for node in material.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image is not None:
+            name = bpy.path.basename(node.image.filepath) or node.image.name
+            if name in IMAGES:
+                return IMAGES.index(name)
+    return 0
+
+
+if len(IMAGES) > 1:
+    for o in meshes:
+        cols = [column(s.material) for s in o.material_slots] or [0]
+        uv = o.data.uv_layers.active.data
+        for poly in o.data.polygons:
+            c = cols[min(poly.material_index, len(cols) - 1)]
+            for li in poly.loop_indices:
+                uv[li].uv.x = (c + min(1.0, max(0.0, uv[li].uv.x))) / len(IMAGES)
+        print("COLUMN", o.name, cols)
+
 bpy.ops.object.select_all(action="DESELECT")
 for o in meshes:
     o.select_set(True)

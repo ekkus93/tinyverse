@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the gallery world: a white room, public-domain paintings on three walls, sculptures that wear images
-# (SPEC 21), and a Pietà as a mesh (SPEC 22) in the middle. Run it once against an empty world.
+# Builds the gallery world: a white room, public-domain paintings on three walls (image mapping, SPEC 21), four
+# scanned museum pieces on plinths and a Pietà in the middle (meshes, SPEC 22). Run it once against an empty world.
 #
 #   tools/gallery/build.sh <ws-url> <owner-token-file>
 #
@@ -61,18 +61,13 @@ pic nightwatch 1.231 -7 2.2 0 B "The Night Watch, Rembrandt (1642)"
 pic sunflowers 0.763 0 2.2 0 B "Sunflowers, Van Gogh (1888)"
 pic sunrise 1.291 7 2.2 0 B "Impression, Sunrise, Monet (1872)"
 
-# Sculptures that wear images: a column, a sphere, and a stack of canvases; and a bronze vessel as a mesh
-c --shape box --pos -5,0.5,-5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
-c --shape cylinder --pos -5,2.1,-5 --scale 0.8,2.2,0.8 --color '#ffffff' --texture starry --material glossy --object-name column --text "Column: The Starry Night"
-c --shape box --pos 5,0.5,-5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
-c --shape sphere --pos 5,1.5,-5 --scale 1.0,1.0,1.0 --color '#ffffff' --texture wave --material glossy --object-name sphere --text "Sphere: The Great Wave"
-c --shape box --pos -5,0.5,5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
-# The vessel is 36 cm tall; it is shown at twice its size.
+# Four scanned pieces from the Minneapolis Institute of Art (CC0), each a mesh on a plinth. The Guanyin is life
+# size (1.46 m); the vessels are shown at twice their size and the 20 cm baboon at four times.
+for p in -5,0.5,-5 5,0.5,-5 -5,0.5,5 5,0.5,5; do c --shape box --pos $p --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth; done
+c --shape box --mesh guanyin --pos -5,1.73,-5 --rot 0,180,0 --scale 1.18,1.46,0.69 --color '#ffffff' --material matte --object-name guanyin --text "Water-Moon Guanyin, China, 12th c. (Minneapolis Institute of Art, CC0)"
+c --shape box --mesh baboon --pos 5,1.4,-5 --rot 0,180,0 --scale 0.36,0.8,0.4 --color '#ffffff' --material glossy --object-name baboon --text "Baboon (Moon God Thoth), Egypt, 7th-6th c. BCE (Minneapolis Institute of Art, CC0)"
 c --shape box --mesh ting --pos -5,1.36,5 --scale 0.58,0.72,0.58 --color '#ffffff' --material matte --object-name ting --text "Ting food vessel, China, 12th c. BCE (Minneapolis Institute of Art, CC0)"
-c --shape box --pos 5,0.5,5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
-c --shape box --pos 5,1.4,5 --scale 0.8,0.8,0.8 --color '#ffffff' --texture grid --material matte --object-name canvas-grid
-c --shape box --pos 5,2.15,5 --scale 0.7,0.7,0.7 --color '#ffffff' --texture circles --material matte --object-name canvas-circles
-c --shape box --pos 5,2.8,5 --scale 0.6,0.6,0.6 --color '#ffffff' --texture opart --material matte --object-name canvas-opart --text "Stack: three canvases"
+c --shape box --mesh owl --pos 5,1.35,5 --scale 0.42,0.7,0.48 --color '#ffffff' --material matte --object-name owl --text "Owl zun wine vessel, China, 13th-12th c. BCE (Minneapolis Institute of Art, CC0)"
 
 # The Pietà in the middle: a marble plinth and step, a marble backdrop with green pilasters, and the figure.
 # The figure is a mesh, turned to face the door. The label carries both credits (see README.md); floating text
