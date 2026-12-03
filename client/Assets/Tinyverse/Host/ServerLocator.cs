@@ -58,9 +58,14 @@ namespace Tinyverse.Host
             return Locate(explicitPath, Environment.GetEnvironmentVariable(EnvironmentVariable), streaming, start, development);
         }
 
-        /// <summary>The testable core: every input is a parameter. Null or empty inputs are skipped.</summary>
+        /// <summary>
+        /// The testable core: every input is a parameter. Null or empty inputs are skipped. The development search
+        /// walks up from <paramref name="developmentSearchStart"/> to the filesystem root, or only as far as
+        /// <paramref name="developmentSearchStop"/> (included) when that is given: tests set it to their sandbox,
+        /// which may sit inside a checkout whose own server build would otherwise be found.
+        /// </summary>
         public static ServerLocation Locate(string explicitPath, string environmentValue, string streamingAssetsPath,
-            string developmentSearchStart, bool allowDevelopmentBuilds)
+            string developmentSearchStart, bool allowDevelopmentBuilds, string developmentSearchStop = null)
         {
             var searched = new List<string>();
             string name = BinaryName;
@@ -94,8 +99,12 @@ namespace Tinyverse.Host
             if (allowDevelopmentBuilds && !string.IsNullOrEmpty(developmentSearchStart))
             {
                 var dirs = new List<string>();
+                string stop = string.IsNullOrEmpty(developmentSearchStop) ? null : Full(developmentSearchStop);
                 for (var d = new DirectoryInfo(Full(developmentSearchStart)); d != null; d = d.Parent)
+                {
                     dirs.Add(d.FullName);
+                    if (stop != null && SamePath(d.FullName, stop)) break;
+                }
                 foreach (string profile in new[] { "release", "debug" })
                 {
                     foreach (string d in dirs)
@@ -116,6 +125,11 @@ namespace Tinyverse.Host
             sb.Append('.');
             return new ServerLocation(null, null, searched, sb.ToString());
         }
+
+        private static bool SamePath(string a, string b) =>
+            string.Equals(a.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                b.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
         private static ServerLocation Found(string path, string source, List<string> searched) =>
             new ServerLocation(path, source, searched, $"Using the server at {path} ({source}).");
