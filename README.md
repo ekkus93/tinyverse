@@ -142,9 +142,9 @@ Every work has a plaque beside it, and clicking a plaque reads it into the chat.
 `tools/gallery/visitors.py` sends four AI visitors walking around the room, stopping at the works and
 talking about them. See [`tools/gallery/README.md`](tools/gallery/README.md) for the credits.
 
-![A clip in the gallery: walking in past the paintings and sculptures while four AI visitors walk the room and comment in the chat, the camera turning left to the Guanyin and right to the Egyptian baboon and the Great Wave, then on toward the Pietà](docs/images/gallery.gif)
+![A tour of the gallery, at three times speed: walking in, then along the left wall past The Starry Night, the Guanyin, Girl with a Pearl Earring, the ting vessel and La Grande Jatte; along the back wall past The Night Watch, Sunflowers and Impression, Sunrise; down the right wall past The Scream, the owl vessel, The Kiss, the baboon and The Great Wave; and back to the Pietà, while four AI visitors walk the room and talk about the works in the chat](docs/images/gallery.gif)
 
-The same clip as a video: [`docs/images/gallery.mp4`](docs/images/gallery.mp4).
+The tour at its real speed, a minute and a half: [`docs/images/gallery.mp4`](docs/images/gallery.mp4).
 
 ## Join a world
 
