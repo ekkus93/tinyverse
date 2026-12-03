@@ -215,8 +215,8 @@ Everything else depends on this. Do not parallelise.
 
 - [x] Scripting: Lua scripts on objects (SPEC 14), built as milestone M5 below. Mini-games need more (scripts creating objects, moving avatars) and stay in the backlog
 - [ ] Voice chat
-- [ ] glTF import and textures
-- [ ] Image mapping on built objects: a picture on an object's faces, from an image in the host's asset store (SPEC 12). Needs a protocol field for the image, the asset store, UV mapping for the built shapes and client support. Today an object has only a colour and a material preset
+- [x] glTF import and textures: GLB mesh assets on objects, with the model's own base colour image (SPEC 22, built 2026-12-03 as milestone M14 below)
+- [x] Image mapping on built objects: a picture on an object's faces, from an image in the host's asset store (SPEC 21, built 2026-12-02 as milestone M14 below)
 - [x] World templates: `empty`, `room`, `house`, `town`, `island`, `teaparty` (the last built by an AI through `tv-mcp` and exported) (`init --template`, Host screen), with ground presets (SPEC 5.1)
 - [ ] Terrain: height and slopes that walking avatars follow
 - [ ] Internet play without port forwarding (on hold: local network only for now)
@@ -339,6 +339,15 @@ SPEC 20. Client only, no contract changes; independent of M12.
 
 - [x] **M13.A View cube and keys** — C#; owns `OrbitCamera` in `Avatar`, the view cube in `UI/Hud`, the settings entry, and the glue in `Bootstrap`. Done when both Unity suites pass and screenshots show the cube tracking the view, a view after a face click, a zoomed view, and the view after reset.
 - [x] **M13.B Integration** (coordinator) — merged, checks pass, player rebuilt, tried on a touchpad by the user and approved (2026-11-30).
+
+## Milestone M14: images, meshes and the gallery (built 2026-12-02 to 12-03)
+
+SPEC 21 and 22. Adds the `texture` and `mesh` fields to `ObjectSpec` (protocol only added to) and store schema V12.
+
+- [x] **M14.A Image mapping** — the asset store (`AssetPut`, `AssetGet`; PNG and JPEG), objects that name an image, UV mapping on every built shape, client loading and drawing.
+- [x] **M14.B Meshes** — GLB assets checked on upload (glTF 2.0, length, 1 MiB), objects that name a mesh, the client's GLB loader (node transforms, mirroring, the model's own image) and a two-sided material.
+- [x] **M14.C The gallery** — `tools/gallery/`: famous paintings, CC0 scans (the Begarelli Pietà, a ting, a Guanyin, a baboon, an owl vessel) prepared by `scan-to-glb.sh`, museum plaques that read themselves into chat when touched, AI visitors, and a walking-tour clip in the README.
+- [x] **M14.D Fixes and tests** — an object update keeps its image and mesh; leaving a world forgets its assets; tests for the loader, the mesh cache, a session fetching meshes, and the server's GLB checks.
 
 ## Decisions
 
