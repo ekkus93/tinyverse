@@ -282,9 +282,16 @@ namespace Tinyverse.Bootstrap
                 reply =>
                 {
                     if (reply.AssetData == null || !MeshAssets.Put(name, reply.AssetData.Data.ToByteArray()))
+                    {
+                        Debug.LogWarning($"[Session] mesh {name} could not be read");
                         MeshAssets.Failed(name);
+                    }
                 },
-                _ => MeshAssets.Failed(name));
+                e =>
+                {
+                    Debug.LogWarning($"[Session] mesh {name} not fetched: {e}");
+                    MeshAssets.Failed(name);
+                });
         }
 
         void RequestImage(string name)
@@ -294,9 +301,16 @@ namespace Tinyverse.Bootstrap
                 reply =>
                 {
                     if (reply.AssetData == null || !TextureAssets.Put(name, reply.AssetData.Data.ToByteArray()))
+                    {
+                        Debug.LogWarning($"[Session] image {name} could not be read");
                         TextureAssets.Failed(name);
+                    }
                 },
-                _ => TextureAssets.Failed(name));
+                e =>
+                {
+                    Debug.LogWarning($"[Session] image {name} not fetched: {e}");
+                    TextureAssets.Failed(name);
+                });
         }
 
         void OnSnapshot(P.Snapshot chunk, uint _)
