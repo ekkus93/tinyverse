@@ -17,7 +17,7 @@ while IFS=$'\t' read -r name title maker date place text credit; do
 <span size='9pt'> </span>
 <span size='19pt'>$(esc "$text")</span>
 <span size='9pt'> </span>
-<span size='11pt' foreground='#6b6457'>$(esc "$credit")</span>"
+<span size='15pt' foreground='#4a443b'>$(esc "$credit")</span>"
   pango-view --no-display --markup --font="DejaVu Serif" --dpi=96 --width=540 --wrap=word \
     --background='#f4efe2' --foreground='#1c1a17' --margin=0 -o "$work/$name.png" -t "$markup" 2>/dev/null
   h=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$work/$name.png")
