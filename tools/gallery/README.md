@@ -16,7 +16,9 @@ mounts a museum plaque beside every work (`place-plaques.sh`). Running it twice 
 ## Plaques
 
 Each work has a plaque, 0.6 x 0.42 m: on the wall to the right of a painting, and on a stand beside a
-sculpture. The text of every plaque is in `plaques.tsv`, one line each. After editing it, run
+sculpture. Clicking a plaque reads it into local chat: each has a small script (`plaque-script.py` writes
+it) that speaks its heading, text and credit, under the name "Plaque: <title>". The text of every plaque is in
+`plaques.tsv`, one line each. After editing it, run
 `tools/gallery/plaques.sh` (it needs pango-view and ffmpeg) to render `images/plaque-<name>.png`, and commit
 the images.
 
