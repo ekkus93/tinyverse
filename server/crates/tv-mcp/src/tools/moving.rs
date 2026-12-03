@@ -1,0 +1,182 @@
+//! The moving tools: `move_to` and `stop`, kept inside the world.
+
+use super::*;
+
+pub(super) struct MoveArgs {
+    x: f32,
+    y: Option<f32>,
+    z: f32,
+    mode: MoveMode,
+    wait: bool,
+    timeout: Option<f32>,
+}
+
+pub(super) fn move_args(a: &Args) -> Result<MoveArgs, String> {
+    let x = a.f32("x")?.ok_or_else(|| a.missing("x"))?;
+    let z = a.f32("z")?.ok_or_else(|| a.missing("z"))?;
+    let mode = match a.choice("mode", &["walk", "run", "fly"])?.as_deref() {
+        None | Some("walk") => MoveMode::Walk,
+        Some("run") => MoveMode::Run,
+        _ => MoveMode::Fly,
+    };
+    Ok(MoveArgs {
+        x,
+        y: a.f32("y")?,
+        z,
+        mode,
+        wait: a.bool("wait")?.unwrap_or(true),
+        timeout: a.seconds("timeout_s", MAX_WAIT_S)?,
+    })
+}
+
+pub(super) fn bounds(s: &Session) -> Option<(Vec3, Vec3)> {
+    let (lo, hi) = (s.world.bounds_min?, s.world.bounds_max?);
+    (hi.x > lo.x && hi.y > lo.y && hi.z > lo.z).then_some((lo, hi))
+}
+
+pub(super) fn outside(s: &Session, p: &Vec3, check_y: bool) -> Option<String> {
+    let (lo, hi) = bounds(s)?;
+    let out = p.x < lo.x
+        || p.x > hi.x
+        || p.z < lo.z
+        || p.z > hi.z
+        || (check_y && (p.y < lo.y || p.y > hi.y));
+    out.then(|| {
+        format!(
+            "{} is outside the world bounds, which run from {} to {}; pick a point inside",
+            vec3(Some(p)),
+            vec3(Some(&lo)),
+            vec3(Some(&hi))
+        )
+    })
+}
+
+/// How fast (m/s) the server brings a walking or running avatar down to the
+/// ground; only used to size the default timeout.
+pub(super) const GROUND_SETTLE_SPEED: f32 = 10.0;
+
+/// Where a walking or running `MoveTo` ends vertically: the ground plane
+/// y = 0, clamped into the world bounds, as the server does.
+pub(super) fn ground_y(s: &Session) -> f32 {
+    match bounds(s) {
+        Some((lo, hi)) => 0.0f32.clamp(lo.y, hi.y),
+        None => 0.0,
+    }
+}
+
+pub(super) fn speed(s: &Session, mode: MoveMode) -> f32 {
+    let l = &s.limits;
+    let v = match mode {
+        MoveMode::Run => l.run_speed,
+        MoveMode::Fly => l.fly_speed,
+        _ => l.walk_speed,
+    };
+    if v > 0.0 {
+        v
+    } else {
+        match mode {
+            MoveMode::Run => 6.0,
+            MoveMode::Fly => 16.0,
+            _ => 2.0,
+        }
+    }
+}
+
+pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
+    let fly = m.mode == MoveMode::Fly;
+    let (target, start_updates, start_pos, timeout) = {
+        let st = bridge.lock();
+        let s = st.session.as_ref().ok_or_else(not_connected)?;
+        let here = s.my_position();
+        // Walking and running end at ground level: the server brings the
+        // avatar down to y = 0 (clamped into the bounds) while it travels.
+        let y = if fly { m.y.unwrap_or(here.y) } else { ground_y(s) };
+        let target = Vec3 { x: m.x, y, z: m.z };
+        if let Some(e) = outside(s, &target, fly) {
+            return Err(format!("move_to: {e}."));
+        }
+        let travel = format::distance_xz(&here, &target) / speed(s, m.mode);
+        let settle = if fly { 0.0 } else { (here.y - target.y).abs() / GROUND_SETTLE_SPEED };
+        let default = (travel.max(settle) * 1.5 + 3.0).clamp(5.0, MAX_WAIT_S);
+        (target, s.me_updates, here, m.timeout.unwrap_or(default))
+    };
+    let mut changed = bridge.subscribe();
+    let mut pending = bridge
+        .send(C::MoveTo(tv_proto::v1::MoveTo { target: Some(target), mode: m.mode as i32 }))?;
+    let mode = format::mode_name(m.mode as i32);
+    let target_text =
+        if fly { vec3(Some(&target)) } else { format!("({}, {})", num(target.x), num(target.z)) };
+
+    if !m.wait {
+        confirm(bridge, &mut pending, "move there").await?;
+        return Ok(format!(
+            "Started to {mode} from {} towards {target_text}. Not waiting: use who or look to \
+             check progress, stop to cancel.",
+            vec3(Some(&start_pos))
+        ));
+    }
+
+    let deadline = Instant::now() + Duration::from_secs_f32(timeout);
+    let mut reply_done = false;
+    loop {
+        {
+            let st = bridge.lock();
+            let Some(s) = st.session.as_ref() else {
+                return Err("The connection to the world was lost while moving.".into());
+            };
+            let t = s.my_transform();
+            let pos = t.position.unwrap_or_default();
+            let left = format::distance(&pos, &target);
+            let speed_now =
+                t.velocity.map(|v| (v.x * v.x + v.y * v.y + v.z * v.z).sqrt()).unwrap_or(0.0);
+            let stopped = s.me_updates > start_updates && speed_now < 0.05;
+            // Already there before the server sent anything: it will send nothing.
+            let already = s.me_updates == start_updates && left <= AT_TARGET;
+            if already || (stopped && left <= ARRIVE_TOLERANCE) {
+                return Ok(format!("Arrived at {} ({mode}).", vec3(Some(&pos))));
+            }
+            if stopped {
+                return Ok(format!(
+                    "Stopped at {}, {} m short of {target_text}. The server ended the move early \
+                     (for example at the world's edge, or another command cancelled it).",
+                    vec3(Some(&pos)),
+                    num(left)
+                ));
+            }
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            let st = bridge.lock();
+            let pos = st.session.as_ref().map(|s| s.my_position()).unwrap_or_default();
+            let left = format::distance(&pos, &target);
+            return Ok(format!(
+                "Not there yet after {} s: now at {}, {} m from {target_text}. The avatar is still \
+                 on its way; call move_to again to keep waiting, or stop to cancel.",
+                num(timeout),
+                vec3(Some(&pos)),
+                num(left)
+            ));
+        }
+        tokio::select! {
+            r = pending.wait(remaining), if !reply_done => {
+                reply_done = true;
+                if let Reply::Message(msg) = r
+                    && let Some(e) = refused(&msg, "move there") {
+                        return Err(e);
+                    }
+            }
+            r = changed.changed() => {
+                if r.is_err() {
+                    return Err(not_connected());
+                }
+            }
+            _ = tokio::time::sleep_until(deadline) => {}
+        }
+    }
+}
+
+pub(super) async fn stop(bridge: &Bridge) -> Outcome {
+    let mut pending = bridge.send(C::Stop(tv_proto::v1::Stop {}))?;
+    confirm(bridge, &mut pending, "stop").await?;
+    with_session(bridge, |s| Ok(format!("Stopped at {}.", vec3(Some(&s.my_position())))))
+}
