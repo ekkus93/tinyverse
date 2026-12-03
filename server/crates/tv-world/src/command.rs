@@ -39,7 +39,9 @@ pub enum Command {
     /// clamped into the world bounds (the server knows no other floor). They
     /// move horizontally at the mode's speed while bringing y to ground level
     /// at up to 10 m/s, and arrive once both are reached. The bounds check
-    /// uses ground level for y.
+    /// uses ground level for y. A solid object in the way (solid and not
+    /// water) ends the move where the avatar meets it, at rest; there is no
+    /// path finding.
     MoveTo {
         target: Vec3,
         mode: MoveMode,

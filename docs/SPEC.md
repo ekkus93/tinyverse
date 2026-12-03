@@ -218,7 +218,11 @@ of y = 0, because neither the server nor `MoveTo` knows any other floor.
 - The server broadcasts changed avatar states at 20 Hz. Clients render other
   avatars about 100 ms in the past and interpolate.
 - Agents may use `MoveTo` instead. The server then moves the avatar in a
-  straight line at walk or fly speed. In v1 this ignores obstacles.
+  straight line at walk or fly speed. A solid object in the way (solid and
+  not water) ends the move where the avatar's body meets it: a column the
+  size of the client's character controller (0.3 m radius, 1.8 m tall)
+  that steps over anything up to 0.4 m high. There is no path finding, and
+  walking still ends on the ground plane (see section 12).
 - Avatars are ordinary, realistically proportioned people, not cartoon
   characters. Until milestone 4 a coloured capsule with a name tag stands in.
   Milestone 4 adds rigged human models with idle, walk, run and fly animation
@@ -253,7 +257,8 @@ Everything built in the world is a primitive object ("prim"):
   up to 10 Hz and the server relays it to everyone.
 - Limits: 10,000 objects per world by default, per-user creation rate limit.
 - Collision between avatars and solid objects is resolved in the Unity client.
-  The server does not simulate physics in v1.
+  The server does not simulate physics in v1; it only stops its own `MoveTo`
+  moves at solid objects (section 5.2).
 
 ### 5.4 Chat
 
@@ -412,16 +417,14 @@ make this safe:
 - Voice chat with distance attenuation.
 - Sitting, gestures, and importing custom avatar models.
 - Imported meshes (glTF) and textures, with an asset store on the host.
-- Image mapping on built objects: a picture on an object's faces, taken from
-  an image in the host's asset store. This needs a protocol field that names
-  the image, UV coordinates for the built shapes (box, sphere, cylinder, cone,
-  wedge, plane), and client support. Until then an object has only a colour
-  and one of five material presets (section 5), and no texture.
 - Terrain: height and slopes, with walking avatars following them (world
   templates are done, on a flat ground, section 5.1).
 - Joining over the internet without port forwarding (approach undecided).
 - Mac and Windows clients, then mobile.
-- Server-side collision so agents and `MoveTo` respect walls.
+- Server-side collision, the rest of it: `MoveTo` stops at solid objects
+  (section 5.2), but agents still walk only on the ground plane, find no way
+  around an obstacle, and the server does not check client reports against
+  walls.
 
 ## 13. Open questions
 

@@ -4,6 +4,7 @@
 use glam::Vec3;
 
 use super::allowance::Allowance;
+use super::collision;
 use super::validate::{self, MAX_TAG_CHARS};
 use super::{MoveTarget, World, ack};
 use crate::error::WorldError;
@@ -196,17 +197,23 @@ impl World {
     }
 
     /// Ground level for server-driven walking: the plane y = 0, clamped into
-    /// the world bounds. The server has no collision, so it knows no other
-    /// floor.
+    /// the world bounds. The server knows no other floor: it only stops moves
+    /// at solid objects (`collision`), it does not stand avatars on them.
     pub(super) fn ground_y(&self) -> f32 {
         0.0f32.clamp(self.config.bounds_min.y, self.config.bounds_max.y)
     }
 
-    /// Moves every avatar that follows a `MoveTo` by `dt` seconds.
+    /// Moves every avatar that follows a `MoveTo` by `dt` seconds. A solid
+    /// object in the way ends the move where the avatar meets it: the avatar
+    /// stops there, at rest, and its state is sent even if it did not move.
     pub(super) fn advance_moves(&mut self, dt: f32, now_ms: i64) {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         let ground_y = self.ground_y();
+        if self.avatars.values().any(|p| p.move_to.is_some()) {
+            self.grid.refresh(&self.objects, self.objects.changes());
+        }
         let limits = &self.config.limits;
+        let (objects, grid) = (&self.objects, &self.grid);
         for presence in self.avatars.values_mut() {
             let Some(MoveTarget { target, mode }) = presence.move_to else {
                 continue;
@@ -224,6 +231,17 @@ impl World {
                     ground_step(transform.position, target, speed(limits, mode), dt)
                 }
             };
+            let next = step.map_or(target, |(position, _)| position);
+            if let Some(stop) = collision::sweep(objects, grid, transform.position, next) {
+                transform.position = stop;
+                transform.velocity = Vec3::ZERO;
+                transform.animation = resting_animation(mode, stop.y, ground_y).to_owned();
+                presence.move_to = None;
+                presence.allowance = Allowance::fresh(limits, mode, now_ms);
+                // Sent even when blocked at the first step, so whoever waits for the move sees it end.
+                presence.changed = Some(true);
+                continue;
+            }
             match step {
                 None => {
                     transform.position = target;
