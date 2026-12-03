@@ -42,7 +42,7 @@ for i in "${!images[@]}"; do
   filter+="[$i]scale=$((1024 / n)):1024[s$i];"
   names+="${names:+|}$(basename "${images[$i]}")"
 done
-if [ "$n" -eq 1 ]; then filter+="[s0]null[o]"; else filter+="$(printf '[s%s]' "${!images[@]}")hstack=inputs=$n[o]"; fi
+if [ "$n" -eq 1 ]; then filter+="[s0]null[o]"; else filter+="$(printf '[s%s]' "${!images[@]}")hstack=inputs=${n}[o]"; fi
 ffmpeg -loglevel error -y "${inputs[@]}" -filter_complex "$filter" -map "[o]" -f rawvideo -pix_fmt rgb24 "$work/base.raw"
 if [ "${MARBLE:-0}" = 1 ]; then
   python3 "$here/marble.py" "$work/base.raw" "$work/marble.raw"

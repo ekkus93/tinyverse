@@ -70,9 +70,23 @@ namespace Tinyverse.Host.Tests
             string bin = ServerLocator.BinaryName;
             string start = Dir("a", "b", "client");
             string debug = Touch("a", "b", "server", "target", "debug", bin);
-            Assert.That(ServerLocator.Locate(null, null, null, start, true).Path, Is.EqualTo(debug));
+            // Stop at the sandbox: it may sit inside a checkout (TMPDIR is the repo's tmp/) with a real build above.
+            Assert.That(ServerLocator.Locate(null, null, null, start, true, _root).Path, Is.EqualTo(debug));
             string release = Touch("a", "server", "target", "release", bin);
-            Assert.That(ServerLocator.Locate(null, null, null, start, true).Path, Is.EqualTo(release));
+            Assert.That(ServerLocator.Locate(null, null, null, start, true, _root).Path, Is.EqualTo(release));
+        }
+
+        [Test]
+        public void Development_StopsWalkingUpAtTheStopFolder()
+        {
+            string bin = ServerLocator.BinaryName;
+            string start = Dir("outer", "inner", "client");
+            Touch("outer", "server", "target", "release", bin);
+            string inner = Path.Combine(_root, "outer", "inner");
+            ServerLocation l = ServerLocator.Locate(null, null, null, start, true, inner);
+            Assert.That(l.Found, Is.False, "the build above the stop folder is not found");
+            Assert.That(l.Searched, Has.None.Contains(Path.Combine(_root, "outer", "server")));
+            Assert.That(ServerLocator.Locate(null, null, null, start, true, Path.Combine(_root, "outer")).Found, Is.True);
         }
 
         [Test]

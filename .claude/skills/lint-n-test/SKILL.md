@@ -33,10 +33,6 @@ running, say the editor is open and skip this part rather than fighting it.
    and `client/Logs/PlayMode-results.xml` (`total`, `passed`, `failed` on the root `test-run` element) and list
    each `test-case` whose `result` is `Failed`, with the first line of its message.
 
-`Tinyverse.Host.Tests.ServerLocatorTests.Development_WalksUpAndPrefersReleaseOverDebug` needs a local release
-server build (`server/target/release/tinyverse-server`). If it is the only failure and that binary is missing,
-report it as a known, environment-only failure.
-
 If the editor rewrote files outside the module folders (it often touches
 `client/Assets/Settings/UniversalRenderPipelineGlobalSettings.asset`), check them back out with `git checkout`
 and say so.
