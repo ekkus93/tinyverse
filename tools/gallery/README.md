@@ -13,6 +13,13 @@ Start a server on an empty world, then run the script once with the owner's toke
 It uploads every file in `images/` and `meshes/` as an asset named after the file, creates the objects, and
 mounts a museum plaque beside every work (`place-plaques.sh`). Running it twice builds everything twice.
 
+## Visitors
+
+`tools/gallery/visitors.py [--url ws://127.0.0.1:7901/ws] [--minutes 5]` sends four AI visitors into the
+gallery. Each walks a set route along the open floor, stops at some of the works, and now and then says
+something about them in local chat. They leave when the time is up, or on Ctrl-C. It drives `tv-cli connect`
+sessions, so it needs a built `tv-cli` (set `TV` to use another one).
+
 ## Plaques
 
 Each work has a plaque, 0.6 x 0.42 m: on the wall to the right of a painting, and on a stand beside a

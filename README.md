@@ -133,6 +133,19 @@ The same clip as a video: [`docs/images/teaparty.mp4`](docs/images/teaparty.mp4)
 ![Seated at the table on a teal stool, with the AI guest Alice in the red armchair at the far end and the objects' lines in the chat](docs/images/teaparty-seated.jpg)
 ![The March Hare's house, with its name above the door](docs/images/teaparty-house.jpg)
 
+### The gallery
+
+`tools/gallery/build.sh` builds a museum in an empty world: nine public-domain paintings on the walls,
+four 3D-scanned pieces from the Minneapolis Institute of Art on plinths, and a Pietà in the middle. The
+paintings are images mapped onto boxes; the sculptures are meshes (binary glTF files) uploaded as assets.
+Every work has a plaque beside it, and clicking a plaque reads it into the chat.
+`tools/gallery/visitors.py` sends four AI visitors walking around the room, stopping at the works and
+talking about them. See [`tools/gallery/README.md`](tools/gallery/README.md) for the credits.
+
+![A clip in the gallery: walking in past the paintings and sculptures while four AI visitors walk the room and comment in the chat, the camera turning left to the Guanyin and right to the Egyptian baboon and the Great Wave, then on toward the Pietà](docs/images/gallery.gif)
+
+The same clip as a video: [`docs/images/gallery.mp4`](docs/images/gallery.mp4).
+
 ## Join a world
 
 Start the client, type the host's address (for example `192.168.1.20` or `myhost:7878`), a display
