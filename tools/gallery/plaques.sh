@@ -22,7 +22,7 @@ while IFS=$'\t' read -r name title maker date place text credit; do
     --background='#f4efe2' --foreground='#1c1a17' --margin=0 -o "$work/$name.png" -t "$markup" 2>/dev/null
   h=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$work/$name.png")
   [ "$h" -le 480 ] || echo "plaque $name: the text is $h px tall and will be squeezed; shorten it" >&2
-  ffmpeg -loglevel error -y -i "$work/$name.png" \
+  ffmpeg -nostdin -loglevel error -y -i "$work/$name.png" \
     -vf "scale=720:480:force_original_aspect_ratio=decrease,pad=800:560:40:40:color=0xf4efe2" "$here/images/plaque-$name.png"
 done < "$here/plaques.tsv"
 echo "done"

@@ -7,7 +7,13 @@ certificate (the host's Host screen and `tinyverse-server run` show such
 addresses): then exactly that certificate is accepted, checked before the token
 is sent.
 """
-import asyncio, hashlib, json, os, ssl, sys, time
+import asyncio
+import hashlib
+import json
+import os
+import ssl
+import sys
+import time
 import websockets
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "ws://127.0.0.1:7878/ws"

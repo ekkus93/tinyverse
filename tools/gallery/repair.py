@@ -1,7 +1,9 @@
 # Repairs a 3D scan into a GLB within the mesh limit (SPEC 22); run by scan-to-glb.sh. Welds exact duplicates,
 # fills open holes, decimates to a triangle budget, closes what the decimation opened, and bakes parent node
 # transforms into the mesh (the Tinyverse loader fits a mesh by its own bounding box).
-import bpy, bmesh, os
+import bpy
+import bmesh
+import os
 from mathutils import kdtree
 SRC, ATLAS, OUT = os.environ["SRC"], os.environ["TEX"], os.environ["OUT"]
 TARGET = int(os.environ.get("TARGET", "30000"))
@@ -55,7 +57,9 @@ fig.name = "scan"
 # A scan's parts often hang under a rotated parent node: bake it into the mesh.
 bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-xs = [v.co.x for v in fig.data.vertices]; ys = [v.co.y for v in fig.data.vertices]; zs = [v.co.z for v in fig.data.vertices]
+xs = [v.co.x for v in fig.data.vertices]
+ys = [v.co.y for v in fig.data.vertices]
+zs = [v.co.z for v in fig.data.vertices]
 print("BBOX", round(max(xs)-min(xs),2), round(max(ys)-min(ys),2), round(max(zs)-min(zs),2))
 
 
@@ -68,7 +72,7 @@ def stats(tag):
     zero = 0
     uvl = bm.loops.layers.uv.active
     if uvl:
-        zero = sum(1 for f in bm.faces for l in f.loops if l[uvl].uv.length < 1e-6)
+        zero = sum(1 for f in bm.faces for loop in f.loops if loop[uvl].uv.length < 1e-6)
     print(f"STATS {tag} tris={tris} verts={len(bm.verts)} boundary_edges={bnd} nonmanifold={nm} zero_uv_loops={zero}")
     bm.free()
 
@@ -91,10 +95,10 @@ def repair_uv(bm, kd, uvs):
     uvl = bm.loops.layers.uv.active
     n = 0
     for f in bm.faces:
-        for l in f.loops:
-            if l[uvl].uv.length < 1e-6:
-                _, i, _ = kd.find(l.vert.co)
-                l[uvl].uv = uvs[i]
+        for loop in f.loops:
+            if loop[uvl].uv.length < 1e-6:
+                _, i, _ = kd.find(loop.vert.co)
+                loop[uvl].uv = uvs[i]
                 n += 1
     print("UV_REPAIRED", n)
 

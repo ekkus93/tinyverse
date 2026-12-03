@@ -22,8 +22,8 @@ done
 
 # Frame and canvas for a picture on a wall: side L (x = -12) or R (x = +12), or B (back wall, z = +12).
 # Canvas height 2.0 m; width from the picture's own proportions, so no picture is squeezed.
-pic() { # name aspect(w/h) x y z side label (the label is for reading the script; the plaque shows it)
-  local name=$1 aspect=$2 x=$3 y=$4 z=$5 side=$6 label=$7
+pic() { # name aspect(w/h) x y z side label (the label is for reading the script only; the plaque shows it)
+  local name=$1 aspect=$2 x=$3 y=$4 z=$5 side=$6
   local w; w=$(python3 -c "print(round(2.0*$aspect,3))")
   local fw; fw=$(python3 -c "print(round($w+0.2,3))")
   if [ "$side" = B ]; then
