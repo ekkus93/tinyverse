@@ -1,5 +1,6 @@
-# Repair the Begarelli scan (CC BY 4.0, MSU Broad Art Museum) into a GLB within the mesh limit (SPEC 22):
-# weld exact duplicates, fill open holes, decimate to a triangle budget, and close what the decimation opened.
+# Repairs a 3D scan into a GLB within the mesh limit (SPEC 22); run by scan-to-glb.sh. Welds exact duplicates,
+# fills open holes, decimates to a triangle budget, closes what the decimation opened, and bakes parent node
+# transforms into the mesh (the Tinyverse loader fits a mesh by its own bounding box).
 import bpy, bmesh, os
 from mathutils import kdtree
 SRC, ATLAS, OUT = os.environ["SRC"], os.environ["TEX"], os.environ["OUT"]
@@ -14,9 +15,8 @@ for o in meshes:
 bpy.context.view_layer.objects.active = meshes[0]
 bpy.ops.object.join()
 fig = bpy.context.active_object
-fig.name = "begarelli-pieta"
-# The scan's parts hang under a rotated parent node. The Tinyverse loader reads raw mesh coordinates and ignores
-# node transforms, so bake the parent's transform into the mesh.
+fig.name = "scan"
+# A scan's parts often hang under a rotated parent node: bake it into the mesh.
 bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 xs = [v.co.x for v in fig.data.vertices]; ys = [v.co.y for v in fig.data.vertices]; zs = [v.co.z for v in fig.data.vertices]
@@ -100,7 +100,7 @@ bpy.ops.object.mode_set(mode="EDIT")
 fill_with_uv()
 bpy.ops.object.mode_set(mode="OBJECT")
 stats("closed")
-mat = bpy.data.materials.new("begarelli")
+mat = bpy.data.materials.new("scan")
 mat.use_nodes = True
 img = bpy.data.images.load(ATLAS)
 img.pack()

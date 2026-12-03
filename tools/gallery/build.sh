@@ -14,12 +14,11 @@ failed=0
 cli() { "$tv" --url "$url" --token-file "$tok" --name Curator "$@" >/dev/null || { echo "FAILED: $*" >&2; failed=1; }; }
 c() { cli create "$@"; }
 
-# Assets: every image is named after its file; the Pietà's mesh is one GLB.
-for f in "$here"/images/*; do
+# Assets: every image and every mesh (a GLB file) is named after its file.
+for f in "$here"/images/* "$here"/meshes/*.glb; do
   name="$(basename "${f%.*}")"
   cli asset put "$name" "$f"
 done
-cli asset put pieta-marble "$here/pieta/pieta-marble.glb"
 
 # Frame and canvas for a picture on a wall: side L (x = -12) or R (x = +12), or B (back wall, z = +12).
 # Canvas height 2.0 m; width from the picture's own proportions, so no picture is squeezed.
@@ -62,13 +61,14 @@ pic nightwatch 1.231 -7 2.2 0 B "The Night Watch, Rembrandt (1642)"
 pic sunflowers 0.763 0 2.2 0 B "Sunflowers, Van Gogh (1888)"
 pic sunrise 1.291 7 2.2 0 B "Impression, Sunrise, Monet (1872)"
 
-# Sculptures that wear images: a column, a sphere, a cube, and a stack of canvases
+# Sculptures that wear images: a column, a sphere, and a stack of canvases; and a bronze vessel as a mesh
 c --shape box --pos -5,0.5,-5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
 c --shape cylinder --pos -5,2.1,-5 --scale 0.8,2.2,0.8 --color '#ffffff' --texture starry --material glossy --object-name column --text "Column: The Starry Night"
 c --shape box --pos 5,0.5,-5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
 c --shape sphere --pos 5,1.5,-5 --scale 1.0,1.0,1.0 --color '#ffffff' --texture wave --material glossy --object-name sphere --text "Sphere: The Great Wave"
 c --shape box --pos -5,0.5,5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
-c --shape box --pos -5,1.4,5 --scale 0.8,0.8,0.8 --color '#ffffff' --texture sunflowers --material glossy --object-name cube --text "Cube: Sunflowers"
+# The vessel is 36 cm tall; it is shown at twice its size.
+c --shape box --mesh ting --pos -5,1.36,5 --scale 0.58,0.72,0.58 --color '#ffffff' --material matte --object-name ting --text "Ting food vessel, China, 12th c. BCE (Minneapolis Institute of Art, CC0)"
 c --shape box --pos 5,0.5,5 --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth
 c --shape box --pos 5,1.4,5 --scale 0.8,0.8,0.8 --color '#ffffff' --texture grid --material matte --object-name canvas-grid
 c --shape box --pos 5,2.15,5 --scale 0.7,0.7,0.7 --color '#ffffff' --texture circles --material matte --object-name canvas-circles
