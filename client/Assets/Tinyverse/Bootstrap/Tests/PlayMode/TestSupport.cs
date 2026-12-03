@@ -60,6 +60,9 @@ namespace Tinyverse.Bootstrap.Tests
         readonly Process process;
         readonly List<string> lines = new List<string>();
         readonly object gate = new object();
+        // Set when stdout and stderr reach their end (.NET then sends one last null line on each).
+        readonly System.Threading.ManualResetEvent outputDone = new System.Threading.ManualResetEvent(false);
+        readonly System.Threading.ManualResetEvent errorDone = new System.Threading.ManualResetEvent(false);
 
         public Child(string file, IEnumerable<string> args, string label, bool stdin = false)
         {
@@ -74,8 +77,8 @@ namespace Tinyverse.Bootstrap.Tests
             psi.Arguments = string.Join(" ", args.Select(Quote));
             Label = label;
             process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            process.OutputDataReceived += (_, e) => Add(e.Data);
-            process.ErrorDataReceived += (_, e) => Add(e.Data);
+            process.OutputDataReceived += (_, e) => { if (e.Data == null) outputDone.Set(); else Add(e.Data); };
+            process.ErrorDataReceived += (_, e) => { if (e.Data == null) errorDone.Set(); else Add(e.Data); };
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
@@ -107,7 +110,18 @@ namespace Tinyverse.Bootstrap.Tests
             process.StandardInput.Flush();
         }
 
-        public bool WaitForExit(int ms) => process.WaitForExit(ms);
+        /// <summary>
+        /// Waits up to <paramref name="ms"/> for the process to exit and for all of its output to be read. A process
+        /// can exit before its last lines reach <see cref="Lines"/>: on a busy machine they used to arrive after the
+        /// caller had looked.
+        /// </summary>
+        public bool WaitForExit(int ms)
+        {
+            var watch = Stopwatch.StartNew();
+            if (!process.WaitForExit(ms)) return false;
+            int Left() => Math.Max(0, ms - (int)watch.ElapsedMilliseconds);
+            return outputDone.WaitOne(Left()) && errorDone.WaitOne(Left());
+        }
 
         /// <summary>SIGTERM, then SIGKILL after <paramref name="ms"/>.</summary>
         public void Terminate(int ms = 10000)
@@ -130,6 +144,7 @@ namespace Tinyverse.Bootstrap.Tests
         {
             Terminate(3000);
             process.Dispose();
+            // outputDone and errorDone are not disposed: a stream may still end after this and set them.
         }
     }
 
@@ -162,7 +177,6 @@ namespace Tinyverse.Bootstrap.Tests
             using (var c = new Child(Binaries.Server, args, args[0]))
             {
                 Assert.IsTrue(c.WaitForExit(20000), args[0] + " finished");
-                c.WaitForExit(1000); // drain output
                 Assert.AreEqual(0, c.ExitCode, c.Output);
                 return c.Output;
             }
@@ -174,8 +188,9 @@ namespace Tinyverse.Bootstrap.Tests
         /// <summary>The SHA-256 pin of the world's certificate, from <c>tinyverse-server tls fingerprint</c>.</summary>
         public string Pin()
         {
-            var m = Regex.Match(Tool("tls", "fingerprint", WorldDir), @"tls certificate sha256=([0-9a-f]{64})");
-            Assert.IsTrue(m.Success, "no pin printed");
+            var output = Tool("tls", "fingerprint", WorldDir);
+            var m = Regex.Match(output, @"tls certificate sha256=([0-9a-f]{64})");
+            Assert.IsTrue(m.Success, "no pin printed: " + output);
             return m.Groups[1].Value;
         }
 
@@ -231,7 +246,6 @@ namespace Tinyverse.Bootstrap.Tests
                 using (var c = new Child(Binaries.Cli, all, "tv-cli"))
                 {
                     if (!c.WaitForExit(20000)) return (-1, "timed out: " + c.Output);
-                    c.WaitForExit(1000); // drain output
                     return (c.ExitCode, c.Output);
                 }
             });
