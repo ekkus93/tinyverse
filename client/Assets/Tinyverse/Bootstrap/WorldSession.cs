@@ -546,6 +546,10 @@ namespace Tinyverse.Bootstrap
             HudDispose();
             InventoryDispose();
             Objects.Clear();
+            // The images and meshes are this world's assets: another world may use the same names for others.
+            // Replies still on their way are dropped (Request checks `disposed`), so nothing refills the caches.
+            TextureAssets.Clear();
+            MeshAssets.Clear();
             Environment.Clear();
             if (waterTest != null && AvatarWater.Test == waterTest) AvatarWater.Test = null;
             waterTest = null;
