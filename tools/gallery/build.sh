@@ -22,18 +22,18 @@ done
 
 # Frame and canvas for a picture on a wall: side L (x = -12) or R (x = +12), or B (back wall, z = +12).
 # Canvas height 2.0 m; width from the picture's own proportions, so no picture is squeezed.
-pic() { # name aspect(w/h) x y z side label
+pic() { # name aspect(w/h) x y z side label (the label is for reading the script; the plaque shows it)
   local name=$1 aspect=$2 x=$3 y=$4 z=$5 side=$6 label=$7
   local w; w=$(python3 -c "print(round(2.0*$aspect,3))")
   local fw; fw=$(python3 -c "print(round($w+0.2,3))")
   if [ "$side" = B ]; then
     c --shape box --pos "$x,$y,11.9" --scale "$fw,2.2,0.08" --color '#2a2018' --material glossy --object-name frame
-    c --shape box --pos "$x,$y,11.85" --scale "$w,2.0,0.05" --color '#ffffff' --texture "$name" --material matte --object-name "painting-$name" --text "$label"
+    c --shape box --pos "$x,$y,11.85" --scale "$w,2.0,0.05" --color '#ffffff' --texture "$name" --material matte --object-name "painting-$name"
   else
     local px cx
     if [ "$side" = L ]; then px=-11.9; cx=-11.85; else px=11.9; cx=11.85; fi
     c --shape box --pos "$px,$y,$z" --scale "0.08,2.2,$fw" --color '#2a2018' --material glossy --object-name frame
-    c --shape box --pos "$cx,$y,$z" --scale "0.05,2.0,$w" --color '#ffffff' --texture "$name" --material matte --object-name "painting-$name" --text "$label"
+    c --shape box --pos "$cx,$y,$z" --scale "0.05,2.0,$w" --color '#ffffff' --texture "$name" --material matte --object-name "painting-$name"
   fi
 }
 
@@ -64,16 +64,14 @@ pic sunrise 1.291 7 2.2 0 B "Impression, Sunrise, Monet (1872)"
 # Four scanned pieces from the Minneapolis Institute of Art (CC0), each a mesh on a plinth. The Guanyin is life
 # size (1.46 m); the vessels are shown at twice their size and the 20 cm baboon at four times.
 for p in -5,0.5,-5 5,0.5,-5 -5,0.5,5 5,0.5,5; do c --shape box --pos $p --scale 1,1,1 --color '#e8e8e8' --material matte --object-name plinth; done
-c --shape box --mesh guanyin --pos -5,1.73,-5 --rot 0,180,0 --scale 1.18,1.46,0.69 --color '#ffffff' --material matte --object-name guanyin --text "Water-Moon Guanyin, China, 12th c. (Minneapolis Institute of Art, CC0)"
-c --shape box --mesh baboon --pos 5,1.4,-5 --rot 0,180,0 --scale 0.36,0.8,0.4 --color '#ffffff' --material glossy --object-name baboon --text "Baboon (Moon God Thoth), Egypt, 7th-6th c. BCE (Minneapolis Institute of Art, CC0)"
-c --shape box --mesh ting --pos -5,1.36,5 --scale 0.58,0.72,0.58 --color '#ffffff' --material matte --object-name ting --text "Ting food vessel, China, 12th c. BCE (Minneapolis Institute of Art, CC0)"
-c --shape box --mesh owl --pos 5,1.35,5 --scale 0.42,0.7,0.48 --color '#ffffff' --material matte --object-name owl --text "Owl zun wine vessel, China, 13th-12th c. BCE (Minneapolis Institute of Art, CC0)"
+c --shape box --mesh guanyin --pos -5,1.73,-5 --rot 0,180,0 --scale 1.18,1.46,0.69 --color '#ffffff' --material matte --object-name guanyin
+c --shape box --mesh baboon --pos 5,1.4,-5 --rot 0,180,0 --scale 0.36,0.8,0.4 --color '#ffffff' --material glossy --object-name baboon
+c --shape box --mesh ting --pos -5,1.36,5 --scale 0.58,0.72,0.58 --color '#ffffff' --material matte --object-name ting
+c --shape box --mesh owl --pos 5,1.35,5 --scale 0.42,0.7,0.48 --color '#ffffff' --material matte --object-name owl
 
 # The Pietà in the middle: a marble plinth and step, a marble backdrop with green pilasters, and the figure.
-# The figure is a mesh, turned to face the door. The label carries both credits (see README.md); floating text
-# is at most 100 characters.
-c --shape cylinder --pos 0,0.22,0 --scale 1.1,0.44,1.1 --color '#ffffff' --texture pieta-plinth --material glossy --object-name pieta-plinth \
-  --text "Pietà, Begarelli (c.1525): MSU Broad Art Museum, CC BY 4.0, recoloured. Marble: Sonse, CC BY 2.0"
+# The figure is a mesh, turned to face the door. Its plaque carries both credits (see README.md).
+c --shape cylinder --pos 0,0.22,0 --scale 1.1,0.44,1.1 --color '#ffffff' --texture pieta-plinth --material glossy --object-name pieta-plinth
 c --shape cylinder --pos 0,0.48,0 --scale 1.25,0.08,1.25 --color '#ffffff' --texture pieta-plinth --material glossy --object-name pieta-step
 c --shape box --pos 0,1.3,0.95 --scale 3.2,2.6,0.08 --color '#ffffff' --texture pieta-backdrop --material matte --object-name pieta-backdrop
 for x in -1.75 1.75; do c --shape box --pos $x,1.1,0.9 --scale 0.35,2.2,0.35 --color '#ffffff' --texture pieta-green --material glossy --object-name pieta-pilaster; done
@@ -81,6 +79,9 @@ c --shape box --mesh pieta-marble --pos 0,1.52,0 --rot 0,180,0 --scale 1.5,2.0,1
 
 # A bench to sit on, facing the Pietà
 c --shape box --pos 0,0.25,-4 --scale 4,0.5,0.8 --color '#6b4a2b' --material matte --object-name bench --seat true
+
+# Museum plaques beside every work, instead of floating labels
+"$here/place-plaques.sh" "$url" "$tok" || failed=1
 
 if [ $failed -ne 0 ]; then echo "finished with failures" >&2; exit 1; fi
 echo "done"

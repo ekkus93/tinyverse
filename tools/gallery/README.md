@@ -10,8 +10,15 @@ Start a server on an empty world, then run the script once with the owner's toke
     server/target/debug/tinyverse-server run tmp/gallery/world --port 7901
     tools/gallery/build.sh ws://127.0.0.1:7901/ws tmp/gallery/world/owner.token
 
-It uploads every file in `images/` and `meshes/` as an asset named after the file, and creates the objects.
-Running it twice builds everything twice.
+It uploads every file in `images/` and `meshes/` as an asset named after the file, creates the objects, and
+mounts a museum plaque beside every work (`place-plaques.sh`). Running it twice builds everything twice.
+
+## Plaques
+
+Each work has a plaque, 0.6 x 0.42 m: on the wall to the right of a painting, and on a stand beside a
+sculpture. The text of every plaque is in `plaques.tsv`, one line each. After editing it, run
+`tools/gallery/plaques.sh` (it needs pango-view and ffmpeg) to render `images/plaque-<name>.png`, and commit
+the images.
 
 ## Adding a scan
 
