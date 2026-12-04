@@ -218,7 +218,7 @@ Everything else depends on this. Do not parallelise.
 - [x] glTF import and textures: GLB mesh assets on objects, with the model's own base colour image (SPEC 22, built 2026-12-03 as milestone M14 below)
 - [x] Image mapping on built objects: a picture on an object's faces, from an image in the host's asset store (SPEC 21, built 2026-12-02 as milestone M14 below)
 - [x] World templates: `empty`, `room`, `house`, `town`, `island`, `teaparty` (the last built by an AI through `tv-mcp` and exported) (`init --template`, Host screen), with ground presets (SPEC 5.1)
-- [ ] Terrain: height and slopes that walking avatars follow (milestone M15 below)
+- [x] Terrain: height and slopes that walking avatars follow (milestone M15 below, built 2026-12-04)
 - [ ] Internet play without port forwarding (on hold: local network only for now)
 - [x] Server-side collision (2026-12-03): the server knows the solid objects' shapes (with a grid to find those near a move); a `MoveTo` stops where it meets one; walking agents stand on what is built and step up steps and ramps (floors); walks find their way round obstacles (A* path finding) and flights go over or round them (A* in 3D); and client reports that go through a solid object are corrected
 - [ ] Windows and Mac clients
@@ -349,14 +349,14 @@ SPEC 21 and 22. Adds the `texture` and `mesh` fields to `ObjectSpec` (protocol o
 - [x] **M14.C The gallery** — `tools/gallery/`: famous paintings, CC0 scans (the Begarelli Pietà, a ting, a Guanyin, a baboon, an owl vessel) prepared by `scan-to-glb.sh`, museum plaques that read themselves into chat when touched, AI visitors, and a walking-tour clip in the README.
 - [x] **M14.D Fixes and tests** — an object update keeps its image and mesh; leaving a world forgets its assets; tests for the loader, the mesh cache, a session fetching meshes, and the server's GLB checks.
 
-## Milestone M15: terrain (started 2026-12-04)
+## Milestone M15: terrain (built 2026-12-04)
 
 SPEC 23. Adds `WorldInfo.terrain` (protocol only added to) and `WorldConfig.terrain` in `tv-world`; authorised 2026-12-04. M15.A goes first; M15.B and M15.C then run in parallel.
 
 - [x] **M15.A Contract and server** — the `TVTR` asset format and its checks, `world.toml` `terrain`, `tinyverse-server terrain import|generate|clear`, heights in `tv-world` wherever the ground was y = 0, slope limits in walk planning, flights kept above the terrain, a `hills` template. Done when `scripts/check.sh` passes with tests for the height sampling, walking up a hill, a steep slope walked round, and a flight over a hill.
 - [x] **M15.B Client** — fetch the terrain asset, build the mesh in chunks with a collider and the ground preset's look, swim where the sea is deep enough over the terrain, fix the places that took the ground as y = 0. Done when both Unity suites pass, a PlayMode test walks the local avatar up a hill without a correction, and screenshots show the `hills` template.
 - [x] **M15.C Agents and docs** — `tvagent` and `tv-mcp` take ground level from the terrain; `AGENT_API.md`, README.
-- [ ] **M15.D Integration** — merged, all checks pass, player rebuilt.
+- [x] **M15.D Integration** — merged, all checks pass, player rebuilt; the world's border follows the terrain, and a sea world with terrain (an island, the sea bed under it, an agent swimming out) checked on screen.
 
 ## Decisions
 

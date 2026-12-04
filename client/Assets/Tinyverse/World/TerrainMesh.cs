@@ -70,5 +70,85 @@ namespace Tinyverse.World
             float dz = (map.Sample(i, ju) - map.Sample(i, jd)) / ((ju - jd) * s);
             return new Vector3(-dx, 1f, -dz).normalized;
         }
+
+        /// <summary>
+        /// Where the straight line from <paramref name="from"/> to <paramref name="to"/> (x and z) crosses from one of
+        /// the map's flat triangles into another, as fractions 0..1 along it, with both ends: between two of them the
+        /// surface under the line is straight, so a line through these points lies exactly on it.
+        /// </summary>
+        public static List<float> Breaks(TerrainMap map, Vector3 from, Vector3 to)
+        {
+            float s = map.Spacing, half = map.Size * 0.5f;
+            float u0 = (from.x + half) / s, v0 = (from.z + half) / s;
+            float du = (to.x - from.x) / s, dv = (to.z - from.z) / s;
+            var ts = new List<float> { 0f, 1f };
+            // Grid lines across x and z, and the diagonals u - v = k. (Outside the map the surface is the edge's,
+            // which bends only at its grid lines, already among these; the rest are spare points on a straight bit.)
+            void Cross(float start, float step)
+            {
+                if (Mathf.Abs(step) < 1e-9f) return;
+                float a = Mathf.Min(start, start + step), b = Mathf.Max(start, start + step);
+                for (float k = Mathf.Ceil(a); k <= b; k++)
+                {
+                    float t = (k - start) / step;
+                    if (t > 0f && t < 1f) ts.Add(t);
+                }
+            }
+            Cross(u0, du);
+            Cross(v0, dv);
+            Cross(u0 - v0, du - dv);
+            ts.Sort();
+            var unique = new List<float>();
+            foreach (float t in ts)
+                if (unique.Count == 0 || t - unique[unique.Count - 1] > 1e-5f) unique.Add(t);
+            return unique;
+        }
+
+        /// <summary>
+        /// A strip <paramref name="width"/> wide that follows the surface along a straight line, each corner of its
+        /// underside <paramref name="lift"/> above the ground there and its top <paramref name="height"/> above that:
+        /// the world's border drawn on the terrain. Both faces of every quad are drawn.
+        /// </summary>
+        public static Mesh Ribbon(TerrainMap map, Vector3 from, Vector3 to, float width, float lift, float height)
+        {
+            var ts = Breaks(map, from, to);
+            var along = new Vector3(to.x - from.x, 0f, to.z - from.z).normalized;
+            var side = new Vector3(along.z, 0f, -along.x) * (width * 0.5f);
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var triangles = new List<int>();
+            foreach (float t in ts)
+            {
+                var p = Vector3.Lerp(from, to, t);
+                Vector3 left = p - side, right = p + side;
+                left.y = map.HeightAt(left.x, left.z) + lift;
+                right.y = map.HeightAt(right.x, right.z) + lift;
+                // Four corners: bottom left, top left, top right, bottom right.
+                vertices.Add(left); vertices.Add(left + Vector3.up * height);
+                vertices.Add(right + Vector3.up * height); vertices.Add(right);
+                normals.Add(-side.normalized); normals.Add(Vector3.up); normals.Add(Vector3.up); normals.Add(side.normalized);
+            }
+            for (int k = 0; k + 1 < ts.Count; k++)
+            {
+                int a = k * 4, b = a + 4;
+                // The left side, the top and the right side, each a quad between this point and the next.
+                Quad(a + 0, a + 1, b + 1, b + 0);
+                Quad(a + 1, a + 2, b + 2, b + 1);
+                Quad(a + 2, a + 3, b + 3, b + 2);
+            }
+            void Quad(int p0, int p1, int p2, int p3)
+            {
+                triangles.Add(p0); triangles.Add(p1); triangles.Add(p2);
+                triangles.Add(p0); triangles.Add(p2); triangles.Add(p3);
+                triangles.Add(p0); triangles.Add(p2); triangles.Add(p1);
+                triangles.Add(p0); triangles.Add(p3); triangles.Add(p2);
+            }
+            var mesh = new Mesh { name = "Border" };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
     }
 }
