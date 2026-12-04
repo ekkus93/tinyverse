@@ -1100,3 +1100,124 @@ fn a_walk_goes_up_a_ramp() {
     // At z = 8.5 the slope's top is at 0.5 + (10 - 8.5) / 4 = 0.875 m.
     assert!((end.transform.position.y - 0.875).abs() < 0.01, "{}", end.transform.position);
 }
+
+// ---------------------------------------------------------------- reports through objects
+
+#[test]
+fn a_report_through_a_wall_is_corrected_and_one_beside_it_is_not() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    create(&mut w, id, wall_at(1.5));
+    // Up to the wall's face (x = 1.4), stopping 0.3 m short as a client does: accepted.
+    assert!(report(&mut w, id, Vec3::new(0.5, 0.0, 0.0), MoveMode::Walk, T0 + 500));
+    assert!(report(&mut w, id, Vec3::new(1.1, 0.0, 0.0), MoveMode::Walk, T0 + 1000));
+    // Through it, at walking speed: corrected back to where it was.
+    let events = w
+        .apply(
+            id,
+            Command::AvatarState(transform(Vec3::new(1.9, 0.0, 0.0), MoveMode::Walk)),
+            T0 + 1500,
+        )
+        .unwrap();
+    match events.as_slice() {
+        [Event { kind: EventKind::AvatarCorrection { transform, reason }, .. }] => {
+            assert_eq!(reason, "through an object");
+            assert_eq!(transform.position, Vec3::new(1.1, 0.0, 0.0));
+        }
+        other => panic!("expected a correction, got {other:?}"),
+    }
+    assert_eq!(w.avatar(id).unwrap().transform.position, Vec3::new(1.1, 0.0, 0.0));
+    // Round its end instead (the wall runs from z = -2 to 2): accepted.
+    let round = [(1.1, -1.0), (1.1, -2.4), (2.0, -2.4), (2.0, -1.0), (2.0, 0.0)];
+    for (i, (x, z)) in round.into_iter().enumerate() {
+        let t = T0 + 2500 + i as i64 * 1000;
+        assert!(report(&mut w, id, Vec3::new(x, 0.0, z), MoveMode::Walk, t), "to ({x}, {z})");
+    }
+}
+
+/// Reports positions from `from` to `to` in 0.2 m steps a fifth of a second
+/// apart (1 m/s); returns the reason of the first correction, if any.
+fn walk_reports(
+    w: &mut World,
+    id: EntityId,
+    from: Vec3,
+    to: Vec3,
+    start_ms: i64,
+) -> Option<String> {
+    let steps = ((to - from).length() / 0.2).ceil().max(1.0) as i64;
+    for i in 1..=steps {
+        let p = from.lerp(to, i as f32 / steps as f32);
+        let events = w
+            .apply(id, Command::AvatarState(transform(p, MoveMode::Walk)), start_ms + i * 200)
+            .unwrap();
+        for e in events {
+            if let EventKind::AvatarCorrection { reason, .. } = e.kind {
+                return Some(reason);
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn walking_off_a_chair_through_its_back_is_allowed() {
+    // The tea party's rocking chair: a seat, and a back 0.3 m behind its middle. Seated, the client's
+    // controller already overlaps the back, and the client walks through it when the player walks
+    // backwards off the chair.
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    let seat = ObjectSpec {
+        position: Vec3::new(0.0, 0.42, 2.0),
+        scale: Vec3::new(0.5, 0.06, 0.48),
+        seat: true,
+        ..ObjectSpec::default()
+    };
+    let back = ObjectSpec {
+        position: Vec3::new(0.0, 0.82, 1.7),
+        scale: Vec3::new(0.5, 0.8, 0.06),
+        ..ObjectSpec::default()
+    };
+    let seat = create(&mut w, id, seat);
+    create(&mut w, id, back);
+    w.apply(id, Command::Sit { id: seat }, T0).unwrap();
+    let on = w.avatar(id).unwrap().transform.position;
+    let off = Vec3::new(0.0, 0.0, 1.0);
+    assert_eq!(walk_reports(&mut w, id, on, off, T0 + 1000), None);
+    assert_eq!(w.avatar(id).unwrap().transform.position, off);
+}
+
+#[test]
+fn walking_up_to_a_wall_gives_no_way_through_it() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    create(&mut w, id, wall_at(1.5));
+    // Right up against its face (x = 1.4): touching, as a client could be.
+    assert_eq!(walk_reports(&mut w, id, Vec3::ZERO, Vec3::new(1.12, 0.0, 0.0), T0 + 1000), None);
+    assert_eq!(
+        walk_reports(&mut w, id, Vec3::new(1.12, 0.0, 0.0), Vec3::new(2.5, 0.0, 0.0), T0 + 5000),
+        Some("through an object".to_owned())
+    );
+}
+
+#[test]
+fn a_player_may_walk_out_of_something_built_round_it() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    assert_eq!(walk_reports(&mut w, id, Vec3::ZERO, Vec3::new(4.0, 0.0, 0.0), T0 + 1000), None);
+    // A box 2 m across, built round where the player stands.
+    let block = ObjectSpec {
+        position: Vec3::new(4.0, 1.0, 0.0),
+        scale: Vec3::new(2.0, 2.0, 2.0),
+        ..ObjectSpec::default()
+    };
+    create(&mut w, id, block);
+    assert_eq!(
+        walk_reports(&mut w, id, Vec3::new(4.0, 0.0, 0.0), Vec3::new(8.0, 0.0, 0.0), T0 + 5000),
+        None
+    );
+    // Once out, back in is not allowed.
+    assert_eq!(
+        walk_reports(&mut w, id, Vec3::new(8.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 0.0), T0 + 10_000),
+        Some("through an object".to_owned())
+    );
+}

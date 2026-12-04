@@ -94,6 +94,7 @@ impl World {
         transform.animation = SIT_ANIMATION.to_owned();
         transform.seated_on = Some(id);
         presence.changed = Some(true);
+        presence.placed = true;
         events.push(Event::new(
             Audience::Host,
             EventKind::AvatarSat { seat: id, by: Box::new(presence.avatar.clone()) },
@@ -119,6 +120,7 @@ impl World {
         transform.velocity = Vec3::ZERO;
         transform.animation = "idle".to_owned();
         presence.changed = Some(true);
+        presence.placed = true;
         Some(Event::new(
             Audience::Host,
             EventKind::AvatarStood { seat, by: Box::new(presence.avatar.clone()) },
@@ -174,6 +176,7 @@ impl World {
             transform.position = point;
             transform.yaw = yaw;
             presence.changed = Some(true);
+            presence.placed = true;
         }
         None
     }

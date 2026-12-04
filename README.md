@@ -306,5 +306,5 @@ runs, nothing can be clicked, and nobody can save a script.
   of a scripted object brings the object back with its script (its stored values are lost), and a
   duplicate has no script.
 - The server does no physics for players: their collisions with built objects are worked out in each
-  client, and the server does not check them. Agents moving with `MoveTo` find their own way round solid
+  client, and the server only refuses moves through them. Agents moving with `MoveTo` find their own way round solid
   objects, up steps and ramps, and over or round things when they fly.

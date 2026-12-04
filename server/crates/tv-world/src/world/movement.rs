@@ -225,15 +225,50 @@ impl World {
             return Ok(events);
         }
 
-        let limits = &self.config.limits;
         let in_bounds = validate::in_bounds(&self.config, transform.position);
+        let changes = self.objects.changes();
+        self.grid.refresh(&self.objects, changes);
+        let (objects, grid) = (&self.objects, &self.grid);
+        let limits = &self.config.limits;
         let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
+
+        // What the client may move the avatar through: the objects it overlapped where the world put
+        // it, or that changed (and so may have moved onto it) since its last report, while it still
+        // overlaps them. Its own reported moves never add to them.
+        let previous = presence.avatar.transform.position;
+        let touching = collision::touching(objects, grid, previous);
+        if presence.placed || presence.seen_changes != changes {
+            for id in &touching {
+                if !presence.passable.contains(id) {
+                    presence.passable.push(*id);
+                }
+            }
+        }
+        presence.passable.retain(|id| touching.contains(id));
+        presence.placed = false;
+        presence.seen_changes = changes;
+        // Through a solid object, or well into one (`collision::passes_through`). Not checked for the
+        // report that stands the avatar up from a seat: the client puts it beside the seat, wherever
+        // there is room.
+        let through = (in_bounds && stood.is_empty())
+            .then(|| {
+                collision::passes_through(
+                    objects,
+                    grid,
+                    previous,
+                    transform.position,
+                    &presence.passable,
+                )
+            })
+            .flatten();
 
         let delta = transform.position - presence.avatar.transform.position;
         let violation = if !in_bounds {
             Some("out of bounds")
         } else if !presence.allowance.try_spend(limits, transform.move_mode, delta, now_ms) {
             Some("too fast")
+        } else if through.is_some() {
+            Some("through an object")
         } else {
             None
         };
@@ -320,6 +355,7 @@ impl World {
             presence.allowance = Allowance::fresh(limits, transform.move_mode, now_ms);
             if *transform != before {
                 presence.changed = Some(true);
+                presence.placed = true;
             }
         }
         vec![ack(actor)]
@@ -389,6 +425,7 @@ impl World {
                 presence.allowance = Allowance::fresh(limits, mode, now_ms);
                 // Sent even when it did not move, so whoever waits for the move sees it end.
                 presence.changed = Some(true);
+                presence.placed = true;
                 continue;
             };
             if let Some(heading) = heading_of(step.toward) {
@@ -409,6 +446,7 @@ impl World {
             presence.allowance = Allowance::fresh(limits, mode, now_ms);
             if *transform != before {
                 presence.changed = Some(true);
+                presence.placed = true;
             }
         }
     }

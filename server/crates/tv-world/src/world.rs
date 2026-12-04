@@ -63,6 +63,16 @@ struct Presence {
     /// change, so it keeps the avatar seated too, until the client reports
     /// the current seat point.
     seat_previous: Option<glam::Vec3>,
+    /// Solid objects the client may move the avatar through in its reports:
+    /// those it overlapped where the world put it, or that moved onto it, as
+    /// long as it still overlaps them (`collision::passes_through`). Its own
+    /// reported moves never add to them.
+    passable: Vec<EntityId>,
+    /// The world has placed or moved the avatar since its last report (on
+    /// joining, seating it, standing it up, a `MoveTo`).
+    placed: bool,
+    /// The objects' change count (`ObjectMap::changes`) at its last report.
+    seen_changes: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -170,7 +180,16 @@ impl World {
         let allowance = Allowance::fresh(&self.config.limits, avatar.transform.move_mode, now_ms);
         self.avatars.insert(
             id,
-            Presence { avatar, allowance, move_to: None, changed: None, seat_previous: None },
+            Presence {
+                avatar,
+                allowance,
+                move_to: None,
+                changed: None,
+                seat_previous: None,
+                passable: Vec::new(),
+                placed: true,
+                seen_changes: 0,
+            },
         );
         Ok((id, events))
     }
