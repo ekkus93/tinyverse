@@ -4,8 +4,9 @@
 
 For one body preset it makes a MakeHuman character from the preset's parameters, dresses it (eyes, eyebrows,
 eyelashes, a T-shirt-and-jeans outfit, shoes, every hair style) on MPFB's "game_engine" rig, deletes the skin
-hidden under the clothes, decimates to the triangle budgets, merges the parts into one mesh per
-material (skin, top, bottom, hair), packs each material's textures into one atlas, and exports:
+hidden under the clothes, decimates to the triangle budgets (short hair and the beard instead become shells over
+the skin with their cards baked onto them: hair_shell.py), merges the parts into one mesh per material (skin, top,
+bottom, hair), packs each material's textures into one atlas, and exports:
 
     DIR/Models/Body_<preset>.fbx            armature + Body (skin and eyes) + Top + Bottom (trousers and shoes)
     DIR/Models/Hair_<preset>_<style>.fbx    armature + Hair (hair, eyebrows and eyelashes) for each style
@@ -28,6 +29,10 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 MPFB = "bl_ext.user_default.mpfb"
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True  # no __pycache__ beside the script
+import hair_shell  # noqa: E402  (beside this script; Blender does not put it on the path)
 
 
 def log(*a):
@@ -621,7 +626,6 @@ def build_cloth_atlases(a, preset, size):
 
 
 HAIR_HIGHPASS = {"afro_diffuse.png"}  # strand textures with baked broad shadow blotches
-HAIR_ALPHA_GAIN = {"BeardViking.png": 2.6}  # thin strands that vanish at a distance
 HAIR_FLATTEN = 0.5  # share of the strand texture's light-dark contrast kept (1.0: all of it)
 
 
@@ -650,12 +654,21 @@ def hair_texture(path, darken=1.0, alpha_gain=1.0, flatten=1.0):
     return grey(v, np.clip(alpha * alpha_gain, 0.0, 1.0))
 
 
+def hair_part_rect(i, n):
+    """Where part i of n of a hair style goes in the atlas: side by side in the main rect."""
+    return (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3])
+
+
 def build_hair_atlas(a, parts, brow_tex, lash_tex, size):
+    """`parts`: per hair part, the path of its card texture, or the pixels already baked for its shell."""
     atlas = np.zeros((size, size, 4), dtype=np.float32)
     n = max(1, len(parts))
     for i, tex in enumerate(parts):
-        rect = (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3])
-        place(atlas, rect, hair_texture(tex, flatten=HAIR_FLATTEN, alpha_gain=HAIR_ALPHA_GAIN.get(os.path.basename(tex), 1.0)))
+        rect = hair_part_rect(i, n)
+        if isinstance(tex, np.ndarray):
+            place(atlas, rect, tex)
+            continue
+        place(atlas, rect, hair_texture(tex, flatten=HAIR_FLATTEN))
     # Eyebrows and eyelashes are faint, thin strokes: darker, and opaque enough to survive the alpha cut-off.
     place(atlas, HAIR_BROW_RECT, hair_texture(brow_tex, 0.55, 2.2))
     place(atlas, HAIR_LASH_RECT, hair_texture(lash_tex, 0.25, 1.8))
@@ -665,6 +678,21 @@ def build_hair_atlas(a, parts, brow_tex, lash_tex, size):
         mean = atlas[alpha > 0.5][:, :3].mean(axis=0)
         atlas[alpha < 0.02, :3] = mean
     return atlas
+
+
+def shell_part(cards, skin, cfg, rect, atlas_size):
+    """Short hair or a beard as a shell over the skin with the cards baked onto it (hair_shell.py): the shell object,
+    its UVs in `rect` of the hair atlas, and the baked pixels for that rect."""
+    shell = hair_shell.build(skin, cards, cfg, log)
+    decimate(shell, cfg["triangles"])
+    hair_shell.unwrap(shell)
+    if "underside_normals" in cfg:
+        hair_shell.soften_underside(shell, cfg["underside_normals"], log)
+    size = (int(round((rect[2] - rect[0]) * atlas_size)), int(round((rect[3] - rect[1]) * atlas_size)))
+    strands = hair_texture(cards["texture"], flatten=HAIR_FLATTEN)
+    pixels = hair_shell.bake(shell, cards, skin, strands, size, cfg["max_height"] + 0.01, cfg.get("alpha_gain", 1.0))
+    remap_uvs(shell, rect)
+    return shell, pixels
 
 
 # --------------------------------------------------------------------------------------------- export
@@ -809,6 +837,14 @@ def main():
     if preset.get("sock_cut") is not None:
         cut_socks(shoes, a.mhclo_texture(a.path(preset["shoes"], "clothes")), preset["sock_cut"])
     hide_skin_under(body, [suit, shoes], rig)
+    # The whole skin, before it is decimated: the hair shells are made from it and their bakes stop at it.
+    skin_src = None
+    if not args.outfit and config.get("hair_shell"):
+        skin_src = body.copy()
+        skin_src.data = body.data.copy()
+        skin_src.name = "SkinForShells"
+        bpy.context.collection.objects.link(skin_src)
+        skin_src.hide_set(True)
     top, bottom = split_suit(suit, waist)
     shirt = split_shirt(top, a.mhclo_texture(a.path(preset["suit"], "clothes"))) if preset.get("shirt_split") else None
 
@@ -893,20 +929,30 @@ def main():
     lash_tex = a.mhclo_texture(a.path(config["eyelashes"], "eyelashes"))
     for o in (brows, lashes):
         o.hide_set(True)
+    shells = config.get("hair_shell", {})
     for style, objs in hair_objs.items():
         parts = []
-        for i, o in enumerate(objs):
-            n = len(objs)
-            remap_uvs(o, (i / n, HAIR_MAIN_RECT[1], (i + 1) / n, HAIR_MAIN_RECT[3]))
+        baked_any = False
+        n = len(objs)
+        for i, o in enumerate(list(objs)):
+            asset = o.name.split(":", 1)[-1].split(".mhclo", 1)[0]
+            if asset in shells:
+                shell, pixels = shell_part(o, skin_src, shells[asset], hair_part_rect(i, n), sizes["hair"])
+                parts.append(pixels)
+                objs[i] = shell
+                bpy.data.objects.remove(o)
+                baked_any = True
+                log(f"  {style}: {asset} as a shell of {tri_count(shell)} triangles")
+                continue
+            remap_uvs(o, hair_part_rect(i, n))
             parts.append(o["texture"])
             share = config.get("hair_share", {}).get(style, [1.0 / n] * n)[i]
             decimate(o, int((budget["hair"] - tri_count(brows) - tri_count(lashes)) * share))
             blend = config.get("hair_radial_normals", {}).get(style)
-            if blend and not (style in config.get("hair_radial_masculine_only", []) and gender != "masculine"):
+            if blend:
+                # Lit as one shape around the skull.
                 head = rig.data.bones["head"].head_local
-                beard = "beard" in o.name.split(":", 1)[-1]
-                # A beard is lit as a shape around the jaw, hair as one around the skull.
-                radial_normals(o, (head.x, head.y, head.z + (0.0 if beard else 0.1)), blend)
+                radial_normals(o, (head.x, head.y, head.z + 0.1), blend)
         b2, l2 = brows.copy(), lashes.copy()
         b2.data, l2.data = brows.data.copy(), lashes.data.copy()
         for c in (b2, l2):
@@ -916,8 +962,12 @@ def main():
         remap_uvs(l2, HAIR_LASH_RECT)
         hair = join("Hair", objs + [b2, l2])
         clean_weights(hair, rig)
-        key = "_".join(os.path.splitext(os.path.basename(t))[0] for t in parts) or "none"
-        tex_name = f"Hair_{key}.png"
+        if baked_any:
+            # A bake fits this preset's head only: its own texture.
+            tex_name = f"Hair_{args.preset}_{style}.png"
+        else:
+            key = "_".join(os.path.splitext(os.path.basename(t))[0] for t in parts) or "none"
+            tex_name = f"Hair_{key}.png"
         save_image(build_hair_atlas(a, parts, brow_tex, lash_tex, sizes["hair"]), os.path.join(textures, tex_name), alpha=True)
         model = f"Hair_{args.preset}_{style}"
         export_fbx(os.path.join(models, model + ".fbx"), [rig, hair])

@@ -79,7 +79,10 @@ maps), so the avatar's top and trouser colours tint them.
 
 What was changed: the generator fits the clothes, hair and eyes to each body, poses the skeleton in a T-pose,
 deletes the skin under the clothes, decimates every part, merges the parts into one mesh per material and packs
-greyscale versions of the textures into atlases (`Modern/Textures`), so that the client tints them. The `.mat`
+greyscale versions of the textures into atlases (`Modern/Textures`), so that the client tints them. The `short02`
+hair and the `rehmanpolanski_beard_viking` beard are not shipped as meshes: their strand textures, as they lie on
+the cards, are baked onto a shell made from the body's own skin (`Hair_<preset>_short.png`,
+`Hair_<preset>_beard.png`). The `.mat`
 files in `Modern/Materials` are ours (plain URP Lit), made by `Editor/AvatarAssetTool.cs`.
 
 ## Our own (the standing idle and sitting)
