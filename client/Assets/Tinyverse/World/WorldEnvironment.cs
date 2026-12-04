@@ -57,6 +57,7 @@ namespace Tinyverse.World
         Material skyMaterial;
         GameObject terrainRoot;
         readonly List<Mesh> terrainMeshes = new List<Mesh>();
+        readonly List<Mesh> borderMeshes = new List<Mesh>();
         TerrainMap terrain;
         Saved saved;
         bool hasSaved;
@@ -113,6 +114,8 @@ namespace Tinyverse.World
 
         public void Clear()
         {
+            foreach (var m in borderMeshes) ObjectRegistry.DestroyObject(m);
+            borderMeshes.Clear();
             DestroyTerrain();
             terrain = null;
             ObjectRegistry.DestroyObject(root);
@@ -159,6 +162,7 @@ namespace Tinyverse.World
                 }
             }
             ApplyTerrainLook();
+            ApplyBounds(Current);
         }
 
         /// <summary>Whether <paramref name="c"/> is the ground: the flat plane, or a chunk of the terrain.</summary>
@@ -312,8 +316,10 @@ namespace Tinyverse.World
         {
             ObjectRegistry.DestroyObject(bounds);
             bounds = null;
+            foreach (var m in borderMeshes) ObjectRegistry.DestroyObject(m);
+            borderMeshes.Clear();
             Vector3 min = s.BoundsMin, max = s.BoundsMax;
-            if (!(max.x > min.x) || !(max.z > min.z)) return;
+            if (root == null || !(max.x > min.x) || !(max.z > min.z)) return;
 
             bounds = new GameObject("Bounds");
             bounds.transform.SetParent(root.transform, false);
@@ -324,10 +330,38 @@ namespace Tinyverse.World
             var block = new MaterialPropertyBlock();
             block.SetVector(PrimMaterials.ColorId, new Vector4(0.25f, 0.55f, 0.9f, 1f) * 0.35f);
             block.SetFloat(PrimMaterials.HighlightId, 0f);
+            if (terrain != null)
+            {
+                // On terrain each edge is a strip following the surface, not a straight bar through the hills.
+                var corners = new[]
+                {
+                    new Vector3(min.x, 0f, min.z), new Vector3(max.x, 0f, min.z),
+                    new Vector3(max.x, 0f, max.z), new Vector3(min.x, 0f, max.z),
+                };
+                for (int k = 0; k < 4; k++)
+                {
+                    var mesh = TerrainMesh.Ribbon(terrain, corners[k], corners[(k + 1) % 4], width, 0.02f, height);
+                    borderMeshes.Add(mesh);
+                    Strip(mesh);
+                }
+                return;
+            }
             Edge(new Vector3(cx, y, min.z), new Vector3(sx + width, height, width));
             Edge(new Vector3(cx, y, max.z), new Vector3(sx + width, height, width));
             Edge(new Vector3(min.x, y, cz), new Vector3(width, height, sz + width));
             Edge(new Vector3(max.x, y, cz), new Vector3(width, height, sz + width));
+
+            void Strip(Mesh mesh)
+            {
+                var go = new GameObject("Edge");
+                go.transform.SetParent(bounds.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = PrimMaterials.Get(PrimMaterial.Emissive);
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.lightProbeUsage = LightProbeUsage.Off;
+                r.SetPropertyBlock(block);
+            }
 
             void Edge(Vector3 centre, Vector3 scale)
             {

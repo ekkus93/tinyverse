@@ -309,7 +309,7 @@ runs, nothing can be clicked, and nobody can save a script.
 - Joining works on a local network or through a port you forward yourself; there is no relay or
   NAT traversal.
 - Linux only, for both the client and the server.
-- No voice chat, no imported models or textures.
+- No voice chat.
 - Scripts cannot yet create or delete objects, move avatars, or run on avatars. Undoing the deletion
   of a scripted object brings the object back with its script (its stored values are lost), and a
   duplicate has no script.

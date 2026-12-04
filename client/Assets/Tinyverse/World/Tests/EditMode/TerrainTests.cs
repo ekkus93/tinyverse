@@ -178,5 +178,75 @@ namespace Tinyverse.World.Tests
                 UnityEngine.Object.DestroyImmediate(root);
             }
         }
+
+        [Test]
+        public void TheBorderFollowsTheSurfaceExactly()
+        {
+            int n = 33;
+            var h = new float[n * n];
+            for (int k = 0; k < h.Length; k++) h[k] = Mathf.Sin((k % n) * 0.7f) * 2f + Mathf.Cos((k / n) * 0.9f) * 3f;
+            var map = new TerrainMap(n, 32f, h);
+            foreach (var (from, to) in new[]
+            {
+                (new Vector3(-16f, 0f, -10.3f), new Vector3(16f, 0f, -10.3f)),
+                (new Vector3(7.4f, 0f, -16f), new Vector3(7.4f, 0f, 16f)),
+                (new Vector3(-20f, 0f, 20f), new Vector3(20f, 0f, 20f)), // partly outside the map
+            })
+            {
+                var ts = TerrainMesh.Breaks(map, from, to);
+                Assert.That(ts[0], Is.EqualTo(0f));
+                Assert.That(ts[ts.Count - 1], Is.EqualTo(1f));
+                // Between two breaks the surface is straight: its height half way is the mean of the ends'.
+                for (int k = 0; k + 1 < ts.Count; k++)
+                {
+                    Vector3 a = Vector3.Lerp(from, to, ts[k]), b = Vector3.Lerp(from, to, ts[k + 1]), m = (a + b) * 0.5f;
+                    float mean = (map.HeightAt(a.x, a.z) + map.HeightAt(b.x, b.z)) * 0.5f;
+                    Assert.That(map.HeightAt(m.x, m.z), Is.EqualTo(mean).Within(1e-3f), $"straight between breaks {k} and {k + 1}");
+                }
+                var ribbon = TerrainMesh.Ribbon(map, from, to, 0.12f, 0.02f, 0.04f);
+                try
+                {
+                    foreach (var v in ribbon.vertices)
+                        Assert.That(v.y, Is.GreaterThanOrEqualTo(map.HeightAt(v.x, v.z) + 0.02f - 1e-4f), "never under the ground");
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(ribbon);
+                }
+            }
+        }
+
+        [Test]
+        public void OnTerrainTheBorderIsDrawnOnTheGround()
+        {
+            var root = new GameObject("BorderEnvRoot");
+            var env = new WorldEnvironment(root.transform);
+            try
+            {
+                env.Apply(new EnvironmentSettings
+                {
+                    GroundSize = 64f, Ground = "grass", TimeOfDay = 12f,
+                    BoundsMin = new Vector3(-20f, -10f, -20f), BoundsMax = new Vector3(20f, 50f, 20f),
+                });
+                var h = new float[65 * 65];
+                for (int k = 0; k < h.Length; k++) h[k] = (k % 65) * 0.2f;
+                env.SetTerrain(new TerrainMap(65, 64f, h));
+                var strips = env.BoundsMarkers.GetComponentsInChildren<MeshFilter>();
+                Assert.That(strips.Length, Is.EqualTo(4));
+                foreach (var f in strips)
+                {
+                    Assert.That(f.sharedMesh.name, Is.EqualTo("Border"));
+                    foreach (var v in f.sharedMesh.vertices)
+                        Assert.That(v.y, Is.EqualTo(env.GroundHeightAt(v.x, v.z) + 0.02f).Within(0.05f), "on the slope, not through it");
+                }
+                env.SetTerrain(null);
+                Assert.That(env.BoundsMarkers.GetComponentsInChildren<MeshFilter>()[0].sharedMesh.name, Is.Not.EqualTo("Border"), "flat bars again");
+            }
+            finally
+            {
+                env.Clear();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
     }
 }
