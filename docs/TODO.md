@@ -219,6 +219,7 @@ Everything else depends on this. Do not parallelise.
 - [x] Image mapping on built objects: a picture on an object's faces, from an image in the host's asset store (SPEC 21, built 2026-12-02 as milestone M14 below)
 - [x] World templates: `empty`, `room`, `house`, `town`, `island`, `teaparty` (the last built by an AI through `tv-mcp` and exported) (`init --template`, Host screen), with ground presets (SPEC 5.1)
 - [x] Terrain: height and slopes that walking avatars follow (milestone M15 below, built 2026-12-04)
+- [ ] Shaping the ground from inside the world: raise, lower, flatten and smooth with a brush (designed in SPEC 24 on 2026-12-04; deferred to a later version)
 - [ ] Internet play without port forwarding (on hold: local network only for now)
 - [x] Server-side collision (2026-12-03): the server knows the solid objects' shapes (with a grid to find those near a move); a `MoveTo` stops where it meets one; walking agents stand on what is built and step up steps and ramps (floors); walks find their way round obstacles (A* path finding) and flights go over or round them (A* in 3D); and client reports that go through a solid object are corrected
 - [ ] Windows and Mac clients

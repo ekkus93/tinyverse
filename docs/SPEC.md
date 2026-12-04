@@ -435,6 +435,8 @@ make this safe:
 - Imported meshes (glTF) and textures, with an asset store on the host.
 - Terrain: height and slopes, with walking avatars following them (designed
   in section 23).
+- Shaping the ground from inside the world (designed in section 24, deferred
+  to a later version).
 - Joining over the internet without port forwarding (approach undecided).
 - Mac and Windows clients, then mobile.
 
@@ -1251,3 +1253,122 @@ up and down, instead of the flat plane at y = 0.
   and the ground preset's look; swimming where the sea is deep enough over
   the terrain; the places that took the ground as y = 0.
 - Agents: `tvagent` and `tv-mcp` take ground level from the terrain.
+
+## 24. Shaping the ground
+
+Status: designed 2026-12-04; deferred to a later version, not built. It adds
+messages to the protocol and commands and events to `tv-world`, both frozen
+contracts, so building it needs the host's approval of those additions first.
+
+Terrain (section 23) can only be made with the server's `terrain` commands
+while the world is stopped. This section lets people raise, lower, flatten
+and smooth the ground from inside the world, with a brush, and see the change
+at once, as they build objects.
+
+### 24.1 Who and what
+
+- The owner shapes the ground. `world.toml` `terrain_editing = "builders"`
+  lets builders do it too (default `"owner"`; `"nobody"` switches it off).
+  Visitors never can.
+- A world without terrain can be shaped: the first edit creates a flat
+  terrain at y = 0 under the asset name `terrain`, one sample per metre
+  (`n = min(ground_size + 1, 513)`), and the server records the name in
+  `world.toml` as `terrain import` does.
+- The tools, each a round brush of radius `r` (0.5 to 16 m) centred on a
+  point `(x, z)`, weighted by `w(d) = (1 - (d / r)^2)^2` for a sample at
+  distance `d < r` (1 at the centre, 0 at the rim, smooth at both):
+  - raise and lower: each sample moves by `amount * w` (up to 2 m per edit);
+  - flatten: each sample moves `strength * w` of the way to a target height
+    (the client picks it as the ground's height where the stroke starts);
+  - smooth: each sample moves `strength * w` of the way to the mean of its
+    3 by 3 neighbours (computed from the heights before the edit);
+  - set: absolute heights for a rectangle of samples, for undo and for
+    agents.
+- Heights are clamped into the world's vertical bounds. Slopes are not
+  limited: a slope steeper than 45 degrees simply holds walks (section 23.2).
+- Objects stay where they are, even if the ground rises over them or drops
+  away beneath them. Avatars standing on the ground move with it: the server
+  puts walking avatars on the new surface and re-raises the spawn point; each
+  client lifts its own avatar if the ground rises through it.
+- Sea level is still y = 0: shaping below it in a `water` world makes sea, and
+  raising the sea bed above it makes land.
+
+### 24.2 Exact agreement
+
+The server and every client must hold the same numbers (section 23.1), so:
+
+- The server applies the edit, not the clients: it is the only one that runs
+  the brush. It sends the resulting heights, not the operation, so clients
+  need no copy of the brush arithmetic.
+- Heights stay in the asset's u16 encoding. An edited terrain's range is the
+  world's vertical bounds (`low` = bounds min y, `high` = bounds max y; about
+  4 mm per step for the default bounds). The first edit re-encodes the whole
+  map into that range and sends it whole; after that every edit sends only
+  the changed samples, as the u16 values the server itself now holds.
+- Updates carry absolute heights and are applied in the order they arrive.
+  A client that joins fetches the terrain asset (`AssetGet`) as now and also
+  applies every update it received before the asset arrived: the server
+  answers `AssetGet` and sends updates from the same task, in order, so the
+  asset already holds those updates and applying them again changes nothing.
+
+### 24.3 Protocol additions
+
+- `ClientMessage.terrain_edit = 46`: `TerrainEdit { tool, x, z, radius,
+  amount, strength, target, patch }`, with `TerrainTool` raise, lower,
+  flatten, smooth, set. Answered by `Ack`, or `Error`: `PERMISSION_DENIED`
+  (role, or `terrain_editing`), `INVALID_ARGUMENT` (radius, amount or a patch
+  that does not fit the map), `OUT_OF_BOUNDS` (centre outside the ground
+  square), `RATE_LIMITED`.
+- `TerrainPatch { i0, j0, width, height, samples }`: a rectangle of samples,
+  `samples` as u16 little-endian, row by row along x as in the asset. A set
+  patch is at most 129 by 129 samples, which keeps the message under the
+  64 KB client limit.
+- `ServerMessage.terrain_changed = 34`: `TerrainChanged { name, samples, low,
+  high, patch }` to everyone in the world (the editor's copy with `reply_to`
+  set). When `samples`, `low` or `high` differ from what the client holds,
+  the patch is the whole map (at most 513 by 513, about 0.5 MB, under the
+  server's 3 MB frame limit); the client then replaces its map. A world's
+  first `TerrainChanged` also tells clients that held the flat plane that it
+  now has terrain, in place of `WorldInfo.terrain`.
+- Rate limit: 10 `TerrainEdit` a second per connection, burst 20. A brush of
+  16 m at one sample per metre changes at most 33 by 33 samples (about 2 KB);
+  a long stroke is at most about 20 KB a second to each client.
+
+### 24.4 Server
+
+- `tv-world`: a `Command::TerrainEdit` and an `Event::TerrainChanged`; the
+  brush arithmetic on the f32 heights, quantised to u16 after each edit; the
+  avatar and spawn adjustments of 24.1. `Ground` and walk planning read the
+  live heights, so edits take effect for agents immediately.
+- Saving: the terrain asset is rewritten in the store a few seconds after the
+  last edit and when the world stops, as other world state is saved.
+- The `terrain` commands still work on a stopped world; `terrain clear` also
+  removes an edited terrain.
+
+### 24.5 Client
+
+- A Ground tab in the build panel: the four brush tools, radius and strength
+  sliders, and a circle on the ground under the cursor that follows the
+  surface (as the world's border does). Dragging paints: a `TerrainEdit`
+  every 0.1 s while the mouse is down and moving. Shift reverses raise and
+  lower. Without permission the tab is not shown.
+- No prediction: the ground changes when `TerrainChanged` arrives (a round
+  trip of a few milliseconds on the local network).
+- Updating: only the 64-cell chunks a patch touches are rebuilt, with their
+  colliders; normals along a chunk's edge come from the whole map, so the
+  seams stay invisible. The borders follow the new surface.
+- Undo: each stroke records the heights it replaced (the samples of every
+  `TerrainChanged` it caused, before the change) and undoes as a set patch,
+  through the build panel's undo history. Undo puts back the heights as they
+  were before the stroke, even where someone else has shaped since.
+
+### 24.6 Agents
+
+- `tvagent` and `tv-mcp` apply `TerrainChanged` to their height map. `tv-mcp`
+  gets a `shape_ground` tool (tool, x, z, radius, amount or strength), so an
+  AI can make a hill, a valley or a level building site on request.
+
+### 24.7 Left out
+
+- Painting the ground's look (sand here, grass there), holes and caves,
+  scripts shaping the ground, and a history of who shaped what.
