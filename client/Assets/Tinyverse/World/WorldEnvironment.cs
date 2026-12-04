@@ -39,6 +39,8 @@ namespace Tinyverse.World
         public const string SkyMaterialPath = "Tinyverse/World/Materials/Sky";
 
         public const string GroundShaderName = "Tinyverse/World/Ground";
+        /// <summary>The see-through sea over terrain (the "water" ground with terrain), and the sea bed under it.</summary>
+        public const string SeaMaterialPath = GroundMaterialPath + "Sea", SeaBedMaterialPath = GroundMaterialPath + "SeaBed";
 
         /// <summary>Exponential-squared fog density times the ground size (see ApplyLighting).</summary>
         public const float FogDensityFactor = 2.6f;
@@ -187,10 +189,23 @@ namespace Tinyverse.World
             bool hasTerrain = terrainRoot != null;
             bool sea = Current.Ground == "water";
             ground.GetComponent<BoxCollider>().enabled = !hasTerrain;
-            ground.GetComponent<MeshRenderer>().enabled = !hasTerrain || sea;
+            var plane = ground.GetComponent<MeshRenderer>();
+            plane.enabled = !hasTerrain || sea;
+            // Over terrain the sea is see-through, and the sea bed under it turns the sea's colour with depth;
+            // without terrain the plane is the ground itself, so it stays opaque.
+            plane.sharedMaterial = hasTerrain && sea ? Named(SeaMaterialPath, Current.Ground) : GroundMaterial(Current.Ground);
             if (!hasTerrain) return;
-            var material = GroundMaterial(sea ? "sand" : Current.Ground);
+            var material = sea ? Named(SeaBedMaterialPath, "sand") : GroundMaterial(Current.Ground);
             foreach (var r in terrainRoot.GetComponentsInChildren<MeshRenderer>()) r.sharedMaterial = material;
+        }
+
+        /// <summary>The material at <paramref name="path"/>, or the ground preset's if it is missing.</summary>
+        Material Named(string path, string preset)
+        {
+            var m = Resources.Load<Material>(path);
+            if (m != null) return m;
+            Debug.LogError($"[World] {path} missing from Resources");
+            return GroundMaterial(preset);
         }
 
         /// <summary>Fills in defaults: ground size, a known sky name, time wrapped to 0..24.</summary>

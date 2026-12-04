@@ -3,6 +3,12 @@
 // (two octaves of value noise) for the grass, sand, water and paving presets. Lines are anti-aliased with
 // screen-space derivatives and fade out with distance, so there is no shimmer or moire and
 // no texture to tile. Fog is keyword-free (see TinyverseFog.hlsl).
+//
+// Two optional parts, both off by default, for a sea over terrain (SPEC 23): ground below y = 0 can be
+// tinted as water tints it, red going first, the deeper it lies (_SeaDepth > 0: the sea bed), and the surface can be
+// see-through (_Alpha < 1, with the blend, depth write and render queue a transparent material sets): more
+// opaque at grazing angles, as water is, so the sea bed shows when looking down and the sea reads as a
+// surface towards the horizon.
 Shader "Tinyverse/World/Ground"
 {
     Properties
@@ -16,6 +22,13 @@ Shader "Tinyverse/World/Ground"
         _LineWidth("Line width (pixels)", Float) = 1.1
         _Mottle("Mottle strength", Range(0, 0.5)) = 0
         _MottleScale("Mottle size (m)", Float) = 4
+        _SeaColor("Light left at the tint depth", Color) = (0.15, 0.6, 0.7, 1)
+        _SeaDepth("Sea bed tint depth (m, 0 = none)", Float) = 0
+        _Alpha("Opacity looking straight down", Range(0, 1)) = 1
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend("Source blend", Float) = 1
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend("Destination blend", Float) = 0
+        [Enum(Off, 0, On, 1)] _ZWrite("Depth write", Float) = 1
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
 
     SubShader
@@ -41,6 +54,9 @@ Shader "Tinyverse/World/Ground"
             float _LineWidth;
             half _Mottle;
             float _MottleScale;
+            half4 _SeaColor;
+            float _SeaDepth;
+            half _Alpha;
         CBUFFER_END
         ENDHLSL
 
@@ -49,8 +65,9 @@ Shader "Tinyverse/World/Ground"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
 
-            Cull Back
-            ZWrite On
+            Cull [_Cull]
+            ZWrite [_ZWrite]
+            Blend [_SrcBlend] [_DstBlend]
 
             HLSLPROGRAM
             #pragma target 3.5
@@ -163,8 +180,17 @@ Shader "Tinyverse/World/Ground"
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
+                half3 albedo = _BaseColor.rgb * shade;
+                if (_SeaDepth > 0)
+                {
+                    // The sea bed: the water over it lets through _SeaColor of each colour of light per _SeaDepth
+                    // of depth (red least), so sand turns green in the shallows and deep teal further out.
+                    float depth = max(-input.positionWS.y, 0) / _SeaDepth;
+                    albedo *= pow(max(_SeaColor.rgb, 1e-3), depth);
+                }
+
                 SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo = _BaseColor.rgb * shade;
+                surfaceData.albedo = albedo;
                 surfaceData.smoothness = _Smoothness;
                 surfaceData.normalTS = half3(0, 0, 1);
                 surfaceData.occlusion = 1;
@@ -172,7 +198,15 @@ Shader "Tinyverse/World/Ground"
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
                 color.rgb = TinyverseApplyFog(color.rgb, input.positionWS);
-                return half4(color.rgb, 1);
+                half alpha = 1;
+                if (_Alpha < 1)
+                {
+                    // Schlick's approximation: see-through looking down, a surface at grazing angles.
+                    half facing = saturate(abs(dot(inputData.normalWS, inputData.viewDirectionWS)));
+                    half f = pow(1 - facing, 5);
+                    alpha = lerp(_Alpha, 1, f);
+                }
+                return half4(color.rgb, alpha);
             }
             ENDHLSL
         }
