@@ -244,6 +244,144 @@ pub(super) fn sweep(
     None
 }
 
+/// The point `p` in the object's own unit space.
+fn to_local(o: &Object, p: Vec3) -> Vec3 {
+    let s = &o.spec;
+    s.rotation.inverse() * (p - s.position) / s.scale.abs().max(Vec3::splat(1e-6))
+}
+
+/// A direction in the object's own unit space (not normalised).
+fn dir_to_local(o: &Object, d: Vec3) -> Vec3 {
+    let s = &o.spec;
+    s.rotation.inverse() * d / s.scale.abs().max(Vec3::splat(1e-6))
+}
+
+/// Whether `q`, in the object's own space, lies inside its unit shape.
+fn inside_unit(shape: Shape, q: Vec3) -> bool {
+    shape != Shape::Plane && closest_in_unit(shape, q).distance_squared(q) < 1e-10
+}
+
+/// Where a ray from `o` along `d` (in unit space) enters the unit box, or
+/// `None` if it misses it or starts inside it.
+fn enter_unit_box(o: Vec3, d: Vec3) -> Option<f32> {
+    let (mut enter, mut exit) = (f32::NEG_INFINITY, f32::INFINITY);
+    for i in 0..3 {
+        if d[i].abs() < 1e-9 {
+            if o[i].abs() > 0.5 {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((-0.5 - o[i]) / d[i], (0.5 - o[i]) / d[i]);
+        enter = enter.max(a.min(b));
+        exit = exit.min(a.max(b));
+    }
+    (enter <= exit && enter >= 0.0).then_some(enter)
+}
+
+/// The height of the object's surface straight below `(x, top, z)`: where a
+/// ray going down from there first enters it. `None` if the ray misses it, or
+/// starts inside it (the object rises above `top`: not something to stand on).
+fn surface_below(o: &Object, x: f32, z: f32, top: f32) -> Option<f32> {
+    let (min, max) = bounds(o);
+    if x < min.x || x > max.x || z < min.z || z > max.z || min.y > top {
+        return None;
+    }
+    let start = Vec3::new(x, top, z);
+    let local = to_local(o, start);
+    let down = dir_to_local(o, Vec3::NEG_Y);
+    match o.spec.shape {
+        // `t` is in world metres: the ray's direction is a unit vector in world space.
+        Shape::Box => enter_unit_box(local, down).map(|t| top - t),
+        Shape::Plane => {
+            if down.y.abs() < 1e-9 {
+                return None;
+            }
+            let t = -local.y / down.y;
+            let hit = local + down * t;
+            (t >= 0.0 && hit.x.abs() <= 0.5 && hit.z.abs() <= 0.5).then_some(top - t)
+        }
+        shape => {
+            // Curved and sloped shapes: walk down through the bounds in small steps, then narrow the
+            // first step that lands inside.
+            if inside_unit(shape, local) {
+                return None;
+            }
+            let (t0, t1) = ((top - max.y).max(0.0), top - min.y);
+            let step = ((max.y - min.y) / 8.0).clamp(0.001, 0.02);
+            let at = |t: f32| inside_unit(shape, local + down * t);
+            let (mut out, mut t) = (t0, t0);
+            while t <= t1 + step {
+                if at(t) {
+                    let mut inside = t;
+                    for _ in 0..16 {
+                        let mid = (out + inside) * 0.5;
+                        if at(mid) { inside = mid } else { out = mid }
+                    }
+                    return Some(top - inside);
+                }
+                out = t;
+                t += step;
+            }
+            None
+        }
+    }
+}
+
+/// The floor under `(x, z)` for an avatar whose feet are at `feet_y`: the
+/// highest top of a solid object there that is at most a step above the feet
+/// (so it can be stepped onto), or `ground` if there is none.
+pub(super) fn floor_at(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    x: f32,
+    z: f32,
+    feet_y: f32,
+    ground: f32,
+) -> f32 {
+    let p = Vec3::new(x, 0.0, z);
+    let reach = feet_y + STEP_HEIGHT;
+    grid.near(p, p)
+        .iter()
+        .filter_map(|id| objects.get(id))
+        .filter_map(|o| surface_below(o, x, z, reach))
+        .fold(ground, f32::max)
+}
+
+/// The solid objects the avatar overlaps with its feet at `feet`.
+pub(super) fn overlapping(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    feet: Vec3,
+) -> Vec<EntityId> {
+    let r = Vec3::splat(AVATAR_RADIUS);
+    grid.near(feet + Vec3::Y * BODY[0] - r, feet + Vec3::Y * BODY[BODY.len() - 1] + r)
+        .into_iter()
+        .filter(|id| objects.get(id).is_some_and(|o| overlaps(o, feet)))
+        .collect()
+}
+
+/// Whether the avatar can step to `feet` from `previous`, by the rules of
+/// [`sweep`]: it overlaps no solid object there other than those in
+/// `exempt`, those it stands on (whose top is within a step of its feet, now
+/// or before) and those it already overlapped at `previous`.
+pub(super) fn fits(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    feet: Vec3,
+    previous: Vec3,
+    exempt: &[EntityId],
+) -> bool {
+    let r = Vec3::splat(AVATAR_RADIUS);
+    let standing_on =
+        |top: f32| (top - feet.y).abs() <= STEP_HEIGHT || (top - previous.y).abs() <= STEP_HEIGHT;
+    grid.near(feet + Vec3::Y * BODY[0] - r, feet + Vec3::Y * BODY[BODY.len() - 1] + r)
+        .iter()
+        .filter(|id| !exempt.contains(id))
+        .filter_map(|id| objects.get(id))
+        .all(|o| !overlaps(o, feet) || standing_on(bounds(o).1.y) || overlaps(o, previous))
+}
+
 #[cfg(test)]
 mod tests {
     use glam::Quat;

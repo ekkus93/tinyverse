@@ -117,7 +117,8 @@ class WorldState:
         return [o for o in self.objects.values() if o.get("ownerId") == self.me.user_id]
 
     def ground_y(self) -> float:
-        """Where walking ends: the plane y = 0, clamped into the bounds."""
+        """Ground level: the plane y = 0, clamped into the bounds. A walk ends on
+        the floor at its target, which is this where nothing is built."""
         return min(self.bounds_max[1], max(self.bounds_min[1], 0.0))
 
     def clamp_to_bounds(self, p: Vec) -> Vec:

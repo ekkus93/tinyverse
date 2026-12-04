@@ -127,9 +127,9 @@ def build_look(args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def build_move_to(args: dict[str, Any], state: WorldState) -> tuple[str, dict[str, Any]]:
-    """MoveTo for a person or a point. Walking and running end on the ground:
-    the server ignores target.y and brings the avatar to ground level, so the
-    target is written with the ground height that arrival is checked against."""
+    """MoveTo for a person or a point. Walking and running find their own way
+    and end on the floor at the target (the ground or something built): the
+    server ignores target.y, so the target is written with ground level."""
     if state.me is None:
         raise ToolError("not in the world")
     me = state.me.position
@@ -288,7 +288,7 @@ class ToolBox:
         target = protocol.read_vec3(payload["target"])
         me = self.state.me
         assert me is not None
-        if has_arrived(me.position, target, tolerance=0.3):
+        if has_arrived(me.position, target, tolerance=0.3, velocity=me.velocity):
             return "already there"
         await self.conn.request(body, payload)
         arrived = await wait_for_arrival(self.state, target, run=bool(args.get("run")))

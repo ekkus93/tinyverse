@@ -1,15 +1,18 @@
 //! Client-reported avatar state, server-driven `MoveTo`, and the per-tick
 //! batch of changed transforms.
 
-use glam::Vec3;
+use std::collections::{BTreeMap, VecDeque};
+
+use glam::{Vec2, Vec3};
 
 use super::allowance::Allowance;
-use super::collision;
+use super::collision::{self, Grid};
+use super::pathfind;
 use super::validate::{self, MAX_TAG_CHARS};
 use super::{MoveTarget, World, ack};
 use crate::error::WorldError;
 use crate::event::{Audience, AvatarStateUpdate, Event, EventKind};
-use crate::types::{AvatarTransform, EntityId, Limits, MoveMode};
+use crate::types::{AvatarTransform, EntityId, Limits, MoveMode, Object};
 
 /// Closer than this to a `MoveTo` target counts as arrived.
 const ARRIVE_EPSILON_M: f32 = 1e-4;
@@ -31,33 +34,106 @@ fn fly_step(position: Vec3, target: Vec3, speed: f32, dt: f32) -> Option<(Vec3, 
     Some((position + direction * (speed * dt), direction * speed))
 }
 
-/// One tick of a walking or running `MoveTo`: horizontally towards `target`
-/// at `speed` and, at the same time, vertically towards ground level
-/// (`target.y`) at [`GROUND_SETTLE_SPEED`]. Returns the new position and
-/// velocity, or `None` once both have been reached.
-fn ground_step(position: Vec3, target: Vec3, speed: f32, dt: f32) -> Option<(Vec3, Vec3)> {
-    let horizontal = Vec3::new(target.x - position.x, 0.0, target.z - position.z);
-    let remaining = horizontal.length();
-    let (mut next, mut velocity) = (position, Vec3::ZERO);
-    if remaining <= speed * dt || remaining < ARRIVE_EPSILON_M {
-        next.x = target.x;
-        next.z = target.z;
-    } else {
-        let direction = horizontal / remaining;
-        next += direction * (speed * dt);
-        velocity = direction * speed;
-    }
+/// One tick of a `MoveTo`: where it takes the avatar and how.
+struct Step {
+    position: Vec3,
+    velocity: Vec3,
+    /// The horizontal direction the avatar faces while it moves.
+    toward: Vec3,
+    /// The move ends with this tick.
+    arrived: bool,
+    /// More than [`FALL_ANIMATION_HEIGHT_M`] above the floor, coming down.
+    falling: bool,
+}
 
-    let rise = target.y - position.y;
-    if rise.abs() <= GROUND_SETTLE_SPEED * dt || rise.abs() < ARRIVE_EPSILON_M {
-        next.y = target.y;
-    } else {
-        next.y = position.y + rise.signum() * GROUND_SETTLE_SPEED * dt;
-        velocity.y = rise.signum() * GROUND_SETTLE_SPEED;
-    }
+/// Longest horizontal move between two looks at the floor, metres, so that
+/// a long tick (or a run) does not pass over a step without stepping onto it.
+const WALK_SUBSTEP_M: f32 = 0.1;
 
-    let arrived = next.x == target.x && next.z == target.z && next.y == target.y;
-    (!arrived).then_some((next, velocity))
+/// One tick of a walking or running `MoveTo` along its planned `legs`:
+/// horizontally towards the next leg's end at `speed`, standing on the floor
+/// under the feet (stepping up at once; coming down, or rising to the ground
+/// from below it, at [`GROUND_SETTLE_SPEED`]). The floor is looked at every
+/// [`WALK_SUBSTEP_M`] or less. A leg is done when its end is reached; the
+/// walk arrives when the last one is, on the floor. `None` if there are no
+/// legs. Positions are worked out from where each stretch began, not added up
+/// substep by substep, so a tick ends exactly where one long step would.
+fn walk_step(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    here: Vec3,
+    legs: &mut VecDeque<Vec3>,
+    speed: f32,
+    dt: f32,
+    ground: f32,
+) -> Option<Step> {
+    legs.front()?;
+    let n = (speed * dt / WALK_SUBSTEP_M).ceil().max(1.0) as u32;
+    let time = |k: u32| if k == n { dt } else { dt * k as f32 / n as f32 };
+    let mut pos = here;
+    // Where and when the current straight stretch, and the current climb or descent, began.
+    let mut stretch = (Vec2::new(here.x, here.z), 0.0f32);
+    let mut settle_from = (here.y, 0.0f32);
+    let mut toward = Vec2::ZERO;
+    let mut velocity = Vec3::ZERO;
+    let mut falling = false;
+    for k in 1..=n {
+        let Some(&leg) = legs.front() else {
+            break;
+        };
+        let t = time(k);
+        let end = Vec2::new(leg.x, leg.z);
+        let flat = end - stretch.0;
+        let left = flat.length();
+        let travelled = speed * (t - stretch.1);
+        let reached = travelled >= left || left < ARRIVE_EPSILON_M;
+        let xz = if reached { end } else { stretch.0 + flat / left * travelled };
+        if left >= ARRIVE_EPSILON_M {
+            toward = flat;
+        }
+
+        let floor = collision::floor_at(objects, grid, xz.x, xz.y, pos.y, ground);
+        let since = t - settle_from.1;
+        let (y, vy) = if floor >= pos.y && floor - pos.y <= collision::STEP_HEIGHT {
+            (floor, 0.0)
+        } else if floor > pos.y {
+            let y = (settle_from.0 + GROUND_SETTLE_SPEED * since).min(floor);
+            (y, if y < floor { GROUND_SETTLE_SPEED } else { 0.0 })
+        } else {
+            let y = (settle_from.0 - GROUND_SETTLE_SPEED * since).max(floor);
+            (y, if y > floor { -GROUND_SETTLE_SPEED } else { 0.0 })
+        };
+        let on_floor = y == floor;
+        if on_floor {
+            settle_from = (y, t);
+        }
+
+        let done = reached && (legs.len() > 1 || on_floor);
+        if done {
+            legs.pop_front();
+            stretch = (xz, t);
+        }
+        // Moving towards this leg's end; past a corner, towards the next one. Standing on a reached
+        // end while still coming down, it moves only down.
+        let horizontal = match legs.front() {
+            Some(next) if done => {
+                toward = Vec2::new(next.x - xz.x, next.z - xz.y);
+                toward.normalize_or_zero() * speed
+            }
+            Some(_) if !reached => flat.normalize_or_zero() * speed,
+            _ => Vec2::ZERO,
+        };
+        pos = Vec3::new(xz.x, y, xz.y);
+        velocity = Vec3::new(horizontal.x, vy, horizontal.y);
+        falling = y - floor > FALL_ANIMATION_HEIGHT_M;
+    }
+    Some(Step {
+        position: pos,
+        velocity,
+        toward: Vec3::new(toward.x, 0.0, toward.y),
+        arrived: legs.is_empty(),
+        falling,
+    })
 }
 
 pub(super) fn speed(limits: &Limits, mode: MoveMode) -> f32 {
@@ -170,8 +246,22 @@ impl World {
         validate::check_bounds(&self.config, target, "the target")?;
         // A seated avatar stands up where it sits and walks off from there.
         let stood = self.unseat(actor);
+        let from = self.avatars.get(&actor).ok_or(WorldError::NotJoined)?.avatar.transform.position;
+        let legs = match mode {
+            MoveMode::Fly => VecDeque::new(),
+            MoveMode::Walk | MoveMode::Run => {
+                self.grid.refresh(&self.objects, self.objects.changes());
+                let area = pathfind::Area {
+                    min: self.config.bounds_min,
+                    max: self.config.bounds_max,
+                    ground: self.ground_y(),
+                };
+                let to = Vec2::new(target.x, target.z);
+                pathfind::plan(&self.objects, &self.grid, from, to, &area).into()
+            }
+        };
         let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
-        presence.move_to = Some(MoveTarget { target, mode });
+        presence.move_to = Some(MoveTarget { target, mode, legs });
         let mut events = vec![ack(actor)];
         events.extend(stood);
         Ok(events)
@@ -197,15 +287,17 @@ impl World {
     }
 
     /// Ground level for server-driven walking: the plane y = 0, clamped into
-    /// the world bounds. The server knows no other floor: it only stops moves
-    /// at solid objects (`collision`), it does not stand avatars on them.
+    /// the world bounds. Where there is nothing solid to stand on, walking
+    /// avatars stand on this.
     pub(super) fn ground_y(&self) -> f32 {
         0.0f32.clamp(self.config.bounds_min.y, self.config.bounds_max.y)
     }
 
     /// Moves every avatar that follows a `MoveTo` by `dt` seconds. A solid
-    /// object in the way ends the move where the avatar meets it: the avatar
+    /// object in the way ends the move where the avatar meets it (one built
+    /// after the walk was planned, or one a flight runs into): the avatar
     /// stops there, at rest, and its state is sent even if it did not move.
+    /// So is a walk that can go nowhere at all.
     pub(super) fn advance_moves(&mut self, dt: f32, now_ms: i64) {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         let ground_y = self.ground_y();
@@ -215,49 +307,68 @@ impl World {
         let limits = &self.config.limits;
         let (objects, grid) = (&self.objects, &self.grid);
         for presence in self.avatars.values_mut() {
-            let Some(MoveTarget { target, mode }) = presence.move_to else {
+            let Some(mv) = presence.move_to.as_mut() else {
                 continue;
             };
+            let mode = mv.mode;
             let transform = &mut presence.avatar.transform;
             let before = transform.clone();
-            let delta = target - transform.position;
-            if let Some(heading) = heading_of(delta) {
-                transform.yaw = heading;
-            }
+            let here = transform.position;
             transform.move_mode = mode;
             let step = match mode {
-                MoveMode::Fly => fly_step(transform.position, target, speed(limits, mode), dt),
+                MoveMode::Fly => {
+                    let toward = mv.target - here;
+                    Some(match fly_step(here, mv.target, speed(limits, mode), dt) {
+                        None => Step {
+                            position: mv.target,
+                            velocity: Vec3::ZERO,
+                            toward,
+                            arrived: true,
+                            falling: false,
+                        },
+                        Some((position, velocity)) => {
+                            Step { position, velocity, toward, arrived: false, falling: false }
+                        }
+                    })
+                }
                 MoveMode::Walk | MoveMode::Run => {
-                    ground_step(transform.position, target, speed(limits, mode), dt)
+                    walk_step(objects, grid, here, &mut mv.legs, speed(limits, mode), dt, ground_y)
                 }
             };
-            let next = step.map_or(target, |(position, _)| position);
-            if let Some(stop) = collision::sweep(objects, grid, transform.position, next) {
+            // Blocked by a solid object: the move ends where the avatar meets it. A walk with nowhere
+            // to go ends where the avatar is.
+            let (step, stop) = match step {
+                None => (None, here),
+                Some(s) => match collision::sweep(objects, grid, here, s.position) {
+                    Some(free) => (None, free),
+                    None => (Some(s), here),
+                },
+            };
+            let Some(step) = step else {
                 transform.position = stop;
                 transform.velocity = Vec3::ZERO;
                 transform.animation = resting_animation(mode, stop.y, ground_y).to_owned();
                 presence.move_to = None;
                 presence.allowance = Allowance::fresh(limits, mode, now_ms);
-                // Sent even when blocked at the first step, so whoever waits for the move sees it end.
+                // Sent even when it did not move, so whoever waits for the move sees it end.
                 presence.changed = Some(true);
                 continue;
+            };
+            if let Some(heading) = heading_of(step.toward) {
+                transform.yaw = heading;
             }
-            match step {
-                None => {
-                    transform.position = target;
-                    transform.velocity = Vec3::ZERO;
-                    transform.animation = resting_animation(mode, target.y, ground_y).to_owned();
-                    presence.move_to = None;
-                }
-                Some((position, velocity)) => {
-                    transform.position = position;
-                    transform.velocity = velocity;
-                    let falling =
-                        mode != MoveMode::Fly && position.y - target.y > FALL_ANIMATION_HEIGHT_M;
-                    transform.animation =
-                        if falling { "fall" } else { moving_animation(mode) }.to_owned();
-                }
+            transform.position = step.position;
+            transform.velocity = step.velocity;
+            transform.animation = if step.arrived {
+                presence.move_to = None;
+                transform.velocity = Vec3::ZERO;
+                resting_animation(mode, step.position.y, ground_y)
+            } else if step.falling {
+                "fall"
+            } else {
+                moving_animation(mode)
             }
+            .to_owned();
             presence.allowance = Allowance::fresh(limits, mode, now_ms);
             if *transform != before {
                 presence.changed = Some(true);

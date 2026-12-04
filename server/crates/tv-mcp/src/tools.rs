@@ -282,11 +282,13 @@ pub fn definitions() -> Vec<Value> {
             "name": "move_to",
             "title": "Walk, run or fly to a point",
             "description": format!(
-                "Move your avatar in a straight line to a point. A solid object in the way \
-                 stops you where you meet it (there is no path finding: go around it with \
-                 shorter moves); low things up to 0.4 m high are stepped over. Walking \
-                 and running ignore y and end on the ground (y = 0), coming down on the way if \
-                 you were in the air; flying moves in 3D. With \
+                "Move your avatar to a point. Walking and running find their own way: round \
+                 solid objects, up steps (anything up to 0.4 m high is stepped onto) and ramps, \
+                 and down off edges; they ignore y and end standing on whatever floor is at the \
+                 target (the ground, y = 0, or the top of something built), coming down on the \
+                 way if you were in the air. A target that cannot be reached (inside a closed \
+                 room, on a roof with no way up) takes you as near as the way allows. Flying \
+                 goes in a straight 3D line and stops where it meets a solid object. With \
                  wait=true (the default) this returns when you arrive, stop, or the timeout \
                  passes, and reports where you ended up. With wait=false it returns at once \
                  while the avatar keeps moving. Typical speeds: walk 2 m/s, run 6 m/s, fly \
