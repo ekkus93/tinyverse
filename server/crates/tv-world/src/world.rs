@@ -11,6 +11,7 @@ mod movement;
 mod object_map;
 mod objects;
 mod observe;
+mod pathfind;
 mod scripting;
 mod sitting;
 mod validate;
@@ -64,10 +65,16 @@ struct Presence {
     seat_previous: Option<glam::Vec3>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct MoveTarget {
+    /// Where the move goes: for walking and running, the target's x and z
+    /// with ground level as y (they end on the floor there).
     target: glam::Vec3,
     mode: MoveMode,
+    /// Walking and running: the end points of the planned legs, in order
+    /// (`pathfind`), the last where the walk ends; empty if it can go nowhere.
+    /// Flying goes straight to `target` and has none.
+    legs: VecDeque<glam::Vec3>,
 }
 
 const KICK_REASON: &str = "removed by a world owner";

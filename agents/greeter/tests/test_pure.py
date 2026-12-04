@@ -251,9 +251,12 @@ def test_walking_arrives_only_on_the_ground():
     assert not has_arrived((1.0, 3.49, 0.0), target)  # horizontal target reached, still falling
     assert not has_arrived((0.8, 0.0, 0.0), target)
     assert has_arrived((1.0, 0.0002, 0.0), target)
-    # 1 m at 2 m/s, but 6 m down at 10 m/s: the descent decides.
-    assert arrival_timeout((0, 6, 0), target, speed=2.0, slack=0) == pytest.approx(0.6)
-    assert arrival_timeout((-7, 0, 0), target, speed=2.0, slack=0) == pytest.approx(4.0)
+    # With the velocity: on a stage 1 m up and at rest, the walk has arrived; still coming down, not.
+    assert has_arrived((1.0, 1.0, 0.0), target, velocity=(0.0, 0.0, 0.0))
+    assert not has_arrived((1.0, 3.0, 0.0), target, velocity=(0.0, -10.0, 0.0))
+    # 1 m at 2 m/s, with room for a detour (0.75 s), but 10 m down at 10 m/s: the descent decides.
+    assert arrival_timeout((0, 10, 0), target, speed=2.0, slack=0) == pytest.approx(1.0)
+    assert arrival_timeout((-7, 0, 0), target, speed=2.0, slack=0) == pytest.approx(6.0)
 
 
 def test_move_to_targets_ground_level_even_from_the_air():

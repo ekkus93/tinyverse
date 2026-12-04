@@ -857,28 +857,49 @@ fn walk_until_stopped(w: &mut World, id: EntityId) -> AvatarStateUpdate {
 }
 
 #[test]
-fn a_walk_stops_where_it_meets_a_wall() {
+fn a_walk_goes_round_a_wall_and_arrives() {
     let mut w = world();
     let id = join(&mut w, "b", Role::Builder);
     create(&mut w, id, wall_at(3.0));
     moving(&mut w, id, Vec3::new(6.0, 0.0, 0.0), MoveMode::Walk);
-
-    let end = walk_until_stopped(&mut w, id);
-    // The wall's near face is at x = 2.9 and the avatar is 0.3 m wide each way.
-    let x = end.transform.position.x;
-    assert!(x > 2.45 && x <= 2.6 + 1e-4, "stopped at {x}");
+    // The wall runs from z = -2 to 2: the walk passes one of its ends.
+    let mut widest = 0.0f32;
+    let mut end = None;
+    for i in 1..=60 {
+        for u in states(&w.tick(0.25, T0 + i * 250)) {
+            widest = widest.max(u.transform.position.z.abs());
+            end = Some(u);
+        }
+        if w.avatars.get(&id).unwrap().move_to.is_none() {
+            break;
+        }
+    }
+    let end = end.expect("states");
+    assert_eq!(end.transform.position, Vec3::new(6.0, 0.0, 0.0), "arrives");
     assert_eq!(end.transform.velocity, Vec3::ZERO);
     assert_eq!(end.transform.animation, "idle");
-    assert!(end.server_driven);
-    assert!(w.tick(0.5, T0 + 60_000).is_empty(), "nothing more once stopped");
+    assert!(widest > 2.0, "went round the end of the wall, out to |z| = {widest}");
 }
 
 #[test]
-fn a_move_blocked_at_its_first_step_still_sends_a_state() {
-    // Whoever waits for the move (an agent's move_to tool) needs a state to see that it ended.
+fn a_walk_with_nowhere_to_go_ends_at_once_and_sends_a_state() {
+    // Boxed in by four walls 0.35 m from its middle. Whoever waits for the move (an agent's
+    // move_to tool) needs a state to see that it ended.
     let mut w = world();
     let id = join(&mut w, "b", Role::Builder);
-    create(&mut w, id, wall_at(0.45));
+    for (x, z, sx, sz) in [
+        (-0.45, 0.0, 0.2, 1.1),
+        (0.45, 0.0, 0.2, 1.1),
+        (0.0, -0.45, 1.1, 0.2),
+        (0.0, 0.45, 1.1, 0.2),
+    ] {
+        let spec = ObjectSpec {
+            position: Vec3::new(x, 1.5, z),
+            scale: Vec3::new(sx, 3.0, sz),
+            ..ObjectSpec::default()
+        };
+        create(&mut w, id, spec);
+    }
     states(&w.tick(0.05, T0));
     moving(&mut w, id, Vec3::new(6.0, 0.0, 0.0), MoveMode::Walk);
     let updates = states(&w.tick(0.05, T0 + 50));
@@ -953,4 +974,79 @@ fn flying_down_onto_a_roof_stops_above_it() {
     // The body (its lowest part 0.4 m above the feet) rests on the roof's top at y = 5.1.
     let y = landed.transform.position.y;
     assert!(y > 4.5 && y < 5.1, "stopped at {y}");
+}
+
+// ---------------------------------------------------------------- floors
+
+/// A stage 1 m high (x from 4 to 8, z from -2 to 2) with three 0.25 m steps
+/// up to its side at z = 2.
+fn stage_with_steps(w: &mut World, builder: EntityId) {
+    let stage = ObjectSpec {
+        position: Vec3::new(6.0, 0.5, 0.0),
+        scale: Vec3::new(4.0, 1.0, 4.0),
+        ..ObjectSpec::default()
+    };
+    create(w, builder, stage);
+    for (h, z) in [(0.75f32, 2.3f32), (0.5, 2.9), (0.25, 3.5)] {
+        let step = ObjectSpec {
+            position: Vec3::new(6.0, h / 2.0, z),
+            scale: Vec3::new(1.2, h, 0.6),
+            ..ObjectSpec::default()
+        };
+        create(w, builder, step);
+    }
+}
+
+#[test]
+fn a_walk_climbs_steps_onto_a_stage_and_stands_on_it() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    stage_with_steps(&mut w, id);
+    // The stage's edge is 1 m high, too high to step onto: the walk goes round by the steps.
+    moving(&mut w, id, Vec3::new(6.0, 0.0, 0.0), MoveMode::Walk);
+    let end = walk_until_stopped(&mut w, id);
+    assert_eq!(end.transform.position, Vec3::new(6.0, 1.0, 0.0), "on the stage");
+    assert_eq!(end.transform.animation, "idle");
+}
+
+#[test]
+fn walking_off_a_stage_comes_down_to_the_ground() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    stage_with_steps(&mut w, id);
+    moving(&mut w, id, Vec3::new(6.0, 0.0, 0.0), MoveMode::Walk);
+    walk_until_stopped(&mut w, id);
+    // Off the far edge, straight down to the ground: 1 m, so it shows "fall" on the way.
+    moving(&mut w, id, Vec3::new(10.0, 0.0, 0.0), MoveMode::Walk);
+    let mut animations = Vec::new();
+    for i in 1..=200 {
+        for u in states(&w.tick(0.02, T0 + 100_000 + i * 20)) {
+            animations.push(u.transform.animation.clone());
+        }
+        if w.avatars.get(&id).unwrap().move_to.is_none() {
+            break;
+        }
+    }
+    assert_eq!(w.avatar(id).unwrap().transform.position, Vec3::new(10.0, 0.0, 0.0));
+    assert!(animations.iter().any(|a| a == "fall"), "{animations:?}");
+}
+
+#[test]
+fn a_walk_goes_up_a_ramp() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    // A wedge 4 m long rising 1 m, high at its back (-z, at z = 8) and low at its front (z = 12).
+    let ramp = ObjectSpec {
+        shape: crate::types::Shape::Wedge,
+        position: Vec3::new(0.0, 0.5, 10.0),
+        scale: Vec3::new(2.0, 1.0, 4.0),
+        ..ObjectSpec::default()
+    };
+    create(&mut w, id, ramp);
+    moving(&mut w, id, Vec3::new(0.0, 0.0, 13.0), MoveMode::Walk);
+    walk_until_stopped(&mut w, id);
+    moving(&mut w, id, Vec3::new(0.0, 0.0, 8.5), MoveMode::Walk);
+    let end = walk_until_stopped(&mut w, id);
+    // At z = 8.5 the slope's top is at 0.5 + (10 - 8.5) / 4 = 0.875 m.
+    assert!((end.transform.position.y - 0.875).abs() < 0.01, "{}", end.transform.position);
 }

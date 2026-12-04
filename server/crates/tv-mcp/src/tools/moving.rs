@@ -55,8 +55,9 @@ pub(super) fn outside(s: &Session, p: &Vec3, check_y: bool) -> Option<String> {
 /// ground; only used to size the default timeout.
 pub(super) const GROUND_SETTLE_SPEED: f32 = 10.0;
 
-/// Where a walking or running `MoveTo` ends vertically: the ground plane
-/// y = 0, clamped into the world bounds, as the server does.
+/// Ground level: the plane y = 0, clamped into the world bounds. A walking or
+/// running `MoveTo` is sent with this as its y; the walk ends on whatever
+/// floor is there (the ground, or the top of something built).
 pub(super) fn ground_y(s: &Session) -> f32 {
     match bounds(s) {
         Some((lo, hi)) => 0.0f32.clamp(lo.y, hi.y),
@@ -97,7 +98,8 @@ pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
         }
         let travel = format::distance_xz(&here, &target) / speed(s, m.mode);
         let settle = if fly { 0.0 } else { (here.y - target.y).abs() / GROUND_SETTLE_SPEED };
-        let default = (travel.max(settle) * 1.5 + 3.0).clamp(5.0, MAX_WAIT_S);
+        // A walk may go round obstacles, so allow for a way longer than the straight line.
+        let default = (travel.max(settle) * 2.0 + 3.0).clamp(5.0, MAX_WAIT_S);
         (target, s.me_updates, here, m.timeout.unwrap_or(default))
     };
     let mut changed = bridge.subscribe();
@@ -117,6 +119,9 @@ pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
     }
 
     let deadline = Instant::now() + Duration::from_secs_f32(timeout);
+    // A walk to the spot the avatar already stands on changes nothing, so the server sends nothing;
+    // that is only known for sure on the ground, so above it the tool waits this long for a state.
+    let grace = (Instant::now() + Duration::from_secs(1)).min(deadline);
     let mut reply_done = false;
     loop {
         {
@@ -126,20 +131,29 @@ pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
             };
             let t = s.my_transform();
             let pos = t.position.unwrap_or_default();
-            let left = format::distance(&pos, &target);
+            // A walk ends on the floor at the target, whatever its height: only x and z count.
+            let left = if fly {
+                format::distance(&pos, &target)
+            } else {
+                format::distance_xz(&pos, &target)
+            };
             let speed_now =
                 t.velocity.map(|v| (v.x * v.x + v.y * v.y + v.z * v.z).sqrt()).unwrap_or(0.0);
             let stopped = s.me_updates > start_updates && speed_now < 0.05;
-            // Already there before the server sent anything: it will send nothing.
-            let already = s.me_updates == start_updates && left <= AT_TARGET;
+            // Already there before the server sent anything: it will send nothing. A walk also needs
+            // to stand on the floor there, which the tool cannot see: on the ground it surely does;
+            // higher up, once the server has sent nothing for a while.
+            let settled = fly || (pos.y - target.y).abs() <= AT_TARGET || Instant::now() >= grace;
+            let already = s.me_updates == start_updates && left <= AT_TARGET && settled;
             if already || (stopped && left <= ARRIVE_TOLERANCE) {
                 return Ok(format!("Arrived at {} ({mode}).", vec3(Some(&pos))));
             }
             if stopped {
                 return Ok(format!(
                     "Stopped at {}, {} m short of {target_text}. The server ended the move early \
-                     (for example a solid object in the way, the world's edge, or another \
-                     command cancelled it).",
+                     (for example the target cannot be reached, so the walk went as near as it \
+                     could; a solid object put in the way, or one a flight met; the world's edge; \
+                     or another command cancelled it).",
                     vec3(Some(&pos)),
                     num(left)
                 ));
@@ -149,7 +163,11 @@ pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
         if remaining.is_zero() {
             let st = bridge.lock();
             let pos = st.session.as_ref().map(|s| s.my_position()).unwrap_or_default();
-            let left = format::distance(&pos, &target);
+            let left = if fly {
+                format::distance(&pos, &target)
+            } else {
+                format::distance_xz(&pos, &target)
+            };
             return Ok(format!(
                 "Not there yet after {} s: now at {}, {} m from {target_text}. The avatar is still \
                  on its way; call move_to again to keep waiting, or stop to cancel.",
@@ -172,6 +190,7 @@ pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
                 }
             }
             _ = tokio::time::sleep_until(deadline) => {}
+            _ = tokio::time::sleep_until(grace), if Instant::now() < grace => {}
         }
     }
 }

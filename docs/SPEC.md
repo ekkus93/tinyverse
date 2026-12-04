@@ -189,7 +189,8 @@ myworld/
 The environment in v1 is a flat ground plane of configurable size, a ground
 preset (its look: the default grid, `grass`, `sand`, `water` or `paving`), a sky
 preset and a time of day. Real terrain (hills, height) is later work: the
-ground stays a plane at y = 0, and the server keeps walking avatars on it.
+ground stays a plane at y = 0. Built objects make the other floors: a walking
+avatar stands on the solid object under it (section 5.2).
 World bounds are an axis-aligned box. Nothing may be placed or moved outside it.
 
 A new world can start from a template, a ready-made place: `empty` (the
@@ -204,8 +205,9 @@ edit it; after that they are ordinary objects. Templates are TOML files under
 `server/crates/tv-server/templates/`, compiled into the server and checked
 against the same rules as `ObjectCreate` (a unit test loads every one). The
 spawn point faces +Z, so each template puts its scene in front of it.
-Walkable surfaces (floors, paths, sand) are thin and within a few centimetres
-of y = 0, because neither the server nor `MoveTo` knows any other floor.
+Walkable surfaces (floors, paths, sand) are usually thin and within a few
+centimetres of y = 0; a raised one (a stage, an upper floor) needs steps or a
+ramp, rising at most 0.4 m at a time, for `MoveTo` to find its way up.
 
 ### 5.2 Avatars
 
@@ -217,12 +219,16 @@ of y = 0, because neither the server nor `MoveTo` knows any other floor.
   tolerance) and world bounds. On a violation it sends `AvatarCorrection`.
 - The server broadcasts changed avatar states at 20 Hz. Clients render other
   avatars about 100 ms in the past and interpolate.
-- Agents may use `MoveTo` instead. The server then moves the avatar in a
-  straight line at walk or fly speed. A solid object in the way (solid and
-  not water) ends the move where the avatar's body meets it: a column the
-  size of the client's character controller (0.3 m radius, 1.8 m tall)
-  that steps over anything up to 0.4 m high. There is no path finding, and
-  walking still ends on the ground plane (see section 12).
+- Agents may use `MoveTo` instead. The server then moves the avatar at walk,
+  run or fly speed. Its body is a column the size of the client's character
+  controller (0.3 m radius, 1.8 m tall), blocked by solid objects (solid and
+  not water). Walking and running find their own way: round solid objects
+  (A* on a 0.25 m grid, then straightened into a few legs), standing on the
+  solid object underfoot, stepping up anything up to 0.4 m (steps, ramps) and
+  coming down off edges; they end on the floor at the target, or as near as
+  the way allows if it cannot be reached. Flying goes in a straight line. A
+  solid object in the way that the plan did not know of (built after it, or
+  met by a flight) ends the move where the body meets it.
 - Avatars are ordinary, realistically proportioned people, not cartoon
   characters. Until milestone 4 a coloured capsule with a name tag stands in.
   Milestone 4 adds rigged human models with idle, walk, run and fly animation
@@ -421,10 +427,9 @@ make this safe:
   templates are done, on a flat ground, section 5.1).
 - Joining over the internet without port forwarding (approach undecided).
 - Mac and Windows clients, then mobile.
-- Server-side collision, the rest of it: `MoveTo` stops at solid objects
-  (section 5.2), but agents still walk only on the ground plane, find no way
-  around an obstacle, and the server does not check client reports against
-  walls.
+- Server-side collision, the rest of it: `MoveTo` finds its way and stands
+  on floors (section 5.2), but the server does not check client reports
+  against walls, and flying finds no way round.
 
 ## 13. Open questions
 

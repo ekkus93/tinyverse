@@ -3,8 +3,8 @@ say something in local chat. For demos and screenshots.
 
     python3 tools/gallery/visitors.py [--url ws://127.0.0.1:7901/ws] [--minutes 5]
 
-Each visitor is a `tv-cli connect` session fed /goto and /local lines. A MoveTo walks in a straight line and
-stops at the first solid object in its way, so the routes keep to the open floor: the aisles along the walls (x = +-8,
+Each visitor is a `tv-cli connect` session fed /goto and /local lines. A MoveTo finds its own way round
+the plinths and the Pietà, but the routes still keep to the open floor, so the visitors walk the aisles: the aisles along the walls (x = +-8,
 z = 8 to 9.5), the cross aisle in front of the Pietà (z = -2.5) and the front aisle (z = -7). Press Ctrl-C
 to send them all home.
 """
@@ -22,10 +22,9 @@ SPAWN = (0.0, 0.0)  # where a joining avatar appears: the world's spawn point
 WALK = 2.0  # m/s, the world's default walk speed
 
 # A route: a way in from the spawn point, then a loop. A step is (x, z) to walk through, or
-# (x, z, seconds, line) to stop there for a while, with a line to say on arrival or None. Each leg was checked
-# against the solid objects (plinths, sculptures, the Pietà, its plaque and bench, the plaques), as MoveTo's
-# sweep sees them, so a straight walk does not end early. Moving a sculpture or plaque needs the legs near it
-# checked again.
+# (x, z, seconds, line) to stop there for a while, with a line to say on arrival or None. The legs are
+# clear in a straight line (MoveTo would find a way round anything in them, but less directly), and the
+# waits assume straight walks.
 VISITORS = {
     "Ada": (
         [(-2.5, -2.5), (-2.5, -7.5), (-7.0, -8.5)],
