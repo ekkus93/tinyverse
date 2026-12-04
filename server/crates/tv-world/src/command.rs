@@ -33,17 +33,19 @@ pub enum Command {
     /// on a violation the avatar keeps its last accepted state and the actor
     /// receives [`crate::EventKind::AvatarCorrection`]. This is not an error.
     AvatarState(AvatarTransform),
-    /// Move the avatar in a straight line to `target`, advanced by
-    /// [`crate::World::tick`]. `Fly` moves in three dimensions. `Walk` and
-    /// `Run` ignore `target.y` and find their own way round solid objects
-    /// (solid and not water), planned when the command is applied. They move
+    /// Move the avatar to `target`, advanced by [`crate::World::tick`], on a
+    /// way planned round solid objects (solid and not water) when the command
+    /// is applied. `Fly` moves in three dimensions: straight if clear, else up
+    /// over what is in the way and down, else round it. `Walk` and
+    /// `Run` ignore `target.y`. They move
     /// horizontally at the mode's speed, standing on the solid object under
     /// them or else on ground level (the plane y = 0 clamped into the world
     /// bounds): up at once by at most a step (0.4 m), down at up to 10 m/s.
     /// They arrive on the floor at the target, or as near as the way allows.
-    /// The bounds check uses ground level for y. A solid object in the way
-    /// that the plan did not know of, or that a flight meets, ends the move
-    /// where the avatar meets it, at rest.
+    /// The bounds check uses ground level for y. Either kind arrives at the
+    /// target, or as near as the way allows. A solid object in the way that
+    /// the plan did not know of ends the move where the avatar meets it, at
+    /// rest.
     MoveTo {
         target: Vec3,
         mode: MoveMode,

@@ -75,22 +75,22 @@ pub(super) fn walk_line(
 type Cell = (i32, i32);
 
 #[derive(PartialEq)]
-struct Open {
+struct Open<C> {
     /// Estimated length of the whole way through this cell.
     f: f32,
-    cell: Cell,
+    cell: C,
 }
 
-impl Eq for Open {}
+impl<C: PartialEq> Eq for Open<C> {}
 
-impl Ord for Open {
+impl<C: Ord> Ord for Open<C> {
     // A min-heap on `f`; ties go to the lower cell, so the search does not depend on the heap's order.
     fn cmp(&self, other: &Self) -> Ordering {
         other.f.total_cmp(&self.f).then_with(|| other.cell.cmp(&self.cell))
     }
 }
 
-impl PartialOrd for Open {
+impl<C: Ord> PartialOrd for Open<C> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -224,20 +224,14 @@ pub(super) fn plan(
     {
         points.push(end);
     }
-    smooth(objects, grid, from, &points, &exempt, area.ground)
+    smooth(from, &points, |a, p| walk_line(objects, grid, a, xz(p), &exempt, area.ground))
 }
 
-/// Joins the points of a grid path into as few straight legs as walk clear:
-/// from each leg's start, the next leg goes to the furthest point it can
-/// reach in a straight line.
-fn smooth(
-    objects: &BTreeMap<EntityId, Object>,
-    grid: &Grid,
-    from: Vec3,
-    points: &[Vec3],
-    exempt: &[EntityId],
-    ground: f32,
-) -> Vec<Vec3> {
+/// Joins the points of a grid path into as few straight legs as `line`
+/// finds clear (it returns where a leg from its first point towards its
+/// second ends, or `None` if blocked): from each leg's start, the next leg
+/// goes to the furthest point it can reach in a straight line.
+fn smooth(from: Vec3, points: &[Vec3], line: impl Fn(Vec3, Vec3) -> Option<Vec3>) -> Vec<Vec3> {
     let mut legs = Vec::new();
     let mut start = from;
     let mut i = 0;
@@ -246,8 +240,8 @@ fn smooth(
         let mut end = points[i];
         let mut next = i + 1;
         for (k, p) in points.iter().enumerate().skip(i) {
-            match walk_line(objects, grid, start, xz(*p), exempt, ground) {
-                Some(feet) => (end, next) = (feet, k + 1),
+            match line(start, *p) {
+                Some(reached) => (end, next) = (reached, k + 1),
                 None if k > i => break,
                 None => {}
             }
@@ -257,6 +251,180 @@ fn smooth(
         i = next;
     }
     legs
+}
+
+/// Flies a straight line from `from` to `to`. Returns `to`, or `None` if
+/// the body would touch a solid object other than those in `exempt` on the
+/// way. Stricter than a walk's check: a flight stands on nothing, so nothing
+/// is let through for being underfoot.
+pub(super) fn fly_line(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    from: Vec3,
+    to: Vec3,
+    exempt: &[EntityId],
+) -> Option<Vec3> {
+    let steps = ((to - from).length() / LINE_STEP_M).ceil().max(1.0) as u32;
+    (1..=steps)
+        .all(|i| collision::clear(objects, grid, from.lerp(to, i as f32 / steps as f32), exempt))
+        .then_some(to)
+}
+
+/// A flight's search cell, as whole cells from the start.
+type Cell3 = (i32, i32, i32);
+
+/// The most cells one flight search looks at. Fewer than a walk's: in three
+/// dimensions each cell has more neighbours, and a flight usually goes over
+/// what is in its way before it needs a search at all.
+const MAX_EXPANDED_FLIGHT: usize = 6_000;
+
+/// Height above the tallest thing in the way at which a flight crosses over
+/// it, metres above the feet's clearance.
+const OVER_CLEARANCE_M: f32 = 0.5;
+
+/// Plans a flight from the feet at `from` to `target`. Returns the legs' end
+/// points, in order: the last is the target, or the reachable point nearest
+/// to it. Empty if the avatar can go nowhere nearer. Straight if the way is
+/// clear; else up over what is in the way, across and down, if that is clear
+/// and within the world's height; else a search of the space round it.
+pub(super) fn plan_flight(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    from: Vec3,
+    target: Vec3,
+    area: &Area,
+) -> Vec<Vec3> {
+    let exempt = collision::overlapping(objects, grid, from);
+    let line = |a: Vec3, b: Vec3| fly_line(objects, grid, a, b, &exempt);
+    if line(from, target).is_some() {
+        return vec![target];
+    }
+
+    // Over the top: high enough that the body clears everything near the straight line.
+    let r = Vec3::new(collision::AVATAR_RADIUS, 0.0, collision::AVATAR_RADIUS);
+    let (low, high) = (from.min(target) - r, from.max(target) + r);
+    let tallest = collision::tops_between(objects, grid, low, high);
+    if let Some(top) = tallest {
+        let cruise = (top + OVER_CLEARANCE_M).max(from.y).max(target.y);
+        if cruise + collision::AVATAR_HEIGHT <= area.max.y {
+            let up = Vec3::new(from.x, cruise, from.z);
+            let across = Vec3::new(target.x, cruise, target.z);
+            let legs: Vec<Vec3> =
+                [up, across, target].into_iter().filter(|p| p.distance(from) > 1e-4).collect();
+            let mut at = from;
+            if legs.iter().all(|&p| {
+                let ok = line(at, p).is_some();
+                at = p;
+                ok
+            }) {
+                let mut legs = legs;
+                legs.dedup_by(|a, b| a.distance(*b) < 1e-4);
+                return legs;
+            }
+        }
+    }
+
+    // A search in three dimensions.
+    let at = |c: Cell3| from + Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32) * CELL_M;
+    let low = (from.min(target) - Vec3::splat(MARGIN_M)).max(area.min);
+    let high = (from.max(target) + Vec3::splat(MARGIN_M))
+        .min(area.max - Vec3::Y * collision::AVATAR_HEIGHT);
+    let low = Vec3::new(low.x, low.y.max(area.ground), low.z);
+    let inside = |p: Vec3| p.cmpge(low).all() && p.cmple(high).all();
+    let estimate = |c: Cell3| (at(c) - target).length();
+    let rank = |c: Cell3| estimate(c) * GREED;
+
+    let start = (0, 0, 0);
+    // Whether the body fits in a cell (or, at doubled coordinates, half way between two), remembered:
+    // a flight's check depends on the place alone, and each cell is reached from up to ten others.
+    let mut fits_here: HashMap<Cell3, bool> = HashMap::new();
+    let mut fits_at = |doubled: Cell3| {
+        *fits_here.entry(doubled).or_insert_with(|| {
+            let p = from
+                + Vec3::new(doubled.0 as f32, doubled.1 as f32, doubled.2 as f32) * (CELL_M / 2.0);
+            collision::clear(objects, grid, p, &exempt)
+        })
+    };
+    let mut cost: HashMap<Cell3, f32> = HashMap::from([(start, 0.0)]);
+    let mut came: HashMap<Cell3, Cell3> = HashMap::new();
+    let mut closed: HashSet<Cell3> = HashSet::new();
+    let mut open = BinaryHeap::from([Open { f: rank(start), cell: start }]);
+    let (mut best, mut best_left) = (start, estimate(start));
+    let mut reached = false;
+    // Across in the eight horizontal directions, and straight up or down.
+    let moves: Vec<Cell3> = (-1..=1)
+        .flat_map(|x| (-1..=1).map(move |z| (x, 0, z)))
+        .filter(|&(x, _, z)| x != 0 || z != 0)
+        .chain([(0, 1, 0), (0, -1, 0)])
+        .collect();
+
+    while let Some(Open { cell, .. }) = open.pop() {
+        if !closed.insert(cell) {
+            continue;
+        }
+        let left = estimate(cell);
+        if left < best_left {
+            (best, best_left) = (cell, left);
+        }
+        if left <= CELL_M * 0.75 {
+            (best, reached) = (cell, true);
+            break;
+        }
+        if closed.len() >= MAX_EXPANDED_FLIGHT {
+            break;
+        }
+        let g = cost[&cell];
+        for &(dx, dy, dz) in &moves {
+            let next = (cell.0 + dx, cell.1 + dy, cell.2 + dz);
+            if closed.contains(&next) || !inside(at(next)) {
+                continue;
+            }
+            if !fits_at((next.0 * 2, next.1 * 2, next.2 * 2)) {
+                continue;
+            }
+            let diagonal = dx != 0 && dz != 0;
+            if diagonal && !fits_at((cell.0 * 2 + dx, cell.1 * 2 + dy, cell.2 * 2 + dz)) {
+                continue;
+            }
+            let step = if diagonal { CELL_M * std::f32::consts::SQRT_2 } else { CELL_M };
+            let g_next = g + step;
+            if cost.get(&next).is_none_or(|&old| g_next < old) {
+                cost.insert(next, g_next);
+                came.insert(next, cell);
+                open.push(Open { f: g_next + rank(next), cell: next });
+            }
+        }
+    }
+
+    if best == start {
+        return Vec::new();
+    }
+    let mut cells = vec![best];
+    while let Some(&prev) = came.get(cells.last().expect("not empty")) {
+        if prev == start {
+            break;
+        }
+        cells.push(prev);
+    }
+    cells.reverse();
+    // Only where the grid path turns can a leg need to end.
+    let mut points: Vec<Vec3> = cells
+        .iter()
+        .enumerate()
+        .filter(|&(i, &c)| {
+            let (Some(&a), Some(&b)) =
+                (i.checked_sub(1).and_then(|j| cells.get(j)), cells.get(i + 1))
+            else {
+                return true;
+            };
+            (c.0 - a.0, c.1 - a.1, c.2 - a.2) != (b.0 - c.0, b.1 - c.1, b.2 - c.2)
+        })
+        .map(|(_, &c)| at(c))
+        .collect();
+    if reached && let Some(end) = line(*points.last().expect("not empty"), target) {
+        points.push(end);
+    }
+    smooth(from, &points, line)
 }
 
 #[cfg(test)]
@@ -400,5 +568,77 @@ mod tests {
             walk_line(&objects, &grid, Vec3::new(0.0, 0.0, 12.5), Vec2::new(0.0, 8.1), &[], 0.0)
                 .expect("up the ramp");
         assert!(top.y > 0.9, "near the top: {top}");
+    }
+
+    // ------------------------------------------------------------ flights
+
+    fn flight_clear(
+        objects: &BTreeMap<EntityId, Object>,
+        grid: &Grid,
+        from: Vec3,
+        legs: &[Vec3],
+    ) -> bool {
+        let mut at = from;
+        legs.iter().all(|&p| {
+            let ok = fly_line(objects, grid, at, p, &[]).is_some();
+            at = p;
+            ok
+        })
+    }
+
+    #[test]
+    fn a_clear_flight_is_one_straight_leg() {
+        let (objects, grid) = setup(vec![]);
+        let target = Vec3::new(5.0, 8.0, 3.0);
+        assert_eq!(plan_flight(&objects, &grid, Vec3::ZERO, target, &area()), vec![target]);
+    }
+
+    #[test]
+    fn a_flight_goes_up_over_a_wall_and_down() {
+        // A wall 3 m high and 20 m wide across x = 3.
+        let wall = object(1, Vec3::new(3.0, 1.5, 0.0), Vec3::new(0.2, 3.0, 20.0));
+        let (objects, grid) = setup(vec![wall]);
+        let (from, target) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(6.0, 1.0, 0.0));
+        let legs = plan_flight(&objects, &grid, from, target, &area());
+        assert_eq!(legs.len(), 3, "up, across, down: {legs:?}");
+        assert!(legs[0].y > 3.0, "above the wall: {legs:?}");
+        assert_eq!(*legs.last().unwrap(), target);
+        assert!(flight_clear(&objects, &grid, from, &legs));
+    }
+
+    #[test]
+    fn a_wall_too_tall_to_fly_over_is_flown_round() {
+        // The world is 20 m high; the wall 30 m, and 6 m wide.
+        let wall = object(1, Vec3::new(3.0, 15.0, 0.0), Vec3::new(0.2, 30.0, 6.0));
+        let (objects, grid) = setup(vec![wall]);
+        let low = Area { max: Vec3::new(100.0, 20.0, 100.0), ..area() };
+        let (from, target) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(6.0, 1.0, 0.0));
+        let legs = plan_flight(&objects, &grid, from, target, &low);
+        assert_eq!(*legs.last().unwrap(), target, "{legs:?}");
+        assert!(legs.iter().any(|p| p.z.abs() > 3.0), "round an end: {legs:?}");
+        assert!(flight_clear(&objects, &grid, from, &legs));
+    }
+
+    #[test]
+    fn a_flight_into_a_closed_room_goes_as_near_as_it_can() {
+        // A closed box room, 4 m in x by 6 m in z and 3 m high, with a roof; the target inside it.
+        let walls = vec![
+            object(1, Vec3::new(6.0, 1.5, 0.0), Vec3::new(0.2, 3.0, 6.2)),
+            object(2, Vec3::new(10.0, 1.5, 0.0), Vec3::new(0.2, 3.0, 6.2)),
+            object(3, Vec3::new(8.0, 1.5, -3.0), Vec3::new(4.2, 3.0, 0.2)),
+            object(4, Vec3::new(8.0, 1.5, 3.0), Vec3::new(4.2, 3.0, 0.2)),
+            object(5, Vec3::new(8.0, 3.1, 0.0), Vec3::new(4.2, 0.2, 6.2)),
+        ];
+        let (objects, grid) = setup(walls);
+        let (from, target) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(8.0, 1.0, 0.0));
+        let started = std::time::Instant::now();
+        let legs = plan_flight(&objects, &grid, from, target, &area());
+        let took = started.elapsed();
+        let end = *legs.last().expect("somewhere nearer");
+        assert!(end.distance(target) < 3.5, "near the room: {end}");
+        assert!(flight_clear(&objects, &grid, from, &legs));
+        // The search gives up after a bounded number of cells; generous for an unoptimised build.
+        assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+        println!("closed-room flight plan took {took:?}");
     }
 }

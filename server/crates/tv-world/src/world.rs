@@ -71,9 +71,8 @@ struct MoveTarget {
     /// with ground level as y (they end on the floor there).
     target: glam::Vec3,
     mode: MoveMode,
-    /// Walking and running: the end points of the planned legs, in order
-    /// (`pathfind`), the last where the walk ends; empty if it can go nowhere.
-    /// Flying goes straight to `target` and has none.
+    /// The end points of the planned legs, in order (`pathfind`), the last
+    /// where the move ends; empty if it can go nowhere.
     legs: VecDeque<glam::Vec3>,
 }
 

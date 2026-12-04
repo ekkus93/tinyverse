@@ -382,6 +382,44 @@ pub(super) fn fits(
         .all(|o| !overlaps(o, feet) || standing_on(bounds(o).1.y) || overlaps(o, previous))
 }
 
+/// Whether the avatar's body, with its feet at `feet`, overlaps no solid
+/// object other than those in `exempt`. Nothing is let through for being
+/// underfoot or already touched: the check for flights, which stand on
+/// nothing.
+pub(super) fn clear(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    feet: Vec3,
+    exempt: &[EntityId],
+) -> bool {
+    let r = Vec3::splat(AVATAR_RADIUS);
+    grid.near(feet + Vec3::Y * BODY[0] - r, feet + Vec3::Y * BODY[BODY.len() - 1] + r)
+        .iter()
+        .filter(|id| !exempt.contains(id))
+        .filter_map(|id| objects.get(id))
+        .all(|o| !overlaps(o, feet))
+}
+
+/// The avatar's height, metres: the top of its body above its feet.
+pub(super) const AVATAR_HEIGHT: f32 = BODY[BODY.len() - 1] + AVATAR_RADIUS;
+
+/// The highest top of the solid objects whose bounds reach into the box from
+/// `low` to `high` in x and z (at any height), or `None` if there are none.
+pub(super) fn tops_between(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    low: Vec3,
+    high: Vec3,
+) -> Option<f32> {
+    grid.near(low, high)
+        .iter()
+        .filter_map(|id| objects.get(id))
+        .map(bounds)
+        .filter(|(min, max)| min.x <= high.x && max.x >= low.x && min.z <= high.z && max.z >= low.z)
+        .map(|(_, max)| max.y)
+        .reduce(f32::max)
+}
+
 #[cfg(test)]
 mod tests {
     use glam::Quat;

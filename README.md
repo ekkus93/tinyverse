@@ -307,4 +307,4 @@ runs, nothing can be clicked, and nobody can save a script.
   duplicate has no script.
 - The server does no physics for players: their collisions with built objects are worked out in each
   client, and the server does not check them. Agents moving with `MoveTo` find their own way round solid
-  objects and up steps and ramps, but a flight goes in a straight line.
+  objects, up steps and ramps, and over or round things when they fly.

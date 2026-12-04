@@ -226,9 +226,11 @@ ramp, rising at most 0.4 m at a time, for `MoveTo` to find its way up.
   (A* on a 0.25 m grid, then straightened into a few legs), standing on the
   solid object underfoot, stepping up anything up to 0.4 m (steps, ramps) and
   coming down off edges; they end on the floor at the target, or as near as
-  the way allows if it cannot be reached. Flying goes in a straight line. A
-  solid object in the way that the plan did not know of (built after it, or
-  met by a flight) ends the move where the body meets it.
+  the way allows if it cannot be reached. Flying is planned too: straight if
+  clear, else up over what is in the way, across and down, else round it (A*
+  in three dimensions); it ends at the target, or as near as the way allows.
+  A solid object in the way that the plan did not know of (built after it)
+  ends the move where the body meets it.
 - Avatars are ordinary, realistically proportioned people, not cartoon
   characters. Until milestone 4 a coloured capsule with a name tag stands in.
   Milestone 4 adds rigged human models with idle, walk, run and fly animation
@@ -429,7 +431,7 @@ make this safe:
 - Mac and Windows clients, then mobile.
 - Server-side collision, the rest of it: `MoveTo` finds its way and stands
   on floors (section 5.2), but the server does not check client reports
-  against walls, and flying finds no way round.
+  against walls.
 
 ## 13. Open questions
 
