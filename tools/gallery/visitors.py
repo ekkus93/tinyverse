@@ -18,7 +18,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TV = os.environ.get("TV", os.path.join(HERE, "..", "..", "server", "target", "debug", "tv-cli"))
-SPAWN = (0.0, 0.0)  # where a joining avatar appears: the world's spawn point
+SPAWN = (0.0, -8.0)  # where a joining avatar appears: the spawn point new-world.sh sets
 WALK = 2.0  # m/s, the world's default walk speed
 
 # A route: a way in from the spawn point, then a loop. A step is (x, z) to walk through, or
@@ -27,7 +27,7 @@ WALK = 2.0  # m/s, the world's default walk speed
 # waits assume straight walks.
 VISITORS = {
     "Ada": (
-        [(-2.5, -2.5), (-2.5, -7.5), (-7.0, -8.5)],
+        [(-7.0, -8.5)],
         [
             (-9.4, -8.0, 6, "Van Gogh painted this from memory, in the asylum."),
             (-9.4, 0.0, 5, None),
@@ -38,7 +38,7 @@ VISITORS = {
         ],
     ),
     "Ben": (
-        [(0.0, -2.5), (3.0, -2.5), (3.0, -7.5), (7.0, -8.5)],
+        [(7.0, -8.5)],
         [
             (9.4, -8.0, 6, None),
             (9.4, 0.0, 6, "The gold is real gold leaf."),
@@ -49,7 +49,7 @@ VISITORS = {
         ],
     ),
     "Chloe": (
-        [(-2.5, -2.5), (-2.5, -7.0)],
+        [(-2.5, -7.0)],
         [
             (-5.0, -7.0, 6, "Look how relaxed she sits."),
             (-2.5, -7.0),
@@ -62,7 +62,7 @@ VISITORS = {
         ],
     ),
     "Dev": (
-        [(0.0, -2.5), (2.8, -2.5), (2.8, -7.0), (2.8, 3.0)],
+        [(2.8, -7.0), (2.8, 3.0)],
         [
             (5.0, 3.0, 6, None),
             (-5.0, 3.0, 6, "Three thousand years old, this bronze."),

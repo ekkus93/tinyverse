@@ -5,10 +5,14 @@ museum pieces on plinths, and a Pietà in the middle.
 
 ## Build it
 
-Start a server on an empty world, then run the script once with the owner's token:
+Create an empty world, start a server on it, then run the script once with the owner's token:
 
+    tools/gallery/new-world.sh tmp/gallery/world
     server/target/debug/tinyverse-server run tmp/gallery/world --port 7901
     tools/gallery/build.sh ws://127.0.0.1:7901/ws tmp/gallery/world/owner.token
+
+`new-world.sh` sets the world's spawn point to the front aisle, (0, 0, -8), facing the Pietà: the default,
+the origin, is where the Pietà stands.
 
 It uploads every file in `images/` and `meshes/` as an asset named after the file, creates the objects, and
 mounts a museum plaque beside every work (`place-plaques.sh`). Running it twice builds everything twice.
