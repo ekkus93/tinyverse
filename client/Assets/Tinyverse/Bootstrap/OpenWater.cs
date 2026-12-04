@@ -61,12 +61,48 @@ namespace Tinyverse.Bootstrap
         /// waded, not swum.
         /// </summary>
         public static System.Func<Vector3, float?> SurfaceFor(ObjectRegistry objects, GameObject landGround) =>
-            objects == null ? (System.Func<Vector3, float?>)null : p => SurfaceAt(p, objects, landGround);
+            SurfaceFor(objects, Ground(landGround));
+
+        /// <summary>As above, with the land ground given as a test of colliders (the flat plane, or terrain chunks).</summary>
+        public static System.Func<Vector3, float?> SurfaceFor(ObjectRegistry objects, System.Func<Collider, bool> isLandGround) =>
+            objects == null ? (System.Func<Vector3, float?>)null : p => SurfaceAt(p, objects, isLandGround);
+
+        /// <summary>
+        /// The water tests of a world with terrain (SPEC 23.2): water objects, as on flat ground, with the terrain as
+        /// land; and where the ground preset is the sea (<paramref name="sea"/>), the sea's surface at y = 0 over
+        /// terrain deep enough under it (<see cref="SeaAt"/>).
+        /// </summary>
+        public static System.Func<Vector3, float?> SurfaceOverTerrain(ObjectRegistry objects, TerrainMap terrain, bool sea,
+            System.Func<Collider, bool> isLandGround)
+        {
+            if (objects == null || terrain == null) return null;
+            return p => SurfaceAt(p, objects, isLandGround) ?? (sea ? SeaAt(p, terrain, objects) : null);
+        }
+
+        /// <summary>
+        /// The sea over terrain: its surface (y = 0) where the feet are at it or under it, above the sea bed, the
+        /// terrain there lies more than <see cref="LandDepth"/> under the surface, and no solid object stands under
+        /// the feet that shallow (a jetty). Else null: on land, wading in the shallows, or in the air.
+        /// </summary>
+        public static float? SeaAt(Vector3 feet, TerrainMap terrain, ObjectRegistry objects)
+        {
+            if (terrain == null || feet.y > SurfaceBand) return null;
+            float bed = terrain.HeightAt(feet.x, feet.z);
+            if (bed > -LandDepth || feet.y < bed - BottomSlack) return null;
+            return IsLand(feet, 0f, objects, null) ? (float?)null : 0f;
+        }
+
+        static System.Func<Collider, bool> Ground(GameObject landGround) =>
+            landGround == null ? (System.Func<Collider, bool>)null : c => c.gameObject == landGround;
 
         /// <summary>
         /// The surface of the highest water object the feet are in or just above, or null: in none, or on land in it.
         /// </summary>
-        public static float? SurfaceAt(Vector3 feet, ObjectRegistry objects, GameObject landGround = null)
+        public static float? SurfaceAt(Vector3 feet, ObjectRegistry objects, GameObject landGround = null) =>
+            SurfaceAt(feet, objects, Ground(landGround));
+
+        /// <summary>As above, with the land ground given as a test of colliders.</summary>
+        public static float? SurfaceAt(Vector3 feet, ObjectRegistry objects, System.Func<Collider, bool> isLandGround)
         {
             if (objects == null || objects.WaterCount == 0) return null;
             objects.GetWaterColliders(waterColliders);
@@ -90,11 +126,11 @@ namespace Tinyverse.Bootstrap
                 best = surface;
             }
             if (float.IsNegativeInfinity(best)) return null;
-            return IsLand(feet, best, objects, landGround) ? (float?)null : best;
+            return IsLand(feet, best, objects, isLandGround) ? (float?)null : best;
         }
 
         /// <summary>Whether a solid surface lies under the feet at most <see cref="LandDepth"/> below the water surface.</summary>
-        static bool IsLand(Vector3 feet, float surface, ObjectRegistry objects, GameObject landGround)
+        static bool IsLand(Vector3 feet, float surface, ObjectRegistry objects, System.Func<Collider, bool> isLandGround)
         {
             float from = Mathf.Max(feet.y, surface) + 0.3f;
             float to = surface - LandDepth;
@@ -105,8 +141,8 @@ namespace Tinyverse.Bootstrap
                 if (c == null || hits[i].distance <= 0f) continue;
                 // Solid prims are land (water ones are triggers, so the ray passes through them); so is the ground,
                 // where it is not the sea. Avatars are not.
-                if (objects.TryGetId(c, out _)) return true;
-                if (landGround != null && c.gameObject == landGround) return true;
+                if (objects != null && objects.TryGetId(c, out _)) return true;
+                if (isLandGround != null && isLandGround(c)) return true;
             }
             return false;
         }

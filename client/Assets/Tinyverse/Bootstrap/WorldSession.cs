@@ -200,13 +200,10 @@ namespace Tinyverse.Bootstrap
 
             var environment = ProtoConvert.ToEnvironment(w.World);
             Environment.Apply(environment);
-            // Avatars swim in a sea of a ground (every avatar, from its position: bots report "walk").
-            waterTest = OpenWater.For(environment.Ground, Objects);
-            AvatarWater.Test = waterTest;
-            // And in water objects (SPEC 18), at their surface; the ground is land there unless it is the sea.
-            waterSurface = OpenWater.SurfaceFor(Objects, waterTest == null ? Environment.Ground : null);
-            AvatarWater.Surface = waterSurface;
+            Environment.SetTerrain(null);
+            SetUpWater();
             SetUpLocalAvatar(w);
+            TerrainWelcomed(w);
             if (w.Avatar != null) people[w.Avatar.Id] = w.Avatar;
 
             ScriptsWelcomed(w);
@@ -265,6 +262,76 @@ namespace Tinyverse.Bootstrap
                 if (ui != null) Orbit.IsPointerOverUI = () => ui.IsPointerOverUI;
             }
         }
+
+        /// <summary>
+        /// Where avatars swim (every avatar, from its position: bots report "walk"). On flat ground: in the sea of a
+        /// "water" ground, and in water objects (SPEC 18) at their surface, where the ground is land unless it is the
+        /// sea. Over terrain (SPEC 23.2): water objects with the terrain as land, and the sea's surface at y = 0 where
+        /// the terrain lies deep enough under it.
+        /// </summary>
+        void SetUpWater()
+        {
+            var terrain = Environment.Terrain;
+            bool sea = Environment.Current.Ground == OpenWater.WaterGround;
+            if (terrain == null)
+            {
+                waterTest = OpenWater.For(Environment.Current.Ground, Objects);
+                waterSurface = OpenWater.SurfaceFor(Objects, waterTest == null ? Environment.Ground : null);
+            }
+            else
+            {
+                waterTest = null;
+                waterSurface = OpenWater.SurfaceOverTerrain(Objects, terrain, sea, Environment.IsGround);
+            }
+            AvatarWater.Test = waterTest;
+            AvatarWater.Surface = waterSurface;
+        }
+
+        /// <summary>
+        /// Fetches the world's terrain (SPEC 23), if it has one, and holds the local avatar where the server put it
+        /// until the terrain is built, so it does not fall through ground that is not there yet. Without terrain, or if
+        /// it cannot be had, the ground stays flat.
+        /// </summary>
+        void TerrainWelcomed(P.Welcome w)
+        {
+            string name = w.World?.Terrain ?? "";
+            int welcome = WelcomeCount;
+            TerrainPending = name.Length > 0;
+            if (LocalAvatar != null) LocalAvatar.WaitingForGround = TerrainPending;
+            if (!TerrainPending) return;
+            float size = Environment.Current.GroundSize;
+            void Done(TerrainMap map)
+            {
+                if (welcome != WelcomeCount) return; // a later Welcome started over
+                if (map != null) Environment.SetTerrain(map);
+                SetUpWater();
+                TerrainPending = false;
+                if (LocalAvatar != null) LocalAvatar.WaitingForGround = false;
+            }
+            Request(new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } },
+                reply =>
+                {
+                    byte[] data = reply.AssetData?.Data.ToByteArray();
+                    if (TerrainMap.TryDecode(data, size, out var map, out string error))
+                    {
+                        Debug.Log($"[Session] terrain {name}: {map.Samples} by {map.Samples} over {map.Size} m");
+                        Done(map);
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[Session] terrain {name} could not be read ({error}); the ground stays flat");
+                        Done(null);
+                    }
+                },
+                e =>
+                {
+                    Debug.LogWarning($"[Session] terrain {name} not fetched: {e}; the ground stays flat");
+                    Done(null);
+                });
+        }
+
+        /// <summary>The world's terrain is on its way: the local avatar waits for it.</summary>
+        public bool TerrainPending { get; private set; }
 
         /// <summary>Puts an object into the registry, asking for its image if it names one not yet loaded (SPEC 21).</summary>
         void UpsertObject(PrimData d)

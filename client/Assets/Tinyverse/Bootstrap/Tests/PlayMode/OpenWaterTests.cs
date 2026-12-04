@@ -39,6 +39,32 @@ namespace Tinyverse.Bootstrap.Tests
         };
 
         [UnityTest]
+        public IEnumerator TheSeaOverTerrainIsWhereTheBedIsDeepEnough()
+        {
+            // A shore rising along +x: 4 m under the sea at x = -32, 4 m above it at x = 32 (0.125 m per metre).
+            var h = new float[65 * 65];
+            for (int k = 0; k < h.Length; k++) h[k] = -4f + (k % 65) * 0.125f;
+            var terrain = new TerrainMap(65, 64f, h);
+            // A jetty over deep water at x = -20.
+            objects.Upsert(Disc(1, new Vector3(-20f, -0.05f, 0f), new Vector3(3f, 0.1f, 3f), true));
+            yield return new WaitForFixedUpdate();
+            Physics.SyncTransforms();
+
+            Assert.That(OpenWater.SeaAt(new Vector3(-10f, 0f, 0f), terrain, objects), Is.EqualTo(0f), "deep water: swim at the surface");
+            Assert.That(OpenWater.SeaAt(new Vector3(-25f, -1.5f, 0f), terrain, objects), Is.EqualTo(0f), "under the surface, above the bed (-3.1 m): float up");
+            Assert.That(OpenWater.SeaAt(new Vector3(-25f, -3.5f, 0f), terrain, objects), Is.Null, "under the bed");
+            Assert.That(OpenWater.SeaAt(new Vector3(-1f, 0f, 0f), terrain, objects), Is.Null, "the bed 0.125 m down: wading");
+            Assert.That(OpenWater.SeaAt(new Vector3(5f, 0.6f, 0f), terrain, objects), Is.Null, "on the beach");
+            Assert.That(OpenWater.SeaAt(new Vector3(-10f, 1f, 0f), terrain, objects), Is.Null, "in the air");
+            Assert.That(OpenWater.SeaAt(new Vector3(-20f, 0f, 0f), terrain, objects), Is.Null, "on the jetty");
+
+            var surface = OpenWater.SurfaceOverTerrain(objects, terrain, true, _ => false);
+            Assert.That(surface(new Vector3(-10f, 0f, 0f)), Is.EqualTo(0f));
+            var dry = OpenWater.SurfaceOverTerrain(objects, terrain, false, _ => false);
+            Assert.That(dry(new Vector3(-10f, -2f, 0f)), Is.Null, "no sea on a land ground: low terrain is dry");
+        }
+
+        [UnityTest]
         public IEnumerator SolidObjectsAreLandAndPaintedWaterIsWater()
         {
             // A solid sand disc around x = 10 and a non-solid disc of shallows around x = -10, a few centimetres thick.
@@ -123,7 +149,7 @@ namespace Tinyverse.Bootstrap.Tests
 
             // Too shallow to swim: the ground is land there. Where the ground is the sea it is not.
             Assert.That(At(0f, 0f, 20f), Is.Null, "a puddle is waded");
-            Assert.That(OpenWater.SurfaceAt(new Vector3(0f, 0f, 20f), objects, null), Is.EqualTo(0.1f).Within(1e-3f), "over the sea");
+            Assert.That(OpenWater.SurfaceAt(new Vector3(0f, 0f, 20f), objects, (GameObject)null), Is.EqualTo(0.1f).Within(1e-3f), "over the sea");
             Assert.That(At(0f, 1f, -20f), Is.Null, "a plain box is not water");
 
             // Clearing the flag makes it solid again; deleting it forgets it.

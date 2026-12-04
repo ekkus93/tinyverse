@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -13,7 +14,8 @@ namespace Tinyverse.World
         public string Sky;
         /// <summary>
         /// Ground preset name: "grid" (default), "grass", "sand", "water" or "paving". Unknown or empty names
-        /// mean "grid". Only the look changes; the ground is always a flat plane at y = 0.
+        /// mean "grid". Only the look changes; the ground's shape is the terrain (<see cref="WorldEnvironment.SetTerrain"/>),
+        /// or a flat plane at y = 0 without one.
         /// </summary>
         public string Ground;
         /// <summary>Hour of the day, 0..24 (wrapped).</summary>
@@ -53,6 +55,9 @@ namespace Tinyverse.World
         Material groundFallback;
         string appliedGround;
         Material skyMaterial;
+        GameObject terrainRoot;
+        readonly List<Mesh> terrainMeshes = new List<Mesh>();
+        TerrainMap terrain;
         Saved saved;
         bool hasSaved;
 
@@ -76,7 +81,13 @@ namespace Tinyverse.World
 
         /// <summary>Root of everything this environment created, or null before Apply / after Clear.</summary>
         public GameObject Root => root;
+        /// <summary>The flat ground plane at y = 0. With terrain it is not walked on: it is the sea's surface (the
+        /// "water" ground), or hidden.</summary>
         public GameObject Ground => ground;
+        /// <summary>The terrain's chunks, or null without terrain.</summary>
+        public GameObject TerrainRoot => terrainRoot;
+        /// <summary>The terrain (SPEC 23), or null for the flat ground.</summary>
+        public TerrainMap Terrain => terrain;
         public Light Sun => sun;
         public GameObject BoundsMarkers => bounds;
 
@@ -95,12 +106,15 @@ namespace Tinyverse.World
             if (root == null) Build();
 
             ApplyGround(settings.GroundSize, settings.Ground);
+            ApplyTerrainLook();
             ApplyBounds(settings);
             ApplyLighting(settings);
         }
 
         public void Clear()
         {
+            DestroyTerrain();
+            terrain = null;
             ObjectRegistry.DestroyObject(root);
             ObjectRegistry.DestroyObject(groundFallback);
             ObjectRegistry.DestroyObject(skyMaterial);
@@ -114,6 +128,65 @@ namespace Tinyverse.World
                 saved.Restore();
                 hasSaved = false;
             }
+        }
+
+        /// <summary>
+        /// Gives the ground the shape of <paramref name="map"/> (SPEC 23), or the flat plane at y = 0 again for null.
+        /// The terrain is drawn in the ground preset's look (the "water" ground's terrain in sand: the sea bed and
+        /// shores) and walked on; the flat plane then stays only as the sea's surface, without a collider.
+        /// Call after <see cref="Apply"/>.
+        /// </summary>
+        public void SetTerrain(TerrainMap map)
+        {
+            DestroyTerrain();
+            terrain = map;
+            if (root == null) return;
+            if (map != null)
+            {
+                terrainRoot = new GameObject("Terrain");
+                terrainRoot.transform.SetParent(root.transform, false);
+                foreach (var mesh in TerrainMesh.Build(map))
+                {
+                    terrainMeshes.Add(mesh);
+                    var chunk = new GameObject(mesh.name);
+                    chunk.transform.SetParent(terrainRoot.transform, false);
+                    chunk.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var renderer = chunk.AddComponent<MeshRenderer>();
+                    renderer.shadowCastingMode = ShadowCastingMode.On;
+                    renderer.receiveShadows = true;
+                    renderer.lightProbeUsage = LightProbeUsage.Off;
+                    chunk.AddComponent<MeshCollider>().sharedMesh = mesh;
+                }
+            }
+            ApplyTerrainLook();
+        }
+
+        /// <summary>Whether <paramref name="c"/> is the ground: the flat plane, or a chunk of the terrain.</summary>
+        public bool IsGround(Collider c) =>
+            c != null && ((ground != null && c.gameObject == ground) || (terrainRoot != null && c.transform.parent == terrainRoot.transform));
+
+        /// <summary>The ground's height at (x, z): the terrain's, or 0 without terrain.</summary>
+        public float GroundHeightAt(float x, float z) => terrain != null ? terrain.HeightAt(x, z) : 0f;
+
+        void DestroyTerrain()
+        {
+            ObjectRegistry.DestroyObject(terrainRoot);
+            terrainRoot = null;
+            foreach (var m in terrainMeshes) ObjectRegistry.DestroyObject(m);
+            terrainMeshes.Clear();
+        }
+
+        /// <summary>The flat plane and the terrain as the ground preset and the terrain want them.</summary>
+        void ApplyTerrainLook()
+        {
+            if (ground == null) return;
+            bool hasTerrain = terrainRoot != null;
+            bool sea = Current.Ground == "water";
+            ground.GetComponent<BoxCollider>().enabled = !hasTerrain;
+            ground.GetComponent<MeshRenderer>().enabled = !hasTerrain || sea;
+            if (!hasTerrain) return;
+            var material = GroundMaterial(sea ? "sand" : Current.Ground);
+            foreach (var r in terrainRoot.GetComponentsInChildren<MeshRenderer>()) r.sharedMaterial = material;
         }
 
         /// <summary>Fills in defaults: ground size, a known sky name, time wrapped to 0..24.</summary>
