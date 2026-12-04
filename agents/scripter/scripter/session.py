@@ -300,7 +300,7 @@ class ScriptSession:
         if distance(me.position, target) <= TOUCH_REACH:
             return
         x, _, z = point_near(target, me.position, gap=2.0)
-        ground = self.state.ground_y()
+        ground = self.state.ground_y(x, z)
         await self._request("moveTo", {"target": protocol.vec3(x, ground, z), "mode": "MOVE_MODE_WALK"})
         await wait_for_arrival(self.state, (x, ground, z), tolerance=0.3)
 

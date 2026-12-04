@@ -133,15 +133,15 @@ def build_move_to(args: dict[str, Any], state: WorldState) -> tuple[str, dict[st
     if state.me is None:
         raise ToolError("not in the world")
     me = state.me.position
-    ground = state.ground_y()
     if args.get("person"):
         who = state.find_by_name(str(args["person"]))
         if who is None:
             raise ToolError(f"nobody called {args['person']!r} is here")
         x, _, z = point_near(who.position, me, gap=1.5)
-        target = (x, ground, z)
+        target = (x, state.ground_y(x, z), z)
     elif "x" in args and "z" in args:
-        target = (float(args["x"]), ground, float(args["z"]))
+        x, z = float(args["x"]), float(args["z"])
+        target = (x, state.ground_y(x, z), z)
     else:
         raise ToolError("give either person or both x and z")
     mode = "MOVE_MODE_RUN" if args.get("run") else "MOVE_MODE_WALK"

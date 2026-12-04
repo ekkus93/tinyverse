@@ -199,7 +199,8 @@ talk nearby that is not addressed to it gets no reply.
 |---|---|
 | `../tvagent/protocol.py` | Building and reading protocol messages; colours, shapes, rotations. |
 | `../tvagent/connection.py` | The WebSocket connection: join, request/reply by `seq`, pings. |
-| `../tvagent/world.py` | Local copy of the world from events; proximity and geometry. |
+| `../tvagent/world.py` | Local copy of the world from events; proximity and geometry; ground level. |
+| `../tvagent/terrain.py` | The world's terrain (hills), fetched when joining, so ground level follows them. |
 | `../tvagent/policy.py` | Speech limiter, reply policy (loop avoidance), rolling memory. |
 | `../tvagent/movement.py` | Waiting for a `MoveTo` to arrive (on the ground). |
 | `greeter/tools.py` | The tools: JSON schemas for Claude, the pure tool-to-message mapping, and their execution. |

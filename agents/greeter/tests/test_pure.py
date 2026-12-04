@@ -315,3 +315,41 @@ def test_a_pinned_url_leaves_the_check_to_the_pin():
     with pytest.raises(CertificateMismatch) as e:
         check_pin(ws_presenting(b"abd"), PIN)
     assert e.value.expected == PIN and e.value.presented != PIN
+
+
+def terrain_asset(n, low, high, raw):
+    """A terrain asset as the server writes it (SPEC 23.1)."""
+    import struct
+    body = b"".join(struct.pack("<H", raw(k % n, k // n)) for k in range(n * n))
+    return b"TVTR" + struct.pack("<HHff", 1, n, low, high) + body
+
+
+def test_terrain_heights_match_the_servers():
+    from tvagent.terrain import Terrain, decode
+
+    small = Terrain(3, 4.0, [float(k) for k in range(9)])
+    for j in range(3):
+        for i in range(3):
+            assert small.height_at(-2 + 2 * i, -2 + 2 * j) == j * 3 + i
+    assert small.height_at(-50, -50) == 0 and small.height_at(50, 50) == 8 and small.height_at(50, 0) == 5
+    cell = Terrain(2, 2.0, [0.0, 0.0, 0.0, 4.0])
+    assert cell.height_at(0, 0) == pytest.approx(2.0)
+    assert cell.height_at(0.5, -0.5) == pytest.approx(1.0)
+    assert cell.height_at(-0.5, 0.5) == pytest.approx(1.0)
+
+    ramp = decode(terrain_asset(3, 2.0, 10.0, lambda i, j: i * 65535 // 2), 4.0)
+    assert ramp.sample(0, 1) == pytest.approx(2.0) and ramp.sample(2, 1) == pytest.approx(10.0)
+    for bad in (b"", b"PNG", terrain_asset(3, 8.0, 0.0, lambda i, j: 0), terrain_asset(3, 0, 8, lambda i, j: 0)[:-1]):
+        with pytest.raises(ValueError):
+            decode(bad, 4.0)
+
+
+def test_move_to_targets_the_terrain_height():
+    from tvagent.terrain import Terrain
+
+    s = state_with()
+    s.terrain = Terrain(2, 20.0, [0.0, 4.0, 0.0, 4.0])  # rising 0.2 m per metre along x
+    _, payload = build_move_to({"x": 5, "z": 1}, s)
+    assert payload["target"] == {"x": 5.0, "y": pytest.approx(3.0), "z": 1.0}
+    assert s.ground_y(-10, 0) == 0.0
+    assert s.ground_y(10, 0) == 4.0

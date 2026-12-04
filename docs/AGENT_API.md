@@ -244,8 +244,9 @@ it. With curl: `curl --cacert cert.pem https://127.0.0.1:7878/info`, or
 ### Coordinates
 
 Metres and seconds. The coordinate system is Unity's: **left-handed, Y up**.
-The ground is the plane `y = 0`. Seen from above, with +Z pointing up the page,
-+X points to the right:
+The ground is the plane `y = 0`, unless the world has terrain (hills and
+valleys: `world.terrain` in the Welcome, see below), when its height varies.
+Seen from above, with +Z pointing up the page, +X points to the right:
 
 ```text
                     +Z   yaw 0     ("north")
@@ -718,14 +719,18 @@ Behaviour:
   `moveTo` arrives, the server plans a route: straight if the way is clear,
   else round solid objects (it searches a grid of 0.25 m cells and joins the
   result into a few straight legs). You stand on the *floor* under you: the
-  top of the solid object there, or *ground level* (the plane y = 0,
-  clamped into the world bounds) where there is none. Anything up to 0.4 m
+  top of the solid object there, or *ground level* (the plane y = 0, or the
+  terrain's height there in a world with hills, clamped into the world
+  bounds) where there is none. Anything up to 0.4 m
   higher than where you stand is stepped onto at once, so steps and ramps
   lead up; off an edge, or when you walk off while flying, you come down at
-  up to 10 m/s as you go. You end on the floor at the target. A target that
-  cannot be reached (inside a closed room, on a roof with no steps) takes
-  you to the reachable point nearest to it; if there is none nearer, the
-  move ends at once.
+  up to 10 m/s as you go. Terrain is walked up where it is no steeper than
+  45 degrees; a steeper slope holds a walk like a wall, and the route goes
+  round it. You end on the floor at the target. A target that
+  cannot be reached (inside a closed room, on a roof with no steps, up a
+  cliff) takes you to the reachable point nearest to it; if there is none
+  nearer, the move ends at once. A flight never goes into the terrain: it
+  climbs over hills, and a flight to a point under the ground ends on it.
 - The target, with ground level as its y for walk and run, must lie inside
   the world bounds, else `ERROR_CODE_OUT_OF_BOUNDS` and nothing moves. A
   non-finite coordinate is `ERROR_CODE_INVALID_ARGUMENT`.
@@ -1681,10 +1686,11 @@ Materials (the client decides the look): `MATERIAL_MATTE`, `MATERIAL_GLOSSY`,
 | `name`, `description` | string | |
 | `boundsMin`, `boundsMax` | Vec3 | The box everything must stay inside. |
 | `spawnPoint` | Vec3 | Where every avatar appears. |
-| `groundSize` | float | Side of the square ground plane at y = 0, centred on the origin. |
+| `groundSize` | float | Side of the square ground, centred on the origin: the plane at y = 0, or the terrain's height map over that square. |
 | `sky` | string | Sky preset name. |
 | `timeOfDay` | float | Hour, 0..24. |
-| `ground` | string | Ground preset name: how the ground looks (`grass`, `sand`, `water`, `paving`; empty is the default grid). Only the look: the ground is a plane at y = 0 whatever it shows, and avatars walk on `water` too. |
+| `ground` | string | Ground preset name: how the ground looks (`grass`, `sand`, `water`, `paving`; empty is the default grid). Only the look: the ground's shape is the terrain, or the plane at y = 0, whatever it shows, and avatars walk on `water` too (the sea's bed, under terrain). |
+| `terrain` | string | Name of the terrain asset (SPEC 23), or empty for the flat plane. `assetGet` it for the height map: the bytes `TVTR`, a version (u16, 1), `n` samples a side (u16), the lowest and highest height (two f32), then `n * n` u16 heights (0 = lowest, 65535 = highest) row by row along x, rows in order of z, all little-endian, over the ground square; each grid cell is two triangles split from sample (i, j) to (i+1, j+1). You do not need it to walk: the server finds the ground. |
 | `scriptsEnabled` | bool | Object scripts run in this world. When false (`scripts = false` in `world.toml`, or `run --no-scripts`), no script runs, nothing is touchable, `scriptGet` still works and `scriptSet` is refused with `ERROR_CODE_SCRIPT`. |
 
 ### Limits

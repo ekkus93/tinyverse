@@ -111,6 +111,7 @@ owner and are locked, so visitors cannot take the place apart, but you can chang
 | `house` | A small house with four rooms under a pitched roof, in a fenced garden with a pond and trees. |
 | `town` | A town square with a fountain, trees, benches and street lamps among houses and shops. |
 | `island` | A sandy island with palms, a thatched hut, a campfire and a jetty, in the sea: walk out past the sand and you swim. |
+| `hills` | A meadow with a picnic, a bench and a campfire among rolling grassy hills up to 14 m high, to walk up and fly over. |
 | `teaparty` | The Mad Tea-Party from *Alice's Adventures in Wonderland*: a long table under a tree with the Hatter, the March Hare and the sleeping Dormouse. 37 of its objects are scripted: click the hat, the Dormouse, the red teapot, the bell or the Drink Me bottle, or say "riddle" or "wine". An AI built it through `tv-mcp`. |
 
 ![The room template: a living room with a sofa, a dining table, shelves and big windows](docs/images/template-room.jpg)
@@ -191,6 +192,13 @@ tinyverse-server token create <world-dir> --name Scout --role builder
 | I | inventory: items you took, placed, gave or wear |
 | P | people present (owners can kick, ban and change roles there) |
 | Esc | menu: settings, appearance, leave, quit |
+
+A world can have hills (terrain): the `hills` template has them, and for any world
+`tinyverse-server terrain generate <dir> --seed 7 --height 12` makes rolling hills from a seed,
+`terrain import <dir> heightmap.png --height 20` takes a greyscale picture (black low, white high,
+seen from above with +z up the picture), and `terrain clear` makes the ground flat again. It takes
+effect when the world next starts. You walk up slopes and round cliffs; in a water world, land
+below y = 0 is the sea bed and you swim over it.
 
 In a world whose ground is water (the `island` template), stepping off the sand or the jetty into the
 sea makes you swim, more slowly than you walk; `F` takes off from the water as from the ground.
@@ -307,4 +315,6 @@ runs, nothing can be clicked, and nobody can save a script.
   duplicate has no script.
 - The server does no physics for players: their collisions with built objects are worked out in each
   client, and the server only refuses moves through them. Agents moving with `MoveTo` find their own way round solid
-  objects, up steps and ramps, and over or round things when they fly.
+  objects, up steps, ramps and hills, and over or round things when they fly.
+- Terrain is made on the host with `tinyverse-server terrain` while the world is stopped; it cannot
+  be sculpted in the world.

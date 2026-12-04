@@ -48,7 +48,8 @@ impl ToolResult {
 type Outcome = Result<String, String>;
 
 const COORDS: &str = "Coordinates are metres in a left-handed, Y-up frame (as in Unity): \
-    y is height and the ground is at y = 0; seen from above, +x is to the right of +z. \
+    y is height and the ground is at y = 0, or follows the hills in a world with terrain; seen \
+    from above, +x is to the right of +z. \
     Headings and yaw are degrees clockwise seen from above: 0 faces +z, 90 faces +x.";
 
 /// The server ends a `MoveTo` by snapping to the target with zero velocity.
@@ -285,11 +286,13 @@ pub fn definitions() -> Vec<Value> {
                 "Move your avatar to a point. Walking and running find their own way: round \
                  solid objects, up steps (anything up to 0.4 m high is stepped onto) and ramps, \
                  and down off edges; they ignore y and end standing on whatever floor is at the \
-                 target (the ground, y = 0, or the top of something built), coming down on the \
-                 way if you were in the air. A target that cannot be reached (inside a closed \
-                 room, on a roof with no way up) takes you as near as the way allows. Flying \
-                 moves in 3D and also finds its way: up over what is in the way and down, or \
-                 round it. With \
+                 target (the ground, y = 0, or the hillside in a world with terrain, or the top \
+                 of something built), coming down on the way if you were in the air. They go up \
+                 slopes of up to 45 degrees and round steeper ones. A target that cannot be \
+                 reached (inside a closed room, on a roof with no way up, up a cliff) takes you \
+                 as near as the way allows. Flying moves in 3D and also finds its way: up over \
+                 what is in the way (hills too) and down, or round it; a flight to a point under \
+                 the ground ends on it. With \
                  wait=true (the default) this returns when you arrive, stop, or the timeout \
                  passes, and reports where you ended up. With wait=false it returns at once \
                  while the avatar keeps moving. Typical speeds: walk 2 m/s, run 6 m/s, fly \

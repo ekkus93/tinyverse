@@ -194,3 +194,26 @@ def test_greeter_over_wss(tls_world, tmp_path):
     except BaseException:
         print((tmp_path / "greeter-tls.log").read_text() if (tmp_path / "greeter-tls.log").exists() else "")
         raise
+
+
+def test_an_agent_learns_the_terrain_of_a_hilly_world(tmp_path):
+    """The hills template (SPEC 23): joining fetches the terrain, so ground_y follows the hills."""
+    from tvagent.connection import Connection
+    from tvagent.protocol import hello
+    from tvagent.world import WorldState
+
+    async def run(url, token):
+        state = WorldState()
+        conn = Connection(url, state)
+        await conn.join(hello(name="Hiker", token=token))
+        try:
+            assert state.terrain_name == "terrain"
+            assert state.terrain is not None and state.terrain.samples == 257
+            assert state.ground_y(0, 0) == 0.0, "the meadow is flat"
+            highest = max(state.ground_y(x, z) for x in range(-120, 121, 8) for z in range(-120, 121, 8))
+            assert 5.0 < highest <= 14.0, highest
+        finally:
+            await conn.close()
+
+    with _serve_world(tmp_path, {"Hiker": ("visitor", "agent")}, server=SERVER, template="hills") as (url, tokens, _):
+        asyncio.run(run(url, tokens["Hiker"]))
