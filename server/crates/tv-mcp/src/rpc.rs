@@ -42,7 +42,8 @@ const INSTRUCTIONS: &str = "These tools put you in a shared 3D world (Tinyverse)
     `sit_on` (`stand_up` or `move_to` gets you up). You can program objects too: \
     `script_help` explains the Lua API, `set_script` gives an object a script and says whether \
     it runs or failed (with the line), `get_script` reads one back. Coordinates are metres, \
-    Y up, ground at y = 0; headings are degrees clockwise from +z seen from above.";
+    Y up, ground at y = 0 unless the world has hills (`world_info` says); headings are degrees \
+    clockwise from +z seen from above.";
 
 fn server_info() -> Value {
     json!({

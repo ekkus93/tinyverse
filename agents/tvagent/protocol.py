@@ -31,6 +31,7 @@ SERVER_BODIES = (
     "kicked",
     "pong",
     "ack",
+    "assetData",
 )
 
 SHAPES = ("box", "sphere", "cylinder", "cone", "wedge", "plane")

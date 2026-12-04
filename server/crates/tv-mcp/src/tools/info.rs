@@ -62,10 +62,19 @@ pub(super) fn world_info(s: &Session) -> Outcome {
     out.push_str(&format!("Spawn point: {}\n", vec3(w.spawn_point.as_ref())));
     if w.ground_size > 0.0 {
         let look = if w.ground.is_empty() { String::new() } else { format!(" {}", w.ground) };
-        out.push_str(&format!(
-            "Ground: flat{look}, {0} x {0} m, centred on (0, 0, 0) at y = 0\n",
-            num(w.ground_size)
-        ));
+        if w.terrain.is_empty() {
+            out.push_str(&format!(
+                "Ground: flat{look}, {0} x {0} m, centred on (0, 0, 0) at y = 0\n",
+                num(w.ground_size)
+            ));
+        } else {
+            out.push_str(&format!(
+                "Ground: hills{look}, {0} x {0} m, centred on (0, 0, 0); its height varies (your \
+                 position's y is the ground where you stand). Walks follow it up slopes of up to \
+                 45 degrees and go round steeper ones.\n",
+                num(w.ground_size)
+            ));
+        }
     }
     if !w.sky.is_empty() || w.time_of_day > 0.0 {
         out.push_str(&format!(
@@ -187,4 +196,36 @@ pub(super) fn list_args(a: &Args) -> Result<ListArgs, String> {
         mine: a.choice("owner", &["me", "anyone"])?.as_deref() == Some("me"),
         limit: a.u32("limit", 1, 500)?.unwrap_or(50) as usize,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use tv_proto::v1::{Welcome, WorldInfo};
+
+    use super::*;
+
+    fn session(terrain: &str) -> Session {
+        Session::from_welcome(Welcome {
+            world: Some(WorldInfo {
+                name: "Hills".into(),
+                ground_size: 256.0,
+                ground: "grass".into(),
+                terrain: terrain.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn world_info_says_whether_the_ground_is_flat_or_hilly() {
+        let flat = world_info(&session("")).unwrap();
+        assert!(
+            flat.contains("Ground: flat grass, 256 x 256 m, centred on (0, 0, 0) at y = 0"),
+            "{flat}"
+        );
+        let hills = world_info(&session("terrain")).unwrap();
+        assert!(hills.contains("Ground: hills grass, 256 x 256 m"), "{hills}");
+        assert!(hills.contains("45 degrees"), "{hills}");
+    }
 }

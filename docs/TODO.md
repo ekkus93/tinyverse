@@ -355,7 +355,7 @@ SPEC 23. Adds `WorldInfo.terrain` (protocol only added to) and `WorldConfig.terr
 
 - [x] **M15.A Contract and server** — the `TVTR` asset format and its checks, `world.toml` `terrain`, `tinyverse-server terrain import|generate|clear`, heights in `tv-world` wherever the ground was y = 0, slope limits in walk planning, flights kept above the terrain, a `hills` template. Done when `scripts/check.sh` passes with tests for the height sampling, walking up a hill, a steep slope walked round, and a flight over a hill.
 - [x] **M15.B Client** — fetch the terrain asset, build the mesh in chunks with a collider and the ground preset's look, swim where the sea is deep enough over the terrain, fix the places that took the ground as y = 0. Done when both Unity suites pass, a PlayMode test walks the local avatar up a hill without a correction, and screenshots show the `hills` template.
-- [ ] **M15.C Agents and docs** — `tvagent` and `tv-mcp` take ground level from the terrain; `AGENT_API.md`, README.
+- [x] **M15.C Agents and docs** — `tvagent` and `tv-mcp` take ground level from the terrain; `AGENT_API.md`, README.
 - [ ] **M15.D Integration** — merged, all checks pass, player rebuilt.
 
 ## Decisions

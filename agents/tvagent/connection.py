@@ -13,7 +13,7 @@ from typing import Any, Awaitable, Callable
 
 import websockets
 
-from . import protocol
+from . import protocol, terrain
 from .world import WorldState
 
 log = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 #: replyTo resolves the request.
 REPLY_BODIES = {
     "error", "ack", "pong", "observation", "chatMessage", "chatHistory",
-    "objectCreated", "objectUpdated", "objectDeleted", "avatarUpdated", "scriptInfo",
+    "objectCreated", "objectUpdated", "objectDeleted", "avatarUpdated", "scriptInfo", "assetData",
 }
 
 #: Handshake refusals that retrying cannot fix.
@@ -159,7 +159,20 @@ class Connection:
                     await self._dispatch(kind, body, msg)
         self._tasks = [asyncio.create_task(self._reader()), asyncio.create_task(self._pinger())]
         assert welcome is not None
+        await self._fetch_terrain()
         return welcome
+
+    async def _fetch_terrain(self) -> None:
+        """Fetches the world's terrain (SPEC 23), if it has one, so ground_y
+        knows the height of the hills. Without it the ground counts as flat."""
+        name = self.state.terrain_name
+        if not name:
+            return
+        try:
+            _, body = await self.request("assetGet", {"name": name})
+            self.state.terrain = terrain.decode_asset_data(body, self.state.ground_size)
+        except (ServerError, ValueError, asyncio.TimeoutError) as e:
+            log.warning("terrain %s not loaded (%s); the ground counts as flat", name, e)
 
     async def close(self) -> None:
         for t in self._tasks:

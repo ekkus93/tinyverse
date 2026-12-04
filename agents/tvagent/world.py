@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .protocol import read_vec3
+from .terrain import Terrain
 
 Vec = tuple[float, float, float]
 
@@ -39,6 +40,11 @@ class WorldState:
     bounds_min: Vec = (-1e9, -1e9, -1e9)
     bounds_max: Vec = (1e9, 1e9, 1e9)
     limits: dict[str, Any] = field(default_factory=dict)
+    #: The ground square's side in metres, and the terrain asset's name (empty: flat).
+    ground_size: float = 256.0
+    terrain_name: str = ""
+    #: The world's terrain (SPEC 23), once fetched; None for the flat ground.
+    terrain: Terrain | None = None
     avatars: dict[str, Avatar] = field(default_factory=dict)
     objects: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -53,6 +59,9 @@ class WorldState:
             self.spawn = read_vec3(world.get("spawnPoint"))
             self.bounds_min = read_vec3(world.get("boundsMin"))
             self.bounds_max = read_vec3(world.get("boundsMax"))
+            self.ground_size = float(world.get("groundSize", 256.0) or 256.0)
+            self.terrain_name = world.get("terrain", "")
+            self.terrain = None
             self.limits = body.get("limits", {})
             self.avatars.clear()
             self.objects.clear()
@@ -116,10 +125,12 @@ class WorldState:
             return []
         return [o for o in self.objects.values() if o.get("ownerId") == self.me.user_id]
 
-    def ground_y(self) -> float:
-        """Ground level: the plane y = 0, clamped into the bounds. A walk ends on
-        the floor at its target, which is this where nothing is built."""
-        return min(self.bounds_max[1], max(self.bounds_min[1], 0.0))
+    def ground_y(self, x: float = 0.0, z: float = 0.0) -> float:
+        """Ground level at (x, z): the terrain's height there (SPEC 23), or the
+        plane y = 0 without terrain, clamped into the bounds. A walk ends on the
+        floor at its target, which is this where nothing is built."""
+        y = self.terrain.height_at(x, z) if self.terrain is not None else 0.0
+        return min(self.bounds_max[1], max(self.bounds_min[1], y))
 
     def clamp_to_bounds(self, p: Vec) -> Vec:
         return tuple(min(hi, max(lo, v)) for v, lo, hi in zip(p, self.bounds_min, self.bounds_max))  # type: ignore[return-value]

@@ -48,15 +48,17 @@ def create_token(server: Path, world_dir: Path, name: str, role: str, kind: str 
 
 @contextlib.contextmanager
 def serve_world(tmp_path: Path, tokens: dict[str, tuple[str, str]], tls: bool = False,
-                server: Path | None = None) -> Iterator[tuple[str, dict[str, str], Path | None]]:
-    """A fresh world served on a free port. `tokens` maps a user name to
-    (role, kind). Yields (url, {name: token}, path of the self-signed
-    cert.pem or None). Stops the server afterwards."""
+                server: Path | None = None,
+                template: str | None = None) -> Iterator[tuple[str, dict[str, str], Path | None]]:
+    """A fresh world served on a free port, from `template` if given. `tokens`
+    maps a user name to (role, kind). Yields (url, {name: token}, path of the
+    self-signed cert.pem or None). Stops the server afterwards."""
     server = server or find_server()
     if server is None:
         raise RuntimeError(SKIP_REASON)
     wdir = tmp_path / "world"
-    subprocess.run([server, "init", wdir], check=True, capture_output=True)
+    init = [server, "init", wdir] + (["--template", template] if template else [])
+    subprocess.run(init, check=True, capture_output=True)
     made = {name: create_token(server, wdir, name, role, kind) for name, (role, kind) in tokens.items()}
     cert = None
     if tls:
