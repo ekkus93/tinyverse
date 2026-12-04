@@ -488,7 +488,8 @@ pub struct WorldConfig {
     pub bounds_max: Vec3,
     /// Where new avatars appear.
     pub spawn_point: Vec3,
-    /// Side length of the square ground plane, centred on the origin at y = 0.
+    /// Side length of the square ground, centred on the origin: the plane at
+    /// y = 0, or the terrain's height map over that square.
     pub ground_size: f32,
     /// Name of a ground preset shipped with the client; empty means the default.
     pub ground: String,
@@ -507,6 +508,8 @@ pub struct WorldConfig {
     /// Scripts of worn items run in this world (SPEC 19.6; `worn_scripts`
     /// in `world.toml`). Only matters when `scripts_enabled` is true.
     pub worn_scripts: bool,
+    /// The ground's height map (SPEC 23), or `None` for the plane at y = 0.
+    pub terrain: Option<std::sync::Arc<crate::terrain::Terrain>>,
 }
 
 impl Default for WorldConfig {
@@ -526,6 +529,7 @@ impl Default for WorldConfig {
             chat_history_max: 1000,
             scripts_enabled: true,
             worn_scripts: true,
+            terrain: None,
         }
     }
 }

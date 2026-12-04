@@ -225,6 +225,7 @@ fn server_bodies() -> Vec<S> {
                 ground: String::new(),
                 scripts_enabled: true,
                 worn_scripts: true,
+                terrain: "hills".into(),
             }),
             limits: Some(Limits {
                 max_message_bytes: 65536,

@@ -12,6 +12,7 @@ mod perf;
 mod presence;
 mod scripting;
 mod sitting;
+mod terrain;
 mod wearing;
 mod worn_scripts;
 

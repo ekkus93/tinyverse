@@ -14,6 +14,7 @@
 mod command;
 mod error;
 mod event;
+mod terrain;
 mod types;
 mod world;
 
@@ -21,6 +22,9 @@ pub use command::{Command, JoinRequest};
 pub use error::WorldError;
 pub use event::{Audience, AvatarStateUpdate, Event, EventKind};
 pub use glam::{Quat, Vec3};
+pub use terrain::{
+    TERRAIN_CONTENT_TYPE, TERRAIN_MAX_SAMPLES, TERRAIN_MIN_SAMPLES, Terrain, is_terrain,
+};
 pub use types::{
     Appearance, AttachPoint, Avatar, AvatarTransform, ChatChannel, ChatEntry, ClientKind, Color,
     EntityId, InventoryItem, Limits, Material, MoveMode, Object, ObjectPatch, ObjectSpec,

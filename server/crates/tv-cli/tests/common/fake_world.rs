@@ -771,6 +771,7 @@ async fn connection(world: Arc<Mutex<World>>, stream: TcpStream) {
                 ground: String::new(),
                 scripts_enabled: !w.quirks.scripts_off,
                 worn_scripts: true,
+                terrain: String::new(),
             }),
             limits: Some(Limits {
                 max_message_bytes: 65536,

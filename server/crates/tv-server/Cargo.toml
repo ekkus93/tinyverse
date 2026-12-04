@@ -23,6 +23,7 @@ futures-util.workspace = true
 glam.workspace = true
 hex.workspace = true
 if-addrs.workspace = true
+png.workspace = true
 rand.workspace = true
 rcgen.workspace = true
 rustls.workspace = true

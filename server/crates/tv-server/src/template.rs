@@ -4,7 +4,8 @@
 //! into the binary. It holds a title and description (for `template list`),
 //! a `[world]` table with defaults for `world.toml`, and a list of
 //! `[[object]]` primitives that `init --template` creates, owned by the
-//! world's owner. Objects are checked by the same rules `tv-world` enforces
+//! world's owner. A `[world.terrain]` table (`seed`, `height`, `flat`) asks
+//! for rolling hills, made by `init` as `terrain generate` makes them. Objects are checked by the same rules `tv-world` enforces
 //! (by actually creating them in a scratch world), so a template that loads
 //! is a template the server would have accepted object by object.
 //!
@@ -107,6 +108,7 @@ const BUILT_IN: &[(&str, &str)] = &[
     ("house", include_str!("../templates/house.toml")),
     ("town", include_str!("../templates/town.toml")),
     ("island", include_str!("../templates/island.toml")),
+    ("hills", include_str!("../templates/hills.toml")),
     ("teaparty", include_str!("../templates/teaparty.toml")),
 ];
 
@@ -127,6 +129,19 @@ pub struct Template {
     /// For each of `objects`, in the same order, the name of the example
     /// script it starts with, if any.
     pub scripts: Vec<Option<String>>,
+    /// The hills `init` makes, if the template has any (SPEC 23).
+    pub terrain: Option<TerrainSpec>,
+}
+
+/// Rolling hills a template asks for: as `terrain generate --seed --height --flat`.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TerrainSpec {
+    pub seed: u32,
+    /// The highest the hills rise, in metres.
+    pub height: f32,
+    /// Ground within this many metres of the origin stays flat at y = 0.
+    pub flat: f32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,6 +167,7 @@ struct WorldDefaults {
     sky: Option<String>,
     time_of_day: Option<f32>,
     bounds: Option<Bounds>,
+    terrain: Option<TerrainSpec>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -258,6 +274,12 @@ fn load(name: &str, file: TemplateFile) -> anyhow::Result<Template> {
     if let Some(v) = d.bounds {
         world.bounds = v;
     }
+    if let Some(t) = d.terrain {
+        if !(t.height.is_finite() && t.height >= 0.0 && t.flat.is_finite() && t.flat >= 0.0) {
+            bail!("[world.terrain]: height and flat must be numbers of at least 0");
+        }
+        world.terrain = crate::terrain::DEFAULT_NAME.to_owned();
+    }
     world.validate().context("[world]")?;
 
     let mut specs = Vec::new();
@@ -310,6 +332,7 @@ fn load(name: &str, file: TemplateFile) -> anyhow::Result<Template> {
         world,
         objects: objects.into_iter().map(|o| o.spec).collect(),
         scripts,
+        terrain: d.terrain,
     })
 }
 

@@ -30,6 +30,7 @@ pub mod scripts;
 pub mod session;
 pub mod store;
 pub mod template;
+pub mod terrain;
 pub mod tls;
 
 use std::net::SocketAddr;
@@ -192,6 +193,17 @@ pub async fn start_with(
         "world loaded"
     );
     let saved_next_id = loaded.next_entity_id;
+
+    // The assets come before the world: its terrain is one (SPEC 23).
+    let stored_assets = store.call(|s| s.load_assets()).await?.context("cannot load the assets")?;
+    let assets = assets::Assets::new(stored_assets);
+    tracing::info!(assets = assets.len(), "assets loaded");
+    terrain::load(&file, &assets, &mut config)?;
+    if let Some(t) = &config.terrain {
+        let (low, high) = t.range();
+        tracing::info!(name = %t.asset, samples = t.samples(), low, high, "terrain loaded");
+    }
+
     let mut world = tv_world::World::new(config.clone(), loaded.objects, loaded.next_entity_id);
     world.load_inventories(loaded.inventories);
 
@@ -213,10 +225,6 @@ pub async fn start_with(
         worn = config.worn_scripts,
         "scripts loaded"
     );
-
-    let stored_assets = store.call(|s| s.load_assets()).await?.context("cannot load the assets")?;
-    let assets = assets::Assets::new(stored_assets);
-    tracing::info!(assets = assets.len(), "assets loaded");
 
     let listener = tokio::net::TcpListener::bind(bind)
         .await

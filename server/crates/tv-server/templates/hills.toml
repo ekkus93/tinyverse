@@ -1,0 +1,140 @@
+# The hills template: a meadow among rolling hills, the first template with
+# terrain (SPEC 23). The format is described in src/template.rs.
+title = "Hills"
+description = "A flat meadow among rolling grassy hills: a picnic blanket and a bench under the trees, a campfire, and hills all round to walk up and fly over."
+
+[world]
+name = "The Hills"
+description = "A meadow among rolling hills."
+spawn_point = [0, 0, -8]
+ground = "grass"
+ground_size = 256
+time_of_day = 15
+
+# Rolling hills up to 14 m high; the meadow, 16 m round the origin, stays flat.
+[world.terrain]
+seed = 4
+height = 14
+flat = 16
+
+# ---- The picnic
+
+[[object]]
+name = "picnic blanket"
+shape = "box"
+position = [-1.5, 0.01, 2]
+scale = [2.4, 0.02, 1.8]
+color = "#c9473f"
+solid = false
+
+[[object]]
+name = "picnic basket"
+shape = "box"
+position = [-0.8, 0.15, 1.6]
+scale = [0.5, 0.3, 0.35]
+color = "#a87a4d"
+
+[[object]]
+name = "basket handle"
+shape = "cylinder"
+position = [-0.8, 0.36, 1.6]
+rotation = [90, 0, 0]
+scale = [0.4, 0.02, 0.06]
+color = "#8a6a4a"
+solid = false
+
+[[object]]
+name = "apples"
+shape = "sphere"
+at = [[-1.8, 0.06, 2.3], [-1.95, 0.06, 2.1], [-1.7, 0.06, 1.95]]
+scale = [0.09, 0.09, 0.09]
+color = "#b8322a"
+material = "glossy"
+solid = false
+
+# ---- A bench facing the meadow
+
+[[object]]
+name = "bench seat"
+shape = "box"
+position = [3, 0.45, 3.5]
+rotation = [0, 160, 0]
+scale = [1.6, 0.08, 0.45]
+color = "#8a6a4a"
+seat = true
+
+[[object]]
+name = "bench back"
+shape = "box"
+position = [2.93, 0.8, 3.7]
+rotation = [0, 160, 0]
+scale = [1.6, 0.5, 0.06]
+color = "#8a6a4a"
+
+[[object]]
+name = "bench legs"
+shape = "box"
+at = [[2.34, 0.2, 3.26], [3.66, 0.2, 3.74]]
+rotation = [0, 160, 0]
+scale = [0.08, 0.4, 0.4]
+color = "#5c4632"
+
+# ---- The campfire
+
+[[object]]
+name = "fire stones"
+shape = "cylinder"
+position = [0, 0.06, 7]
+scale = [1.2, 0.12, 1.2]
+color = "#7d7a73"
+
+[[object]]
+name = "campfire"
+shape = "cone"
+position = [0, 0.35, 7]
+scale = [0.6, 0.5, 0.6]
+color = "#ff8a2a"
+material = "emissive"
+solid = false
+script = "campfire"
+
+[[object]]
+name = "log seat"
+shape = "cylinder"
+at = [[-2, 0.2, 7], [2, 0.2, 7]]
+rotation = [90, 0, 0]
+scale = [0.4, 0.8, 0.4]
+color = "#6b4a2b"
+seat = true
+
+# ---- Trees round the meadow
+
+[[object]]
+name = "tree trunk"
+shape = "cylinder"
+at = [[-9, 1.5, 5], [-11, 1.5, -3], [8, 1.5, 9], [11, 1.5, -1], [-4, 1.5, 12], [5, 1.5, -11]]
+scale = [0.35, 3, 0.35]
+color = "#6b4a2b"
+
+[[object]]
+name = "tree crown"
+shape = "sphere"
+at = [[-9, 4, 5], [-11, 4, -3], [8, 4, 9], [11, 4, -1], [-4, 4, 12], [5, 4, -11]]
+scale = [3, 3, 3]
+color = "#3f7a3a"
+solid = false
+
+[[object]]
+name = "signpost"
+shape = "cylinder"
+position = [2, 1.1, -6]
+scale = [0.1, 2.2, 0.1]
+color = "#6b4a2b"
+
+[[object]]
+name = "sign"
+shape = "box"
+position = [2, 2, -6]
+scale = [1.2, 0.3, 0.05]
+color = "#e8dcc0"
+text = "Up the hills: any way you like"

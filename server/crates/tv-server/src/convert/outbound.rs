@@ -218,6 +218,7 @@ pub fn world_info(c: &WorldConfig) -> v1::WorldInfo {
         ground: c.ground.clone(),
         scripts_enabled: c.scripts_enabled,
         worn_scripts: c.worn_scripts,
+        terrain: c.terrain.as_ref().map(|t| t.asset.clone()).unwrap_or_default(),
     }
 }
 

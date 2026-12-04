@@ -663,8 +663,10 @@ fn a_short_hop_from_high_up_keeps_descending_before_arriving() {
 #[test]
 fn walking_move_to_from_below_ground_rises_to_it() {
     let walk = speed_of(MoveMode::Walk);
-    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, -2.0, 0.0));
+    let mut w = world();
     let id = join(&mut w, "a", Role::Visitor);
+    // Joining puts it on the ground; it got below somehow.
+    place(&mut w, id, Vec3::new(0.0, -2.0, 0.0), 0.0);
     // A second's walk away.
     moving(&mut w, id, Vec3::new(walk, -2.0, 0.0), MoveMode::Walk);
     let t = states(&w.tick(0.1, T0 + 100))[0].transform.clone();
@@ -687,12 +689,12 @@ fn ground_level_is_clamped_into_the_bounds() {
         c.spawn_point = Vec3::new(0.0, 20.0, 0.0);
     });
     let id = join(&mut w, "a", Role::Visitor);
-    assert_eq!(w.ground_y(), 10.0);
+    assert_eq!(w.ground().at(0.0, 0.0), 10.0);
     moving(&mut w, id, Vec3::new(1.0, 0.0, 0.0), MoveMode::Walk);
     w.tick(1.0, T0 + 1000);
     assert_eq!(w.avatar(id).unwrap().transform.position, Vec3::new(1.0, 10.0, 0.0));
     let w = world_with(|c| c.bounds_max.y = -5.0);
-    assert_eq!(w.ground_y(), -5.0);
+    assert_eq!(w.ground().at(0.0, 0.0), -5.0);
 }
 
 #[test]

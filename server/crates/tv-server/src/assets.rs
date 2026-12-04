@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use tv_store::StoredAsset;
-use tv_world::{Role, WorldConfig, asset_name_ok};
+use tv_world::{Role, TERRAIN_CONTENT_TYPE, WorldConfig, asset_name_ok, is_terrain};
 
 use crate::convert::Refusal;
 use tv_proto::v1::ErrorCode;
@@ -44,6 +44,7 @@ impl Assets {
                     "image/png" => "image/png",
                     "image/jpeg" => "image/jpeg",
                     "model/gltf-binary" => "model/gltf-binary",
+                    TERRAIN_CONTENT_TYPE => TERRAIN_CONTENT_TYPE,
                     _ => return None,
                 };
                 Some((a.name, Asset { owner: a.owner, content_type, data: Arc::new(a.data) }))
@@ -80,6 +81,19 @@ impl Assets {
             return Err(Refusal::new(
                 ErrorCode::InvalidArgument,
                 "an asset name is 1 to 32 characters of a-z, 0-9, _ and -",
+            ));
+        }
+        // Terrain is made by the host (SPEC 23.1): not uploaded, and not replaced by an upload.
+        if is_terrain(data) {
+            return Err(Refusal::new(
+                ErrorCode::InvalidArgument,
+                "terrain is made by the host with `tinyverse-server terrain`, not uploaded",
+            ));
+        }
+        if self.items.get(name).is_some_and(|a| a.content_type == TERRAIN_CONTENT_TYPE) {
+            return Err(Refusal::new(
+                ErrorCode::PermissionDenied,
+                format!("the asset {name} is terrain, made by the host"),
             ));
         }
         let limits = &config.limits;
