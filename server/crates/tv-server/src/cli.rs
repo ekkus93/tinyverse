@@ -12,6 +12,7 @@ use tv_world::{ClientKind, UserId};
 
 use crate::config::{RoleName, WorldDir, WorldFile, edit_password_hash, world_exists};
 use crate::template;
+use crate::terrain;
 use crate::tls::{self, TlsFiles};
 use crate::{Tuning, auth, now_ms};
 
@@ -114,6 +115,12 @@ pub enum Cmd {
         #[command(subcommand)]
         command: UserCmd,
     },
+    /// Give the world hills and valleys, or take them away (SPEC 23). Takes
+    /// effect when the world next starts; not while it is running.
+    Terrain {
+        #[command(subcommand)]
+        command: TerrainCmd,
+    },
     /// Show, set or clear the world's join password. Takes effect at the next start.
     #[command(group = clap::ArgGroup::new("action").multiple(false))]
     Password {
@@ -143,6 +150,44 @@ pub enum TemplateCmd {
         #[arg(long)]
         json: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TerrainCmd {
+    /// Make the terrain from a greyscale PNG (8 or 16 bits), seen from above
+    /// with +x to the right and +z up the picture: black is the lowest point,
+    /// white the highest. It is stretched over the whole ground square.
+    Import {
+        dir: PathBuf,
+        png: PathBuf,
+        /// How far white is above black, in metres.
+        #[arg(long)]
+        height: f32,
+        /// The height of black, in metres (below 0 is under the sea of the
+        /// `water` ground).
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+        base: f32,
+        /// The terrain asset's name.
+        #[arg(long, default_value = terrain::DEFAULT_NAME)]
+        name: String,
+    },
+    /// Make rolling hills from a seed: the same seed gives the same hills.
+    Generate {
+        dir: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        seed: u32,
+        /// The highest the hills rise, in metres.
+        #[arg(long, default_value_t = 8.0)]
+        height: f32,
+        /// Ground within this many metres of the origin stays flat at y = 0.
+        #[arg(long, default_value_t = 20.0)]
+        flat: f32,
+        /// The terrain asset's name.
+        #[arg(long, default_value = terrain::DEFAULT_NAME)]
+        name: String,
+    },
+    /// Go back to the flat ground.
+    Clear { dir: PathBuf },
 }
 
 #[derive(Debug, Subcommand)]
@@ -451,6 +496,28 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
                 Ok(())
             }
         },
+        Cmd::Terrain { command } => {
+            let line = match command {
+                TerrainCmd::Import { dir, png, height, base, name } => {
+                    let size = terrain_target(&dir, &name)?;
+                    let bytes = std::fs::read(&png)
+                        .with_context(|| format!("cannot read {}", png.display()))?;
+                    let made = terrain::from_png(&name, &bytes, size, base, height)
+                        .with_context(|| format!("{}", png.display()))?;
+                    terrain::install(&dir, made)?
+                }
+                TerrainCmd::Generate { dir, seed, height, flat, name } => {
+                    let size = terrain_target(&dir, &name)?;
+                    terrain::install(&dir, terrain::hills(&name, seed, size, height, flat)?)?
+                }
+                TerrainCmd::Clear { dir } => {
+                    require_world(&dir)?;
+                    terrain::clear(&dir)?
+                }
+            };
+            writeln!(out, "{line}")?;
+            Ok(())
+        }
         Cmd::Password { dir, clear, set, set_stdin, set_from_env } => {
             let source = match (set, set_stdin, set_from_env) {
                 (Some(pw), _, _) => Some(Source::Arg(pw)),
@@ -511,6 +578,11 @@ fn init(
         let mut store = Store::open(&paths.db())?;
         let (owner, token) =
             store.create_user("owner", ClientKind::Human, tv_world::Role::Owner, now_ms())?;
+        if let Some(t) = template.terrain {
+            let made =
+                terrain::hills(terrain::DEFAULT_NAME, t.seed, file.ground_size, t.height, t.flat)?;
+            terrain::save(&mut store, made, &file.world_config())?;
+        }
         if !template.objects.is_empty() {
             let (objects, next) = template.seed(&file.world_config(), &owner.id)?;
             store.save_objects(&objects, &[], next)?;
@@ -600,6 +672,15 @@ fn write_new(path: &Path, contents: &str) -> anyhow::Result<()> {
         .with_context(|| format!("cannot create {}", path.display()))?;
     f.write_all(contents.as_bytes())?;
     Ok(())
+}
+
+/// Checks that `dir` holds a world and `name` can name an asset; returns the side of the world's ground square.
+fn terrain_target(dir: &Path, name: &str) -> anyhow::Result<f32> {
+    require_world(dir)?;
+    if !tv_world::asset_name_ok(name) {
+        bail!("an asset name is 1 to 32 characters of a-z, 0-9, _ and -");
+    }
+    Ok(WorldFile::load(&WorldDir::new(dir))?.ground_size)
 }
 
 fn require_world(dir: &Path) -> anyhow::Result<()> {

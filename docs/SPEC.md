@@ -188,8 +188,8 @@ myworld/
 
 The environment in v1 is a flat ground plane of configurable size, a ground
 preset (its look: the default grid, `grass`, `sand`, `water` or `paving`), a sky
-preset and a time of day. Real terrain (hills, height) is later work: the
-ground stays a plane at y = 0. Built objects make the other floors: a walking
+preset and a time of day. The ground is a plane at y = 0 unless the world has
+terrain, a height map of hills and valleys (section 23). Built objects make the other floors: a walking
 avatar stands on the solid object under it (section 5.2).
 World bounds are an axis-aligned box. Nothing may be placed or moved outside it.
 
@@ -433,8 +433,8 @@ make this safe:
 - Voice chat with distance attenuation.
 - Sitting, gestures, and importing custom avatar models.
 - Imported meshes (glTF) and textures, with an asset store on the host.
-- Terrain: height and slopes, with walking avatars following them (world
-  templates are done, on a flat ground, section 5.1).
+- Terrain: height and slopes, with walking avatars following them (designed
+  in section 23).
 - Joining over the internet without port forwarding (approach undecided).
 - Mac and Windows clients, then mobile.
 
@@ -1193,3 +1193,61 @@ instead of a primitive shape.
   in the store.
 - Client: a GLB reader, a mesh cache, and the object's renderer uses it.
 - Tools: `tv-cli` uploads `.glb` files and creates objects from them.
+
+## 23. Terrain
+
+A world's ground can have height: hills, valleys and slopes that avatars walk
+up and down, instead of the flat plane at y = 0.
+
+### 23.1 The height map
+
+- The terrain is a height map: a square grid of `n` by `n` heights (2 to 513
+  per side) over the world's ground square (`ground_size`, centred on the
+  origin). Sample `(i, j)` is at `x = -ground_size / 2 + i * s`,
+  `z = -ground_size / 2 + j * s`, with spacing `s = ground_size / (n - 1)`.
+- The surface is made of triangles: each grid cell is split along the diagonal
+  from sample `(i, j)` to `(i + 1, j + 1)`. The height at any point is the
+  height of that surface there (linear on each triangle), so the server and
+  every client agree exactly. Outside the square the height is the nearest
+  edge's.
+- It is stored as an asset (SPEC 21.1) of its own kind: the bytes `TVTR`, a
+  version (u16, 1), `n` (u16), the lowest and highest height in metres (two
+  f32), then `n * n` heights as u16 (0 = lowest, 65535 = highest), row by row
+  along x, rows in order of z. All numbers little-endian.
+- `world.toml` names the asset (`terrain = "<name>"`); none means the flat
+  plane. Terrain assets are made by the host, not uploaded by builders:
+  `AssetPut` refuses the format, and refuses to replace a terrain asset.
+  `tinyverse-server terrain import <world> <file.png> --height <m>` makes one
+  from a greyscale PNG (8 or 16 bits; black is the lowest point, white is
+  `--height` metres above it, `--base` sets the lowest, default 0);
+  `terrain generate` makes rolling hills from a seed; `terrain clear` goes back
+  to flat. A template may ask for generated terrain. A change takes effect
+  when the world is next started.
+- Heights are clamped into the world's bounds.
+
+### 23.2 Walking, flying and water
+
+- The terrain is the ground: everywhere the flat plane at y = 0 was the floor,
+  the terrain's height is (the floor under objects, where walks end, where a
+  flight may not go below, where avatars hover or stand, the spawn point).
+- Slopes up to 45 degrees can be walked up by `MoveTo`; a steeper rise holds a
+  walk like a wall, and walks find their way round it. Going down is never
+  held. The client's own avatar climbs what its character controller can
+  (slopes to 50 degrees, steps of 0.4 m); the server does not check reported
+  positions against the terrain.
+- Sea level is y = 0. With the `water` ground preset the sea fills everything
+  below it: terrain under sea level is the sea bed, and an avatar in the sea
+  swims at its surface as on the flat water ground. With any other ground
+  preset low terrain is dry.
+
+### 23.3 What changes where
+
+- Protocol: `WorldInfo.terrain`, the terrain asset's name (empty: flat).
+- Server: the terrain asset format and its checks; `world.toml` `terrain`;
+  the `terrain` subcommands; heights in `tv-world` (`WorldConfig.terrain`)
+  wherever the ground was y = 0; slope limits in walk planning; a template
+  with hills.
+- Client: fetches the terrain asset, builds a mesh in chunks with a collider
+  and the ground preset's look; swimming where the sea is deep enough over
+  the terrain; the places that took the ground as y = 0.
+- Agents: `tvagent` and `tv-mcp` take ground level from the terrain.

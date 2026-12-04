@@ -7,6 +7,7 @@ use glam::{Vec2, Vec3};
 
 use super::allowance::Allowance;
 use super::collision::{self, Grid};
+use super::ground::Ground;
 use super::pathfind;
 use super::validate::{self, MAX_TAG_CHARS};
 use super::{MoveTarget, World, ack};
@@ -98,7 +99,7 @@ fn walk_step(
     legs: &mut VecDeque<Vec3>,
     speed: f32,
     dt: f32,
-    ground: f32,
+    ground: Ground<'_>,
 ) -> Option<Step> {
     legs.front()?;
     let n = (speed * dt / WALK_SUBSTEP_M).ceil().max(1.0) as u32;
@@ -183,7 +184,8 @@ pub(super) fn speed(limits: &Limits, mode: MoveMode) -> f32 {
 }
 
 /// The animation of an avatar a `MoveTo` has left at rest: one that flew and
-/// stopped above the ground hovers, any other stands.
+/// stopped above the ground (`ground_y`, the height under it) hovers, any
+/// other stands.
 fn resting_animation(mode: MoveMode, y: f32, ground_y: f32) -> &'static str {
     if mode == MoveMode::Fly && y > ground_y + 0.05 { "fly" } else { "idle" }
 }
@@ -313,8 +315,13 @@ impl World {
         validate::finite_vec(target, "target")?;
         self.actor(actor)?;
         let target = match mode {
-            MoveMode::Walk | MoveMode::Run => Vec3::new(target.x, self.ground_y(), target.z),
-            MoveMode::Fly => target,
+            MoveMode::Walk | MoveMode::Run => {
+                Vec3::new(target.x, self.ground().at(target.x, target.z), target.z)
+            }
+            // A flight does not end under the ground.
+            MoveMode::Fly => {
+                Vec3::new(target.x, target.y.max(self.ground().at(target.x, target.z)), target.z)
+            }
         };
         validate::check_bounds(&self.config, target, "the target")?;
         // A seated avatar stands up where it sits and walks off from there.
@@ -324,7 +331,7 @@ impl World {
         let area = pathfind::Area {
             min: self.config.bounds_min,
             max: self.config.bounds_max,
-            ground: self.ground_y(),
+            ground: self.ground(),
         };
         let legs = match mode {
             MoveMode::Fly => pathfind::plan_flight(&self.objects, &self.grid, from, target, &area),
@@ -342,7 +349,7 @@ impl World {
     }
 
     pub(super) fn stop(&mut self, actor: EntityId, now_ms: i64) -> Vec<Event> {
-        let ground_y = self.ground_y();
+        let ground = Ground::of(&self.config);
         let limits = &self.config.limits;
         if let Some(presence) = self.avatars.get_mut(&actor)
             && presence.move_to.take().is_some()
@@ -350,8 +357,9 @@ impl World {
             let transform = &mut presence.avatar.transform;
             let before = transform.clone();
             transform.velocity = Vec3::ZERO;
+            let p = transform.position;
             transform.animation =
-                resting_animation(transform.move_mode, transform.position.y, ground_y).to_owned();
+                resting_animation(transform.move_mode, p.y, ground.at(p.x, p.z)).to_owned();
             presence.allowance = Allowance::fresh(limits, transform.move_mode, now_ms);
             if *transform != before {
                 presence.changed = Some(true);
@@ -361,11 +369,11 @@ impl World {
         vec![ack(actor)]
     }
 
-    /// Ground level for server-driven walking: the plane y = 0, clamped into
-    /// the world bounds. Where there is nothing solid to stand on, walking
-    /// avatars stand on this.
-    pub(super) fn ground_y(&self) -> f32 {
-        0.0f32.clamp(self.config.bounds_min.y, self.config.bounds_max.y)
+    /// The ground for server-driven moves (SPEC 23.2): the terrain, or the
+    /// plane y = 0 without one, clamped into the world bounds. Where there is
+    /// nothing solid to stand on, walking avatars stand on this.
+    pub(super) fn ground(&self) -> Ground<'_> {
+        Ground::of(&self.config)
     }
 
     /// Moves every avatar that follows a `MoveTo` by `dt` seconds. A solid
@@ -375,7 +383,7 @@ impl World {
     /// So is a walk that can go nowhere at all.
     pub(super) fn advance_moves(&mut self, dt: f32, now_ms: i64) {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
-        let ground_y = self.ground_y();
+        let ground = Ground::of(&self.config);
         if self.avatars.values().any(|p| p.move_to.is_some()) {
             self.grid.refresh(&self.objects, self.objects.changes());
         }
@@ -393,7 +401,7 @@ impl World {
             let step = match mode {
                 MoveMode::Fly => fly_legs(&mut mv.legs, here, speed(limits, mode), dt),
                 MoveMode::Walk | MoveMode::Run => {
-                    walk_step(objects, grid, here, &mut mv.legs, speed(limits, mode), dt, ground_y)
+                    walk_step(objects, grid, here, &mut mv.legs, speed(limits, mode), dt, ground)
                 }
             };
             // Blocked by a solid object: the move ends where the avatar meets it. A walk with nowhere
@@ -420,7 +428,8 @@ impl World {
             let Some(step) = step else {
                 transform.position = stop;
                 transform.velocity = Vec3::ZERO;
-                transform.animation = resting_animation(mode, stop.y, ground_y).to_owned();
+                transform.animation =
+                    resting_animation(mode, stop.y, ground.at(stop.x, stop.z)).to_owned();
                 presence.move_to = None;
                 presence.allowance = Allowance::fresh(limits, mode, now_ms);
                 // Sent even when it did not move, so whoever waits for the move sees it end.
@@ -436,7 +445,8 @@ impl World {
             transform.animation = if step.arrived {
                 presence.move_to = None;
                 transform.velocity = Vec3::ZERO;
-                resting_animation(mode, step.position.y, ground_y)
+                let p = step.position;
+                resting_animation(mode, p.y, ground.at(p.x, p.z))
             } else if step.falling {
                 "fall"
             } else {

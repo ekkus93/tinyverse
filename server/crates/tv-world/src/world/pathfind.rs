@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use glam::{Vec2, Vec3};
 
 use super::collision::{self, Grid};
+use super::ground::Ground;
 use crate::types::{EntityId, Object};
 
 /// Side of a search cell, metres: under the avatar's radius, so a gap the
@@ -33,11 +34,11 @@ const LINE_STEP_M: f32 = 0.1;
 /// be a little longer than the shortest.
 const GREED: f32 = 2.0;
 
-/// Where walking can go: the world's bounds and its ground level.
-pub(super) struct Area {
+/// Where walking can go: the world's bounds and its ground.
+pub(super) struct Area<'a> {
     pub(super) min: Vec3,
     pub(super) max: Vec3,
-    pub(super) ground: f32,
+    pub(super) ground: Ground<'a>,
 }
 
 fn xz(v: Vec3) -> Vec2 {
@@ -46,15 +47,16 @@ fn xz(v: Vec3) -> Vec2 {
 
 /// Walks a straight line from `from` to `to` (x and z) as the world's ticks
 /// would: stepping up onto floors within a step, coming down onto lower ones,
-/// and stopping at solid objects other than those in `exempt`. Returns where
-/// the feet end up, or `None` if the way is blocked.
+/// and stopping at solid objects other than those in `exempt` and at terrain
+/// too steep to walk up. Returns where the feet end up, or `None` if the way
+/// is blocked.
 pub(super) fn walk_line(
     objects: &BTreeMap<EntityId, Object>,
     grid: &Grid,
     from: Vec3,
     to: Vec2,
     exempt: &[EntityId],
-    ground: f32,
+    ground: Ground<'_>,
 ) -> Option<Vec3> {
     let length = (to - xz(from)).length();
     let steps = (length / LINE_STEP_M).ceil().max(1.0) as u32;
@@ -63,7 +65,7 @@ pub(super) fn walk_line(
         let p = xz(from).lerp(to, i as f32 / steps as f32);
         let y = collision::floor_at(objects, grid, p.x, p.y, feet.y, ground);
         let next = Vec3::new(p.x, y, p.y);
-        if !collision::fits(objects, grid, next, feet, exempt) {
+        if ground.too_steep(feet, p, y) || !collision::fits(objects, grid, next, feet, exempt) {
             return None;
         }
         feet = next;
@@ -155,7 +157,9 @@ pub(super) fn plan(
             }
             let y = collision::floor_at(objects, grid, p.x, p.y, h, area.ground);
             let here = Vec3::new(at(cell).x, h, at(cell).y);
-            if !collision::fits(objects, grid, Vec3::new(p.x, y, p.y), here, &exempt) {
+            if area.ground.too_steep(here, p, y)
+                || !collision::fits(objects, grid, Vec3::new(p.x, y, p.y), here, &exempt)
+            {
                 continue;
             }
             let diagonal = dx != 0 && dz != 0;
@@ -255,19 +259,32 @@ fn smooth(from: Vec3, points: &[Vec3], line: impl Fn(Vec3, Vec3) -> Option<Vec3>
 
 /// Flies a straight line from `from` to `to`. Returns `to`, or `None` if
 /// the body would touch a solid object other than those in `exempt` on the
-/// way. Stricter than a walk's check: a flight stands on nothing, so nothing
-/// is let through for being underfoot.
+/// way, or the feet would go into the ground. Stricter than a walk's check: a
+/// flight stands on nothing, so nothing is let through for being underfoot.
 pub(super) fn fly_line(
     objects: &BTreeMap<EntityId, Object>,
     grid: &Grid,
     from: Vec3,
     to: Vec3,
     exempt: &[EntityId],
+    ground: Ground<'_>,
 ) -> Option<Vec3> {
     let steps = ((to - from).length() / LINE_STEP_M).ceil().max(1.0) as u32;
     (1..=steps)
-        .all(|i| collision::clear(objects, grid, from.lerp(to, i as f32 / steps as f32), exempt))
+        .all(|i| {
+            let p = from.lerp(to, i as f32 / steps as f32);
+            above_ground(ground, p) && collision::clear(objects, grid, p, exempt)
+        })
         .then_some(to)
+}
+
+/// How far the feet may dip into the ground on a flight's way, metres: a leg
+/// that lands on a slope runs along the surface at its end.
+const GROUND_SLACK_M: f32 = 0.02;
+
+/// Whether feet at `p` are not under the ground.
+fn above_ground(ground: Ground<'_>, p: Vec3) -> bool {
+    p.y >= ground.at(p.x, p.z) - GROUND_SLACK_M
 }
 
 /// A flight's search cell, as whole cells from the start.
@@ -295,7 +312,8 @@ pub(super) fn plan_flight(
     area: &Area,
 ) -> Vec<Vec3> {
     let exempt = collision::overlapping(objects, grid, from);
-    let line = |a: Vec3, b: Vec3| fly_line(objects, grid, a, b, &exempt);
+    let ground = area.ground;
+    let line = |a: Vec3, b: Vec3| fly_line(objects, grid, a, b, &exempt, ground);
     if line(from, target).is_some() {
         return vec![target];
     }
@@ -303,24 +321,24 @@ pub(super) fn plan_flight(
     // Over the top: high enough that the body clears everything near the straight line.
     let r = Vec3::new(collision::AVATAR_RADIUS, 0.0, collision::AVATAR_RADIUS);
     let (low, high) = (from.min(target) - r, from.max(target) + r);
-    let tallest = collision::tops_between(objects, grid, low, high);
-    if let Some(top) = tallest {
-        let cruise = (top + OVER_CLEARANCE_M).max(from.y).max(target.y);
-        if cruise + collision::AVATAR_HEIGHT <= area.max.y {
-            let up = Vec3::new(from.x, cruise, from.z);
-            let across = Vec3::new(target.x, cruise, target.z);
-            let legs: Vec<Vec3> =
-                [up, across, target].into_iter().filter(|p| p.distance(from) > 1e-4).collect();
-            let mut at = from;
-            if legs.iter().all(|&p| {
-                let ok = line(at, p).is_some();
-                at = p;
-                ok
-            }) {
-                let mut legs = legs;
-                legs.dedup_by(|a, b| a.distance(*b) < 1e-4);
-                return legs;
-            }
+    // The ground counts too: hills under the way.
+    let hills = ground.highest_along(xz(from), xz(target), collision::AVATAR_RADIUS);
+    let top = collision::tops_between(objects, grid, low, high).map_or(hills, |t| t.max(hills));
+    let cruise = (top + OVER_CLEARANCE_M).max(from.y).max(target.y);
+    if cruise + collision::AVATAR_HEIGHT <= area.max.y {
+        let up = Vec3::new(from.x, cruise, from.z);
+        let across = Vec3::new(target.x, cruise, target.z);
+        let legs: Vec<Vec3> =
+            [up, across, target].into_iter().filter(|p| p.distance(from) > 1e-4).collect();
+        let mut at = from;
+        if legs.iter().all(|&p| {
+            let ok = line(at, p).is_some();
+            at = p;
+            ok
+        }) {
+            let mut legs = legs;
+            legs.dedup_by(|a, b| a.distance(*b) < 1e-4);
+            return legs;
         }
     }
 
@@ -329,7 +347,7 @@ pub(super) fn plan_flight(
     let low = (from.min(target) - Vec3::splat(MARGIN_M)).max(area.min);
     let high = (from.max(target) + Vec3::splat(MARGIN_M))
         .min(area.max - Vec3::Y * collision::AVATAR_HEIGHT);
-    let low = Vec3::new(low.x, low.y.max(area.ground), low.z);
+    let low = Vec3::new(low.x, low.y.max(ground.lowest()), low.z);
     let inside = |p: Vec3| p.cmpge(low).all() && p.cmple(high).all();
     let estimate = |c: Cell3| (at(c) - target).length();
     let rank = |c: Cell3| estimate(c) * GREED;
@@ -342,7 +360,7 @@ pub(super) fn plan_flight(
         *fits_here.entry(doubled).or_insert_with(|| {
             let p = from
                 + Vec3::new(doubled.0 as f32, doubled.1 as f32, doubled.2 as f32) * (CELL_M / 2.0);
-            collision::clear(objects, grid, p, &exempt)
+            above_ground(ground, p) && collision::clear(objects, grid, p, &exempt)
         })
     };
     let mut cost: HashMap<Cell3, f32> = HashMap::from([(start, 0.0)]);
@@ -446,8 +464,8 @@ mod tests {
         (objects, grid)
     }
 
-    fn area() -> Area {
-        Area { min: Vec3::splat(-100.0), max: Vec3::splat(100.0), ground: 0.0 }
+    fn area() -> Area<'static> {
+        Area { min: Vec3::splat(-100.0), max: Vec3::splat(100.0), ground: Ground::flat() }
     }
 
     /// Whether every leg of `legs`, from `from`, walks clear.
@@ -459,7 +477,7 @@ mod tests {
     ) -> bool {
         let mut at = from;
         legs.iter().all(|leg| {
-            let end = walk_line(objects, grid, at, xz(*leg), &[], 0.0);
+            let end = walk_line(objects, grid, at, xz(*leg), &[], Ground::flat());
             at = *leg;
             end.is_some()
         })
@@ -550,9 +568,10 @@ mod tests {
         // A low platform (0.3 m) is stepped onto and off again.
         let low = object(1, Vec3::new(3.0, 0.15, 0.0), Vec3::new(2.0, 0.3, 2.0));
         let (objects, grid) = setup(vec![low]);
-        let on = walk_line(&objects, &grid, Vec3::ZERO, Vec2::new(3.0, 0.0), &[], 0.0).unwrap();
+        let on = walk_line(&objects, &grid, Vec3::ZERO, Vec2::new(3.0, 0.0), &[], Ground::flat())
+            .unwrap();
         assert!((on.y - 0.3).abs() < 1e-4, "{on}");
-        let off = walk_line(&objects, &grid, on, Vec2::new(6.0, 0.0), &[], 0.0).unwrap();
+        let off = walk_line(&objects, &grid, on, Vec2::new(6.0, 0.0), &[], Ground::flat()).unwrap();
         assert_eq!(off.y, 0.0);
         // A ramp: a wedge 4 m long rising 1 m (its high back at -z), walked up from its low front.
         let ramp = ObjectSpec {
@@ -564,9 +583,15 @@ mod tests {
             ..Default::default()
         };
         let (objects, grid) = setup(vec![(1, Object::new(1, UserId::from("o"), ramp))]);
-        let top =
-            walk_line(&objects, &grid, Vec3::new(0.0, 0.0, 12.5), Vec2::new(0.0, 8.1), &[], 0.0)
-                .expect("up the ramp");
+        let top = walk_line(
+            &objects,
+            &grid,
+            Vec3::new(0.0, 0.0, 12.5),
+            Vec2::new(0.0, 8.1),
+            &[],
+            Ground::flat(),
+        )
+        .expect("up the ramp");
         assert!(top.y > 0.9, "near the top: {top}");
     }
 
@@ -580,7 +605,7 @@ mod tests {
     ) -> bool {
         let mut at = from;
         legs.iter().all(|&p| {
-            let ok = fly_line(objects, grid, at, p, &[]).is_some();
+            let ok = fly_line(objects, grid, at, p, &[], Ground::flat()).is_some();
             at = p;
             ok
         })

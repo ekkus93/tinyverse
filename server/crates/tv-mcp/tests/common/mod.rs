@@ -136,6 +136,7 @@ impl Default for Script {
                     ground: String::new(),
                     scripts_enabled: true,
                     worn_scripts: true,
+                    terrain: String::new(),
                 }),
                 limits: Some(Limits {
                     max_message_bytes: 65536,

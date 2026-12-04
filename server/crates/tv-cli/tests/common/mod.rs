@@ -203,6 +203,7 @@ pub fn welcome(id: u64, spawn: Vec3) -> Welcome {
             ground: String::new(),
             scripts_enabled: true,
             worn_scripts: true,
+            terrain: String::new(),
         }),
         limits: Some(limits()),
         tick_rate_hz: 20,

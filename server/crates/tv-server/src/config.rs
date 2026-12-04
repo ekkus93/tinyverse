@@ -181,6 +181,10 @@ pub struct WorldFile {
     /// `paving`); empty is the default grid.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ground: String,
+    /// Name of the terrain asset in `world.db` (SPEC 23); empty is the flat
+    /// plane at y = 0. Set by `tinyverse-server terrain`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub terrain: String,
     pub sky: String,
     /// Hour of the day, 0..24.
     pub time_of_day: f32,
@@ -215,6 +219,7 @@ impl Default for WorldFile {
             spawn_point: config.spawn_point.to_array(),
             ground_size: config.ground_size,
             ground: config.ground,
+            terrain: String::new(),
             sky: config.sky,
             time_of_day: config.time_of_day,
             chat_retention_minutes: 180,
@@ -388,15 +393,21 @@ fn is_true(value: &bool) -> bool {
 /// Rewrites the top-level `password_hash` key of a `world.toml` text,
 /// keeping every other line (and comment) as it is. `None` removes it.
 pub fn edit_password_hash(text: &str, hash: Option<&str>) -> String {
+    edit_top_level_string(text, "password_hash", hash)
+}
+
+/// Rewrites the top-level string key `key` of a `world.toml` text, keeping
+/// every other line (and comment) as it is. `None` removes it.
+pub fn edit_top_level_string(text: &str, key: &str, value: Option<&str>) -> String {
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     let first_table =
         lines.iter().position(|l| l.trim_start().starts_with('[')).unwrap_or(lines.len());
     let is_key = |l: &str| {
         let t = l.trim_start();
-        t.strip_prefix("password_hash").is_some_and(|rest| rest.trim_start().starts_with('='))
+        t.strip_prefix(key).is_some_and(|rest| rest.trim_start().starts_with('='))
     };
     let existing = lines[..first_table].iter().position(|l| is_key(l));
-    let new_line = hash.map(|h| format!("password_hash = {}", toml::Value::String(h.to_owned())));
+    let new_line = value.map(|v| format!("{key} = {}", toml::Value::String(v.to_owned())));
     match (existing, new_line) {
         (Some(i), Some(line)) => lines[i] = line,
         (Some(i), None) => {

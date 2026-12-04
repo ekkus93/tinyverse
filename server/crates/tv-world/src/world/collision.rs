@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use glam::{Mat3, Vec2, Vec3};
 
+use super::ground::Ground;
 use crate::types::{EntityId, Object, Shape};
 
 /// The avatar's radius, as the client's character controller.
@@ -335,14 +336,15 @@ fn surface_below(o: &Object, x: f32, z: f32, top: f32) -> Option<f32> {
 
 /// The floor under `(x, z)` for an avatar whose feet are at `feet_y`: the
 /// highest top of a solid object there that is at most a step above the feet
-/// (so it can be stepped onto), or `ground` if there is none.
+/// (so it can be stepped onto), or the ground there if there is none (or
+/// the ground is higher).
 pub(super) fn floor_at(
     objects: &BTreeMap<EntityId, Object>,
     grid: &Grid,
     x: f32,
     z: f32,
     feet_y: f32,
-    ground: f32,
+    ground: Ground<'_>,
 ) -> f32 {
     let p = Vec3::new(x, 0.0, z);
     let reach = feet_y + STEP_HEIGHT;
@@ -350,7 +352,7 @@ pub(super) fn floor_at(
         .iter()
         .filter_map(|id| objects.get(id))
         .filter_map(|o| surface_below(o, x, z, reach))
-        .fold(ground, f32::max)
+        .fold(ground.at(x, z), f32::max)
 }
 
 /// The solid objects the avatar overlaps with its feet at `feet`.

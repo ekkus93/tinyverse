@@ -6,6 +6,7 @@ mod admin;
 mod allowance;
 mod chat;
 mod collision;
+mod ground;
 mod inventory;
 mod movement;
 mod object_map;
@@ -159,6 +160,10 @@ impl World {
         }
 
         let id = self.allocate_id();
+        // On the ground there, if the terrain rises above the spawn point (SPEC 23.2).
+        let spawn = self.config.spawn_point;
+        let spawn =
+            glam::Vec3::new(spawn.x, spawn.y.max(self.ground().at(spawn.x, spawn.z)), spawn.z);
         let avatar = Avatar {
             id,
             user_id: request.user_id,
@@ -167,7 +172,7 @@ impl World {
             role: request.role,
             appearance,
             transform: AvatarTransform {
-                position: self.config.spawn_point,
+                position: spawn,
                 yaw: 0.0,
                 velocity: glam::Vec3::ZERO,
                 move_mode: MoveMode::Walk,

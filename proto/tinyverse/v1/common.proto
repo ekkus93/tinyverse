@@ -339,15 +339,16 @@ message WorldInfo {
   Vec3 bounds_max = 4;
   // Where new avatars appear.
   Vec3 spawn_point = 5;
-  // Side length in metres of the square ground plane, centred on the origin at y = 0.
+  // Side length in metres of the square ground, centred on the origin: a
+  // plane at y = 0, or the terrain's height map over that square.
   float ground_size = 6;
   // Name of a sky preset shipped with the client; empty means the default.
   string sky = 7;
   // Hour of the day, 0..24.
   float time_of_day = 8;
   // Name of a ground preset shipped with the client ("grass", "sand", "water",
-  // "paving"); empty means the default grid. Only the look changes: the ground
-  // is still a flat plane at y = 0 that avatars walk on.
+  // "paving"); empty means the default grid. Only the look changes; the ground's
+  // shape is the terrain (field 12), or a flat plane at y = 0 without one.
   string ground = 9;
   // Scripts run in this world. When false, ScriptSet is refused and no
   // object is touchable.
@@ -356,6 +357,10 @@ message WorldInfo {
   // by default; SPEC 19.6). Worn scripts run only when scripts_enabled is on
   // too.
   bool worn_scripts = 11;
+  // Name of the terrain asset (SPEC 23): a height map over the ground square,
+  // fetched with AssetGet. Empty means no terrain: the ground is the plane at
+  // y = 0.
+  string terrain = 12;
 }
 
 // The limits the server enforces, so clients can validate before sending.
