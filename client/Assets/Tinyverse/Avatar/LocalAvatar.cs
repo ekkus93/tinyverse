@@ -87,6 +87,12 @@ namespace Tinyverse.Avatars
         /// <summary>Standing or moving in open water (see <see cref="AvatarWater"/>), not flying.</summary>
         public bool IsSwimming => swimming;
 
+        /// <summary>
+        /// While true the avatar stays where it is, neither falling nor taking input: its ground is not built yet
+        /// (the world's terrain is still on its way, SPEC 23), so it would fall through where the ground will be.
+        /// </summary>
+        public bool WaitingForGround { get; set; }
+
         /// <summary>True while moving or in the air; a sender can drop to a low report rate when false.</summary>
         public bool IsMoving => velocity.sqrMagnitude > 0.0025f || (!grounded && !flying);
 
@@ -475,6 +481,12 @@ namespace Tinyverse.Avatars
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            if (WaitingForGround)
+            {
+                velocity = Vector3.zero;
+                Visual.UpdatePose(CurrentPose, dt);
+                return;
+            }
             Step(dt);
         }
 

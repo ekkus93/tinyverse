@@ -43,7 +43,7 @@ namespace Tinyverse.Bootstrap
             build.IsTextInputFocused = () => ui != null && (ui.IsTextInputFocused || ui.IsModalOpen);
             build.AvatarPosition = () => LocalAvatar != null ? LocalAvatar.transform.position : Vector3.zero;
             build.AvatarForward = () => LocalAvatar != null ? LocalAvatar.transform.forward : Vector3.forward;
-            build.IsPlacementSurface = c => (Environment.Ground != null && c.gameObject == Environment.Ground) || Objects.TryGetId(c, out _);
+            build.IsPlacementSurface = c => Environment.IsGround(c) || Objects.TryGetId(c, out _);
             build.CanEdit = d => Permissions.CanEdit(Role, UserId, d.OwnerId, d.Locked);
 
             // Controller → network.
