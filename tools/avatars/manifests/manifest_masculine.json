@@ -70,8 +70,8 @@
     },
     "beard": {
       "model": "Hair_masculine_beard",
-      "texture": "Hair_short02_diffuse_BeardViking.png",
-      "triangles": 3145
+      "texture": "Hair_masculine_beard.png",
+      "triangles": 1849
     },
     "braid": {
       "model": "Hair_masculine_braid",
@@ -95,8 +95,8 @@
     },
     "short": {
       "model": "Hair_masculine_short",
-      "texture": "Hair_short02_diffuse.png",
-      "triangles": 3147
+      "texture": "Hair_masculine_short.png",
+      "triangles": 1245
     }
   },
   "head_bone": [
@@ -126,7 +126,7 @@
       "normalMap": "ClothNormal_male_casualsuit06"
     },
     {
-      "baseMap": "Hair_short02_diffuse",
+      "baseMap": "Hair_masculine_short",
       "kind": "hair",
       "name": "Hair_masculine_short"
     },
@@ -146,7 +146,7 @@
       "name": "Hair_masculine_buns"
     },
     {
-      "baseMap": "Hair_short02_diffuse_BeardViking",
+      "baseMap": "Hair_masculine_beard",
       "kind": "hair",
       "name": "Hair_masculine_beard"
     },
