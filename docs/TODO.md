@@ -220,7 +220,7 @@ Everything else depends on this. Do not parallelise.
 - [x] World templates: `empty`, `room`, `house`, `town`, `island`, `teaparty` (the last built by an AI through `tv-mcp` and exported) (`init --template`, Host screen), with ground presets (SPEC 5.1)
 - [ ] Terrain: height and slopes that walking avatars follow
 - [ ] Internet play without port forwarding (on hold: local network only for now)
-- [ ] Server-side collision. Steps 1 to 4 done (2026-12-03): the server knows the solid objects' shapes (with a grid to find those near a move); a `MoveTo` stops where it meets one; walking agents stand on what is built and step up steps and ramps (floors); and a walk finds its way round obstacles (A* path finding). Still to do: checking client reports against walls, and a way round for flights
+- [ ] Server-side collision. Steps 1 to 4 and flights done (2026-12-03): the server knows the solid objects' shapes (with a grid to find those near a move); a `MoveTo` stops where it meets one; walking agents stand on what is built and step up steps and ramps (floors); walks find their way round obstacles (A* path finding); and flights go over or round them (A* in 3D). Still to do: checking client reports against walls
 - [ ] Windows and Mac clients
 - [ ] Mobile clients
 

@@ -935,27 +935,62 @@ fn objects_built_or_changed_during_a_walk_are_seen() {
     assert_eq!(walk_until_stopped(&mut w, id).transform.position, Vec3::ZERO);
 }
 
-#[test]
-fn flying_over_a_wall_is_not_stopped_but_flying_into_it_is() {
-    let mut w = world();
-    let id = join(&mut w, "b", Role::Builder);
-    create(&mut w, id, wall_at(3.0));
-    moving(&mut w, id, Vec3::new(0.0, 5.0, 0.0), MoveMode::Fly);
-    walk_until_stopped(&mut w, id);
-    moving(&mut w, id, Vec3::new(6.0, 5.0, 0.0), MoveMode::Fly);
-    let over = walk_until_stopped(&mut w, id);
-    assert_eq!(over.transform.position, Vec3::new(6.0, 5.0, 0.0), "the wall is 3 m high");
-
-    moving(&mut w, id, Vec3::new(6.0, 1.0, 0.0), MoveMode::Fly);
-    walk_until_stopped(&mut w, id);
-    moving(&mut w, id, Vec3::new(0.0, 1.0, 0.0), MoveMode::Fly);
-    let into = walk_until_stopped(&mut w, id);
-    assert!(into.transform.position.x > 3.1, "stopped at {}", into.transform.position);
-    assert_eq!(into.transform.animation, "fly", "hovers where it stopped");
+/// Ticks a quarter of a second at a time until the avatar's move ends;
+/// returns every position it was sent at, the last one last.
+fn track(w: &mut World, id: EntityId, from_ms: i64) -> Vec<Vec3> {
+    let mut path = Vec::new();
+    for i in 1..=200 {
+        for u in states(&w.tick(0.25, from_ms + i * 250)) {
+            if u.id == id {
+                path.push(u.transform.position);
+            }
+        }
+        if w.avatars.get(&id).unwrap().move_to.is_none() {
+            return path;
+        }
+    }
+    panic!("still moving after 50 s");
 }
 
 #[test]
-fn flying_down_onto_a_roof_stops_above_it() {
+fn a_flight_goes_over_a_wall_in_its_way() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    create(&mut w, id, wall_at(3.0));
+    // Over it when high enough: straight.
+    moving(&mut w, id, Vec3::new(0.0, 5.0, 0.0), MoveMode::Fly);
+    track(&mut w, id, T0);
+    moving(&mut w, id, Vec3::new(6.0, 5.0, 0.0), MoveMode::Fly);
+    assert_eq!(*track(&mut w, id, T0 + 60_000).last().unwrap(), Vec3::new(6.0, 5.0, 0.0));
+    // Low down, the wall (3 m high) is in the way: up over it and down again.
+    moving(&mut w, id, Vec3::new(6.0, 1.0, 0.0), MoveMode::Fly);
+    track(&mut w, id, T0 + 120_000);
+    moving(&mut w, id, Vec3::new(0.0, 1.0, 0.0), MoveMode::Fly);
+    let path = track(&mut w, id, T0 + 180_000);
+    assert_eq!(*path.last().unwrap(), Vec3::new(0.0, 1.0, 0.0), "arrives");
+    let highest = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    assert!(highest > 3.0, "over the wall: up to {highest}");
+    assert_eq!(w.avatar(id).unwrap().transform.animation, "fly", "hovers there");
+}
+
+#[test]
+fn one_long_tick_follows_a_planned_way_round_its_corners() {
+    // Up, across over a 3 m wall, and down, all within one tick: the tick goes on through the
+    // legs, and the check for obstacles follows them rather than cutting the corners.
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    create(&mut w, id, wall_at(3.0));
+    moving(&mut w, id, Vec3::new(0.0, 1.0, 0.0), MoveMode::Fly);
+    track(&mut w, id, T0);
+    moving(&mut w, id, Vec3::new(6.0, 1.0, 0.0), MoveMode::Fly);
+    let end = states(&w.tick(60.0, T0 + 120_000));
+    assert_eq!(end.len(), 1);
+    assert_eq!(end[0].transform.position, Vec3::new(6.0, 1.0, 0.0));
+    assert!(w.avatars.get(&id).unwrap().move_to.is_none(), "arrived in the one tick");
+}
+
+#[test]
+fn a_flight_to_below_a_roof_goes_round_its_edge() {
     let mut w = world();
     let id = join(&mut w, "b", Role::Builder);
     let roof = ObjectSpec {
@@ -964,16 +999,31 @@ fn flying_down_onto_a_roof_stops_above_it() {
         ..ObjectSpec::default()
     };
     create(&mut w, id, roof);
-    moving(&mut w, id, Vec3::new(0.0, 10.0, 0.0), MoveMode::Fly);
-    walk_until_stopped(&mut w, id);
-    // Up in open air, across, then straight down onto the roof.
     moving(&mut w, id, Vec3::new(8.0, 10.0, 0.0), MoveMode::Fly);
-    walk_until_stopped(&mut w, id);
+    track(&mut w, id, T0);
+    // Straight down is through the roof (x from 6 to 10, z from -2 to 2, at y = 5).
     moving(&mut w, id, Vec3::new(8.0, 0.0, 0.0), MoveMode::Fly);
-    let landed = walk_until_stopped(&mut w, id);
-    // The body (its lowest part 0.4 m above the feet) rests on the roof's top at y = 5.1.
-    let y = landed.transform.position.y;
-    assert!(y > 4.5 && y < 5.1, "stopped at {y}");
+    let path = track(&mut w, id, T0 + 60_000);
+    assert_eq!(*path.last().unwrap(), Vec3::new(8.0, 0.0, 0.0), "arrives under it");
+    for p in &path {
+        let over_roof = (p.x - 8.0).abs() < 2.0 && p.z.abs() < 2.0;
+        // The body (0.4 to 1.8 m above the feet) never cuts through the roof's 4.9 to 5.1.
+        assert!(!over_roof || p.y + 0.4 > 5.1 || p.y + 1.8 < 4.9, "through the roof at {p}");
+    }
+}
+
+#[test]
+fn a_flight_is_stopped_by_a_wall_built_after_it_set_off() {
+    let mut w = world();
+    let id = join(&mut w, "b", Role::Builder);
+    moving(&mut w, id, Vec3::new(0.0, 1.0, 0.0), MoveMode::Fly);
+    track(&mut w, id, T0);
+    moving(&mut w, id, Vec3::new(10.0, 1.0, 0.0), MoveMode::Fly);
+    states(&w.tick(0.05, T0 + 60_050));
+    create(&mut w, id, wall_at(6.0));
+    let end = *track(&mut w, id, T0 + 60_100).last().unwrap();
+    // The flight was planned straight; the wall's near face is at x = 5.9.
+    assert!(end.x > 5.0 && end.x < 5.9 - 0.29, "stopped at {end}");
 }
 
 // ---------------------------------------------------------------- floors

@@ -710,7 +710,10 @@ Behaviour:
 
 - **Seated:** a `moveTo` first stands you up where you sit (see `sit`), then
   moves you from there. A refused `moveTo` leaves you seated.
-- **Fly** moves in a straight 3D line to `target` at 16 m/s.
+- **Fly** moves in three dimensions to `target` at 16 m/s, on a planned way:
+  a straight line if it is clear, else up over what is in the way, across and
+  down, else round it. A target that cannot be reached (inside a closed room)
+  takes you to the reachable point nearest to it.
 - **Walk and run** ignore `target.y` and find their own way. When the
   `moveTo` arrives, the server plans a route: straight if the way is clear,
   else round solid objects (it searches a grid of 0.25 m cells and joins the
@@ -732,14 +735,13 @@ Behaviour:
   sets `animation` to `walk`, `run` or `fly`, or to `fall` while a walk or run
   is still more than 0.5 m above the floor under it.
 - **Obstacles:** your body is a column 0.3 m in radius and 1.8 m tall, as a
-  player's, and solid objects (`solid` set, and not water) block it. A walk
-  is planned round them; a solid object in the way that the plan did not
-  know of (built after the `moveTo`), or one a flight meets, stops the move
+  player's, and solid objects (`solid` set, and not water) block it. Walks
+  and flights are planned round them; a solid object in the way that the plan
+  did not know of (built after the `moveTo`) stops the move
   where your body meets it: you stay there with zero velocity and the move
   ends, as if you had sent `stop`, and a state is sent even if you did not
   move at all. An object you start inside or stand on (a chair you get up
-  from) does not stop you. Flying over an object is fine, but a flight finds
-  no way round. Other avatars never stop you.
+  from) does not stop you. Other avatars never stop you.
 - A new `moveTo` replaces the current one. `stop` cancels it. An `avatarState`
   from you also cancels it.
 - While the server moves you, your own avatar **is** included in the

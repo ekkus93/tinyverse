@@ -22,16 +22,46 @@ const GROUND_SETTLE_SPEED: f32 = 10.0;
 /// Higher than this above ground, a walking or running `MoveTo` shows "fall".
 const FALL_ANIMATION_HEIGHT_M: f32 = 0.5;
 
-/// One tick of flight in a straight 3D line: the new position and velocity,
-/// or `None` if the avatar arrives at `target` within this tick.
-fn fly_step(position: Vec3, target: Vec3, speed: f32, dt: f32) -> Option<(Vec3, Vec3)> {
-    let delta = target - position;
-    let remaining = delta.length();
-    if remaining <= speed * dt || remaining < ARRIVE_EPSILON_M {
-        return None;
+/// One tick of a flying `MoveTo` along its planned `legs`: in straight 3D
+/// lines at `speed`, on through as many legs as the tick's time allows. The
+/// flight arrives at the last leg's end. `None` if there are no legs.
+fn fly_legs(legs: &mut VecDeque<Vec3>, here: Vec3, speed: f32, dt: f32) -> Option<Step> {
+    legs.front()?;
+    let mut budget = speed * dt;
+    let mut pos = here;
+    let mut corners = Vec::new();
+    let mut toward = Vec3::ZERO;
+    while let Some(&leg) = legs.front() {
+        let d = leg - pos;
+        let len = d.length();
+        if len >= ARRIVE_EPSILON_M {
+            toward = d;
+        }
+        if len > budget {
+            pos += d / len * budget;
+            break;
+        }
+        budget -= len;
+        pos = leg;
+        legs.pop_front();
+        if !legs.is_empty() {
+            corners.push(pos);
+        }
     }
-    let direction = delta / remaining;
-    Some((position + direction * (speed * dt), direction * speed))
+    let velocity = legs.front().map_or(Vec3::ZERO, |leg| (*leg - pos).normalize_or_zero() * speed);
+    if let Some(leg) = legs.front()
+        && (*leg - pos).length() >= ARRIVE_EPSILON_M
+    {
+        toward = *leg - pos;
+    }
+    Some(Step {
+        position: pos,
+        velocity,
+        toward,
+        arrived: legs.is_empty(),
+        falling: false,
+        corners,
+    })
 }
 
 /// One tick of a `MoveTo`: where it takes the avatar and how.
@@ -44,6 +74,9 @@ struct Step {
     arrived: bool,
     /// More than [`FALL_ANIMATION_HEIGHT_M`] above the floor, coming down.
     falling: bool,
+    /// The ends of legs passed during the tick, in order: the way to
+    /// `position` turns at each.
+    corners: Vec<Vec3>,
 }
 
 /// Longest horizontal move between two looks at the floor, metres, so that
@@ -77,6 +110,7 @@ fn walk_step(
     let mut toward = Vec2::ZERO;
     let mut velocity = Vec3::ZERO;
     let mut falling = false;
+    let mut corners = Vec::new();
     for k in 1..=n {
         let Some(&leg) = legs.front() else {
             break;
@@ -112,6 +146,9 @@ fn walk_step(
         if done {
             legs.pop_front();
             stretch = (xz, t);
+            if !legs.is_empty() && k < n {
+                corners.push(Vec3::new(xz.x, y, xz.y));
+            }
         }
         // Moving towards this leg's end; past a corner, towards the next one. Standing on a reached
         // end while still coming down, it moves only down.
@@ -133,6 +170,7 @@ fn walk_step(
         toward: Vec3::new(toward.x, 0.0, toward.y),
         arrived: legs.is_empty(),
         falling,
+        corners,
     })
 }
 
@@ -247,19 +285,20 @@ impl World {
         // A seated avatar stands up where it sits and walks off from there.
         let stood = self.unseat(actor);
         let from = self.avatars.get(&actor).ok_or(WorldError::NotJoined)?.avatar.transform.position;
-        let legs = match mode {
-            MoveMode::Fly => VecDeque::new(),
-            MoveMode::Walk | MoveMode::Run => {
-                self.grid.refresh(&self.objects, self.objects.changes());
-                let area = pathfind::Area {
-                    min: self.config.bounds_min,
-                    max: self.config.bounds_max,
-                    ground: self.ground_y(),
-                };
-                let to = Vec2::new(target.x, target.z);
-                pathfind::plan(&self.objects, &self.grid, from, to, &area).into()
-            }
+        self.grid.refresh(&self.objects, self.objects.changes());
+        let area = pathfind::Area {
+            min: self.config.bounds_min,
+            max: self.config.bounds_max,
+            ground: self.ground_y(),
         };
+        let legs = match mode {
+            MoveMode::Fly => pathfind::plan_flight(&self.objects, &self.grid, from, target, &area),
+            MoveMode::Walk | MoveMode::Run => {
+                let to = Vec2::new(target.x, target.z);
+                pathfind::plan(&self.objects, &self.grid, from, to, &area)
+            }
+        }
+        .into();
         let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
         presence.move_to = Some(MoveTarget { target, mode, legs });
         let mut events = vec![ack(actor)];
@@ -316,33 +355,31 @@ impl World {
             let here = transform.position;
             transform.move_mode = mode;
             let step = match mode {
-                MoveMode::Fly => {
-                    let toward = mv.target - here;
-                    Some(match fly_step(here, mv.target, speed(limits, mode), dt) {
-                        None => Step {
-                            position: mv.target,
-                            velocity: Vec3::ZERO,
-                            toward,
-                            arrived: true,
-                            falling: false,
-                        },
-                        Some((position, velocity)) => {
-                            Step { position, velocity, toward, arrived: false, falling: false }
-                        }
-                    })
-                }
+                MoveMode::Fly => fly_legs(&mut mv.legs, here, speed(limits, mode), dt),
                 MoveMode::Walk | MoveMode::Run => {
                     walk_step(objects, grid, here, &mut mv.legs, speed(limits, mode), dt, ground_y)
                 }
             };
             // Blocked by a solid object: the move ends where the avatar meets it. A walk with nowhere
             // to go ends where the avatar is.
+            // The sweep follows the way the tick went, round the corners it passed.
             let (step, stop) = match step {
                 None => (None, here),
-                Some(s) => match collision::sweep(objects, grid, here, s.position) {
-                    Some(free) => (None, free),
-                    None => (Some(s), here),
-                },
+                Some(s) => {
+                    let mut from = here;
+                    let mut blocked = None;
+                    for &p in s.corners.iter().chain([&s.position]) {
+                        if let Some(free) = collision::sweep(objects, grid, from, p) {
+                            blocked = Some(free);
+                            break;
+                        }
+                        from = p;
+                    }
+                    match blocked {
+                        Some(free) => (None, free),
+                        None => (Some(s), here),
+                    }
+                }
             };
             let Some(step) = step else {
                 transform.position = stop;

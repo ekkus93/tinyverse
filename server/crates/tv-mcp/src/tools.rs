@@ -288,7 +288,8 @@ pub fn definitions() -> Vec<Value> {
                  target (the ground, y = 0, or the top of something built), coming down on the \
                  way if you were in the air. A target that cannot be reached (inside a closed \
                  room, on a roof with no way up) takes you as near as the way allows. Flying \
-                 goes in a straight 3D line and stops where it meets a solid object. With \
+                 moves in 3D and also finds its way: up over what is in the way and down, or \
+                 round it. With \
                  wait=true (the default) this returns when you arrive, stop, or the timeout \
                  passes, and reports where you ended up. With wait=false it returns at once \
                  while the avatar keeps moving. Typical speeds: walk 2 m/s, run 6 m/s, fly \

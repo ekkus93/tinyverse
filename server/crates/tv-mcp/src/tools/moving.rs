@@ -152,7 +152,7 @@ pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
                 return Ok(format!(
                     "Stopped at {}, {} m short of {target_text}. The server ended the move early \
                      (for example the target cannot be reached, so the walk went as near as it \
-                     could; a solid object put in the way, or one a flight met; the world's edge; \
+                     could; a solid object put in the way; the world's edge; \
                      or another command cancelled it).",
                     vec3(Some(&pos)),
                     num(left)
