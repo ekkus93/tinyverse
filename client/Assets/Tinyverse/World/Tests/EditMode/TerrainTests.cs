@@ -160,16 +160,26 @@ namespace Tinyverse.World.Tests
                 Assert.That(env.IsGround(hit.collider), Is.True);
                 Assert.That(env.GroundHeightAt(10f, 3f), Is.EqualTo(map.HeightAt(10f, 3f)));
 
-                // The sea: the plane is drawn as its surface, without a collider; the terrain is the sea bed, in sand.
+                // The sea: the plane is drawn as its see-through surface, without a collider; the terrain is the
+                // sea bed, sand tinted with depth.
                 env.Apply(new EnvironmentSettings { GroundSize = 64f, Ground = "water", TimeOfDay = 12f });
-                Assert.That(env.Ground.GetComponent<MeshRenderer>().enabled, Is.True);
+                var plane = env.Ground.GetComponent<MeshRenderer>();
+                Assert.That(plane.enabled, Is.True);
                 Assert.That(env.Ground.GetComponent<BoxCollider>().enabled, Is.False);
+                Assert.That(plane.sharedMaterial, Is.SameAs(Resources.Load<Material>(WorldEnvironment.SeaMaterialPath)));
+                Assert.That(plane.sharedMaterial.renderQueue, Is.GreaterThanOrEqualTo(3000), "drawn after the sea bed");
+                Assert.That(plane.sharedMaterial.GetFloat("_Alpha"), Is.LessThan(1f), "see-through");
+                Assert.That(plane.sharedMaterial.GetFloat("_ZWrite"), Is.EqualTo(0f));
                 var chunk = env.TerrainRoot.GetComponentInChildren<MeshRenderer>();
-                StringAssert.Contains("Sand", chunk.sharedMaterial.name);
+                Assert.That(chunk.sharedMaterial, Is.SameAs(Resources.Load<Material>(WorldEnvironment.SeaBedMaterialPath)));
+                Assert.That(chunk.sharedMaterial.GetFloat("_SeaDepth"), Is.GreaterThan(0f), "tinted with depth");
+                Assert.That(chunk.sharedMaterial.shader.name, Is.EqualTo(WorldEnvironment.GroundShaderName));
 
                 env.SetTerrain(null);
                 Assert.That(env.TerrainRoot, Is.Null);
                 Assert.That(env.Ground.GetComponent<BoxCollider>().enabled, Is.True, "flat again");
+                Assert.That(plane.sharedMaterial, Is.SameAs(Resources.Load<Material>(WorldEnvironment.GroundMaterialPathFor("water"))),
+                    "the flat sea is the ground itself, opaque");
                 Assert.That(env.GroundHeightAt(10f, 3f), Is.EqualTo(0f));
             }
             finally
