@@ -188,8 +188,13 @@ fn closest_in_unit(shape: Shape, q: Vec3) -> Vec3 {
 
 /// Distance from the point `p` to the object, 0 inside it.
 fn distance(o: &Object, p: Vec3) -> f32 {
+    distance_scaled(o, p, o.spec.scale)
+}
+
+/// Distance from the point `p` to the object as if its size were `scale`.
+fn distance_scaled(o: &Object, p: Vec3, scale: Vec3) -> f32 {
     let s = &o.spec;
-    let scale = s.scale.abs().max(Vec3::splat(1e-6));
+    let scale = scale.abs().max(Vec3::splat(1e-6));
     let local = s.rotation.inverse() * (p - s.position) / scale;
     let closest = closest_in_unit(s.shape, local);
     let world = s.position + s.rotation * (closest * scale);
@@ -420,6 +425,105 @@ pub(super) fn tops_between(
         .reduce(f32::max)
 }
 
+// ------------------------------------------------- reports from clients
+
+/// How close the body may come to a solid object in a client's report,
+/// metres, where the client's own collider keeps it 0.3 m away: only a body
+/// well inside an object, or one that went through it, is refused. Sampled
+/// every [`SAMPLE_M`] along a move, so even an object with no thickness is
+/// caught when crossed (some sample is within half a sample of it).
+const REPORT_RADIUS: f32 = 0.1;
+/// Segments round the client's collision meshes for curved shapes (the
+/// client's `PrimMeshes.CollisionSegments`); a sphere has half as many rings.
+const CLIENT_SEGMENTS: f32 = 16.0;
+
+/// The size to check a report against: the object's own, but curved shapes
+/// shrunk to fit inside the client's collision mesh for them. Those meshes
+/// are flat-sided, with their corners on the curve, so their sides lie inside
+/// it: a body the client lets touch a side may be inside the true curve.
+fn report_scale(o: &Object) -> Vec3 {
+    let s = o.spec.scale.abs();
+    let around = (std::f32::consts::PI / CLIENT_SEGMENTS).cos();
+    let rings = (std::f32::consts::PI / (CLIENT_SEGMENTS / 2.0)).cos();
+    match o.spec.shape {
+        Shape::Cylinder | Shape::Cone => Vec3::new(s.x * around, s.y, s.z * around),
+        // An evenly scaled sphere has an exact sphere collider on the client.
+        Shape::Sphere if s.max_element() - s.min_element() <= 0.001 * s.max_element() => s,
+        Shape::Sphere => s * around * rings,
+        Shape::Box | Shape::Wedge | Shape::Plane => s,
+    }
+}
+
+/// Whether the body at `feet` is well inside the object, for a report.
+fn deep_in(o: &Object, feet: Vec3) -> bool {
+    let scale = report_scale(o);
+    BODY.iter().any(|h| distance_scaled(o, feet + Vec3::Y * *h, scale) < REPORT_RADIUS)
+}
+
+/// The client's character controller, as spheres along it: heights of
+/// their centres above the feet, from its bottom to its top.
+const CLIENT_BODY: [f32; 5] = [0.3, 0.7, 1.0, 1.3, 1.5];
+/// How near an object may be to the client's controller and still count as
+/// touching it: its radius and a little more (its skin, 0.03 m).
+const TOUCH_RADIUS: f32 = AVATAR_RADIUS + 0.05;
+
+/// The solid objects the client's controller touches or overlaps with its
+/// feet at `feet`. The client does not stop the avatar at an object it
+/// already overlaps: it walks through it.
+pub(super) fn touching(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    feet: Vec3,
+) -> Vec<EntityId> {
+    let r = Vec3::splat(TOUCH_RADIUS);
+    grid.near(
+        feet + Vec3::Y * CLIENT_BODY[0] - r,
+        feet + Vec3::Y * CLIENT_BODY[CLIENT_BODY.len() - 1] + r,
+    )
+    .into_iter()
+    .filter(|id| {
+        objects.get(id).is_some_and(|o| {
+            CLIENT_BODY.iter().any(|h| distance(o, feet + Vec3::Y * *h) < TOUCH_RADIUS)
+        })
+    })
+    .collect()
+}
+
+/// Checks a move a client reports, from `from` to `to`: the first solid
+/// object the body goes well into or through on the way, if any. Objects in
+/// `passable` do not count (see `Presence::passable`), nor those it is
+/// already well inside at `from`, so it can get out of them.
+pub(super) fn passes_through(
+    objects: &BTreeMap<EntityId, Object>,
+    grid: &Grid,
+    from: Vec3,
+    to: Vec3,
+    passable: &[EntityId],
+) -> Option<EntityId> {
+    let r = Vec3::splat(REPORT_RADIUS);
+    let low = from.min(to) + Vec3::Y * BODY[0] - r;
+    let high = from.max(to) + Vec3::Y * BODY[BODY.len() - 1] + r;
+    let near: Vec<&Object> = grid
+        .near(low, high)
+        .iter()
+        .filter(|id| !passable.contains(id))
+        .filter_map(|id| objects.get(id))
+        .filter(|o| {
+            let (min, max) = bounds(o);
+            min.cmple(high).all() && max.cmpge(low).all()
+        })
+        .filter(|o| !deep_in(o, from))
+        .collect();
+    if near.is_empty() {
+        return None;
+    }
+    let samples = ((to - from).length() / SAMPLE_M).ceil().max(1.0) as u32;
+    (1..=samples).find_map(|i| {
+        let p = from.lerp(to, i as f32 / samples as f32);
+        near.iter().find(|o| deep_in(o, p)).map(|o| o.id)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use glam::Quat;
@@ -625,5 +729,107 @@ mod tests {
         let objects = world(vec![left, right]);
         assert_eq!(sweep(&objects, Vec3::ZERO, Vec3::new(6.0, 0.0, 0.0)), None, "through the door");
         assert!(sweep(&objects, Vec3::new(0.0, 0.0, 2.0), Vec3::new(6.0, 0.0, 2.0)).is_some());
+    }
+
+    // ------------------------------------------------- reports from clients
+
+    fn through(objects: &BTreeMap<EntityId, Object>, from: Vec3, to: Vec3) -> Option<EntityId> {
+        let mut grid = Grid::default();
+        grid.refresh(objects, 1);
+        passes_through(objects, &grid, from, to, &[])
+    }
+
+    #[test]
+    fn a_report_through_a_wall_is_caught_whatever_its_thickness() {
+        let thick = world(vec![wall(1, 3.0)]);
+        assert_eq!(through(&thick, Vec3::new(2.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 0.0)), Some(1));
+        // A wall with no thickness at all: an upright plane across x = 3.
+        let upright = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        let plane =
+            object(2, Shape::Plane, Vec3::new(3.0, 1.5, 0.0), Vec3::new(3.0, 1.0, 4.0), upright);
+        let objects = world(vec![plane]);
+        // (A body already within 0.1 m of it counts as inside it, and may leave: a client cannot get
+        // that close honestly, and getting there would have been caught.)
+        for (a, b) in [(2.6, 3.4), (2.85, 3.15), (2.0, 4.0)] {
+            let r = through(&objects, Vec3::new(a, 0.0, 0.0), Vec3::new(b, 0.0, 0.0));
+            assert_eq!(r, Some(2), "from x = {a} to {b}");
+        }
+    }
+
+    #[test]
+    fn an_honest_player_beside_a_wall_or_on_a_step_is_never_caught() {
+        let mut objects = world(vec![wall(1, 3.0)]);
+        // Up against the wall's face (at x = 2.9), where the client's collider stops it (0.3 m).
+        assert_eq!(through(&objects, Vec3::ZERO, Vec3::new(2.6, 0.0, 0.0)), None);
+        // Along it, at that distance.
+        assert_eq!(through(&objects, Vec3::new(2.6, 0.0, -1.5), Vec3::new(2.6, 0.0, 1.5)), None);
+        // Up a 0.4 m step (the client's step height), and under a lintel 2 m up.
+        let step = object(
+            2,
+            Shape::Box,
+            Vec3::new(6.0, 0.2, 0.0),
+            Vec3::new(1.0, 0.4, 1.0),
+            Quat::IDENTITY,
+        );
+        let lintel = object(
+            3,
+            Shape::Box,
+            Vec3::new(9.0, 2.1, 0.0),
+            Vec3::new(1.0, 0.2, 2.0),
+            Quat::IDENTITY,
+        );
+        objects.extend([(2, step.clone()), (3, lintel)]);
+        assert_eq!(through(&objects, Vec3::new(5.0, 0.0, 3.0), Vec3::new(6.0, 0.4, 3.0)), None);
+        assert_eq!(through(&objects, Vec3::new(5.4, 0.0, 0.0), Vec3::new(6.0, 0.4, 0.0)), None);
+        assert_eq!(through(&objects, Vec3::new(8.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0)), None);
+    }
+
+    #[test]
+    fn a_player_already_inside_an_object_may_leave_it() {
+        // Something built round the player, or a door that closed on it.
+        let block = object(
+            1,
+            Shape::Box,
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(2.0, 2.0, 2.0),
+            Quat::IDENTITY,
+        );
+        let objects = world(vec![block]);
+        assert_eq!(through(&objects, Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0)), None);
+        // But not walk into one from outside.
+        assert_eq!(through(&objects, Vec3::new(2.0, 0.0, 0.0), Vec3::ZERO), Some(1));
+    }
+
+    #[test]
+    fn the_flat_sides_of_the_clients_curved_colliders_are_allowed_for() {
+        // A cylinder 40 m across: the client's 16-sided collider is up to 0.38 m inside the true
+        // circle. A player touching the middle of one of its sides (0.3 m from it) stands inside the
+        // true circle, and must not be caught.
+        let tower = object(
+            1,
+            Shape::Cylinder,
+            Vec3::new(0.0, 5.0, 0.0),
+            Vec3::new(40.0, 10.0, 40.0),
+            Quat::IDENTITY,
+        );
+        let objects = world(vec![tower]);
+        let side = std::f32::consts::PI / 16.0; // the middle of the first side
+        let at = |r: f32| Vec3::new(r * side.cos(), 0.0, r * side.sin());
+        let face = 20.0 * side.cos(); // 19.62 m from the axis
+        assert!(face + 0.3 < 20.0, "inside the true circle");
+        assert_eq!(through(&objects, at(25.0), at(face + 0.3)), None);
+        // Well inside the client's collider is caught.
+        assert_eq!(through(&objects, at(25.0), at(face - 0.5)), Some(1));
+        // A sphere stretched to 40 by 20 by 40 m, as the client's 16 by 8 faced collider.
+        let egg = object(
+            2,
+            Shape::Sphere,
+            Vec3::new(100.0, 0.0, 0.0),
+            Vec3::new(40.0, 20.0, 40.0),
+            Quat::IDENTITY,
+        );
+        let objects = world(vec![egg]);
+        let near = Vec3::new(100.0 + 20.0 * 0.906 + 0.3 - 0.05, -0.7, 0.0);
+        assert_eq!(through(&objects, near + Vec3::X * 5.0, near), None);
     }
 }

@@ -838,11 +838,18 @@ The server compares the new position with your last accepted one:
   their own, at 10 m/s and 60 m/s (no tolerance). A correction cuts every
   allowance back to 0.25 s worth.
 - **Bounds.** The position must be inside the world bounds.
+- **Solid objects.** The way from your last accepted position to the new one
+  must not go through a solid object (solid and not water), or well into one:
+  your body counts as a column 0.1 m wide from 0.6 m to 1.6 m above your feet,
+  so standing on things, stepping up 0.4 m and brushing past them is fine. An
+  object you overlap because the world put you there (where you joined, a
+  seat you stood up from, the end of a `moveTo`) or that moved onto you may
+  be walked through until you are clear of it.
 - Accepted: no reply. The new state is broadcast to the others in the next
   `avatarStates` (not to you). A `moveTo` in progress is cancelled.
 - Rejected: you receive `avatarCorrection` with your last accepted transform
-  and the reason `"too fast"` or `"out of bounds"`; snap to it. This is not an
-  `error`.
+  and the reason `"too fast"`, `"out of bounds"` or `"through an object"`;
+  snap to it. This is not an `error`.
 - A non-finite position, yaw or velocity is `ERROR_CODE_INVALID_ARGUMENT`.
 - `seatedOn` in the message is ignored: only the server seats you.
 - **While seated** (see `sit`), a state within 0.1 m of your seat point
@@ -1453,7 +1460,7 @@ yourself. Example: `moveTo` above; sitting: `sit`.
 | Field | Type | Meaning |
 |---|---|---|
 | `transform` | AvatarTransform | Your last accepted state; snap to it. |
-| `reason` | string | `"too fast"` or `"out of bounds"`. |
+| `reason` | string | `"too fast"`, `"out of bounds"` or `"through an object"`. |
 
 Example: `avatarState` above.
 

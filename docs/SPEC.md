@@ -216,7 +216,14 @@ ramp, rising at most 0.4 m at a time, for `MoveTo` to find its way up.
 - Movement is client-driven. The client simulates its own avatar and reports
   `AvatarState` at up to 15 Hz while moving and 1 Hz when idle. The server
   checks speed against the move mode (walk 2 m/s, run 6 m/s, fly 16 m/s, with
-  tolerance) and world bounds. On a violation it sends `AvatarCorrection`.
+  tolerance), world bounds, and that the move does not go through a solid
+  object (or well into one). On a violation it sends `AvatarCorrection`.
+  The object check is lenient where the client's colliders are: the body
+  counts as 0.1 m wide (the client keeps it 0.3 m from objects), curved
+  shapes are shrunk to fit inside the client's flat-sided colliders for
+  them, and an object the avatar already overlaps because the world put it
+  there (joining, a seat, a `MoveTo`) or the object moved onto it may be
+  walked through, as the client does, until the avatar is clear of it.
 - The server broadcasts changed avatar states at 20 Hz. Clients render other
   avatars about 100 ms in the past and interpolate.
 - Agents may use `MoveTo` instead. The server then moves the avatar at walk,
@@ -265,8 +272,9 @@ Everything built in the world is a primitive object ("prim"):
   up to 10 Hz and the server relays it to everyone.
 - Limits: 10,000 objects per world by default, per-user creation rate limit.
 - Collision between avatars and solid objects is resolved in the Unity client.
-  The server does not simulate physics in v1; it only stops its own `MoveTo`
-  moves at solid objects (section 5.2).
+  The server does not simulate physics in v1; it plans its own `MoveTo` moves
+  round solid objects, and refuses client reports that go through them
+  (section 5.2).
 
 ### 5.4 Chat
 
@@ -429,9 +437,6 @@ make this safe:
   templates are done, on a flat ground, section 5.1).
 - Joining over the internet without port forwarding (approach undecided).
 - Mac and Windows clients, then mobile.
-- Server-side collision, the rest of it: `MoveTo` finds its way and stands
-  on floors (section 5.2), but the server does not check client reports
-  against walls.
 
 ## 13. Open questions
 
