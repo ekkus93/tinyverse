@@ -359,6 +359,16 @@ owning test suites. No task here authorises changing a user's existing world.
   - Done when: observations, hardware and evidence are recorded; any visible
     defect has its own open task. Headless success alone does not close this.
 
+  - Evidence so far (2026-12-05, not ticked): graphics on this machine (AMD Barcelo
+    integrated GPU, X display `:10.0`), PlayMode 405 passed, 0 failed, 0 skipped with
+    `TV_SCREENSHOT_DIR` and `TINYVERSE_REVIEW_DIR` set. Pictures inspected: script panel
+    states, build panel with Pictures section, labelled primitives (`ScriptEditorScreenshots`,
+    `TouchScreenshotTests`); seated avatar with long hair from close up and from a
+    third-person camera, and hills meeting the sea from the shore and from above
+    (`ReviewPictureTests`). Name tags read correctly in the pictures. Not yet covered:
+    the outfit (carried but not drawn, SPEC 5.2), and real input for build mode, chat,
+    people/settings, movement modes, the view cube and touchpad.
+
 - [ ] **R7.3 Performance and fresh-machine acceptance**
   - [ ] Measure the existing 10,000-object scene on a supported integrated-or-better
     GPU, recording resolution, scene/camera, interval, frame times and hardware.
