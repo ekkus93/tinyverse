@@ -26,6 +26,28 @@ namespace Tinyverse.UI.Tests
         };
 
         [Test]
+        public void APictureNameRaisesOnceAndClearingItRaisesNone()
+        {
+            var got = new List<string>();
+            B.TextureChanged += got.Add;
+            B.SetSelection(Sample);
+            B.CommitTexture("starry");
+            B.CommitTexture("starry");
+            B.CommitTexture("  ");
+            Assert.That(got, Is.EqualTo(new[] { "starry", "" }), "one change per real edit: the name, then none");
+        }
+
+        [Test]
+        public void AnUploadStatusShowsItsTextAndErrorStyle()
+        {
+            B.SetUploadStatus("Uploaded starry.", error: false);
+            Assert.That(B.UploadStatus, Is.EqualTo("Uploaded starry."));
+            B.SetUploadStatus("visitors cannot upload images", error: true);
+            var label = B.Root.Q<Label>("uploadStatus");
+            Assert.That(label.ClassListContains("tv-error-text"), Is.True);
+        }
+
+        [Test]
         public void ShapePaletteRaisesEveryShape()
         {
             var got = new List<ShapeKind>();

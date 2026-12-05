@@ -36,6 +36,9 @@ namespace Tinyverse.UI
         readonly Label _readOnlyNote;
         readonly TextField _name;
         readonly TextField _text;
+        readonly TextField _texture, _uploadPath, _uploadName;
+        readonly Button _uploadButton;
+        readonly Label _uploadStatus;
         int _maxTextLength = DefaultMaxFloatingTextLength;
         readonly Toggle _solid, _locked, _seat, _water;
         readonly Label _owner, _id;
@@ -62,6 +65,9 @@ namespace Tinyverse.UI
         public event Action<string> NameChanged;
         /// <summary>The floating text was committed (Enter or leaving the field); empty removes it.</summary>
         public event Action<string> FloatingTextChanged;
+        public event Action<string> TextureChanged;
+        /// <summary>A picture to upload: its file path, and the name it is uploaded as (empty to take the file name).</summary>
+        public event Action<string, string> ImageUploadRequested;
         public event Action<Vector3> PositionChanged;
         /// <summary>Euler angles in degrees.</summary>
         public event Action<Vector3> RotationChanged;
@@ -207,6 +213,24 @@ namespace Tinyverse.UI
             }, TrickleDown.TrickleDown);
             _text.RegisterCallback<FocusOutEvent>(_ => CommitFloatingText(_text.value));
 
+            _texture = Q<TextField>("inspectorTexture");
+            _texture.maxLength = Validation.MaxPictureNameLength;
+            _texture.textEdition.placeholder = "None";
+            _texture.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); CommitTexture(_texture.value); }
+            }, TrickleDown.TrickleDown);
+            _texture.RegisterCallback<FocusOutEvent>(_ => CommitTexture(_texture.value));
+
+            _uploadPath = Q<TextField>("uploadPath");
+            _uploadPath.textEdition.placeholder = "/path/to/picture.png";
+            _uploadName = Q<TextField>("uploadName");
+            _uploadName.maxLength = Validation.MaxPictureNameLength;
+            _uploadName.textEdition.placeholder = "file name";
+            _uploadStatus = Q<Label>("uploadStatus");
+            _uploadButton = Q<Button>("uploadImage");
+            _uploadButton.clicked += () => ImageUploadRequested?.Invoke(_uploadPath.value.Trim(), _uploadName.value.Trim());
+
             Script = new ScriptEditor(Q<VisualElement>("scriptSection"), confirm);
             Script.WideChanged += wide => UIUtil.SetClass(Root.parent ?? Root, "tv-build-slot--wide", wide);
             Script.StatusChanged += _ => RefreshSelectionBar();
@@ -337,6 +361,7 @@ namespace Tinyverse.UI
             UIUtil.SetShown(_meta, true);
             if (_name.focusController?.focusedElement != _name) _name.SetValueWithoutNotify(info.Name ?? "");
             if (_text.focusController?.focusedElement != _text) _text.SetValueWithoutNotify(info.Text ?? "");
+            if (_texture.focusController?.focusedElement != _texture) _texture.SetValueWithoutNotify(info.Texture ?? "");
             PositionFields.SetValue(info.Position);
             RotationFields.SetValue(info.Rotation);
             ScaleFields.SetValue(info.Scale);
@@ -505,6 +530,9 @@ namespace Tinyverse.UI
             _text.isReadOnly = readOnly;
             _text.focusable = !readOnly;
             UIUtil.SetClass(_text, "tv-field--readonly", readOnly);
+            _texture.isReadOnly = readOnly;
+            _texture.focusable = !readOnly;
+            UIUtil.SetClass(_texture, "tv-field--readonly", readOnly);
             PositionFields.SetReadOnly(readOnly);
             RotationFields.SetReadOnly(readOnly);
             ScaleFields.SetReadOnly(readOnly);
@@ -554,6 +582,38 @@ namespace Tinyverse.UI
             s.Text = t;
             Selection = s;
             FloatingTextChanged?.Invoke(t);
+        }
+
+        /// <summary>Commits the picture name typed in the inspector (empty for none). Only a change is raised.</summary>
+        public void CommitTexture(string text)
+        {
+            if (!HasSelection || IsInspectorReadOnly) return;
+            string t = (text ?? "").Trim();
+            if (t.Length > Validation.MaxPictureNameLength) t = t.Substring(0, Validation.MaxPictureNameLength);
+            _texture.SetValueWithoutNotify(t);
+            if (t == (Selection.Texture ?? "")) return;
+            var s = Selection;
+            s.Texture = t;
+            Selection = s;
+            TextureChanged?.Invoke(t);
+        }
+
+        /// <summary>Shows the outcome of an upload under the Pictures section. An error is shown in red.</summary>
+        public void SetUploadStatus(string text, bool error = false)
+        {
+            _uploadStatus.text = text ?? "";
+            UIUtil.SetClass(_uploadStatus, "tv-error-text", error);
+        }
+
+        /// <summary>The text shown under the Pictures section.</summary>
+        public string UploadStatus => _uploadStatus.text;
+
+        /// <summary>Disables the upload controls while a picture is being sent.</summary>
+        public void SetUploadBusy(bool busy)
+        {
+            _uploadButton.SetEnabled(!busy);
+            _uploadPath.SetEnabled(!busy);
+            _uploadName.SetEnabled(!busy);
         }
 
         internal Button ShapeButton(ShapeKind s) => _shapeButtons[s];

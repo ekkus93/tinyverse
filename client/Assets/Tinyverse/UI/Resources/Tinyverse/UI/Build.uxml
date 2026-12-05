@@ -82,6 +82,10 @@
                         <ui:TextField name="inspectorText" class="tv-inspector__name tv-inspector__text" />
                     </ui:VisualElement>
                     <ui:VisualElement class="tv-row tv-inspector__line">
+                        <ui:Label text="Picture" class="tv-inspector__key" />
+                        <ui:TextField name="inspectorTexture" class="tv-inspector__name" tooltip="The name of an uploaded picture (see Pictures below). Empty for none." />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="tv-row tv-inspector__line">
                         <ui:Label text="Position" class="tv-inspector__key" />
                         <ui:VisualElement name="inspectorPosition" class="tv-vec" />
                     </ui:VisualElement>
@@ -108,6 +112,25 @@
                             <ui:Label text="Delete" class="tv-inspector__action-label" />
                         </ui:Button>
                     </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="pictureSection" class="tv-inspector">
+                <ui:VisualElement class="tv-row tv-section tv-inspector__header">
+                    <ui:Label text="PICTURES" class="tv-section__title tv-inspector__title" />
+                </ui:VisualElement>
+                <ui:VisualElement class="tv-row tv-inspector__line">
+                    <ui:Label text="File" class="tv-inspector__key" />
+                    <ui:TextField name="uploadPath" class="tv-inspector__name" tooltip="A PNG or JPEG file on this computer, up to 512 KiB and 1024 by 1024 pixels." />
+                </ui:VisualElement>
+                <ui:VisualElement class="tv-row tv-inspector__line">
+                    <ui:Label text="Name" class="tv-inspector__key" />
+                    <ui:TextField name="uploadName" class="tv-inspector__name" tooltip="1 to 32 characters: a-z, 0-9, _ and -. Empty takes the file name." />
+                </ui:VisualElement>
+                <ui:VisualElement class="tv-row tv-inspector__actions">
+                    <ui:Label name="uploadStatus" class="tv-hint-text" />
+                    <ui:VisualElement class="tv-spacer" />
+                    <ui:Button name="uploadImage" text="Upload" class="tv-button--primary tv-inspector__action" />
                 </ui:VisualElement>
             </ui:VisualElement>
 

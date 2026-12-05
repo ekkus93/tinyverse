@@ -364,6 +364,16 @@ SPEC 23. Adds `WorldInfo.terrain` (protocol only added to) and `WorldConfig.terr
 - [x] **M15.C Agents and docs** — `tvagent` and `tv-mcp` take ground level from the terrain; `AGENT_API.md`, README.
 - [x] **M15.D Integration** — merged, all checks pass, player rebuilt; the world's border follows the terrain, and a sea world with terrain (an island, the sea bed under it, an agent swimming out) checked on screen.
 
+## Milestone M16: picture upload in the build panel (2026-12-05)
+
+SPEC 21.3 left the build-panel upload open: `tv-cli` could upload an image, but a builder could not upload one from the panel. The server's `AssetPut` checks (role, name, size, format, terrain) already exist and are unchanged.
+
+- [x] **M16.A Rules** — `ImageUploadRules` in `World`: the size limit, the asset-name check, and a name taken from a file name. EditMode tests. Done 2026-12-05: `ImageUploadRulesTests` (17 cases) pass in EditMode, 835 of 835.
+- [ ] **M16.B Panel and session** — a Pictures section in the build panel (file path, name, Upload, status); a Picture field in the inspector that sets the selected object's `texture`; the upload sends `AssetPut`, and the client's picture cache is filled only after the server's Ack. PlayMode on the real server, joined as the owner. Not yet ticked: the tests cover the panel's events (`APictureNameRaisesOnceAndClearingItRaisesNone`), the real-server upload as builder (`ABuildersPictureIsStoredOnTheServerAndCachedHere`), a visitor's refusal shown in the panel (`AVisitorsUploadIsRefusedAndTheReasonIsShown`) and a bad name refused before sending (`ABadNameIsRefusedBeforeAnythingIsSent`); no automated test yet sets an object's picture through the panel and reads the object back from the server. PlayMode 398 passed, 0 failed, 6 skipped (the same screenshot tests as before).
+- [ ] **M16.C Docs and integration** — SPEC 21.3 and AGENT_API updated; `scripts/check.sh`, EditMode and PlayMode run and recorded; SPEC 21.3's open requirement removed.
+
+Done when: a builder can upload a PNG or JPEG from the panel and set it as an object's picture, a refused upload shows the server's reason in the panel, and the suites pass.
+
 ## Decisions
 
 - [x] Avatar style: realistic people (SPEC 5.2)
