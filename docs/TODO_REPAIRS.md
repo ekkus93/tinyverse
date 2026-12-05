@@ -97,17 +97,21 @@ owning test suites. No task here authorises changing a user's existing world.
 
 ## R2 — Atomic group duplication (F2)
 
-- [ ] **R2 Prepare before committing**
+- [x] **R2 Prepare before committing**
   - Owns: `server/crates/tv-world/src/world/objects.rs`, tests/linking.rs and
     appropriate `tv-server` object integration tests.
-  - [ ] Preflight all members, offsets, bounds and limits before allocating IDs
+  - [x] Preflight all members, offsets, bounds and limits before allocating IDs
     or mutating the object map.
-  - [ ] Test invalid first, middle and last members, invalid offsets and capacity.
+  - [x] Test invalid first, middle and last members, invalid offsets and capacity.
     Assert unchanged objects, next ID and event/persistence state on failure.
-  - [ ] Verify another client's snapshot contains no partial copy; a successful
+  - [x] Verify another client's snapshot contains no partial copy; a successful
     duplicate contains every member under one new group and survives reopening.
   - Done when: the boundary reproduction leaves two objects after refusal, all
     positive group cases pass, and `scripts/check.sh` passes.
+
+  - Evidence (2026-12-05): `scripts/check.sh` passed (852 Rust cases).
+    First/middle/last-member, non-finite-offset and capacity regressions preserve
+    state/IDs; real-server snapshots and restart verify refusal and complete copies.
 
 ## R3 — Preserve creator and restrictions (F1)
 

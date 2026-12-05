@@ -206,3 +206,54 @@ fn clients_cannot_set_the_link_group_on_create_or_update() {
     w.apply(b, Command::ObjectUpdate { id: y, patch }, T0).unwrap();
     assert_eq!(w.object(y).unwrap().spec.link_group, 0);
 }
+
+#[test]
+fn a_refused_duplicate_is_atomic_at_every_member_and_does_not_consume_ids() {
+    for bad_member in 0..3 {
+        let mut w = world();
+        let b = join(&mut w, "b", Role::Builder);
+        let mut ids = Vec::new();
+        for i in 0..3 {
+            let x = if i == bad_member { w.config().bounds_max.x - 0.5 } else { i as f32 };
+            ids.push(create(&mut w, b, spec_at(Vec3::new(x, 0.0, 0.0))));
+        }
+        link(&mut w, b, &ids).unwrap();
+        let before: Vec<_> = w.objects().into_iter().cloned().collect();
+        let next = w.next_entity_id();
+        assert!(matches!(
+            w.apply(b, Command::ObjectDuplicate { id: ids[0], offset: Vec3::X }, T0),
+            Err(WorldError::OutOfBounds(_))
+        ));
+        assert_eq!(
+            w.objects().into_iter().cloned().collect::<Vec<_>>(),
+            before,
+            "member {bad_member}"
+        );
+        assert_eq!(w.next_entity_id(), next);
+    }
+}
+
+#[test]
+fn invalid_duplicate_offsets_and_capacity_do_not_change_the_world() {
+    let mut w = world_with(|c| c.limits.max_objects = 3);
+    let b = join(&mut w, "b", Role::Builder);
+    let x = create(&mut w, b, spec_at(Vec3::ZERO));
+    for offset in [Vec3::splat(f32::NAN), Vec3::splat(f32::INFINITY)] {
+        let before = w.next_entity_id();
+        assert!(matches!(
+            w.apply(b, Command::ObjectDuplicate { id: x, offset }, T0),
+            Err(WorldError::InvalidArgument(_))
+        ));
+        assert_eq!(w.objects().len(), 1);
+        assert_eq!(w.next_entity_id(), before);
+    }
+    let y = create(&mut w, b, spec_at(Vec3::Z));
+    link(&mut w, b, &[x, y]).unwrap();
+    let before = w.next_entity_id();
+    assert!(matches!(
+        w.apply(b, Command::ObjectDuplicate { id: x, offset: Vec3::X }, T0),
+        Err(WorldError::LimitExceeded(_))
+    ));
+    assert_eq!(w.objects().len(), 2);
+    assert_eq!(w.next_entity_id(), before);
+}
