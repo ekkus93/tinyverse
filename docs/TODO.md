@@ -8,6 +8,11 @@ Everything through M3 is implemented and merged, plus most of M4. The work was
 done per crate and per client module, not strictly in the waves below; the
 boxes record what is finished.
 
+Tags (checked 2026-12-05): no milestone tag exists, locally or on origin (`git
+tag` is empty and `git ls-remote --tags origin` lists none). The milestone
+boxes record implementation, not release evidence. The `v0.1.0` release check
+(M4.I) is still open.
+
 Verified on master: `scripts/check.sh` (Rust fmt, clippy, all tests, including
 tv-cli's 17-check smoke run and tv-mcp against the real server binary, both
 also over `wss://`); the Unity suites (495 EditMode, 162 PlayMode), including
@@ -174,7 +179,7 @@ Everything else depends on this. Do not parallelise.
   - Done when: unit tests cover arrival, interruption, bounds and observation contents.
 - [x] **M3.B Agent tokens and JSON hardening** — Rust
   - Owns: `server/crates/tv-server/`
-  - `token create|list|revoke`; token login; agent kind enforced from the token; clear JSON error messages for malformed input; stricter rate limits for agents.
+  - `token create|list|revoke`; token login; agent kind enforced from the token; clear JSON error messages for malformed input; stricter rate limits for agents. (Corrected 2026-12-05: the server applies the same limits to agents as to people, SPEC 9; there are no separate agent limits.)
   - Done when: integration tests log in by token over JSON and exercise each error.
 - [x] **M3.C MCP bridge** — Rust
   - Owns: `server/crates/tv-mcp/`
@@ -325,7 +330,7 @@ M11.A goes first because it changes the protocol (authorised: `ObjectSpec.water`
 
 ## Milestone M12: inventory and wearing (built 2026-11-30)
 
-SPEC 19. Each step is useful on its own and starts with the coordinator changing the protocol and the `tv-world` types. Not started. Built 2026-11-30 (M12.A to M12.F, all merged). Decided 2026-11-30: copy, transfer and modify flags, all allowed by default; no money.
+SPEC 19. Each step is useful on its own and starts with the coordinator changing the protocol and the `tv-world` types. Built 2026-11-30 (M12.A to M12.F, all merged). Decided 2026-11-30: copy, transfer and modify flags, all allowed by default; no money.
 
 - [x] **M12.A Linked objects** — objects linked into a group that is selected, moved, duplicated and deleted as a whole.
 - [x] **M12.B Inventory** — per-user items on the server; take, place, rename, delete; an inventory panel in the client; agent tools.
@@ -347,7 +352,7 @@ SPEC 21 and 22. Adds the `texture` and `mesh` fields to `ObjectSpec` (protocol o
 
 - [x] **M14.A Image mapping** — the asset store (`AssetPut`, `AssetGet`; PNG and JPEG), objects that name an image, UV mapping on every built shape, client loading and drawing.
 - [x] **M14.B Meshes** — GLB assets checked on upload (glTF 2.0, length, 1 MiB), objects that name a mesh, the client's GLB loader (node transforms, mirroring, the model's own image) and a two-sided material.
-- [x] **M14.C The gallery** — `tools/gallery/`: famous paintings, CC0 scans (the Begarelli Pietà, a ting, a Guanyin, a baboon, an owl vessel) prepared by `scan-to-glb.sh`, museum plaques that read themselves into chat when touched, AI visitors, and a walking-tour clip in the README.
+- [x] **M14.C The gallery** — `tools/gallery/`: famous paintings, scans (the Begarelli Pietà under CC BY 4.0, from the MSU Broad Art Museum; a ting, a Guanyin, a baboon and an owl vessel under CC0) prepared by `scan-to-glb.sh`, museum plaques that read themselves into chat when touched, AI visitors, and a walking-tour clip in the README.
 - [x] **M14.D Fixes and tests** — an object update keeps its image and mesh; leaving a world forgets its assets; tests for the loader, the mesh cache, a session fetching meshes, and the server's GLB checks.
 
 ## Milestone M15: terrain (built 2026-12-04)

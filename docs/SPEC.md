@@ -753,7 +753,8 @@ time. Holding Shift gives 8 m/s, a sprint.
   the speeds; SPEC 5 and 8 where they quote them.
 - Client: the fallback limits and the animation thresholds in `Avatar/`, the
   Caps Lock toggle in the avatar input, the status bar and the controls list
-  in Settings.
+  in Settings. The Settings controls list is a read-only reference: rebinding
+  keys is a separate proposal and is not built.
 
 ## 17. The scripter agent
 
@@ -1063,6 +1064,14 @@ Known limits:
   member is moved, turned and resized by the same change. A change that would
   take a member past the scale limits is refused whole.
 
+Origin and migration (repairs F1, 2026-12-05; full rules in
+`docs/SPEC_REPAIRS.md` section 3): every object carries a server-owned origin,
+its creator and its copy, transfer and modify flags, which survive placing,
+taking, duplicating, linking and editing. Clients cannot set it. Stores migrate
+at their next start: a legacy object or item gets its stored owner as creator,
+all three flags enabled and its existing lock, and no history is reconstructed.
+A failed migration leaves the old schema and data as they were.
+
 ## 20. Camera controls on screen: the view cube
 
 Status: built on 2026-11-30 (M13.A in `docs/TODO.md`). The cube sits in the
@@ -1157,7 +1166,21 @@ image the world's host stores and every client fetches once.
 - Server: the `assets` table, the limits, the checks in `tv-world`, the
   handlers in `tv-server`.
 - Client: a cache of assets by name, a texture on each object's material, and
-  an upload in the build panel.
+  an upload in the build panel. The build-panel upload is not built yet (no
+  code uploads images from the client); it stays an open requirement. `tv-cli`
+  uploads images today.
+
+### 21.4 Fetching (repairs F4, 2026-12-05)
+
+Images, meshes and terrain are fetched through one scheduler per session. Each
+name is requested once per connection; at most four requests are in flight;
+starts are paced at 15 a second with a burst of 8; terrain goes first. A refused
+or timed-out request is retried four times, after 0.25, 0.5, 1 and 2 seconds. A
+missing or invalid asset is not retried on that connection: its object keeps the
+plain shape and a warning is logged. A required terrain that fails ends the join
+with a message and a retry. A new Welcome, a reconnect, a world change or
+leaving cancels pending requests, and a late reply cannot fill the next world's
+cache even when a name is reused.
 
 ## 22. Meshes
 
@@ -1196,6 +1219,15 @@ instead of a primitive shape.
 - Client: a GLB reader, a mesh cache, and the object's renderer uses it.
 - Tools: `tv-cli` uploads `.glb` files and creates objects from them.
 
+### 22.4 Bounded loading (repairs F3, 2026-12-05)
+
+The server checks an uploaded GLB before keeping it: chunk layout, the node
+graph (no cycles and no node referenced twice), typed references, accessor
+ranges and arithmetic, and the sizes of embedded images, each within fixed
+budgets. The client's loader enforces matching budgets while it parses and
+fails cleanly, keeping the plain shape, when a file is invalid. The budgets and
+their tests are in `docs/SPEC_REPAIRS.md` section 2.
+
 ## 23. Terrain
 
 A world's ground can have height: hills, valleys and slopes that avatars walk
@@ -1226,6 +1258,12 @@ up and down, instead of the flat plane at y = 0.
   to flat. A template may ask for generated terrain. A change takes effect
   when the world is next started.
 - Heights are clamped into the world's bounds.
+- Startup canonicalisation (repairs F5, 2026-12-05): before any session starts
+  the server clamps each stored sample into the bounds, encodes the map once,
+  and runs on the decoded result. It serves those same bytes for the rest of
+  the run, so the runtime, the served asset, the clients and the agents agree.
+  The stored asset and `world.toml` are not changed, so widening the bounds
+  later restores the stored heights. The `terrain` commands save as before.
 
 ### 23.2 Walking, flying and water
 
@@ -1252,7 +1290,14 @@ up and down, instead of the flat plane at y = 0.
 - Client: fetches the terrain asset, builds a mesh in chunks with a collider
   and the ground preset's look; swimming where the sea is deep enough over
   the terrain; the places that took the ground as y = 0.
-- Agents: `tvagent` and `tv-mcp` take ground level from the terrain.
+- Agents: `tvagent` fetches the terrain and samples it for the ground level of
+  its own targets. `tv-mcp` sends walking targets at y = 0 and leaves the height
+  to the server, which walks the avatar onto the terrain; the flat plane it
+  uses only sizes a move's default wait. Walking heights therefore come from the
+  server, not from the agent, and no movement defect is claimed from the
+  estimate alone.
+- Startup (repairs, 2026-12-05): the server makes the stored map canonical
+  before any session starts (section 23.1).
 
 ## 24. Shaping the ground
 
