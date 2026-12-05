@@ -212,6 +212,45 @@ def radial_normals(obj, centre, blend):
     log(f"  radial normals ({blend}) on {obj.name}")
 
 
+def soften_skirt_weights(obj, rig, knee_z=0.45, passes=40, keep=0.5):
+    """A skirt hangs from the hips. Its hem was bound rigidly to one thigh, so in the sit pose the thigh bends it
+    into spikes. Above the knee the weights are spread over the neighbouring vertices, so the hem moves partly with
+    the pelvis and partly with the thigh. Shoes are a separate object and are not touched."""
+    bones = bone_name_set(rig)
+    me = obj.data
+    adj = [set() for _ in me.vertices]
+    for e in me.edges:
+        a, b = e.vertices
+        adj[a].add(b)
+        adj[b].add(a)
+    names = {g.index: g.name for g in obj.vertex_groups}
+    weights = [{names[g.group]: g.weight for g in v.groups if names.get(g.group) in bones} for v in me.vertices]
+    band = [v.co.z > knee_z for v in me.vertices]
+    for _ in range(passes):
+        nxt = []
+        for i, nb in enumerate(adj):
+            if not band[i] or not nb:
+                nxt.append(weights[i])
+                continue
+            avg = {}
+            for j in nb:
+                for k, w in weights[j].items():
+                    avg[k] = avg.get(k, 0.0) + w
+            mixed = {}
+            for k in set(weights[i]) | set(avg):
+                mixed[k] = keep * weights[i].get(k, 0.0) + (1 - keep) * avg.get(k, 0.0) / len(nb)
+            nxt.append(mixed)
+        weights = nxt
+    for name in {k for w in weights for k in w}:
+        group = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+        for i, w in enumerate(weights):
+            if name in w and w[name] > 0.0005:
+                group.add([i], w[name], "REPLACE")
+            elif group.index in [g.group for g in me.vertices[i].groups]:
+                group.remove([i])
+    log(f"  {obj.name}: skirt weights softened above z={knee_z} ({passes} passes)")
+
+
 def clean_weights(obj, rig):
     """At most four bone weights per vertex, normalised; groups that are not bones removed."""
     bones = bone_name_set(rig)
@@ -863,6 +902,8 @@ def main():
         decimate(shirt, budget["shirt"])
     tris_shoes = min(tri_count(shoes), budget["bottom"] // 3)
     decimate(shoes, tris_shoes)
+    if preset.get("skirt"):
+        soften_skirt_weights(bottom, rig)
     decimate(bottom, budget["bottom"] - tri_count(shoes))
 
     body_mesh = join("Body", [body, eyes])
