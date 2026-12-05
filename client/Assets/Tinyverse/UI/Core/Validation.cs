@@ -9,6 +9,7 @@ namespace Tinyverse.UI
         public const int MaxDisplayNameLength = 32;
         public const int MaxWorldNameLength = 64;
         public const int MaxObjectNameLength = 64;
+        public const int MaxPictureNameLength = 32;
 
         /// <summary>
         /// Parses a number typed by the user. Accepts a dot or a comma as the decimal separator

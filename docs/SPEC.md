@@ -1166,9 +1166,14 @@ image the world's host stores and every client fetches once.
 - Server: the `assets` table, the limits, the checks in `tv-world`, the
   handlers in `tv-server`.
 - Client: a cache of assets by name, a texture on each object's material, and
-  an upload in the build panel. The build-panel upload is not built yet (no
-  code uploads images from the client); it stays an open requirement. `tv-cli`
-  uploads images today.
+  an upload in the build panel. The panel's Pictures section takes a PNG or
+  JPEG file path and a name (empty takes the file name), checks the name and
+  the size (512 KiB) before reading the file, and sends `AssetPut`. The picture
+  joins the client's cache only after the server's Ack, so a refused upload is
+  never shown as stored; the server's reason is shown in the panel. The file
+  is typed as a path because the client has no native file picker on Linux.
+  The inspector's Picture field sets the selected object's `texture` by name.
+  `tv-cli` uploads images too (M16, repairs 2026-12-05).
 
 ### 21.4 Fetching (repairs F4, 2026-12-05)
 

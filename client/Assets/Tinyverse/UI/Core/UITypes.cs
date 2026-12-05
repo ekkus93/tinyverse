@@ -158,6 +158,8 @@ namespace Tinyverse.UI
         public Vector3 Scale;
         public Color Color;
         public MaterialKind Material;
+        /// <summary>The name of the picture on the object's surface (SPEC 21); empty for none.</summary>
+        public string Texture;
         public bool Solid;
         public bool Locked;
         /// <summary>Avatars can sit on it.</summary>
