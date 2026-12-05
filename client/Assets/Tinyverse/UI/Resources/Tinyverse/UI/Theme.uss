@@ -27,6 +27,8 @@
     --tv-world: rgb(244, 190, 92);
     --tv-world-soft: rgba(244, 190, 92, 0.16);
     --tv-system: rgb(130, 214, 182);
+    --tv-water: rgb(96, 186, 210);
+    --tv-water-soft: rgba(96, 186, 210, 0.18);
     --tv-ai: rgb(186, 154, 255);
     --tv-ai-soft: rgba(186, 154, 255, 0.18);
     --tv-object: rgb(255, 168, 120);
