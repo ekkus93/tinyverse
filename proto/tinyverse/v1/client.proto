@@ -147,6 +147,9 @@ message ObjectUpdate {
   optional string text = 11;
   optional bool seat = 12;
   optional bool water = 13;
+  // The picture on the object (SPEC 21.2). An empty string removes it. A name
+  // is checked like ObjectSpec.texture.
+  optional string texture = 14;
 }
 
 // Remove an object. If it is linked (ObjectInfo.spec.link_group), the whole

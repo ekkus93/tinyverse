@@ -356,6 +356,18 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
+        public void SameStateComparesThePictureName()
+        {
+            // A picture-only change is an edit: without this it is never sent (M16).
+            var a = new PrimData { Id = 1, Texture = null, Rotation = Quaternion.identity, Scale = Vector3.one, Color = Color.red };
+            var b = a;
+            b.Texture = "";
+            Assert.That(BuildMath.SameState(a, b), Is.True, "null and empty are both no picture");
+            b.Texture = "frame-art";
+            Assert.That(BuildMath.SameState(a, b), Is.False);
+        }
+
+        [Test]
         public void BottomOffsetIsHalfTheHeightOfAnUprightBox()
         {
             // A 1 m box sits on its bottom face: the origin is 0.5 m above it. Scaled and turned, its

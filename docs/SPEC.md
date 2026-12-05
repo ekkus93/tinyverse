@@ -1157,6 +1157,10 @@ image the world's host stores and every client fetches once.
 - Copies, duplicates and items keep the texture, because they keep the spec. A
   texture that names an asset that does not exist shows the colour, and the
   object keeps the name.
+- A builder can set or clear the picture of an object they may change, with
+  `ObjectUpdate.texture` (a name, or empty for none). It is checked like the
+  spec's name, and an update that leaves it out keeps the picture. The mesh
+  still cannot be set by an update (SPEC 22).
 - Scripts cannot set textures in this version.
 
 ### 21.3 What changes where
@@ -1172,7 +1176,8 @@ image the world's host stores and every client fetches once.
   joins the client's cache only after the server's Ack, so a refused upload is
   never shown as stored; the server's reason is shown in the panel. The file
   is typed as a path because the client has no native file picker on Linux.
-  The inspector's Picture field sets the selected object's `texture` by name.
+  The inspector's Picture field sets the selected object's `texture` by name
+  (`ObjectUpdate.texture`, added 2026-12-05 with M16).
   `tv-cli` uploads images too (M16, repairs 2026-12-05).
 
 ### 21.4 Fetching (repairs F4, 2026-12-05)

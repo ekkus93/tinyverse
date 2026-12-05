@@ -824,6 +824,7 @@ pub fn update_message(a: &UpdateArgs) -> ObjectUpdate {
         text: a.text.clone(),
         seat: a.seat,
         water: a.water,
+        texture: None,
     }
 }
 

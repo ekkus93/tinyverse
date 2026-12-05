@@ -1030,6 +1030,7 @@ Change some fields of an object. Fields you leave out stay as they are.
 | `text` | string, optional | New floating text; `""` removes it. Same rules as in a create. |
 | `seat` | bool, optional | Make it a seat or not. Clearing it stands up whoever sits on it; moving, turning or resizing a seat carries its occupant along. |
 | `water` | bool, optional | Make it water or not (a script can drain and fill a pool the same way). |
+| `texture` | string, optional | Name of an uploaded picture (SPEC 21); `""` removes it. Checked like `ObjectSpec.texture`: a bad name is refused and the old picture stays. |
 
 Who may: visitors never ("permission denied: visitors cannot change objects");
 builders may change their own objects and unlocked objects of others ("the

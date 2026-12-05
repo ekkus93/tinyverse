@@ -378,6 +378,7 @@ namespace Tinyverse.Bootstrap
             if (current.Seat != next.Seat) u.Seat = next.Seat;
             if (current.Water != next.Water) u.Water = next.Water;
             if ((current.Text ?? "") != (next.Text ?? "")) u.Text = next.Text ?? "";
+            if ((current.Texture ?? "") != (next.Texture ?? "")) u.Texture = next.Texture ?? "";
             return u;
         }
 
@@ -397,6 +398,7 @@ namespace Tinyverse.Bootstrap
             Seat = d.Seat,
             Water = d.Water,
             Text = d.Text ?? "",
+            Texture = d.Texture ?? "",
         };
 
         // ---------------------------------------------------------------- scripts
