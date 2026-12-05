@@ -26,7 +26,7 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use tv_world::{ClientKind, EntityId, InventoryItem, Object, Quat, Role, UserId, Vec3};
 
-use crate::codec::{OBJECT_COLUMNS, USER_COLUMNS};
+use crate::codec::{OBJECT_COLUMNS, ORIGIN_COLUMNS, USER_COLUMNS};
 
 /// A failure of the store.
 #[derive(Debug, thiserror::Error)]
@@ -105,9 +105,9 @@ const TOKEN_BYTES: usize = 32;
 const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
      color_r, color_g, color_b, color_a, material, solid, locked, text, seat, water, \
-     link_group, texture, mesh) \
+     link_group, texture, mesh, origin_creator, origin_copy, origin_transfer, origin_modify) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
-     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27) \
+     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31) \
      ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, name = excluded.name, \
      shape = excluded.shape, pos_x = excluded.pos_x, pos_y = excluded.pos_y, \
      pos_z = excluded.pos_z, rot_x = excluded.rot_x, rot_y = excluded.rot_y, \
@@ -116,7 +116,9 @@ const UPSERT_OBJECT: &str = "INSERT INTO objects (id, owner, name, shape, \
      color_g = excluded.color_g, color_b = excluded.color_b, color_a = excluded.color_a, \
      material = excluded.material, solid = excluded.solid, locked = excluded.locked, \
      text = excluded.text, seat = excluded.seat, water = excluded.water, \
-     link_group = excluded.link_group, texture = excluded.texture, mesh = excluded.mesh";
+     link_group = excluded.link_group, texture = excluded.texture, mesh = excluded.mesh, \
+     origin_creator = excluded.origin_creator, origin_copy = excluded.origin_copy, \
+     origin_transfer = excluded.origin_transfer, origin_modify = excluded.origin_modify";
 
 const INSERT_INVENTORY_OBJECT: &str = "INSERT INTO inventory_objects (id, seq, owner, name, \
      shape, pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w, scale_x, scale_y, scale_z, \
@@ -156,12 +158,13 @@ impl Store {
         // One read transaction, so objects and counter come from one snapshot.
         let tx = self.conn.unchecked_transaction()?;
         let objects = {
-            let mut stmt =
-                tx.prepare_cached(&format!("SELECT {OBJECT_COLUMNS} FROM objects ORDER BY id"))?;
+            let mut stmt = tx.prepare_cached(&format!(
+                "SELECT {OBJECT_COLUMNS}, {ORIGIN_COLUMNS} FROM objects ORDER BY id"
+            ))?;
             let mut rows = stmt.query([])?;
             let mut objects = Vec::new();
             while let Some(row) = rows.next()? {
-                objects.push(codec::object_from_row(row)?);
+                objects.push(codec::placed_object_from_row(row)?);
             }
             objects
         };
@@ -254,6 +257,10 @@ impl Store {
                     to_i64(s.link_group)?,
                     s.texture.as_str(),
                     s.mesh.as_str(),
+                    object.origin.as_ref().map(|o| o.creator.as_str()),
+                    object.origin.as_ref().is_none_or(|o| o.copy),
+                    object.origin.as_ref().is_none_or(|o| o.transfer),
+                    object.origin.as_ref().is_none_or(|o| o.modify),
                 ])?;
             }
             // Deletes run after upserts, so an id in both lists ends up absent.

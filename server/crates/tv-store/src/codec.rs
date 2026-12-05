@@ -6,7 +6,8 @@
 
 use rusqlite::Row;
 use tv_world::{
-    ClientKind, Color, EntityId, Material, Object, ObjectSpec, Quat, Role, Shape, Vec3,
+    ClientKind, Color, EntityId, Material, Object, ObjectOrigin, ObjectSpec, Quat, Role, Shape,
+    Vec3,
 };
 
 use crate::{StoreError, StoredValue, UserRecord};
@@ -138,6 +139,25 @@ pub(crate) fn object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
             link_group,
         },
     ))
+}
+
+/// Additional columns selected only for placed objects, not inventory members.
+pub(crate) const ORIGIN_COLUMNS: &str =
+    "origin_creator, origin_copy, origin_transfer, origin_modify";
+
+pub(crate) fn placed_object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
+    let mut object = object_from_row(row)?;
+    let corrupt = |e| StoreError::Corrupt(format!("object {} origin: {e}", object.id));
+    let creator: Option<String> = row.get(27).map_err(corrupt)?;
+    if let Some(creator) = creator {
+        object.origin = Some(ObjectOrigin {
+            creator: creator.into(),
+            copy: row.get(28).map_err(corrupt)?,
+            transfer: row.get(29).map_err(corrupt)?,
+            modify: row.get(30).map_err(corrupt)?,
+        });
+    }
+    Ok(object)
 }
 
 /// The `kind` column of a `script_data` row.

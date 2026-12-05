@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use tv_world::{Color, Material, ObjectSpec, Quat, Shape, Vec3};
+use tv_world::{Color, Material, ObjectOrigin, ObjectSpec, Quat, Shape, Vec3};
 
 use super::*;
 
@@ -516,7 +516,7 @@ fn version_1_file_written_by_hand_opens() {
     assert_eq!(
         world.objects,
         vec![Object {
-            origin: None,
+            origin: Some(ObjectOrigin::unrestricted(UserId::from("u-1"))),
             id: 7,
             owner: UserId::from("u-1"),
             scripted: false,
@@ -1136,7 +1136,7 @@ fn version_1_file_is_migrated_with_its_data() {
     let world = store.load_world().unwrap();
     assert_eq!(world.next_entity_id, 12);
     let hut = Object {
-        origin: None,
+        origin: Some(ObjectOrigin::unrestricted(UserId::from("u-1"))),
         id: 3,
         owner: UserId::from("u-1"),
         scripted: false,
@@ -1160,7 +1160,7 @@ fn version_1_file_is_migrated_with_its_data() {
         },
     };
     let ball = Object {
-        origin: None,
+        origin: Some(ObjectOrigin::unrestricted(UserId::from("u-2"))),
         id: 11,
         owner: UserId::from("u-2"),
         scripted: false,
@@ -1256,7 +1256,7 @@ fn newest_file_opens_unchanged() {
         store.save_script_data(1, &awkward_data()).unwrap();
     }
     let before = dump(&path);
-    assert!(before.contains(&"user_version 12".to_owned()));
+    assert!(before.contains(&format!("user_version {}", schema::MIGRATIONS.len())));
     for _ in 0..2 {
         let store = Store::open(&path).unwrap();
         store.load_world().unwrap();
@@ -1292,7 +1292,7 @@ fn version_2_file_is_migrated_with_its_data() {
     let mut store = Store::open(&path).unwrap();
     assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let bench = Object {
-        origin: None,
+        origin: Some(ObjectOrigin::unrestricted(UserId::from("u-1"))),
         id: 5,
         owner: UserId::from("u-1"),
         scripted: false,
@@ -1372,7 +1372,7 @@ fn version_3_file_is_migrated_with_its_data() {
     let mut store = Store::open(&path).unwrap();
     assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let pool = Object {
-        origin: None,
+        origin: Some(ObjectOrigin::unrestricted(UserId::from("u-2"))),
         id: 7,
         owner: UserId::from("u-2"),
         scripted: false,
@@ -1604,7 +1604,7 @@ fn migration_8_gives_existing_items_an_identity_fit() {
     }
     assert_eq!(user_version(&path), 7);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 12);
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let it = &loaded.inventories[0];
     assert_eq!(it.fit_position, Vec3::ZERO);
     assert_eq!(it.fit_rotation, Quat::IDENTITY);
@@ -1627,7 +1627,7 @@ fn migration_7_gives_existing_items_all_flags() {
     }
     assert_eq!(user_version(&path), 6);
     let loaded = Store::open(&path).unwrap().load_world().unwrap();
-    assert_eq!(user_version(&path), 12);
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let it = &loaded.inventories[0];
     assert_eq!(it.name, "old");
     assert!(it.copy && it.transfer && it.modify);
@@ -1664,7 +1664,7 @@ fn a_version_5_file_is_migrated_and_gets_empty_inventories() {
     }
     assert_eq!(user_version(&path), 5);
     let mut store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 12);
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     assert!(store.load_world().unwrap().inventories.is_empty());
     store.save_world(&[], &[], &[item(1, "a", 2)], &[], 2).unwrap();
     assert_eq!(store.load_world().unwrap().inventories.len(), 1);
@@ -1770,8 +1770,146 @@ fn migration_9_lets_existing_items_run_while_worn() {
     }
     assert_eq!(user_version(&path), 8);
     let store = Store::open(&path).unwrap();
-    assert_eq!(user_version(&path), 12);
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let it = &store.load_world().unwrap().inventories[0];
     assert!(it.run_while_worn && !it.scripted && !it.touchable);
     assert!(store.load_item_scripts().unwrap().is_empty());
+}
+
+#[test]
+fn placed_origins_round_trip_all_flags_groups_scripts_and_legacy_absence() {
+    let (_dir, path) = temp_db();
+    let mut objects: Vec<_> = (0..8)
+        .map(|flags| {
+            let mut o = object(flags + 1);
+            o.origin = Some(ObjectOrigin {
+                creator: "original maker".into(),
+                copy: flags & 1 != 0,
+                transfer: flags & 2 != 0,
+                modify: flags & 4 != 0,
+            });
+            o.spec.link_group = 90;
+            o.spec.locked = flags & 1 == 0;
+            o.spec.texture = "picture.png".into();
+            o.spec.mesh = "model.glb".into();
+            o
+        })
+        .collect();
+    objects.push(object(10)); // Absence remains a valid legacy representation.
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_objects(&objects, &[], 91).unwrap();
+        store.save_script(1, "function on_touch() end").unwrap();
+        store.save_script_data(1, &data(&[("n", StoredValue::Number(7.0))])).unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, objects);
+    let scripts = store.load_scripts().unwrap();
+    assert_eq!(
+        scripts,
+        vec![script(1, "function on_touch() end", data(&[("n", StoredValue::Number(7.0))]))]
+    );
+    let before = store.load_world().unwrap();
+    // A failed take cannot delete an origin, script or stored value.
+    assert!(store.save_world(&[], &[1], &[item(0, "holder", 1)], &[], 92).is_err());
+    assert_eq!(store.load_world().unwrap(), before);
+    assert_eq!(store.load_scripts().unwrap(), scripts);
+    // A failed placement also rolls back its origin and item removal.
+    let existing_item = item(92, "holder", 1);
+    store.save_world(&[], &[], std::slice::from_ref(&existing_item), &[], 93).unwrap();
+    let before = store.load_world().unwrap();
+    let mut replacement = objects[0].clone();
+    replacement.origin.as_mut().unwrap().copy = true;
+    assert!(store.save_world(&[replacement.clone(), object(0)], &[], &[], &[92], 94).is_err());
+    assert_eq!(store.load_world().unwrap(), before);
+    store.save_objects(std::slice::from_ref(&replacement), &[], 93).unwrap();
+    objects[0] = replacement;
+    drop(store);
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.load_world().unwrap().objects, objects);
+    assert_eq!(store.load_scripts().unwrap(), scripts);
+}
+
+#[test]
+fn migration_13_uses_stored_owners_preserves_locks_inventory_and_scripts() {
+    let (_dir, path) = temp_db();
+    version_1_file(&path);
+    {
+        let mut conn = raw(&path);
+        schema::migrate(&mut conn, &schema::MIGRATIONS[..12]).unwrap();
+        conn.execute_batch(
+            "UPDATE objects SET link_group = 44;
+             INSERT INTO inventory_items (id, owner, creator, name, copy, transfer, modify)
+                 VALUES (20, 'u-2', 'different maker', 'old item', 0, 0, 0);
+             INSERT INTO inventory_objects VALUES (20, 0, 'different maker', 'o', 'box',
+                 0,0,0, 0,0,0,1, 1,1,1, 1,1,1,1, 'matte', 1,0,'',0,0,0,'','');
+             INSERT INTO scripts VALUES (3, 'old source');
+             INSERT INTO script_data VALUES (3, 'key', 'text', 'old value');",
+        )
+        .unwrap();
+    }
+    let before = dump(&path);
+    let store = Store::open(&path).unwrap();
+    let loaded = store.load_world().unwrap();
+    assert_eq!(loaded.objects.len(), 2);
+    for o in &loaded.objects {
+        assert_eq!(o.origin, Some(ObjectOrigin::unrestricted(o.owner.clone())));
+        assert_eq!(o.spec.link_group, 44);
+        assert_eq!(o.spec.locked, o.id == 11);
+    }
+    let i = &loaded.inventories[0];
+    assert_eq!(i.creator.as_str(), "different maker");
+    assert!(!i.copy && !i.transfer && !i.modify);
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(3, "old source", data(&[("key", StoredValue::Text("old value".into()))]))]
+    );
+    let after = dump(&path);
+    for line in before.iter().filter(|l| {
+        !l.starts_with("table objects")
+            && !l.starts_with("objects:")
+            && !l.starts_with("user_version")
+    }) {
+        assert!(after.contains(line), "lost {line}");
+    }
+    drop(store);
+    assert_eq!(Store::open(&path).unwrap().load_world().unwrap(), loaded);
+}
+
+#[test]
+fn failed_origin_migration_restores_schema_version_and_every_row() {
+    let (_dir, path) = temp_db();
+    version_1_file(&path);
+    {
+        let mut conn = raw(&path);
+        schema::migrate(&mut conn, &schema::MIGRATIONS[..12]).unwrap();
+        // Force the second ALTER to fail after the first has already run.
+        conn.execute_batch("ALTER TABLE objects ADD COLUMN origin_transfer TEXT;").unwrap();
+    }
+    let before = dump(&path);
+    assert!(Store::open(&path).is_err());
+    assert_eq!(user_version(&path), 12);
+    assert_eq!(dump(&path), before);
+}
+
+#[test]
+fn origin_boolean_constraints_reject_corrupt_values() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut o = object(1);
+    o.origin = Some(ObjectOrigin::unrestricted("creator".into()));
+    store.save_objects(std::slice::from_ref(&o), &[], 2).unwrap();
+    for column in ["origin_copy", "origin_transfer", "origin_modify"] {
+        for value in [-1, 2] {
+            assert!(
+                store.conn.execute(&format!("UPDATE objects SET {column} = ?1"), [value]).is_err()
+            );
+        }
+    }
+    assert!(
+        store
+            .conn
+            .execute("UPDATE objects SET origin_creator = NULL, origin_copy = 0", [])
+            .is_err()
+    );
+    assert_eq!(store.load_world().unwrap().objects, vec![o]);
 }

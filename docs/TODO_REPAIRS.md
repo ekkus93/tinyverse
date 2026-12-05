@@ -131,16 +131,21 @@ owning test suites. No task here authorises changing a user's existing world.
     and opted-in snapshot/event/observation sessions. All 801 EditMode cases pass;
     generated C# is current and all Rust consumers compile.
 
-- [ ] **R3.1 Persist origin and migrate worlds**
+- [x] **R3.1 Persist origin and migrate worlds**
   - Depends on: R3.0.
   - Owns: `server/crates/tv-store/`, `tv-server` loading/persistence conversions.
-  - [ ] Append the next schema migration; retain existing inventory creator/flags.
+  - [x] Append the next schema migration; retain existing inventory creator/flags.
     Initialise legacy objects from stored owner with enabled flags and their
     existing lock, without guessing lost history.
-  - [ ] Save/load origin atomically with objects and inventory transitions.
-  - [ ] Test migration, reopen, transaction rollback, grouped objects and scripts.
+  - [x] Save/load origin atomically with objects and inventory transitions.
+  - [x] Test migration, reopen, transaction rollback, grouped objects and scripts.
   - Done when: pre-repair worlds open, new origin survives restart, and migration
     failure leaves the old schema/data intact.
+
+  - Evidence (2026-12-05): all 69 store tests and `scripts/check.sh`
+    pass (860 Rust cases). V13 migration/reopen, all eight flag combinations,
+    grouped members, scripts/data, boolean constraints and failed migration/take/
+    placement transactions preserve the expected rows and origin.
 
 - [ ] **R3.2 Enforce lifecycle rules**
   - Depends on: R3.0–R3.1 and R2.
