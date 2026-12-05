@@ -368,6 +368,19 @@ owning test suites. No task here authorises changing a user's existing world.
     (`ReviewPictureTests`). Name tags read correctly in the pictures. Not yet covered:
     the outfit (carried but not drawn, SPEC 5.2), and real input for build mode, chat,
     people/settings, movement modes, the view cube and touchpad.
+  - Real-input pass (2026-12-05, not ticked): player rebuilt from the current code, `house`
+    template, real key and mouse events sent with xdotool to the display (XTest). Pictures in
+    `tmp/rt/shots/`. Walk, run (Shift), fly (F, Space up, Ctrl down) and landing change the mode
+    badge and the position readout as expected; flying into a solid wall stops at it. Build (B)
+    opens the panel with its Pictures section; chat (Enter, text, Enter) shows the message; P
+    lists the one person present; Items opens the inventory; a click on the view cube's E face
+    turns the camera to face east; Settings opens from the menu and lists the keys. Observed:
+    the first click on the menu button did nothing and a second click with a hover first opened
+    it (not reproduced yet; possibly synthetic input timing); Escape closes the top panel before
+    it opens the menu. Not verified: swimming. The avatar reached the pond footprint at
+    (-6.6, 0.5, 7.9) with the water surface at 0.5 m, but no frame shows the body in the water,
+    the badge has no swim state, and the mouse wheel did not zoom the camera. Not possible here:
+    touchpad controls (no touchpad).
 
 - [ ] **R7.3 Performance and fresh-machine acceptance**
   - [ ] Measure the existing 10,000-object scene on a supported integrated-or-better
