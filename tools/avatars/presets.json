@@ -35,7 +35,7 @@
       "default_hair": "long",
       "outfits": {
         "shorts": {"label": "Shorts", "suit": "female_casualsuit02/female_casualsuit02.mhclo", "shoes": "shoes02/shoes02.mhclo", "sock_cut": 0.085},
-        "formal": {"label": "Blouse and skirt", "suit": "female_elegantsuit01/female_elegantsuit01.mhclo", "shoes": "shoes04/shoes04.mhclo", "sock_cut": 0.085}
+        "formal": {"label": "Blouse and skirt", "suit": "female_elegantsuit01/female_elegantsuit01.mhclo", "shoes": "shoes04/shoes04.mhclo", "sock_cut": 0.085, "skirt": true}
       }
     },
     "masculine_heavy": {
@@ -59,7 +59,7 @@
       "default_hair": "long",
       "outfits": {
         "shorts": {"label": "Shorts", "suit": "female_casualsuit02/female_casualsuit02.mhclo", "shoes": "shoes02/shoes02.mhclo", "sock_cut": 0.085},
-        "formal": {"label": "Blouse and skirt", "suit": "female_elegantsuit01/female_elegantsuit01.mhclo", "shoes": "shoes04/shoes04.mhclo", "sock_cut": 0.085}
+        "formal": {"label": "Blouse and skirt", "suit": "female_elegantsuit01/female_elegantsuit01.mhclo", "shoes": "shoes04/shoes04.mhclo", "sock_cut": 0.085, "skirt": true}
       }
     }
   },

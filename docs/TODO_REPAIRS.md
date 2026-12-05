@@ -413,12 +413,25 @@ owning test suites. No task here authorises changing a user's existing world.
     and in the sit pose from the front (`tmp/review-outfit/formal-model-sitting-front.png`).
     Fix the skinning or the model so the skirt holds its shape when seated, and check the
     other outfits (casual, shorts, formal, and the modern slim presets) in the same pose.
-  - [ ] Explain why the in-game seated picture of the formal outfit shows a short-sleeved
-    top, bare arms and short dark bottoms, when the same model and materials render with
-    long sleeves and a skirt in both the rest and sit poses. The figure is correct
-    (one figure, outfit `formal`, formal materials; probe in `ReviewPictureTests`).
-    Until this is explained, the outfit row in M11.D stays a claim to re-check, not
-    evidence that formal dress is drawn.
+    Cause: the skirt hem was bound rigidly to one thigh (`Bottom` vertices above the knee,
+    z 0.5–0.8 m). Fix (uncommitted, 2026-12-05): `tools/avatars/generate.py`
+    `soften_skirt_weights` spreads those weights over neighbouring vertices, enabled by
+    `"skirt": true` on the two formal presets in `presets.json`; the two formal FBX files
+    are regenerated, and no other model changed. Proxy check (`tmp/r74/sitstretch.py`,
+    thighs flexed 90°, shins down, hips not lowered): worst edge stretch 9.21× → 2.77×,
+    99th percentile 2.82× → 1.50×, longest posed edge 0.39 m → 0.11 m. The remaining
+    stretch is at the front of the lap (z ≈ 0.72 m). In-game check (2026-12-05, RDP, the
+    rebuilt client, avatar seated on a bench in the blouse-and-skirt look, side view): no
+    spikes around the thighs or knees and no legs through the skirt. Still open: the other
+    outfits in the sit pose, and a close-up picture recorded in `tmp/`.
+  - [x] Explain why the in-game seated picture of the formal outfit showed a short-sleeved
+    top, bare arms and short dark bottoms. Explained: those pictures were the casual and
+    shorts looks. The review test captured them before the outfit changed (its picture
+    changes from run to run). The formal figure in the viewer has the formal meshes and
+    materials (`Body_feminine__formal`, Bottom 1078 vertices). The skirt is knee-length at
+    rest (hem z 0.545 m, knee z 0.465 m), so a seated skirt rides up above the knee, as the
+    in-game view showed. The outfit row in M11.D can now cite the formal outfit, once the
+    picture test is fixed to wait for the outfit change.
   - Done when: each seated outfit has a picture that matches its model, and the in-game
     difference is either fixed or explained.
 
