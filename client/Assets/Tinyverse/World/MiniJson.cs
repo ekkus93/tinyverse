@@ -14,7 +14,8 @@ namespace Tinyverse.World
         public static object Parse(string text)
         {
             int at = 0;
-            object value = ReadValue(text, ref at);
+            if (text == null) throw new FormatException("missing JSON");
+            object value = ReadValue(text, ref at, 0);
             SkipSpace(text, ref at);
             if (at != text.Length) throw new FormatException("trailing text after the JSON value");
             return value;
@@ -25,15 +26,16 @@ namespace Tinyverse.World
             while (at < s.Length && char.IsWhiteSpace(s[at])) at++;
         }
 
-        static object ReadValue(string s, ref int at)
+        static object ReadValue(string s, ref int at, int depth)
         {
+            if (depth > 64) throw new FormatException("JSON exceeds 64 nesting levels");
             SkipSpace(s, ref at);
             if (at >= s.Length) throw new FormatException("unexpected end of JSON");
             char c = s[at];
             switch (c)
             {
-                case '{': return ReadObject(s, ref at);
-                case '[': return ReadArray(s, ref at);
+                case '{': return ReadObject(s, ref at, depth + 1);
+                case '[': return ReadArray(s, ref at, depth + 1);
                 case '"': return ReadString(s, ref at);
                 case 't': Expect(s, ref at, "true"); return true;
                 case 'f': Expect(s, ref at, "false"); return false;
@@ -48,7 +50,7 @@ namespace Tinyverse.World
             at += word.Length;
         }
 
-        static Dictionary<string, object> ReadObject(string s, ref int at)
+        static Dictionary<string, object> ReadObject(string s, ref int at, int depth)
         {
             var map = new Dictionary<string, object>();
             at++; // {
@@ -62,7 +64,8 @@ namespace Tinyverse.World
                 SkipSpace(s, ref at);
                 if (at >= s.Length || s[at] != ':') throw new FormatException("expected ':'");
                 at++;
-                map[key] = ReadValue(s, ref at);
+                if (map.ContainsKey(key)) throw new FormatException("duplicate JSON key");
+                map[key] = ReadValue(s, ref at, depth);
                 SkipSpace(s, ref at);
                 if (at >= s.Length) throw new FormatException("unterminated JSON object");
                 if (s[at] == ',') { at++; continue; }
@@ -71,7 +74,7 @@ namespace Tinyverse.World
             }
         }
 
-        static List<object> ReadArray(string s, ref int at)
+        static List<object> ReadArray(string s, ref int at, int depth)
         {
             var list = new List<object>();
             at++; // [
@@ -79,7 +82,7 @@ namespace Tinyverse.World
             if (at < s.Length && s[at] == ']') { at++; return list; }
             while (true)
             {
-                list.Add(ReadValue(s, ref at));
+                list.Add(ReadValue(s, ref at, depth));
                 SkipSpace(s, ref at);
                 if (at >= s.Length) throw new FormatException("unterminated JSON array");
                 if (s[at] == ',') { at++; continue; }
@@ -96,6 +99,7 @@ namespace Tinyverse.World
             {
                 char c = s[at++];
                 if (c == '"') return sb.ToString();
+                if (c < 32) throw new FormatException("unescaped control character");
                 if (c != '\\') { sb.Append(c); continue; }
                 if (at >= s.Length) break;
                 char e = s[at++];
@@ -125,7 +129,9 @@ namespace Tinyverse.World
             int start = at;
             while (at < s.Length && "+-0123456789.eE".IndexOf(s[at]) >= 0) at++;
             if (at == start) throw new FormatException("unexpected character in JSON");
-            return double.Parse(s.Substring(start, at - start), NumberStyles.Float, CultureInfo.InvariantCulture);
+            double number = double.Parse(s.Substring(start, at - start), NumberStyles.Float, CultureInfo.InvariantCulture);
+            if (double.IsNaN(number) || double.IsInfinity(number)) throw new FormatException("non-finite JSON number");
+            return number;
         }
     }
 }

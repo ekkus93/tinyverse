@@ -43,13 +43,29 @@ namespace Tinyverse.World
                 requested.Remove(name);
                 return false;
             }
-            meshes[name] = result.Mesh;
-            if (result.Image != null)
+            Texture2D decoded = null;
+            Texture2D texture = null;
+            try
             {
-                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = name + " image", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
-                if (UnityEngine.ImageConversion.LoadImage(texture, result.Image)) images[name] = texture;
-                else Discard(texture);
+                if (result.Image != null)
+                {
+                    texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = name + " image", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+                    if (UnityEngine.ImageConversion.LoadImage(texture, result.Image)) decoded = texture;
+                    else { Discard(texture); texture = null; }
+                }
             }
+            catch (Exception e) when (e is ArgumentException || e is UnityException)
+            {
+                if (texture != null) Discard(texture);
+                Discard(result.Mesh);
+                requested.Remove(name);
+                return false;
+            }
+            if (meshes.TryGetValue(name, out var previous)) Discard(previous);
+            if (images.TryGetValue(name, out var oldImage)) Discard(oldImage);
+            meshes[name] = result.Mesh;
+            images.Remove(name);
+            if (decoded != null) images[name] = decoded;
             Loaded?.Invoke(name);
             return true;
         }

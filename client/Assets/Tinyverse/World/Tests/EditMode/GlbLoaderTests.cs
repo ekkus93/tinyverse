@@ -40,7 +40,9 @@ namespace Tinyverse.World.Tests
         [Test]
         public void TheModelsOwnImageAndTextureCoordinatesAreRead()
         {
-            var image = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 1, 2, 3 };
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            var image = t.EncodeToPNG();
+            Object.DestroyImmediate(t);
             var result = GlbLoader.Load(TestGlb.Build(TestGlb.Triangle, uvs: new float[] { 0, 0, 1, 0, 0, 1 }, image: image));
             Assert.IsNotNull(result);
             CollectionAssert.AreEqual(image, result.Image, "the embedded image's bytes, as stored");
@@ -126,5 +128,104 @@ namespace Tinyverse.World.Tests
             Assert.AreEqual("x\"y", list[2]);
             Assert.AreEqual(true, (map["b"] as System.Collections.Generic.Dictionary<string, object>)["c"]);
         }
+        static byte[] RewriteJson(byte[] glb, System.Func<string, string> change)
+        {
+            int size = System.BitConverter.ToInt32(glb, 12);
+            string json = change(System.Text.Encoding.UTF8.GetString(glb, 20, size));
+            byte[] text = System.Text.Encoding.UTF8.GetBytes(json);
+            int padded = (text.Length + 3) & ~3;
+            var file = new System.IO.MemoryStream();
+            var writer = new System.IO.BinaryWriter(file);
+            writer.Write(System.Text.Encoding.ASCII.GetBytes("glTF"));
+            writer.Write(2u);
+            writer.Write((uint)(glb.Length - size + padded));
+            writer.Write((uint)padded);
+            writer.Write(0x4e4f534au);
+            writer.Write(text);
+            for (int i = text.Length; i < padded; i++) writer.Write((byte)' ');
+            writer.Write(glb, 20 + size, glb.Length - 20 - size);
+            return file.ToArray();
+        }
+
+        static string FixturePath(string name) => System.IO.Path.GetFullPath(System.IO.Path.Combine(
+            Application.dataPath, "../../server/crates/tv-server/tests/fixtures/repairs", name));
+
+        [Test]
+        public void ReviewedCyclesAndMissingViewsFailCleanly()
+        {
+            foreach (string name in new[] { "cyclic-node.glb", "missing-view.glb" })
+                Assert.IsNull(GlbLoader.Load(System.IO.File.ReadAllBytes(FixturePath(name))), name);
+        }
+
+        [Test]
+        public void NodeDepthAndWorkAreBounded()
+        {
+            string chain = string.Join(",", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 66),
+                i => i == 65 ? "{\"mesh\":0}" : "{\"children\":[" + (i + 1) + "]}"));
+            string many = string.Join(",", System.Linq.Enumerable.Repeat("{}", 4097));
+            foreach (string nodes in new[] { chain, many, "{\"children\":[1]},{\"children\":[0]}",
+                "{\"children\":[1,1]},{\"mesh\":0}", "{\"children\":[999]}" })
+                Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle, nodes: "\"nodes\":[" + nodes + "],")));
+            string nested = new string('[', 66) + "0" + new string(']', 66);
+            Assert.Throws<System.FormatException>(() => MiniJson.Parse(nested));
+        }
+
+        [TestCase("\"count\":3", "\"count\":2147483647")]
+        [TestCase("\"count\":3", "\"count\":-1")]
+        [TestCase("\"count\":3", "\"count\":0")]
+        [TestCase("\"componentType\":5126", "\"componentType\":5123")]
+        [TestCase("\"type\":\"VEC3\"", "\"type\":\"VEC2\"")]
+        [TestCase("\"byteOffset\":0", "\"byteOffset\":2147483647")]
+        [TestCase("\"byteLength\":36", "\"byteLength\":12")]
+        [TestCase("\"byteLength\":36", "\"byteLength\":36,\"byteStride\":4")]
+        [TestCase("\"byteLength\":36", "\"byteLength\":36,\"byteStride\":0")]
+        public void AccessorBoundariesAreCheckedBeforeAllocation(string from, string to)
+        {
+            var bytes = RewriteJson(TestGlb.Build(TestGlb.Triangle), j => j.Replace(from, to));
+            Assert.IsNull(GlbLoader.Load(bytes));
+        }
+
+        [Test]
+        public void InvalidReferencesCoordinatesAndModesFailCleanly()
+        {
+            foreach (string nodes in new[] { "\"nodes\":[{\"mesh\":0}],\"scene\":9,\"scenes\":[{\"nodes\":[0]}],",
+                "\"nodes\":[{\"mesh\":0,\"scale\":[1,\"x\",1]}],",
+                "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0,0]}]," })
+                Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle, nodes: nodes)));
+            Assert.IsNull(GlbLoader.Load(TestGlb.Build(new float[] { float.NaN, 0, 0, 2, 0, 0, 0, 4, 0 })));
+            Assert.IsNull(GlbLoader.Load(RewriteJson(TestGlb.Build(TestGlb.Triangle),
+                j => j.Replace("\"attributes\":{\"POSITION\":0}", "\"attributes\":{\"POSITION\":0},\"mode\":5"))));
+            Assert.IsNull(GlbLoader.Load(TestGlb.Build(new float[] { 0, 0, 0, 1, 0, 0 })));
+            Assert.IsNull(GlbLoader.Load(RewriteJson(TestGlb.Build(TestGlb.Triangle), j =>
+                j.Replace("\"count\":3,\"type\":\"VEC3\"}", "\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5125,\"count\":3,\"type\":\"SCALAR\"}")
+                 .Replace("\"attributes\":{\"POSITION\":0}", "\"attributes\":{\"POSITION\":0},\"indices\":1"))));
+        }
+
+        [Test]
+        public void EmbeddedImageDimensionsAreCheckedBeforeDecoding()
+        {
+            var image = new byte[24];
+            var signature = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
+            System.Array.Copy(signature, image, 8);
+            System.Array.Copy(System.Text.Encoding.ASCII.GetBytes("IHDR"), 0, image, 12, 4);
+            image[18] = 8; // width 2048, big endian
+            image[23] = 1;
+            Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle, image: image)));
+        }
+
+        [Test]
+        public void EveryCommittedGalleryModelStillLoads()
+        {
+            string dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../../tools/gallery/meshes"));
+            var files = System.IO.Directory.GetFiles(dir, "*.glb");
+            Assert.AreEqual(5, files.Length);
+            foreach (string file in files)
+            {
+                var result = GlbLoader.Load(System.IO.File.ReadAllBytes(file));
+                Assert.IsNotNull(result, file);
+                Object.DestroyImmediate(result.Mesh);
+            }
+        }
+
     }
 }

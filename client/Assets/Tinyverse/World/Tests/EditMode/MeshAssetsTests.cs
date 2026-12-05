@@ -107,5 +107,21 @@ namespace Tinyverse.World.Tests
             Assert.IsNull(MeshAssets.ImageOf("ting"));
             Assert.IsTrue(MeshAssets.NeedsRequest("vase"), "the request was forgotten too");
         }
+        [Test]
+        public void ReplacingAMeshReleasesItsOldMeshAndImage()
+        {
+            Assert.IsTrue(MeshAssets.Put("statue", Glb(Png(2, 2))));
+            var oldMesh = MeshAssets.Get("statue");
+            var oldImage = MeshAssets.ImageOf("statue");
+            Assert.IsTrue(MeshAssets.Put("statue", Glb()));
+            Assert.IsTrue(oldMesh == null, "old native mesh released");
+            Assert.IsTrue(oldImage == null, "old native image released");
+            Assert.IsNotNull(MeshAssets.Get("statue"));
+            Assert.IsNull(MeshAssets.ImageOf("statue"));
+            var mesh = MeshAssets.Get("statue");
+            Assert.IsFalse(MeshAssets.Put("statue", new byte[] { 1, 2, 3 }));
+            Assert.AreSame(mesh, MeshAssets.Get("statue"), "failed replacement keeps the working mesh");
+        }
+
     }
 }
