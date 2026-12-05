@@ -366,7 +366,8 @@ owning test suites. No task here authorises changing a user's existing world.
     `TouchScreenshotTests`); seated avatar with long hair from close up and from a
     third-person camera, and hills meeting the sea from the shore and from above
     (`ReviewPictureTests`). Name tags read correctly in the pictures. Not yet covered:
-    the outfit (carried but not drawn, SPEC 5.2), and real input for build mode, chat,
+    the outfits, which are drawn but have open defects tracked in R7.4 (the seated skirt
+    and the in-game mismatch), and real input for build mode, chat,
     people/settings, movement modes, the view cube and touchpad.
   - Real-input pass (2026-12-05, not ticked): player rebuilt from the current code, `house`
     template, real key and mouse events sent with xdotool to the display (XTest). Pictures in
