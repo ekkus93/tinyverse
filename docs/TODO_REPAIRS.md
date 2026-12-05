@@ -399,3 +399,19 @@ owning test suites. No task here authorises changing a user's existing world.
     from a second machine and exercise edits, reconnection and persistence.
   - Done when: measured results and the two-machine procedure are recorded.
     Keep unavailable checks open; a release/tag decision follows actual acceptance.
+
+- [ ] **R7.4 Outfits on seated avatars (found in R7.2 review, 2026-12-05)**
+  - [ ] The feminine formal outfit (`Body_feminine__formal`) loses its skirt when seated:
+    under the sit animation the skirt stretches into sharp spikes around the thighs and
+    knees and the legs show through. The model is clean at rest (`tmp/review-outfit/formal-model-alone.png`)
+    and in the sit pose from the front (`tmp/review-outfit/formal-model-sitting-front.png`).
+    Fix the skinning or the model so the skirt holds its shape when seated, and check the
+    other outfits (casual, shorts, formal, and the modern slim presets) in the same pose.
+  - [ ] Explain why the in-game seated picture of the formal outfit shows a short-sleeved
+    top, bare arms and short dark bottoms, when the same model and materials render with
+    long sleeves and a skirt in both the rest and sit poses. The figure is correct
+    (one figure, outfit `formal`, formal materials; probe in `ReviewPictureTests`).
+    Until this is explained, the outfit row in M11.D stays a claim to re-check, not
+    evidence that formal dress is drawn.
+  - Done when: each seated outfit has a picture that matches its model, and the in-game
+    difference is either fixed or explained.
