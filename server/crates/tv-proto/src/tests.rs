@@ -149,6 +149,7 @@ fn client_bodies() -> Vec<C> {
             text: Some("Open".into()),
             seat: None,
             water: Some(true),
+            texture: None,
         }),
         C::ObjectDelete(ObjectDelete { id: 7 }),
         C::Observe(Observe { radius: 30.0 }),

@@ -107,10 +107,10 @@ impl World {
     ) -> Result<Vec<Event>, WorldError> {
         let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
         let old = &object.spec;
-        // A patch cannot set the image or the mesh (SPEC 21, 22): they are kept.
+        // A patch cannot set the mesh (SPEC 22): it is kept. The picture can be set (SPEC 21.2).
         let merged = ObjectSpec {
             mesh: old.mesh.clone(),
-            texture: old.texture.clone(),
+            texture: patch.texture.unwrap_or_else(|| old.texture.clone()),
             name: patch.name.unwrap_or_else(|| old.name.clone()),
             shape: patch.shape.unwrap_or(old.shape),
             position: patch.position.unwrap_or(old.position),

@@ -207,6 +207,7 @@ fn update_applies_only_present_fields() {
             text: None,
             seat: Some(true),
             water: Some(true),
+            texture: None,
         },
     )
     .unwrap();
@@ -434,4 +435,50 @@ fn update_keeps_the_image_and_the_mesh() {
     assert_eq!(after.spec.texture, "starry");
     assert_eq!(after.spec.mesh, "pieta");
     assert_eq!(after.spec.name, "Plaque");
+}
+
+#[test]
+fn update_sets_and_clears_the_picture_but_not_the_mesh() {
+    // SPEC 21.2: a patch can set the picture by name; the mesh (SPEC 22) is still kept.
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let mut spec = spec_at(Vec3::new(1.0, 1.0, 1.0));
+    spec.mesh = "pieta".into();
+    let id = create(&mut w, b, spec);
+
+    let set = update(
+        &mut w,
+        b,
+        id,
+        ObjectPatch { texture: Some("frame-art".into()), ..Default::default() },
+    )
+    .unwrap();
+    assert_eq!(set.spec.texture, "frame-art");
+    assert_eq!(set.spec.mesh, "pieta");
+
+    let cleared =
+        update(&mut w, b, id, ObjectPatch { texture: Some(String::new()), ..Default::default() })
+            .unwrap();
+    assert_eq!(cleared.spec.texture, "");
+    assert_eq!(cleared.spec.mesh, "pieta");
+}
+
+#[test]
+fn update_refuses_a_bad_picture_name_and_keeps_the_old_one() {
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let mut spec = spec_at(Vec3::new(1.0, 1.0, 1.0));
+    spec.texture = "starry".into();
+    let id = create(&mut w, b, spec);
+
+    let refused = w.apply(
+        b,
+        Command::ObjectUpdate {
+            id,
+            patch: ObjectPatch { texture: Some("Bad Name".into()), ..Default::default() },
+        },
+        T0,
+    );
+    assert!(refused.is_err());
+    assert_eq!(w.object(id).unwrap().spec.texture, "starry");
 }

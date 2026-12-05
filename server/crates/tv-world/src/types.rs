@@ -374,6 +374,8 @@ pub struct ObjectPatch {
     pub text: Option<String>,
     pub seat: Option<bool>,
     pub water: Option<bool>,
+    /// `Some("")` removes the picture (SPEC 21.2).
+    pub texture: Option<String>,
 }
 
 /// One line of chat.

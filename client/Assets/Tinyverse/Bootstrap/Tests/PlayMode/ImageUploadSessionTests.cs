@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Tinyverse.World;
 using UnityEngine;
@@ -75,11 +76,59 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.That(TextureAssets.Get("upload-test"), Is.Not.Null, "the picture is decoded into this client's cache");
             Assert.That(panel.UploadStatus, Does.Contain("upload-test"));
 
-            yield return reader.Join(server.Url, "Reader", server.OwnerToken);
+            yield return reader.Join(server.Url, "Reader", "");
             var read = reader.Conn.RequestAsync(new P.ClientMessage { AssetGet = new P.AssetGet { Name = "upload-test" } });
             yield return Wait.For(() => read.IsCompleted, 15f, "the server to return the picture");
             Assert.That(read.Result.AssetData, Is.Not.Null);
             CollectionAssert.AreEqual(sent, read.Result.AssetData.Data.ToByteArray(), "the server holds the file as it was sent");
+        }
+
+        [UnityTest]
+        public IEnumerator APictureChosenInThePanelIsSavedOnTheObject()
+        {
+            yield return builder.Join(server.Url, "Builder", server.OwnerToken);
+            // The reader must build (it creates the frame), so it is a second builder with its own token. Joining with
+            // the owner's token would remove the builder, since the world drops an older avatar of the same user.
+            string helper = server.Tool("token", "create", "--name", "Helper", "--role", "builder", "--kind", "human", server.WorldDir);
+            // The output has a line "token:   <hex>"; the token is shown only once, so it is read from here.
+            string helperToken = helper.Split('\n', '\r').Select(l => l.Trim())
+                .First(l => l.StartsWith("token:")).Substring("token:".Length).Trim();
+            yield return reader.Join(server.Url, "Helper", helperToken);
+            // Observer records creates and snapshots; this test needs the updates it is told about too.
+            reader.Conn.ObjectUpdated += (m, _) => reader.Objects[m.Object.Id] = m.Object;
+            var panel = builder.UI.Build;
+
+            builder.Session.UploadImage(WritePicture(32, 32), "frame-art", panel);
+            // Wait by hand so that a timeout reports the panel's status, which says why the upload did not finish.
+            for (float waited = 0f; waited < 15f && !panel.UploadStatus.StartsWith("Uploaded"); waited += Time.unscaledDeltaTime)
+                yield return null;
+            Assert.That(panel.UploadStatus, Does.StartWith("Uploaded"), "the upload to be acknowledged");
+
+            var created = reader.Conn.RequestAsync(new P.ClientMessage
+            {
+                ObjectCreate = new P.ObjectCreate
+                {
+                    Spec = new P.ObjectSpec
+                    {
+                        Name = "frame", Shape = P.Shape.Box, Position = new P.Vec3 { X = 0, Y = 1, Z = -3 },
+                        Scale = new P.Vec3 { X = 2, Y = 2, Z = 0.1f }, Color = new P.Color { R = 1, G = 1, B = 1, A = 1 },
+                        Material = P.Material.Matte,
+                    },
+                },
+            });
+            yield return Wait.For(() => created.IsCompleted, 15f, "the server to answer the create");
+            // The reply says what happened: ObjectCreated on success, otherwise the refusal.
+            Assert.That(created.Result.BodyCase, Is.EqualTo(P.ServerMessage.BodyOneofCase.ObjectCreated), created.Result.ToString());
+            ulong id = created.Result.ObjectCreated.Object.Id;
+            yield return Wait.For(() => builder.Session.Build.TryGetShownData(id, out _), 15f, "the builder to see the frame");
+
+            builder.Session.Build.Select(id);
+            yield return Wait.For(() => panel.HasSelection, 5f, "the frame to be selected in the panel");
+            panel.CommitTexture("frame-art");
+
+            yield return Wait.For(() => reader.Objects.TryGetValue(id, out var o) && o.Spec.Texture == "frame-art", 15f,
+                "the server to store the picture on the frame");
+            Assert.That(TextureAssets.Get("frame-art"), Is.Not.Null);
         }
 
         [UnityTest]
