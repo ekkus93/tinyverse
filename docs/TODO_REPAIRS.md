@@ -83,13 +83,17 @@ owning test suites. No task here authorises changing a user's existing world.
     boundary/gallery/resource regressions. The isolated cyclic-GLB probe now
     returns null immediately within the same three-second process deadline.
 
-- [ ] **R1.3 Recover within a session**
+- [x] **R1.3 Recover within a session**
   - Owns: `Bootstrap/WorldSession.cs`, relevant `Bootstrap/Tests/PlayMode/` and
     World mesh cache tests.
-  - [ ] Load an invalid asset already stored by an older server; keep fallback
+  - [x] Load an invalid asset already stored by an older server; keep fallback
     geometry, show one useful diagnostic and process a later chat/object event.
   - Done when: PlayMode proves the session stays responsive and valid model
     loading still works; no invalid input can stall the test runner.
+
+  - Evidence (2026-12-05): PlayMode passed 384 cases, zero failures;
+    six screenshot-only cases remain skipped. The new cyclic legacy-model session
+    regression passed: fallback remains and a later object event is processed.
 
 ## R2 — Atomic group duplication (F2)
 
