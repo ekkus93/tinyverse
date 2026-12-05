@@ -85,10 +85,12 @@ async fn an_image_is_stored_read_back_and_named_by_an_object() {
 
 /// A GLB file: the glTF 2.0 header and a padding chunk. The server checks the header, not the contents.
 fn glb(total: usize) -> Vec<u8> {
-    let mut v = b"glTF".to_vec();
-    v.extend_from_slice(&2u32.to_le_bytes());
-    v.extend_from_slice(&(total as u32).to_le_bytes());
-    v.resize(total, 0);
+    let mut v = include_bytes!("fixtures/repairs/triangle.glb").to_vec();
+    let json = u32::from_le_bytes(v[12..16].try_into().unwrap()) as usize;
+    let padding = total.saturating_sub(v.len());
+    v.splice(20 + json..20 + json, std::iter::repeat_n(b' ', padding));
+    v[12..16].copy_from_slice(&((json + padding) as u32).to_le_bytes());
+    v[8..12].copy_from_slice(&(total as u32).to_le_bytes());
     v
 }
 
@@ -121,5 +123,27 @@ async fn a_mesh_is_stored_and_named_by_an_object() {
         .await;
     let Some(S::ObjectCreated(c)) = created.body else { unreachable!() };
     assert_eq!(c.object.unwrap().spec.unwrap().mesh, "pieta");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_invalid_mesh_cannot_replace_a_working_asset() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "sculptor").await;
+    let triangle = include_bytes!("fixtures/repairs/triangle.glb").to_vec();
+    put(&mut a, "triangle", triangle.clone()).await.unwrap();
+    for invalid in [
+        include_bytes!("fixtures/repairs/cyclic-node.glb").as_slice(),
+        include_bytes!("fixtures/repairs/missing-view.glb").as_slice(),
+    ] {
+        let error = put(&mut a, "triangle", invalid.to_vec()).await.unwrap_err();
+        assert_eq!(code(&error), ErrorCode::InvalidArgument);
+        assert_eq!(get(&mut a, "triangle").await.unwrap(), triangle);
+    }
+    server.shutdown().await.unwrap();
+    let server = world.start().await;
+    let mut a = join(&server, "viewer").await;
+    assert_eq!(get(&mut a, "triangle").await.unwrap(), triangle);
     server.shutdown().await.unwrap();
 }

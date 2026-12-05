@@ -105,14 +105,7 @@ impl Assets {
                     format!("a mesh is at most {} KiB", limits.max_mesh_bytes / 1024),
                 ));
             }
-            let version = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
-            let length = u32::from_le_bytes([data[8], data[9], data[10], data[11]]) as usize;
-            if version != 2 || length != data.len() {
-                return Err(Refusal::new(
-                    ErrorCode::InvalidArgument,
-                    "the mesh is not a glTF 2.0 binary (GLB) file",
-                ));
-            }
+            crate::glb::validate(data).map_err(|e| Refusal::new(ErrorCode::InvalidArgument, e))?;
             "model/gltf-binary"
         } else {
             if data.len() > limits.max_asset_bytes {
@@ -268,10 +261,12 @@ mod tests {
 
     /// A GLB file: the glTF 2.0 header, its length field set to `length`, padded to `total` bytes.
     fn glb(total: usize, length: usize) -> Vec<u8> {
-        let mut v = b"glTF".to_vec();
-        v.extend_from_slice(&2u32.to_le_bytes());
-        v.extend_from_slice(&(length as u32).to_le_bytes());
-        v.resize(total, 0);
+        let mut v = include_bytes!("../tests/fixtures/repairs/triangle.glb").to_vec();
+        let json = u32::from_le_bytes(v[12..16].try_into().unwrap()) as usize;
+        let padding = total.saturating_sub(v.len());
+        v.splice(20 + json..20 + json, std::iter::repeat_n(b' ', padding));
+        v[12..16].copy_from_slice(&((json + padding) as u32).to_le_bytes());
+        v[8..12].copy_from_slice(&(length as u32).to_le_bytes());
         v
     }
 
@@ -283,13 +278,13 @@ mod tests {
     fn a_mesh_is_a_glb_file_whose_length_field_matches_its_size() {
         let config = WorldConfig::default();
         let assets = Assets::default();
-        let ok = assets.check_put(&config, Role::Builder, "u", "statue", &glb(64, 64));
+        let ok = assets.check_put(&config, Role::Builder, "u", "statue", &glb(512, 512));
         assert_eq!(ok, Ok("model/gltf-binary"));
 
         for (data, what) in [
-            (glb(64, 100), "a length field larger than the file"),
-            (glb(64, 32), "a length field smaller than the file"),
-            (glb(64, 0), "a length field of zero"),
+            (glb(512, 1000), "a length field larger than the file"),
+            (glb(512, 32), "a length field smaller than the file"),
+            (glb(512, 0), "a length field of zero"),
         ] {
             let r = refusal(&config, &data);
             assert_eq!(r.code, ErrorCode::InvalidArgument, "{what}");
@@ -301,7 +296,7 @@ mod tests {
     fn a_file_too_short_for_the_glb_header_is_not_taken_for_a_mesh() {
         // The magic word alone, or a header cut short: not a GLB, and not an image either.
         let config = WorldConfig::default();
-        for data in [b"glTF".to_vec(), glb(64, 64)[..11].to_vec()] {
+        for data in [b"glTF".to_vec(), glb(512, 512)[..11].to_vec()] {
             assert!(!is_glb(&data), "{} bytes", data.len());
             let r = refusal(&config, &data);
             assert_eq!(r.code, ErrorCode::InvalidArgument, "{} bytes", data.len());

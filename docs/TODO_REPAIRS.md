@@ -53,15 +53,19 @@ owning test suites. No task here authorises changing a user's existing world.
 
 ## R1 — Bounded GLB loading (F3)
 
-- [ ] **R1.1 Validate new uploads**
+- [x] **R1.1 Validate new uploads**
   - Owns: `server/crates/tv-server/src/assets.rs`, supporting validation module,
     `server/crates/tv-server/tests/images.rs` and relevant unit tests.
-  - [ ] Validate chunks, supported graph structure, typed references, accessors,
+  - [x] Validate chunks, supported graph structure, typed references, accessors,
     arithmetic and embedded image dimensions within the specification's budgets.
-  - [ ] Refuse cycles, repeated references and work/depth limits before admission;
+  - [x] Refuse cycles, repeated references and work/depth limits before admission;
     failed replacement preserves the old asset.
   - Done when: malformed/budget cases fail readably, current gallery GLBs remain
     accepted, and Rust checks pass.
+
+  - Evidence (2026-12-05): `scripts/check.sh` passed (849 Rust cases); six
+    structural-validation regressions include all five gallery GLBs. Upload/restart
+    integration proves invalid replacement leaves the previous asset intact.
 
 - [ ] **R1.2 Bound and clean up client decoding**
   - Owns: `client/Assets/Tinyverse/World/{GlbLoader,MiniJson,MeshAssets}.cs` and
