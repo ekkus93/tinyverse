@@ -67,17 +67,21 @@ owning test suites. No task here authorises changing a user's existing world.
     structural-validation regressions include all five gallery GLBs. Upload/restart
     integration proves invalid replacement leaves the previous asset intact.
 
-- [ ] **R1.2 Bound and clean up client decoding**
+- [x] **R1.2 Bound and clean up client decoding**
   - Owns: `client/Assets/Tinyverse/World/{GlbLoader,MiniJson,MeshAssets}.cs` and
     `World/Tests/EditMode/`.
-  - [ ] Enforce parser/traversal budgets; replace invalid-offset/null comparisons
+  - [x] Enforce parser/traversal budgets; replace invalid-offset/null comparisons
     with explicit failures; validate counts, strides, ranges and triangle indices.
-  - [ ] Validate image dimensions before decoding and release partial Unity
+  - [x] Validate image dimensions before decoding and release partial Unity
     resources on failure.
-  - [ ] Add graph, accessor, image and allocation-boundary regressions alongside
+  - [x] Add graph, accessor, image and allocation-boundary regressions alongside
     existing transform/winding/normal tests.
   - Done when: invalid files return a clean failure within bounded work, the
     disposable-process hang reproduction terminates normally, and EditMode passes.
+
+  - Evidence (2026-12-05): all 801 EditMode cases pass, including 15 new
+    boundary/gallery/resource regressions. The isolated cyclic-GLB probe now
+    returns null immediately within the same three-second process deadline.
 
 - [ ] **R1.3 Recover within a session**
   - Owns: `Bootstrap/WorldSession.cs`, relevant `Bootstrap/Tests/PlayMode/` and

@@ -24,7 +24,15 @@ namespace Tinyverse.World
         /// <summary>Loads the GLB bytes; null if they are not a usable GLB file.</summary>
         public static Result Load(byte[] glb)
         {
-            if (glb == null || glb.Length < 20) return null;
+            try { return LoadCore(glb); }
+            catch (Exception e) when (e is FormatException || e is ArgumentException ||
+                e is KeyNotFoundException || e is InvalidCastException || e is OverflowException ||
+                e is IndexOutOfRangeException) { return null; }
+        }
+
+        static Result LoadCore(byte[] glb)
+        {
+            if (glb == null || glb.Length < 28 || glb.Length > 1024 * 1024) return null;
             if (glb[0] != 'g' || glb[1] != 'l' || glb[2] != 'T' || glb[3] != 'F') return null;
             if (ReadU32(glb, 4) != 2) return null;
             int length = (int)ReadU32(glb, 8);
@@ -34,20 +42,28 @@ namespace Tinyverse.World
             int at = 12;
             string json = null;
             byte[] bin = null;
-            while (at + 8 <= glb.Length)
+            for (int chunk = 0; chunk < 2; chunk++)
             {
-                int chunkLength = (int)ReadU32(glb, at);
+                if (at > glb.Length - 8) return null;
+                int chunkLength = checked((int)ReadU32(glb, at));
                 uint type = ReadU32(glb, at + 4);
                 int start = at + 8;
-                if (chunkLength < 0 || start + chunkLength > glb.Length) return null;
-                if (type == 0x4E4F534A) json = Encoding.UTF8.GetString(glb, start, chunkLength); // "JSON"
-                else if (type == 0x004E4942) { bin = new byte[chunkLength]; Array.Copy(glb, start, bin, 0, chunkLength); } // "BIN\0"
+                if (chunkLength % 4 != 0 || chunkLength > glb.Length - start ||
+                    type != (chunk == 0 ? 0x4E4F534Au : 0x004E4942u)) return null;
+                if (chunk == 0) json = new UTF8Encoding(false, true).GetString(glb, start, chunkLength);
+                else { bin = new byte[chunkLength]; Array.Copy(glb, start, bin, 0, chunkLength); }
                 at = start + chunkLength;
             }
-            if (json == null || bin == null) return null;
-
+            if (at != glb.Length || json == null || bin == null) return null;
             var root = MiniJson.Parse(json) as Dictionary<string, object>;
-            if (root == null) return null;
+            if (root == null || !(root["asset"] is Dictionary<string, object> asset) ||
+                !(asset["version"] is string version) || version != "2.0") return null;
+            var buffers = List(root, "buffers");
+            if (buffers == null || buffers.Count != 1 || !(buffers[0] is Dictionary<string, object> buffer) ||
+                buffer.ContainsKey("uri")) return null;
+            int used = Num(buffer["byteLength"]);
+            if (used > bin.Length || bin.Length - used > 3) return null;
+            if (!ValidateGraph(root)) return null;
             var meshes = List(root, "meshes");
             if (meshes == null || meshes.Count == 0) return null;
             // A model's orientation often lives on its nodes, not in the mesh: use the first node with a mesh, and
@@ -63,17 +79,85 @@ namespace Tinyverse.World
             var attributes = prim.TryGetValue("attributes", out var a) ? a as Dictionary<string, object> : null;
             if (attributes == null || !attributes.ContainsKey("POSITION")) return null;
 
-            var reader = new Reader(root, bin);
+            if (prim.ContainsKey("mode") && Num(prim["mode"]) != 4) return null;
+            var reader = new Reader(root, bin, used);
             var positions = reader.Vec(Num(attributes["POSITION"]), 3);
             if (positions == null || positions.Length == 0) return null;
             float[] normals = attributes.ContainsKey("NORMAL") ? reader.Vec(Num(attributes["NORMAL"]), 3) : null;
             float[] uvs = attributes.ContainsKey("TEXCOORD_0") ? reader.Vec(Num(attributes["TEXCOORD_0"]), 2) : null;
             int[] indices = prim.ContainsKey("indices") ? reader.Indices(Num(prim["indices"])) : Sequence(positions.Length / 3);
-            if (indices == null || indices.Length < 3) return null;
+            if ((attributes.ContainsKey("NORMAL") && (normals == null || normals.Length != positions.Length)) ||
+                (attributes.ContainsKey("TEXCOORD_0") && (uvs == null || uvs.Length / 2 != positions.Length / 3)) ||
+                indices == null || indices.Length < 3 || indices.Length % 3 != 0) return null;
+            foreach (int index in indices) if (index < 0 || index >= positions.Length / 3) return null;
 
-            var result = new Result { Mesh = Build(positions, normals, uvs, indices, world) };
-            result.Image = reader.Image(prim);
-            return result;
+            byte[] image = reader.Image(prim); // Validate before creating a native mesh.
+            return new Result { Mesh = Build(positions, normals, uvs, indices, world), Image = image };
+        }
+
+        static bool ValidateGraph(Dictionary<string, object> root)
+        {
+            if (!root.ContainsKey("nodes")) return true;
+            var nodes = List(root, "nodes");
+            if (nodes == null || nodes.Count > 4096) return false;
+            var parents = new bool[nodes.Count];
+            foreach (var value in nodes)
+            {
+                if (!(value is Dictionary<string, object> node)) return false;
+                foreach (var key in new[] { "matrix", "translation", "rotation", "scale" })
+                {
+                    if (!node.ContainsKey(key)) continue;
+                    var v = List(node, key);
+                    int expected = key == "matrix" ? 16 : key == "rotation" ? 4 : 3;
+                    if (v == null || v.Count != expected) return false;
+                    foreach (var f in v) F(f);
+                }
+                if (node.ContainsKey("matrix") && (node.ContainsKey("translation") ||
+                    node.ContainsKey("rotation") || node.ContainsKey("scale"))) return false;
+                if (node.ContainsKey("mesh"))
+                {
+                    var models = List(root, "meshes");
+                    if (models == null || Num(node["mesh"]) >= models.Count) return false;
+                }
+                if (!node.ContainsKey("children")) continue;
+                var kids = List(node, "children");
+                if (kids == null) return false;
+                foreach (var child in kids)
+                {
+                    int i = Num(child);
+                    if (i >= nodes.Count || parents[i]) return false;
+                    parents[i] = true;
+                }
+            }
+            var seen = new bool[nodes.Count];
+            var work = new Stack<(int index, int depth)>();
+            for (int i = 0; i < nodes.Count; i++) if (!parents[i]) work.Push((i, 1));
+            int visits = 0;
+            while (work.Count > 0)
+            {
+                var (i, depth) = work.Pop();
+                if (depth > 64 || seen[i] || ++visits > 4096) return false;
+                seen[i] = true;
+                var node = (Dictionary<string, object>)nodes[i];
+                if (List(node, "children") is List<object> kids)
+                    foreach (var child in kids) work.Push((Num(child), depth + 1));
+            }
+            if (visits != nodes.Count) return false; // Unvisited components contain a cycle.
+            if (root.ContainsKey("scenes"))
+            {
+                var scenes = List(root, "scenes");
+                int i = root.ContainsKey("scene") ? Num(root["scene"]) : 0;
+                if (scenes == null || i >= scenes.Count || !(scenes[i] is Dictionary<string, object> scene)) return false;
+                var roots = List(scene, "nodes");
+                if (roots == null) return false;
+                var unique = new HashSet<int>();
+                foreach (var r in roots)
+                {
+                    int n = Num(r);
+                    if (n >= nodes.Count || parents[n] || !unique.Add(n)) return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>Finds the first node with a mesh, depth first from the scene's roots, and its world transform.</summary>
@@ -136,7 +220,13 @@ namespace Tinyverse.World
             return Matrix4x4.TRS(t, r, s);
         }
 
-        static float F(object o) => (float)(double)o;
+        static float F(object o)
+        {
+            if (!(o is double d)) throw new FormatException("expected a number");
+            float f = (float)d;
+            if (float.IsNaN(f) || float.IsInfinity(f)) throw new FormatException("non-finite coordinate");
+            return f;
+        }
 
         static Mesh Build(float[] p, float[] n, float[] uv, int[] idx, Matrix4x4 world)
         {
@@ -153,13 +243,15 @@ namespace Tinyverse.World
                 // glTF is right-handed: mirror x for Unity's left-handed space.
                 var g = world.MultiplyPoint3x4(new Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]));
                 var v = new Vector3(-g.x, g.y, g.z);
+                if (!Finite(v.x) || !Finite(v.y) || !Finite(v.z)) throw new FormatException("non-finite transformed position");
                 verts[i] = v;
                 min = Vector3.Min(min, v);
                 max = Vector3.Max(max, v);
             }
             // Fit into a unit cube centred on the origin, per axis (SPEC 22.2).
             var size = max - min;
-            var centre = (min + max) * 0.5f;
+            var centre = min * 0.5f + max * 0.5f;
+            if (!Finite(size.x) || !Finite(size.y) || !Finite(size.z)) throw new FormatException("model bounds overflow");
             // An axis thinner than rounding error is flat: stretching it would turn float noise into a full side.
             float flat = Mathf.Max(size.x, Mathf.Max(size.y, size.z)) * 1e-5f;
             for (int i = 0; i < count; i++)
@@ -179,28 +271,37 @@ namespace Tinyverse.World
                 tris[t + 2] = nodeMirrors ? idx[t + 2] : idx[t + 1];
             }
             var mesh = new Mesh { name = "GLB" };
-            mesh.indexFormat = count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
-            mesh.vertices = verts;
-            if (n != null && n.Length == p.Length)
+            try
             {
-                var normals = new Vector3[count];
-                for (int i = 0; i < count; i++)
+                mesh.indexFormat = count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+                mesh.vertices = verts;
+                if (n != null && n.Length == p.Length)
                 {
-                    var g = normalMatrix.MultiplyVector(new Vector3(n[3 * i], n[3 * i + 1], n[3 * i + 2])).normalized;
-                    normals[i] = new Vector3(-g.x, g.y, g.z);
+                    var normals = new Vector3[count];
+                    for (int i = 0; i < count; i++)
+                    {
+                        var g = normalMatrix.MultiplyVector(new Vector3(n[3 * i], n[3 * i + 1], n[3 * i + 2])).normalized;
+                        normals[i] = new Vector3(-g.x, g.y, g.z);
+                    }
+                    mesh.normals = normals;
                 }
-                mesh.normals = normals;
+                if (uv != null && uv.Length / 2 == count)
+                {
+                    var uvs = new Vector2[count];
+                    for (int i = 0; i < count; i++) uvs[i] = new Vector2(uv[2 * i], 1f - uv[2 * i + 1]); // glTF's origin is the top
+                    mesh.uv = uvs;
+                }
+                mesh.triangles = tris;
+                if (n == null) mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                return mesh;
             }
-            if (uv != null && uv.Length / 2 == count)
+            catch
             {
-                var uvs = new Vector2[count];
-                for (int i = 0; i < count; i++) uvs[i] = new Vector2(uv[2 * i], 1f - uv[2 * i + 1]); // glTF's origin is the top
-                mesh.uv = uvs;
+                if (Application.isPlaying) UnityEngine.Object.Destroy(mesh);
+                else UnityEngine.Object.DestroyImmediate(mesh);
+                throw;
             }
-            mesh.triangles = tris;
-            if (n == null) mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
         }
 
         static int[] Sequence(int count)
@@ -215,18 +316,60 @@ namespace Tinyverse.World
         static List<object> List(Dictionary<string, object> d, string key) =>
             d.TryGetValue(key, out var v) ? v as List<object> : null;
 
-        static int Num(object o) => (int)(double)o;
+        static bool Finite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
+
+        static int Num(object o)
+        {
+            if (!(o is double d) || double.IsNaN(d) || double.IsInfinity(d) || d < 0 || d > int.MaxValue || d != Math.Truncate(d))
+                throw new FormatException("expected a nonnegative integer");
+            return (int)d;
+        }
+
+        /// <summary>Reads image dimensions without asking Unity to allocate the decoded pixels.</summary>
+        public static bool ImageDimensions(byte[] bytes, out int width, out int height)
+        {
+            width = height = 0;
+            if (bytes == null) return false;
+            if (bytes.Length >= 24 && bytes[0] == 137 && Encoding.ASCII.GetString(bytes, 1, 7) == "PNG\r\n\x1a\n" &&
+                Encoding.ASCII.GetString(bytes, 12, 4) == "IHDR")
+            {
+                uint W(int i) => ((uint)bytes[i] << 24) | ((uint)bytes[i + 1] << 16) | ((uint)bytes[i + 2] << 8) | bytes[i + 3];
+                width = W(16) > int.MaxValue ? int.MaxValue : (int)W(16);
+                height = W(20) > int.MaxValue ? int.MaxValue : (int)W(20);
+                return true;
+            }
+            if (bytes.Length < 2 || bytes[0] != 255 || bytes[1] != 216) return false;
+            int at = 2;
+            while (at <= bytes.Length - 4 && bytes[at] == 255)
+            {
+                int marker = bytes[at + 1];
+                if (marker == 255) { at++; continue; }
+                if (marker == 216 || marker == 1 || (marker >= 208 && marker <= 215)) { at += 2; continue; }
+                int size = (bytes[at + 2] << 8) | bytes[at + 3];
+                if (size < 2 || size > bytes.Length - at - 2) return false;
+                if (marker >= 192 && marker <= 194 && size >= 7)
+                {
+                    height = (bytes[at + 5] << 8) | bytes[at + 6];
+                    width = (bytes[at + 7] << 8) | bytes[at + 8];
+                    return true;
+                }
+                at += size + 2;
+            }
+            return false;
+        }
 
         /// <summary>Reads accessors and buffer views out of the binary chunk.</summary>
         sealed class Reader
         {
             readonly Dictionary<string, object> root;
             readonly byte[] bin;
+            readonly int length;
 
-            public Reader(Dictionary<string, object> root, byte[] bin)
+            public Reader(Dictionary<string, object> root, byte[] bin, int length)
             {
                 this.root = root;
                 this.bin = bin;
+                this.length = length;
             }
 
             Dictionary<string, object> Item(string list, int index)
@@ -239,14 +382,19 @@ namespace Tinyverse.World
             public float[] Vec(int accessor, int components)
             {
                 var acc = Item("accessors", accessor);
-                if (acc == null || Num(acc["componentType"]) != 5126) return null;
+                if (acc == null || Num(acc["componentType"]) != 5126 ||
+                    !(acc["type"] is string kind) || kind != (components == 3 ? "VEC3" : "VEC2")) return null;
                 int count = Num(acc["count"]);
                 var (data, stride) = View(acc, 4 * components);
-                if (data == null) return null;
+                if (data < 0) return null;
                 var floats = new float[count * components];
                 for (int i = 0; i < count; i++)
                     for (int c = 0; c < components; c++)
-                        floats[i * components + c] = BitConverter.ToSingle(bin, data + i * stride + 4 * c);
+                    {
+                        float value = BitConverter.ToSingle(bin, data + i * stride + 4 * c);
+                        if (!Finite(value)) return null;
+                        floats[i * components + c] = value;
+                    }
                 return floats;
             }
 
@@ -254,13 +402,13 @@ namespace Tinyverse.World
             public int[] Indices(int accessor)
             {
                 var acc = Item("accessors", accessor);
-                if (acc == null) return null;
+                if (acc == null || !(acc["type"] is string kind) || kind != "SCALAR") return null;
                 int type = Num(acc["componentType"]);
                 int size = type == 5123 ? 2 : type == 5125 ? 4 : type == 5121 ? 1 : 0;
                 if (size == 0) return null;
                 int count = Num(acc["count"]);
                 var (data, stride) = View(acc, size);
-                if (data == null) return null;
+                if (data < 0) return null;
                 var result = new int[count];
                 for (int i = 0; i < count; i++)
                 {
@@ -273,15 +421,24 @@ namespace Tinyverse.World
             /// <summary>The start offset in the binary chunk and the stride of an accessor's elements.</summary>
             (int, int) View(Dictionary<string, object> acc, int elementSize)
             {
+                if (acc.ContainsKey("sparse") || (acc.TryGetValue("normalized", out var normalised) &&
+                    (!(normalised is bool value) || value))) return (-1, 0);
+                int count = Num(acc["count"]);
                 int viewIndex = acc.ContainsKey("bufferView") ? Num(acc["bufferView"]) : -1;
                 var view = viewIndex < 0 ? null : Item("bufferViews", viewIndex);
-                if (view == null) return (-1, 0);
-                int offset = (acc.ContainsKey("byteOffset") ? Num(acc["byteOffset"]) : 0)
-                    + (view.ContainsKey("byteOffset") ? Num(view["byteOffset"]) : 0);
+                if (view == null || Num(view["buffer"]) != 0 || count == 0) return (-1, 0);
+                int baseOffset = view.ContainsKey("byteOffset") ? Num(view["byteOffset"]) : 0;
+                int viewLength = Num(view["byteLength"]);
+                int local = acc.ContainsKey("byteOffset") ? Num(acc["byteOffset"]) : 0;
                 int stride = view.ContainsKey("byteStride") ? Num(view["byteStride"]) : elementSize;
-                int end = offset + (acc.ContainsKey("count") ? Num(acc["count"]) : 0) * stride;
-                if (offset < 0 || end > bin.Length) return (-1, 0);
-                return (offset, stride);
+                int component = Num(acc["componentType"]);
+                int size = component == 5121 ? 1 : component == 5123 ? 2 : 4;
+                long start = (long)baseOffset + local;
+                long end = start + (long)(count - 1) * stride + elementSize;
+                if (viewLength == 0 || (long)baseOffset + viewLength > length || stride < elementSize ||
+                    stride > 252 || stride % size != 0 || start % size != 0 ||
+                    end > (long)baseOffset + viewLength) return (-1, 0);
+                return ((int)start, stride);
             }
 
             /// <summary>The bytes of the base colour image, if the primitive's material has one (embedded in the file).</summary>
@@ -300,9 +457,14 @@ namespace Tinyverse.World
                 if (view == null) return null;
                 int offset = view.ContainsKey("byteOffset") ? Num(view["byteOffset"]) : 0;
                 int length = Num(view["byteLength"]);
-                if (offset < 0 || offset + length > bin.Length) return null;
+                if (Num(view["buffer"]) != 0 || length == 0 || (long)offset + length > this.length)
+                    throw new FormatException("invalid image buffer view");
                 var bytes = new byte[length];
                 Array.Copy(bin, offset, bytes, 0, length);
+                // Legacy files may have an unusable optional image; retain their geometry without it.
+                if (!ImageDimensions(bytes, out int width, out int height)) return null;
+                if (width <= 0 || height <= 0 || width > 1024 || height > 1024)
+                    throw new FormatException("embedded image exceeds 1024 pixels");
                 return bytes;
             }
         }
