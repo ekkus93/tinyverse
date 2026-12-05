@@ -42,6 +42,7 @@ namespace Tinyverse.World
                 requested.Remove(name);
                 return false;
             }
+            if (loaded.TryGetValue(name, out var previous)) Discard(previous);
             loaded[name] = texture;
             Loaded?.Invoke(name);
             return true;
@@ -56,6 +57,9 @@ namespace Tinyverse.World
 
         /// <summary>Forgets an asset that could not be fetched, so it may be asked for again later.</summary>
         public static void Failed(string name) => requested.Remove(name);
+
+        /// <summary>Keep fallback for this generation; Clear permits another attempt in the next world.</summary>
+        public static void FailedPermanently(string name) => requested.Add(name);
 
         /// <summary>Drops every decoded image (the world changed).</summary>
         public static void Clear()

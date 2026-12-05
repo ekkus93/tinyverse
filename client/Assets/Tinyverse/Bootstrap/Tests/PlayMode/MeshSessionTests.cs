@@ -42,7 +42,7 @@ namespace Tinyverse.Bootstrap.Tests
             TextureAssets.Clear();
         }
 
-        static byte[] Png(int w, int hgt)
+        internal static byte[] Png(int w, int hgt)
         {
             var t = new Texture2D(w, hgt, TextureFormat.RGBA32, false);
             var bytes = t.EncodeToPNG();
@@ -68,7 +68,7 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         /// <summary>A GLB file with one triangle, the smallest model the loader accepts.</summary>
-        static byte[] Glb()
+        internal static byte[] Glb()
         {
             var bin = new MemoryStream();
             var w = new BinaryWriter(bin);
@@ -123,7 +123,7 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [UnityTest]
-        public IEnumerator AMeshThatCannotBeRead_LeavesThePlainShape_AndIsAskedForAgainLater()
+        public IEnumerator AMeshThatCannotBeRead_LeavesThePlainShape_WithoutRetryingThisGeneration()
         {
             P.ClientMessage request = null;
             yield return FirstRequest("pieta", m => request = m);
@@ -134,10 +134,11 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.IsNull(MeshAssets.Get("pieta"));
             Assert.AreSame(box, Drawn(Statue), "still the plain shape");
 
-            // A new object naming the same mesh asks for it again.
+            // Another reference keeps fallback; the invalid asset is terminal until a new Welcome.
             var later = WithMesh(FakeServer.Object(42, "later", new Vector3(0, 0, 5)), "pieta");
             h.Server.Send(new P.ServerMessage { ObjectCreated = new P.ObjectCreated { Object = later, ByAvatarId = 9 } });
-            yield return Wait.For(() => Requests("pieta") >= 2, 5f, "a second request");
+            yield return FakeSessionHarness.Frames(30);
+            Assert.AreEqual(1, Requests("pieta"), "no repeated parsing or request loop");
         }
 
         [UnityTest]
@@ -155,7 +156,7 @@ namespace Tinyverse.Bootstrap.Tests
             yield return FakeSessionHarness.Frames(30);
             Assert.IsNull(MeshAssets.Get("pieta"));
             Assert.AreSame(box, Drawn(Statue), "still the plain shape");
-            Assert.IsTrue(MeshAssets.NeedsRequest("pieta"), "it may be asked for again");
+            Assert.IsFalse(MeshAssets.NeedsRequest("pieta"), "a missing asset is terminal until the next Welcome");
         }
 
         [UnityTest]
@@ -196,6 +197,52 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => h.Session.Objects.GetGameObject(4242) != null, 5f,
                 "a later world event to be processed");
             Assert.AreEqual(1, Requests("pieta"), "one diagnostic, no retry loop");
+        }
+
+        [UnityTest]
+        public IEnumerator ARateLimitedMeshRecoversWithoutAnotherObjectEdit()
+        {
+            P.ClientMessage request = null;
+            yield return FirstRequest("pieta", m => request = m);
+            h.Server.Send(new P.ServerMessage { ReplyTo = request.Seq,
+                Error = new P.Error { Code = P.ErrorCode.RateLimited, Message = "try again" } });
+            yield return Wait.For(() => Requests("pieta") == 2, 5f, "the paced retry");
+            Reply(h.Server.Of(Kind.AssetGet).Last(m => m.AssetGet.Name == "pieta"), Glb());
+            yield return Wait.For(() => MeshAssets.Get("pieta") != null, 5f, "the retried mesh");
+            Assert.AreSame(MeshAssets.Get("pieta"), Drawn(Statue));
+            Assert.AreSame(MeshAssets.Get("pieta"), Drawn(Copy));
+            Assert.AreEqual(2, Requests("pieta"));
+        }
+
+        [UnityTest]
+        public IEnumerator ANewWelcomeReloadsSharedNamesAndIgnoresThePreviousReply()
+        {
+            P.ClientMessage oldRequest = null;
+            yield return FirstRequest("pieta", m => oldRequest = m);
+            Reply(oldRequest, Glb());
+            yield return Wait.For(() => MeshAssets.Get("pieta") != null, 5f, "the first world's model");
+            var oldMesh = MeshAssets.Get("pieta");
+            float oldVertex = oldMesh.vertices[2].x;
+            Assert.IsTrue(TextureAssets.Put("picture", Png(4, 4)));
+            var oldImage = TextureAssets.Get("picture");
+            h.Server.Welcome = () => { var w = FakeServer.DefaultWelcome(); w.World.Name = "Next world"; return w; };
+            h.Server.Current.Drop();
+            yield return Wait.For(() => h.Session.WelcomeCount == 2 && Requests("pieta") == 2, 10f, "the new generation");
+            yield return FakeSessionHarness.Frames(2);
+            Assert.IsNull(MeshAssets.Get("pieta"));
+            Assert.IsNull(TextureAssets.Get("picture"));
+            Assert.IsTrue(oldMesh == null && oldImage == null, "previous native resources were released");
+            Reply(oldRequest, Glb());
+            yield return FakeSessionHarness.Frames(5);
+            Assert.IsNull(MeshAssets.Get("pieta"), "the old seq cannot refill the new world's cache");
+            var fresh = Glb();
+            System.BitConverter.GetBytes(1f).CopyTo(fresh, fresh.Length - 12);
+            Reply(h.Server.Of(Kind.AssetGet).Last(m => m.AssetGet.Name == "pieta"), fresh);
+            yield return Wait.For(() => MeshAssets.Get("pieta") != null, 5f, "the new world's model");
+            // Per-axis unit fitting preserves this interior vertex change, unlike changing the outer bounds.
+            float vertex = MeshAssets.Get("pieta").vertices[2].x;
+            Assert.That(vertex, Is.Not.EqualTo(oldVertex));
+            Assert.That(vertex, Is.EqualTo(0f).Within(0.001f));
         }
 
     }
