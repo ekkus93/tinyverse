@@ -1,6 +1,7 @@
 """Unit tests for the parts of the greeter that do not need a server."""
 
 import math
+from pathlib import Path
 
 import pytest
 
@@ -342,6 +343,23 @@ def test_terrain_heights_match_the_servers():
     for bad in (b"", b"PNG", terrain_asset(3, 8.0, 0.0, lambda i, j: 0), terrain_asset(3, 0, 8, lambda i, j: 0)[:-1]):
         with pytest.raises(ValueError):
             decode(bad, 4.0)
+
+
+TERRAIN_FIXTURE = Path(__file__).resolve().parents[3] / "server/crates/tv-server/tests/fixtures/repairs/terrain-consumers.json"
+
+
+def test_terrain_agrees_with_the_runtime_on_the_shared_fixture():
+    """The served bytes of each fixture map sample to the heights the server's runtime terrain gives (SPEC repairs 6)."""
+    import json
+
+    from tvagent.terrain import decode
+
+    cases = json.loads(TERRAIN_FIXTURE.read_text())["cases"]
+    assert cases, "the fixture has maps"
+    for case in cases:
+        served = decode(bytes.fromhex(case["served"]), case["size"])
+        for x, z, runtime in case["probes"]:
+            assert served.height_at(x, z) == pytest.approx(runtime, abs=1e-4), (case["name"], x, z)
 
 
 def test_move_to_targets_the_terrain_height():
