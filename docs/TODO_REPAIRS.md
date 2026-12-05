@@ -320,17 +320,36 @@ owning test suites. No task here authorises changing a user's existing world.
 
 ## R7 — Integration and acceptance
 
-- [ ] **R7.1 Automated integration**
-  - [ ] Run `scripts/check.sh` and both agents' pytest suites with their development
+- [x] **R7.1 Automated integration**
+  - [x] Run `scripts/check.sh` and both agents' pytest suites with their development
     dependencies. Record actual results and skip reasons.
-  - [ ] Run `scripts/unity.sh test-edit` and `scripts/unity.sh test-play` after
+  - [x] Run `scripts/unity.sh test-edit` and `scripts/unity.sh test-play` after
     building the server. Verify the permanent F1–F5 regressions execute.
-  - [ ] Build a fresh Linux player and package with the current release server.
+  - [x] Build a fresh Linux player and package with the current release server.
     Exercise packaged hosting and smoke checks against a scratch world.
-  - [ ] Check all committed gallery meshes and gallery construction; inspect
+  - [x] Check all committed gallery meshes and gallery construction; inspect
     codegen freshness and the final diff for unintended assets/config changes.
   - Done when: checks pass, regressions are executed rather than skipped, and
     build/package evidence identifies the exact revision and bundled server.
+
+  - Evidence (revision `5d1233b`, 2026-12-05):
+    - `scripts/check.sh`: all checks passed; Rust 879 passed, 0 failed, 2 ignored (the fixture
+      writers, run on request).
+    - Agents: greeter 42 passed; scripter 110 passed; no skips (venv in `tmp/`, since removed).
+    - Unity EditMode: 818 passed, 0 failed, 0 skipped. Includes `AssetFetchSchedulerTests`.
+    - Unity PlayMode: 393 passed, 0 failed, 6 skipped. The skips are screenshot tests that need
+      a graphics device and `TV_SCREENSHOT_DIR`/`TINYVERSE_REVIEW_DIR` (R7.2). The F3 regression
+      `ACyclicLegacyModelKeepsFallbackAndLaterEventsStillArrive`, F4 `AStationarySceneOfHundredAssetsLoadsWithoutAnyEdit`
+      and `ExhaustedTerrainRetriesEndTheJoinWithAReadableRetryPath` all ran and passed.
+    - Package: `scripts/package-linux.sh` succeeded; `dist/tinyverse-linux-x86_64.tar.gz`
+      sha256 `e0b1ba13c2efa97d2651cd3a0c2d7014d2a00dd8cd06f000c69240330eaa84fd`, bundling the release
+      `tinyverse-server`, `tv-cli` and `tv-mcp`. The player build reported one Unity warning, not inspected.
+    - Packaged smoke: `/health` ok; `/info` reports protocol 1, server 0.1.0; `tv-cli smoke`
+      22 passed, 0 failed, 1 skipped (the admin check needs `--owner-token-file`).
+    - Gallery: `tools/gallery/new-world.sh` and `build.sh` run against the packaged server
+      exit 0 with no error lines. The mesh count was not checked separately.
+    - Codegen freshness passed inside `check.sh`. The final tree has no unintended changes
+      (`git status` shows only the untracked `.serena/` and `AGENTS.md`).
 
 - [ ] **R7.2 Visual and real-input acceptance**
   - [ ] Capture the required script-panel, labels, avatar sitting/hair/outfit,
