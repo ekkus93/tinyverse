@@ -274,14 +274,22 @@ impl World {
                 "the world already holds {max} objects"
             )));
         }
-        let linked = members.len() > 1;
+        // Refusals must not allocate ids, mutate the world or emit a partial group.
+        let specs: Vec<_> = members
+            .iter()
+            .map(|member| {
+                let source = self.objects[member].spec.clone();
+                validate::object_spec(
+                    &self.config,
+                    ObjectSpec { position: source.position + offset, link_group: 0, ..source },
+                )
+            })
+            .collect::<Result<_, _>>()?;
+        let linked = specs.len() > 1;
         let group = if linked { self.allocate_id() } else { 0 };
         let mut events = Vec::new();
-        for member in members {
-            let source = self.objects[&member].spec.clone();
-            let spec =
-                ObjectSpec { position: source.position + offset, link_group: group, ..source };
-            let spec = validate::object_spec(&self.config, spec)?;
+        for spec in specs {
+            let spec = ObjectSpec { link_group: group, ..spec };
             let copy_id = self.allocate_id();
             let object = Object::new(copy_id, owner.clone(), spec);
             self.objects.insert(copy_id, object.clone());

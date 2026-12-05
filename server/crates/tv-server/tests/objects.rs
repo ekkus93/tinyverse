@@ -277,3 +277,69 @@ async fn large_worlds_arrive_in_chunks() {
     assert!(s.avatar_id() > 250);
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_failed_group_duplicate_is_absent_from_later_snapshots_and_storage() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "builder").await;
+    let mut originals = Vec::new();
+    for x in [0.0, 127.5] {
+        let mut spec = box_at(x, 0.5, 0.0);
+        spec.texture = "painting".into();
+        spec.mesh = "statue".into();
+        let seq = a.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(spec) })).await;
+        let m = a.recv_where("created", |m| m.reply_to == seq && created(m).is_some()).await;
+        originals.push(created(&m).unwrap().clone());
+    }
+    let seq = a
+        .send(C::ObjectLink(v1::ObjectLink {
+            object_ids: originals.iter().map(|o| o.id).collect(),
+        }))
+        .await;
+    for _ in 0..2 {
+        a.recv_where("linked", |m| {
+            m.reply_to == seq && matches!(m.body, Some(S::ObjectUpdated(_)))
+        })
+        .await;
+    }
+    let seq = a
+        .send(C::ObjectDuplicate(v1::ObjectDuplicate {
+            object_id: originals[0].id,
+            offset: Some(v(1.0, 0.0, 0.0)),
+        }))
+        .await;
+    let (reply, error) = a.error().await;
+    assert_eq!((reply, code(&error)), (seq, ErrorCode::OutOfBounds));
+    let b = join(&server, "after refusal").await;
+    assert_eq!(b.snapshot_objects().len(), 2);
+    let seq = a
+        .send(C::ObjectDuplicate(v1::ObjectDuplicate {
+            object_id: originals[0].id,
+            offset: Some(v(0.0, 0.0, 1.0)),
+        }))
+        .await;
+    let mut copies = Vec::new();
+    for _ in 0..2 {
+        let m = a.recv_where("copy", |m| m.reply_to == seq && created(m).is_some()).await;
+        copies.push(created(&m).unwrap().clone());
+    }
+    let group = copies[0].spec.as_ref().unwrap().link_group;
+    assert_ne!(group, 0);
+    for (i, copy) in copies.iter().enumerate() {
+        let spec = copy.spec.as_ref().unwrap();
+        assert_eq!(spec.link_group, group);
+        assert_eq!((&spec.texture, &spec.mesh), (&"painting".to_owned(), &"statue".to_owned()));
+        let old = originals[i].spec.as_ref().unwrap().position.unwrap();
+        assert_eq!(spec.position, Some(v(old.x, old.y, old.z + 1.0)));
+    }
+    server.shutdown().await.unwrap();
+    let server = world.start().await;
+    let reopened = join(&server, "after restart").await;
+    let objects = reopened.snapshot_objects();
+    assert_eq!(objects.len(), 4);
+    for copy in copies {
+        assert!(objects.contains(&copy));
+    }
+    server.shutdown().await.unwrap();
+}
