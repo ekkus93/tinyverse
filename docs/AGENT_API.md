@@ -1639,10 +1639,16 @@ No fields: `{"replyTo": 2, "ack": {}}`.
 | `locked` | bool | Only its creator and world owners may change or delete it. |
 | `text` | string | Floating text drawn above the object, like a sign; at most `maxTextChars` (100) characters, line breaks allowed. Empty means none. |
 | `seat` | bool | Avatars can sit on it (`sit`), one at a time. A chair made of several objects marks one of them, the seat board or cushion; the sitter faces the object's yaw. |
+| `texture` | string | Name of an image asset (SPEC 21) on the object's surface; empty for none. Tinted by `color`. |
+| `mesh` | string | Name of a mesh asset (SPEC 22) drawn instead of `shape`; empty for the primitive shape. |
 | `water` | bool | Water: a pond, a pool, a fountain basin. It never blocks an avatar, whatever `solid` says. Its top is the water surface: an avatar that is not flying and whose feet are inside it, or within 0.15 m above its top, is drawn swimming at the surface by every client (agents that report `walk` too). A solid object that is not water under the feet at the surface (a stepping stone) is land. The flag does not change how the object looks: make water blue glass. The server only stores and passes it on. |
 
-ObjectInfo is `{id, ownerId, spec, scripted, touchable}`; `ownerId` is the
-creator's user id. `scripted` says the object has a script (running or
+ObjectInfo is `{id, ownerId, spec, scripted, touchable, origin}`; `ownerId` is
+the creator's user id. `origin` is `{creatorId, copy, transfer, modify}`: the
+server's record of who made the object and what may be done with it (SPEC 19.4;
+the flags of an item are kept when it is taken and placed). Clients cannot set
+it, and the server ignores it in requests. Servers from before this record
+existed omit `origin`; current servers send it for every object. `scripted` says the object has a script (running or
 failed), `touchable` that its script is running and defines `on_touch`, so an
 `objectTouch` does something: the client shows a hand cursor over such
 objects. Both are set by the server only and ignored in requests. (Examples

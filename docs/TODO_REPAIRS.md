@@ -274,19 +274,49 @@ owning test suites. No task here authorises changing a user's existing world.
 
 ## R6 — Reconcile documentation
 
-- [ ] **R6 Record precise requirements and evidence**
+- [x] **R6 Record precise requirements and evidence**
   - Owns: `docs/{SPEC,TODO,AGENT_API}.md`, relevant README/comments and these repair
     documents. Make historical status corrections explicit and dated.
-  - [ ] Document origin/migration compatibility, bounded GLB support, retry/failure
+  - [x] Document origin/migration compatibility, bounded GLB support, retry/failure
     behavior and startup terrain canonicalisation after their tests pass.
-  - [ ] Align the agent-limit wording with SPEC 9; describe controls as read-only
+  - [x] Align the agent-limit wording with SPEC 9; describe controls as read-only
     and keep build-panel upload as a separate open UI requirement.
-  - [ ] Describe tv-mcp's delegated terrain movement accurately; correct Pietà
+  - [x] Describe tv-mcp's delegated terrain movement accurately; correct Pietà
     provenance wording and stale M12 status/multiple-script comments.
-  - [ ] Separate absent milestone-tag evidence from runtime correctness. Do not
+  - [x] Separate absent milestone-tag evidence from runtime correctness. Do not
     create retrospective tags or assert unperformed hardware/manual checks.
   - Done when: docs match the final implementation, each F1–F5 result links to
     permanent tests, and unresolved acceptance/follow-up work remains visible.
+
+  - Evidence (2026-12-05): SPEC 16.3 and 21.3 say the Settings controls list is read-only
+    and the build-panel image upload is not built (`tv-cli` uploads images). SPEC 19.10,
+    21.4, 22.4 and 23.1 record origin and migration, fetch retries, bounded GLBs and startup
+    canonicalisation. SPEC 23.3 describes tvagent sampling terrain and tv-mcp leaving walking
+    heights to the server, with its flat value only sizing a default wait. AGENT_API documents
+    `origin`, `texture` and `mesh`. TODO corrects the M3 "stricter rate limits for agents" line
+    (the server has no agent-specific limits, SPEC 9), removes "Not started" from M12, and
+    credits the Pietà under CC BY 4.0. No milestone tag exists locally or on origin; none were
+    created. A stale M12.A comment in `WorldSession.Build.cs` now describes the code.
+
+    Permanent tests per finding:
+    - F1 origin and migration: tv-store `migration_13_uses_stored_owners_preserves_locks_inventory_and_scripts`,
+      `failed_origin_migration_restores_schema_version_and_every_row`,
+      `placed_origins_round_trip_all_flags_groups_scripts_and_legacy_absence`; tv-world
+      `all_origin_flags_survive_creator_and_recipient_group_lifecycles`,
+      `mixed_origin_groups_must_be_unlinked_before_taking`; tv-server
+      `legacy_json_omits_origin_in_every_object_message_and_cache_variant`.
+    - F2 atomic duplication: tv-world `a_refused_duplicate_is_atomic_at_every_member_and_does_not_consume_ids`;
+      tv-server `a_failed_group_duplicate_is_absent_from_later_snapshots_and_storage`.
+    - F3 bounded GLB: tv-server `cyclic_missing_and_repeated_nodes_are_rejected`; Unity EditMode
+      GLB regressions; PlayMode `ACyclicLegacyModelKeepsFallbackAndLaterEventsStillArrive`.
+    - F4 fetching: EditMode `AssetFetchSchedulerTests` (200 names, retries, cancellation); PlayMode
+      `AStationarySceneOfHundredAssetsLoadsWithoutAnyEdit`, `ExhaustedTerrainRetriesEndTheJoinWithAReadableRetryPath`.
+    - F5 terrain: tv-server `a_terrain_above_the_bounds_is_served_at_the_bounds_until_they_widen`
+      and `terrain::tests` (in `src/terrain.rs`); `the_runtime_terrain_gives_the_fixtures_heights_and_bytes`;
+      EditMode `TerrainConsumerTests`; greeter `test_terrain_agrees_with_the_runtime_on_the_shared_fixture`.
+
+    Unresolved, still visible: the milestone tags (M4.I release evidence, `v0.1.0`), the
+    build-panel image upload, and R7.2 and R7.3 below (real input, graphics, fresh machine, timing).
 
 ## R7 — Integration and acceptance
 
