@@ -178,5 +178,25 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.IsTrue(MeshAssets.NeedsRequest("pieta"), "the next world is asked for its own");
             Assert.IsTrue(TextureAssets.NeedsRequest("starry"));
         }
+        [UnityTest]
+        public IEnumerator ACyclicLegacyModelKeepsFallbackAndLaterEventsStillArrive()
+        {
+            P.ClientMessage request = null;
+            yield return FirstRequest("pieta", m => request = m);
+            var box = Drawn(Statue);
+            string file = Path.GetFullPath(Path.Combine(Application.dataPath,
+                "../../server/crates/tv-server/tests/fixtures/repairs/cyclic-node.glb"));
+            LogAssert.Expect(LogType.Warning, new Regex(@"mesh pieta could not be read"));
+            Reply(request, File.ReadAllBytes(file));
+            yield return FakeSessionHarness.Frames(10);
+            Assert.IsNull(MeshAssets.Get("pieta"));
+            Assert.AreSame(box, Drawn(Statue));
+            var later = FakeServer.Object(4242, "event after bad model", new Vector3(0, 0, 5));
+            h.Server.Send(new P.ServerMessage { ObjectCreated = new P.ObjectCreated { Object = later, ByAvatarId = 9 } });
+            yield return Wait.For(() => h.Session.Objects.GetGameObject(4242) != null, 5f,
+                "a later world event to be processed");
+            Assert.AreEqual(1, Requests("pieta"), "one diagnostic, no retry loop");
+        }
+
     }
 }
