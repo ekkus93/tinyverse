@@ -4,7 +4,7 @@ use super::World;
 use super::validate;
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
-use crate::types::{Avatar, EntityId, Object, ObjectPatch, ObjectSpec, Role};
+use crate::types::{Avatar, EntityId, Object, ObjectOrigin, ObjectPatch, ObjectSpec, Role};
 use glam::Vec3;
 
 fn denied(message: &str) -> WorldError {
@@ -17,8 +17,16 @@ pub(super) fn may_edit(actor: &Avatar, object: &Object) -> Result<(), WorldError
     match actor.role {
         Role::Visitor => Err(denied("visitors cannot change objects")),
         Role::Owner => Ok(()),
-        Role::Builder if object.owner == actor.user_id || !object.spec.locked => Ok(()),
-        Role::Builder => Err(denied("the object is locked by its owner")),
+        Role::Builder => {
+            let origin = object.effective_origin();
+            if !origin.modify && origin.creator != actor.user_id {
+                Err(denied("the creator of the item does not allow changes"))
+            } else if object.owner == actor.user_id || !object.spec.locked {
+                Ok(())
+            } else {
+                Err(denied("the object is locked by its owner"))
+            }
+        }
     }
 }
 
@@ -66,7 +74,8 @@ impl World {
             )));
         }
         let id = self.allocate_id();
-        let object = Object::new(id, owner, spec);
+        let mut object = Object::new(id, owner.clone(), spec);
+        object.origin = Some(ObjectOrigin::unrestricted(owner));
         self.objects.insert(id, object.clone());
         Ok(vec![Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor })])
     }
@@ -278,20 +287,35 @@ impl World {
         let specs: Vec<_> = members
             .iter()
             .map(|member| {
-                let source = self.objects[member].spec.clone();
-                validate::object_spec(
+                let object = &self.objects[member];
+                let origin = object.effective_origin();
+                let bound = origin.creator != owner;
+                if bound && !origin.copy {
+                    return Err(denied("the creator of an item does not allow copying it"));
+                }
+                let unmodifiable = bound && !origin.modify;
+                let source = object.spec.clone();
+                let spec = validate::object_spec(
                     &self.config,
-                    ObjectSpec { position: source.position + offset, link_group: 0, ..source },
-                )
+                    ObjectSpec {
+                        position: source.position + offset,
+                        link_group: 0,
+                        locked: source.locked || unmodifiable,
+                        ..source
+                    },
+                )?;
+                let copy_owner = if unmodifiable { origin.creator.clone() } else { owner.clone() };
+                Ok((spec, origin, copy_owner))
             })
             .collect::<Result<_, _>>()?;
         let linked = specs.len() > 1;
         let group = if linked { self.allocate_id() } else { 0 };
         let mut events = Vec::new();
-        for spec in specs {
+        for (spec, origin, copy_owner) in specs {
             let spec = ObjectSpec { link_group: group, ..spec };
             let copy_id = self.allocate_id();
-            let object = Object::new(copy_id, owner.clone(), spec);
+            let mut object = Object::new(copy_id, copy_owner, spec);
+            object.origin = Some(origin);
             self.objects.insert(copy_id, object.clone());
             events.push(Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor }));
         }

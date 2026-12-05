@@ -264,7 +264,13 @@ impl World {
         }
 
         let first = &self.objects[&members[0]];
-        let creator = first.owner.clone();
+        let origin = first.effective_origin();
+        if members.iter().any(|m| self.objects[m].effective_origin() != origin) {
+            return Err(WorldError::InvalidArgument(
+                "the group has different creators or permissions; unlink it and take each item separately".to_owned(),
+            ));
+        }
+        let creator = origin.creator;
         let name = {
             let name = first.spec.name.trim();
             let name = if name.is_empty() { "Object" } else { name };
@@ -319,9 +325,9 @@ impl World {
             creator,
             name,
             objects,
-            copy: true,
-            transfer: true,
-            modify: true,
+            copy: origin.copy,
+            transfer: origin.transfer,
+            modify: origin.modify,
             worn_at: None,
             fit_position: Vec3::ZERO,
             fit_rotation: Quat::IDENTITY,
@@ -399,6 +405,12 @@ impl World {
             let scripted = item.scripted_members.contains(&(index as u32));
             let mut object =
                 Object::new(id, owner.clone(), ObjectSpec { link_group: group, ..spec });
+            object.origin = Some(crate::ObjectOrigin {
+                creator: item.creator.clone(),
+                copy: item.copy,
+                transfer: item.transfer,
+                modify: item.modify,
+            });
             // The host compiles the script and reports whether it reacts to touch.
             object.scripted = scripted;
             placed.push((index as u32, id));
