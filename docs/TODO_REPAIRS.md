@@ -228,16 +228,27 @@ owning test suites. No task here authorises changing a user's existing world.
 
 ## R5 — Serve the runtime terrain (F5)
 
-- [ ] **R5.1 Canonicalise before serving**
+- [x] **R5.1 Canonicalise before serving**
   - Owns: `tv-server/src/{terrain,assets,lib}.rs`, terrain unit/integration tests.
-  - [ ] Clamp decoded samples, encode once and derive runtime terrain from those
+  - [x] Clamp decoded samples, encode once and derive runtime terrain from those
     exact bytes; replace active in-memory asset bytes before sessions start.
-  - [ ] Preserve the stored source asset and configuration; normal explicit
+  - [x] Preserve the stored source asset and configuration; normal explicit
     import/generate saves keep their documented behavior.
-  - [ ] Test changed lower/upper bounds, mixed cells, constant maps, quantisation,
+  - [x] Test changed lower/upper bounds, mixed cells, constant maps, quantisation,
     restart and later widening of bounds.
   - Done when: the 10 m/3 m reproduction returns the same 3 m surface from runtime
     and AssetGet, and `scripts/check.sh` passes without a new terrain protocol.
+
+  - Evidence (2026-12-05): `scripts/check.sh` passed (879 Rust cases), with no
+    protocol change. `terrain::canonical` clamps each sample, encodes once and
+    decodes those bytes; `terrain::load` replaces the in-memory asset with them before
+    sessions start. Unit tests in `tv-server/src/terrain.rs` cover clipping above and
+    below the bounds, clamping before interpolation (a cell between 0 and 10 with
+    bounds 0..3 is 1.5 at its middle), constant maps, quantisation, a fixed point, and
+    runtime-to-served agreement at every probe. The integration test
+    `a_terrain_above_the_bounds_is_served_at_the_bounds_until_they_widen` serves the
+    10 m map as 3 m, leaves the stored map unchanged, and widening the bounds on a later
+    start serves 10 m again.
 
 - [ ] **R5.2 Compare all consumers**
   - Depends on: R5.1; complete after R4 for scheduler/session coverage.
