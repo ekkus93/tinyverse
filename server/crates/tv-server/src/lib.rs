@@ -23,6 +23,7 @@ pub mod auth;
 pub mod cli;
 pub mod config;
 pub mod convert;
+mod glb;
 pub mod hub;
 pub mod persist;
 pub mod ratelimit;
