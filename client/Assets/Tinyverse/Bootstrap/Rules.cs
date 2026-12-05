@@ -25,6 +25,22 @@ namespace Tinyverse.Bootstrap
             }
         }
 
+        public static bool CanEdit(P.Role role, string userId, Tinyverse.World.PrimData data)
+        {
+            var origin = data.EffectiveOrigin;
+            if (role == P.Role.Builder && !origin.Modify && !IsOwn(userId, origin.CreatorId)) return false;
+            return CanEdit(role, userId, data.OwnerId, data.Locked);
+        }
+
+        public static bool CanDuplicate(P.Role role, string userId, Tinyverse.World.PrimData data) =>
+            CanBuild(role) && (data.EffectiveOrigin.Copy || IsOwn(userId, data.EffectiveOrigin.CreatorId));
+
+        public static bool CanRestoreOrigin(string userId, Tinyverse.World.PrimData data)
+        {
+            var origin = data.EffectiveOrigin;
+            return IsOwn(userId, origin.CreatorId) && origin.Copy && origin.Transfer && origin.Modify;
+        }
+
         /// <summary>Changing the locked flag: world owners, and the object's owner if they may edit at all.</summary>
         public static bool CanLock(P.Role role, string userId, string objectOwnerId) =>
             role == P.Role.Owner || (role == P.Role.Builder && IsOwn(userId, objectOwnerId));

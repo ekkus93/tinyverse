@@ -28,12 +28,25 @@ namespace Tinyverse.World
         Emissive,
     }
 
+    /// <summary>Server-owned creator and permission snapshot; null on legacy objects.</summary>
+    [Serializable]
+    public struct PrimOrigin
+    {
+        public string CreatorId;
+        public bool Copy, Transfer, Modify;
+    }
+
     /// <summary>Plain description of one prim, independent of the protocol types.</summary>
     [Serializable]
     public struct PrimData
     {
         public ulong Id;
         public string OwnerId;
+        public PrimOrigin? Origin;
+        public PrimOrigin EffectiveOrigin => Origin ?? new PrimOrigin
+        {
+            CreatorId = OwnerId, Copy = true, Transfer = true, Modify = true
+        };
         public string Name;
         public PrimShape Shape;
         public PrimMaterial Material;

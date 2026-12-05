@@ -44,7 +44,9 @@ namespace Tinyverse.Bootstrap
             build.AvatarPosition = () => LocalAvatar != null ? LocalAvatar.transform.position : Vector3.zero;
             build.AvatarForward = () => LocalAvatar != null ? LocalAvatar.transform.forward : Vector3.forward;
             build.IsPlacementSurface = c => Environment.IsGround(c) || Objects.TryGetId(c, out _);
-            build.CanEdit = d => Permissions.CanEdit(Role, UserId, d.OwnerId, d.Locked);
+            build.CanEdit = d => Permissions.CanEdit(Role, UserId, d);
+            build.CanDuplicate = d => Permissions.CanDuplicate(Role, UserId, d);
+            build.CanRestoreOrigin = d => Permissions.CanRestoreOrigin(UserId, d);
 
             // Controller → network.
             build.CreateRequested += OnBuildCreate;
@@ -183,6 +185,7 @@ namespace Tinyverse.Bootstrap
                 return;
             }
             ui.Build.SetLinkState(build.SelectedIds.Count, build.SelectionIsGroup, build.CanLinkSelection);
+            var origin = d.EffectiveOrigin;
             ui.Build.SetSelection(new SelectedObjectInfo
             {
                 Id = d.Id,
@@ -198,9 +201,10 @@ namespace Tinyverse.Bootstrap
                 Seat = d.Seat,
                 Water = d.Water,
                 OwnerName = OwnerName(d.OwnerId),
+                OriginDescription = $"Creator: {OwnerName(origin.CreatorId)}; copy: {origin.Copy}; transfer: {origin.Transfer}; modify: {origin.Modify}",
                 Text = d.Text ?? "",
                 Scripted = d.Scripted,
-            }, build.SelectionEditable);
+            }, build.SelectionEditable, build.SelectionDuplicable);
         }
 
         /// <summary>A person's name for a user id: you, someone present, or a short id.</summary>

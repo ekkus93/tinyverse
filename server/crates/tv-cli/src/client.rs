@@ -213,6 +213,24 @@ impl Client {
     /// Connects, sends `Hello` and completes the join sequence.
     pub async fn connect(opts: ClientOptions) -> Result<Client, ClientError> {
         let deadline = Instant::now() + opts.join_timeout;
+        match Self::connect_with_origin(&opts, Some(true), deadline).await {
+            Err(ClientError::Refused { code, ref message })
+                if opts.encoding == Encoding::Json
+                    && code == v1::ErrorCode::BadRequest as i32
+                    && (message.contains("unknown field `objectOrigin`")
+                        || message.contains("unknown field `object_origin`")) =>
+            {
+                Self::connect_with_origin(&opts, None, deadline).await
+            }
+            result => result,
+        }
+    }
+
+    async fn connect_with_origin(
+        opts: &ClientOptions,
+        object_origin: Option<bool>,
+        deadline: Instant,
+    ) -> Result<Client, ClientError> {
         let url = opts.url.clone();
         let ws = timeout_at(deadline, crate::tls::open(&url, &opts.ca_certs))
             .await
@@ -299,16 +317,21 @@ impl Client {
             closed: None,
             pinger: None,
         };
-        client.join(&opts, deadline).await?;
+        client.join(opts, deadline, object_origin).await?;
         if let Some(every) = opts.ping_interval {
             client.start_pinger(every);
         }
         Ok(client)
     }
 
-    async fn join(&mut self, opts: &ClientOptions, deadline: Instant) -> Result<(), ClientError> {
+    async fn join(
+        &mut self,
+        opts: &ClientOptions,
+        deadline: Instant,
+        object_origin: Option<bool>,
+    ) -> Result<(), ClientError> {
         let hello = v1::Hello {
-            object_origin: None,
+            object_origin,
             protocol_version: PROTOCOL_VERSION,
             kind: opts.kind as i32,
             name: opts.name.clone(),

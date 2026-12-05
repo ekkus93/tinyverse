@@ -279,7 +279,13 @@ async fn look_sends_observe_and_renders_the_observation() {
     let msg = conn.recv().await;
     let Some(C::Observe(o)) = msg.body else { panic!("expected Observe, got {msg:?}") };
     assert_eq!(o.radius, 15.0);
-    let script = Script::default();
+    let mut script = Script::default();
+    script.snapshot.objects[0].origin = Some(tv_proto::v1::ObjectOrigin {
+        creator_id: ADA_USER.into(),
+        copy: false,
+        transfer: true,
+        modify: false,
+    });
     conn.send(
         msg.seq,
         S::Observation(Observation {
@@ -307,6 +313,8 @@ async fn look_sends_observe_and_renders_the_observation() {
     assert!(text.contains("object 7 \"door\": box at (0, 1, 10)"), "{text}");
     assert!(text.contains("colour #ff0000"), "{text}");
     assert!(text.contains("owner Ada"), "{text}");
+    assert!(text.contains("creator Ada"), "{text}");
+    assert!(text.contains("permissions copy=false, transfer=true, modify=false"), "{text}");
     assert!(text.contains("10 m, ahead"), "{text}");
     c.shutdown().await;
 }
@@ -1608,4 +1616,18 @@ async fn water_is_made_with_create_and_edit_and_listed() {
     let text = c.fails("edit_object", json!({"id": 21, "water": "yes"})).await;
     assert!(text.contains("water"), "{text}");
     c.shutdown().await;
+}
+
+#[tokio::test]
+async fn legacy_origin_fallback_is_remembered_on_reconnect() {
+    let mut world = MockWorld::start(Script { legacy_origin: true, ..Script::default() }).await;
+    let mut client = Client::start(config(&world.url()));
+    let first = world.next_conn().await;
+    assert_eq!(first.hello.object_origin, None);
+    assert!(client.ok("who", json!({})).await.contains("Ada"));
+    first.close();
+    let second = world.next_conn().await;
+    assert_eq!(second.hello.object_origin, None);
+    assert!(client.ok("who", json!({})).await.contains("Ada"));
+    client.shutdown().await;
 }

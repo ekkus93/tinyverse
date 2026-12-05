@@ -70,7 +70,8 @@ def body_of(msg: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 def hello(name: str = "", token: str = "", password: str = "",
           client_name: str = "tinyverse-agent/0.1",
-          body_color: tuple[float, float, float] | None = None) -> dict[str, Any]:
+          body_color: tuple[float, float, float] | None = None,
+          object_origin: bool | None = True) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "protocolVersion": PROTOCOL_VERSION,
         "kind": "CLIENT_KIND_AGENT",
@@ -79,6 +80,8 @@ def hello(name: str = "", token: str = "", password: str = "",
         "password": password,
         "clientName": client_name,
     }
+    if object_origin is not None:
+        payload["objectOrigin"] = object_origin
     if body_color is not None:
         r, g, b = body_color
         payload["appearance"] = {"bodyColor": {"r": r, "g": g, "b": b, "a": 1.0}}

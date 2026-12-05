@@ -23,6 +23,7 @@ namespace Tinyverse.Building.Tests
             public readonly List<(PrimData data, int token)> Creates = new List<(PrimData, int)>();
             public readonly List<(ulong id, PrimData data, float time, bool dragging)> Updates = new List<(ulong, PrimData, float, bool)>();
             public readonly List<ulong> Deletes = new List<ulong>();
+            public readonly List<PrimData> Duplicates = new List<PrimData>();
             public readonly List<string> Refusals = new List<string>();
             public readonly List<PrimData?> Selections = new List<PrimData?>();
 
@@ -38,6 +39,17 @@ namespace Tinyverse.Building.Tests
                     d.OwnerId = "me";
                     reg.Upsert(d);
                     c.NotifyCreated(token, d.Id);
+                };
+                c.DuplicateRequested += (id, offset, batch) =>
+                {
+                    if (!reg.TryGet(id, out var copy)) return;
+                    copy.Id = NextId++;
+                    copy.Position += offset;
+                    copy.Scripted = copy.Touchable = false;
+                    Duplicates.Add(copy);
+                    if (!AutoCreate) return;
+                    reg.Upsert(copy);
+                    c.NotifyDuplicated(batch, copy);
                 };
                 c.UpdateRequested += (id, d) =>
                 {
@@ -672,9 +684,10 @@ namespace Tinyverse.Building.Tests
             input.Tap(BuildKeys.D);
             yield return null;
             input.Ctrl = false;
-            Assert.That(server.Creates.Count, Is.EqualTo(1));
-            var d = server.Creates[0].data;
-            Assert.That(d.Id, Is.EqualTo(0UL));
+            Assert.That(server.Duplicates.Count, Is.EqualTo(1));
+            var d = server.Duplicates[0];
+            Assert.That(d.Id, Is.EqualTo(server.NextId - 1));
+            Assert.That(server.Creates, Is.Empty, "duplicate must use the authoritative server operation");
             Assert.That(d.Name, Is.EqualTo("pillar"));
             Assert.That(d.Color, Is.EqualTo(Color.green));
             Assert.That(d.Position, Is.EqualTo(new Vector3(0.5f, 0.5f, 0)));
@@ -858,8 +871,8 @@ namespace Tinyverse.Building.Tests
             input.Tap(BuildKeys.D);
             yield return null;
             input.Ctrl = false;
-            Assert.That(server.Creates.Count, Is.EqualTo(1));
-            Assert.That(server.Creates[0].data.Seat, Is.True);
+            Assert.That(server.Duplicates.Count, Is.EqualTo(1));
+            Assert.That(server.Duplicates[0].Seat, Is.True);
 
             // Deleting a seat and undoing it brings back a seat.
             c.Select(1);
@@ -1106,5 +1119,25 @@ namespace Tinyverse.Building.Tests
             Assert.That(d.Position.z, Is.GreaterThan(1.5f));
             Assert.That(d.Position.y, Is.EqualTo(0.5f + BuildMath.RestGap).Within(1e-3f));
         }
+        [UnityTest]
+        public IEnumerator RestrictedOriginCannotBeDuplicatedThroughCreateOrDeletedIntoUndo()
+        {
+            var data = Box(1, Vector3.zero);
+            data.Origin = new PrimOrigin { CreatorId = "maker", Modify = true, Copy = false, Transfer = false };
+            reg.Upsert(data);
+            c.Select(1);
+            c.DuplicateSelection();
+            Assert.IsEmpty(server.Creates);
+            Assert.IsEmpty(server.Duplicates);
+            Assert.That(server.Refusals.Last(), Does.Contain("copying"));
+            c.DeleteSelection();
+            Assert.IsFalse(reg.Contains(1));
+            Assert.IsFalse(c.CanUndo);
+            Assert.That(server.Refusals.Last(), Does.Contain("cannot be undone"));
+            c.Undo(); c.Redo();
+            Assert.IsEmpty(server.Creates);
+            yield return null;
+        }
+
     }
 }

@@ -285,3 +285,63 @@ async fn bad_frames_can_be_sent_on_purpose() {
     client.send_frame(Frame::Text("{oops".into())).unwrap();
     drop(script.await.unwrap());
 }
+
+#[tokio::test]
+async fn json_retries_only_an_explicit_unknown_origin_field_with_identical_credentials() {
+    for field in ["objectOrigin", "object_origin"] {
+        let mut server = MockServer::start().await;
+        let url = server.url.clone();
+        let task = tokio::spawn(async move {
+            let mut first = server.accept().await;
+            let (hello, seq) = first.hello().await;
+            assert_eq!(hello.object_origin, Some(true));
+            first
+                .send(
+                    seq,
+                    S::Error(Error {
+                        code: ErrorCode::BadRequest as i32,
+                        message: format!("unknown field `{field}`, expected protocolVersion"),
+                    }),
+                )
+                .await;
+            first.close().await;
+            let mut second = server.accept().await;
+            let fallback = second.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+            let mut expected = hello;
+            expected.object_origin = None;
+            assert_eq!(fallback, expected);
+            second.expect_close().await;
+        });
+        let client = Client::connect(opts(&url, Encoding::Json)).await.unwrap();
+        client.close().await;
+        task.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn other_json_errors_do_not_retry_the_origin_handshake() {
+    for (code, message) in [
+        (ErrorCode::AuthFailed, "unknown field `objectOrigin`"),
+        (ErrorCode::InvalidToken, "unknown field `objectOrigin`"),
+        (ErrorCode::BadRequest, "unknown field `password`"),
+    ] {
+        let mut server = MockServer::start().await;
+        let url = server.url.clone();
+        let task = tokio::spawn(async move {
+            let mut c = server.accept().await;
+            let (_, seq) = c.hello().await;
+            c.send(seq, S::Error(Error { code: code as i32, message: message.into() })).await;
+            c.close().await;
+            assert!(
+                tokio::time::timeout(Duration::from_millis(100), server.accept()).await.is_err()
+            );
+        });
+        let Err(ClientError::Refused { code: got, .. }) =
+            Client::connect(opts(&url, Encoding::Json)).await
+        else {
+            panic!("expected original refusal")
+        };
+        assert_eq!(got, code as i32);
+        task.await.unwrap();
+    }
+}

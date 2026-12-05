@@ -84,9 +84,21 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.IsTrue(S.Objects.TryGetFloatingText(Door, out _));
 
             S.Build.DuplicateSelection();
-            P.ClientMessage create = null;
-            yield return h.WaitFor(Kind.ObjectCreate, 1, m => create = m);
-            Assert.AreEqual("Ring twice", create.ObjectCreate.Spec.Text, "a copy keeps the text");
+            P.ClientMessage duplicate = null;
+            yield return h.WaitFor(Kind.ObjectDuplicate, 1, m => duplicate = m);
+            Assert.AreEqual(Door, duplicate.ObjectDuplicate.ObjectId);
+            Assert.AreEqual(0, h.Server.Of(Kind.ObjectCreate).Count, "no create-based duplication fallback");
+            var copy = changed.Clone();
+            copy.Id = 90;
+            copy.Spec.Position.X += duplicate.ObjectDuplicate.Offset.X;
+            copy.Scripted = copy.Touchable = false;
+            copy.Origin = new P.ObjectOrigin { CreatorId = changed.OwnerId, Copy = true, Transfer = true, Modify = true };
+            h.Server.Send(new P.ServerMessage { ReplyTo = duplicate.Seq, ObjectCreated = new P.ObjectCreated { Object = copy, ByAvatarId = 7 } });
+            yield return Wait.For(() => S.Objects.Contains(90), 5f, "the server's copy");
+            Assert.IsTrue(S.Objects.TryGet(90, out var copied));
+            Assert.AreEqual("Ring twice", copied.Text, "a copy keeps the text");
+            Assert.AreEqual(changed.OwnerId, copied.EffectiveOrigin.CreatorId);
+            Assert.IsFalse(copied.Scripted);
             Assert.AreEqual(0, h.Server.Of(Kind.ScriptSet).Count, "but not the script, which stays on the server");
         }
 

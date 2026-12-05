@@ -120,16 +120,39 @@ namespace Tinyverse.Building
         /// </summary>
         public event Action<IReadOnlyList<ulong>> GroupRestored;
 
-        public void RecordCreate(PrimData created, int batch = 0) =>
+        public Func<PrimData, bool> CanRestoreOrigin { get; set; }
+
+        public bool CanRecreate(PrimData data)
+        {
+            var origin = data.EffectiveOrigin;
+            return origin.Copy && origin.Transfer && origin.Modify && (CanRestoreOrigin?.Invoke(data) ?? !data.Origin.HasValue);
+        }
+
+        public void InvalidateRedo()
+        {
+            foreach (var step in redo) Forget(step);
+            redo.Clear();
+            Changed?.Invoke();
+        }
+
+        public bool RecordCreate(PrimData created, int batch = 0)
+        {
+            if (!CanRecreate(created)) { InvalidateRedo(); return false; }
             Record(new UndoStep { Kind = UndoKind.Create, Id = created.Id, After = created, Batch = batch });
+            return true;
+        }
 
         int lastBatch;
 
         /// <summary>A fresh batch number: steps recorded with it undo and redo together.</summary>
         public int NextBatch() => ++lastBatch;
 
-        public void RecordDelete(PrimData before, int batch = 0) =>
+        public bool RecordDelete(PrimData before, int batch = 0)
+        {
+            if (!CanRecreate(before)) { InvalidateRedo(); return false; }
             Record(new UndoStep { Kind = UndoKind.Delete, Id = before.Id, Before = before, Batch = batch });
+            return true;
+        }
 
         public void RecordModify(ulong id, PrimData before, PrimData after, int batch = 0)
         {
@@ -235,6 +258,7 @@ namespace Tinyverse.Building
             else
             {
                 var data = step.Kind == UndoKind.Create ? step.After : step.Before;
+                if (!CanRecreate(data)) return Drop(from);
                 data.Id = 0;
                 from.RemoveAt(from.Count - 1);
                 to.Add(step);

@@ -328,7 +328,7 @@ namespace Tinyverse.UI
         }
 
         /// <summary>Shows the selected object. With <paramref name="editable"/> false, the inspector is read-only.</summary>
-        public void SetSelection(SelectedObjectInfo info, bool editable = true)
+        public void SetSelection(SelectedObjectInfo info, bool editable = true, bool canDuplicate = true)
         {
             HasSelection = true;
             Selection = info;
@@ -345,11 +345,14 @@ namespace Tinyverse.UI
             _seat.SetValueWithoutNotify(info.Seat);
             _water.SetValueWithoutNotify(info.Water);
             _owner.text = string.IsNullOrEmpty(info.OwnerName) ? "unknown" : info.OwnerName;
+            _owner.tooltip = info.OriginDescription ?? "";
             _id.text = "#" + info.Id.ToString(CultureInfo.InvariantCulture);
             SetShape(info.Shape);
             SetMaterial(info.Material);
             ColorPicker.SetColor(info.Color);
             SetInspectorReadOnly(!editable);
+            _duplicate.SetEnabled(canDuplicate && BuildAllowed);
+            _duplicate.tooltip = canDuplicate ? "Duplicate (Ctrl+D)" : "The creator does not allow copying this selection.";
             Script.SetObject(info.Id, editable);
             RefreshSelectionBar();
         }

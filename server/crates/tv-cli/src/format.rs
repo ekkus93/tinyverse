@@ -183,6 +183,12 @@ pub fn object_line(o: &ObjectInfo) -> String {
         line += " water";
     }
     line += &format!(" owner {}", o.owner_id);
+    if let Some(origin) = &o.origin {
+        line += &format!(
+            " creator {} copy={} transfer={} modify={}",
+            origin.creator_id, origin.copy, origin.transfer, origin.modify
+        );
+    }
     if !s.text.is_empty() {
         line += &format!(" text {:?}", s.text);
     }
@@ -520,5 +526,22 @@ mod tests {
         let mut plain = plain;
         plain.spec.as_mut().unwrap().text.clear();
         assert!(object_line(&plain).ends_with(" owner u"), "{}", object_line(&plain));
+    }
+    #[test]
+    fn object_origin_format_keeps_creator_and_explicit_false_flags() {
+        let object = ObjectInfo {
+            owner_id: "holder".into(),
+            origin: Some(tv_proto::v1::ObjectOrigin {
+                creator_id: "maker".into(),
+                copy: false,
+                transfer: true,
+                modify: false,
+            }),
+            ..Default::default()
+        };
+        assert!(
+            object_line(&object)
+                .contains("owner holder creator maker copy=false transfer=true modify=false")
+        );
     }
 }
