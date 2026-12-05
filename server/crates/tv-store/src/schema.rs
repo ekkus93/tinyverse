@@ -227,7 +227,19 @@ ALTER TABLE objects ADD COLUMN mesh TEXT NOT NULL DEFAULT '';
 ALTER TABLE inventory_objects ADD COLUMN mesh TEXT NOT NULL DEFAULT '';
 ";
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
+/// Version 13: placed objects retain the inventory creator and permission snapshot.
+/// Historical provenance is unavailable; use the stored permission owner without
+/// changing locks. Inventory items already carry authoritative creator/flags.
+const V13: &str = "
+ALTER TABLE objects ADD COLUMN origin_copy INTEGER NOT NULL DEFAULT 1 CHECK (origin_copy IN (0, 1));
+ALTER TABLE objects ADD COLUMN origin_transfer INTEGER NOT NULL DEFAULT 1 CHECK (origin_transfer IN (0, 1));
+ALTER TABLE objects ADD COLUMN origin_modify INTEGER NOT NULL DEFAULT 1 CHECK (origin_modify IN (0, 1));
+ALTER TABLE objects ADD COLUMN origin_creator TEXT
+    CHECK (origin_creator IS NOT NULL OR (origin_copy = 1 AND origin_transfer = 1 AND origin_modify = 1));
+UPDATE objects SET origin_creator = owner;
+";
+
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///
