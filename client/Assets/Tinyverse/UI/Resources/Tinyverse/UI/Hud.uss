@@ -93,8 +93,8 @@
 }
 
 .tv-mode--swim {
-    color: var(--tv-world);
-    background-color: var(--tv-world-soft);
+    color: var(--tv-water);
+    background-color: var(--tv-water-soft);
 }
 
 .tv-mode--sit {

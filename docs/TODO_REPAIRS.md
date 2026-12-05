@@ -423,10 +423,13 @@ owning test suites. No task here authorises changing a user's existing world.
     difference is either fixed or explained.
 
 - [ ] **R7.5 Swimming in water (found in R7.2 swim check, 2026-12-05)**
-  - [ ] An avatar standing in a water object (`water = true`, SPEC 18) reports the swim
-    state: the mode badge reads "Swim" and the body swims, not walks. Observed: the badge
-    read "Walk" at (-7.94, 0.50, 9.30) in the pond, and the body bobs up and down.
-  - [ ] Decide whether the bobbing is the walk animation at the water edge or a fault of the
-    water surface, and fix whichever it is.
+  - [x] The mode badge shows "Swim" in open water (commit 307878e). Before, it read "Walk"
+    at (-7.94, 0.50, 9.30) in the pond because the badge had no swim state.
+  - [ ] An avatar standing in a water object (`water = true`, SPEC 18) swims, not walks: the
+    body should swim, not bob. Observed 2026-12-05 on the RDP display: the badge reads
+    "Swim" and the body bobs up and down. The bobbing is the swim state itself, not the
+    walk animation: the swim clips are the animation library's Hover and FlyForward clips
+    (`Avatar/HumanAnimation.cs`), which hover in place. Kept for now at the user's choice;
+    a real swim clip from the animation library would replace it.
   - Done when: a real-input check in the pond shows the swim badge and a swim body, with a
-    picture recorded in `tmp/`.
+    picture recorded in `tmp/`. The swim body is open until a real swim clip is chosen.
