@@ -583,3 +583,225 @@ fn rename_needs_modify_but_delete_is_always_allowed() {
     assert!(w.apply(b, Command::InventoryDelete { item_id: held }, T0).is_ok());
     assert!(w.inventory_item(held).is_none());
 }
+
+// Origin is independent from the current permission owner. Every transition
+// must retain the original tuple, including explicit false flags.
+fn created_objects(events: &[Event]) -> Vec<crate::Object> {
+    events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::ObjectCreated { object, .. } => Some(object.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn all_origin_flags_survive_creator_and_recipient_group_lifecycles() {
+    use crate::{ObjectOrigin, ObjectPatch};
+    for bits in 0..8 {
+        for recipient_is_creator in [false, true] {
+            let f = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+            let mut w = world();
+            let a = join(&mut w, "a", Role::Builder);
+            let b = join(&mut w, "b", Role::Builder);
+            let c = join(&mut w, "c", Role::Builder);
+            let (x, y) = linked_pair(&mut w, a);
+            for id in [x, y] {
+                let o = w.objects.get_mut(&id).unwrap();
+                o.spec.texture = "picture".into();
+                o.spec.mesh = "model".into();
+                w.set_script_flags(id, true, true).unwrap();
+            }
+            let original = the_item(&take(&mut w, a, x).unwrap());
+            flags(&mut w, a, original.id, f).unwrap();
+            let (holder, held) = if recipient_is_creator {
+                (a, original.id)
+            } else {
+                (b, the_item(&give(&mut w, a, original.id, b).unwrap()).id)
+            };
+            let origin =
+                ObjectOrigin { creator: "a".into(), copy: f.0, transfer: f.1, modify: f.2 };
+            let placed = created_objects(&place_item(&mut w, holder, held, Vec3::ZERO).unwrap());
+            assert_eq!(placed.len(), 2);
+            assert!(placed.iter().all(|o| o.origin.as_ref() == Some(&origin)));
+            assert_eq!(w.inventory_item(held).is_some(), recipient_is_creator || f.0);
+            for o in &placed {
+                assert_eq!(
+                    o.owner.as_str(),
+                    if recipient_is_creator || f.2 {
+                        if recipient_is_creator { "a" } else { "b" }
+                    } else {
+                        "a"
+                    }
+                );
+                assert_eq!(o.spec.locked, !recipient_is_creator && !f.2);
+                assert!(o.scripted);
+                assert_eq!(o.spec.texture, "picture");
+                assert_eq!(o.spec.mesh, "model");
+            }
+            let before = w.objects().into_iter().cloned().collect::<Vec<_>>();
+            let next_id = w.next_id;
+            let duplicate =
+                w.apply(holder, Command::ObjectDuplicate { id: placed[0].id, offset: Vec3::Z }, T0);
+            if recipient_is_creator || f.0 {
+                let copies = created_objects(&duplicate.unwrap());
+                assert_eq!(copies.len(), 2);
+                assert!(copies.iter().all(|o| o.origin.as_ref() == Some(&origin) && !o.scripted));
+                for o in copies {
+                    assert_eq!(o.owner, placed[0].owner);
+                    assert_eq!(o.spec.locked, placed[0].spec.locked);
+                }
+            } else {
+                assert!(matches!(duplicate, Err(WorldError::PermissionDenied(_))));
+                assert_eq!(w.objects().into_iter().cloned().collect::<Vec<_>>(), before);
+                assert_eq!(w.next_id, next_id);
+            }
+            let edit = w.apply(
+                holder,
+                Command::ObjectUpdate {
+                    id: placed[0].id,
+                    patch: ObjectPatch { text: Some("edited".into()), ..Default::default() },
+                },
+                T0,
+            );
+            assert_eq!(edit.is_ok(), recipient_is_creator || f.2);
+            let taker = if !recipient_is_creator && !f.2 {
+                assert!(matches!(
+                    take(&mut w, b, placed[0].id),
+                    Err(WorldError::PermissionDenied(_))
+                ));
+                a // Existing no-modify ownership rule; no new recipient take right.
+            } else {
+                holder
+            };
+            let taken = the_item(&take(&mut w, taker, placed[0].id).unwrap());
+            assert_eq!(taken.creator, origin.creator);
+            assert_eq!((taken.copy, taken.transfer, taken.modify), f);
+            assert_eq!(taken.objects.len(), 2);
+            assert_eq!(taken.scripted_members, vec![0, 1]);
+            assert!(taken.objects.iter().all(|s| s.texture == "picture" && s.mesh == "model"));
+            let giving = give(&mut w, taker, taken.id, c);
+            if taker == a || f.1 {
+                let given = the_item(&giving.unwrap());
+                assert_eq!(given.creator.as_str(), "a");
+                assert_eq!((given.copy, given.transfer, given.modify), f);
+            } else {
+                assert!(matches!(giving, Err(WorldError::PermissionDenied(_))));
+                assert_eq!(w.inventory_item(taken.id), Some(&taken));
+            }
+        }
+    }
+}
+
+#[test]
+fn mixed_origin_groups_must_be_unlinked_before_taking() {
+    use crate::ObjectOrigin;
+    for different_creator in [false, true] {
+        let mut w = world();
+        let a = join(&mut w, "a", Role::Builder);
+        let owner = join(&mut w, "owner", Role::Owner);
+        let (x, y) = linked_pair(&mut w, a);
+        let origin = ObjectOrigin {
+            creator: if different_creator { "b" } else { "a" }.into(),
+            copy: different_creator,
+            transfer: true,
+            modify: true,
+        };
+        w.objects.get_mut(&y).unwrap().origin = Some(origin.clone());
+        let before = w.objects().into_iter().cloned().collect::<Vec<_>>();
+        let next = w.next_id;
+        let Err(WorldError::InvalidArgument(message)) = take(&mut w, owner, x) else {
+            panic!("mixed take must fail")
+        };
+        assert!(message.contains("unlink"));
+        assert_eq!(w.objects().into_iter().cloned().collect::<Vec<_>>(), before);
+        assert_eq!(w.next_id, next);
+        assert!(w.inventory(&"owner".into()).is_empty());
+        w.apply(owner, Command::ObjectUnlink { id: x }, T0).unwrap();
+        let first = the_item(&take(&mut w, owner, x).unwrap());
+        let second = the_item(&take(&mut w, owner, y).unwrap());
+        assert_eq!(first.creator.as_str(), "a");
+        assert_eq!(second.creator, origin.creator);
+        assert_eq!(
+            (second.copy, second.transfer, second.modify),
+            (origin.copy, origin.transfer, origin.modify)
+        );
+    }
+}
+
+#[test]
+fn unlocked_no_modify_objects_still_refuse_shape_and_script_changes() {
+    use crate::ObjectPatch;
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let owner = join(&mut w, "owner", Role::Owner);
+    let held = gifted(&mut w, a, b, (true, false, false));
+    let placed = created_objects(&place_item(&mut w, b, held, Vec3::ZERO).unwrap()).remove(0);
+    let origin = placed.origin.clone();
+    let unlock = ObjectPatch { locked: Some(false), ..Default::default() };
+    w.apply(a, Command::ObjectUpdate { id: placed.id, patch: unlock }, T0).unwrap();
+    for command in [
+        Command::ObjectUpdate {
+            id: placed.id,
+            patch: ObjectPatch { shape: Some(crate::Shape::Sphere), ..Default::default() },
+        },
+        Command::ScriptGet { id: placed.id },
+        Command::ScriptSet { id: placed.id, source: "function on_touch() end".into() },
+        Command::ObjectDelete { id: placed.id },
+    ] {
+        let before = w.objects().into_iter().cloned().collect::<Vec<_>>();
+        assert!(matches!(w.apply(b, command.clone(), T0), Err(WorldError::PermissionDenied(_))));
+        assert_eq!(w.objects().into_iter().cloned().collect::<Vec<_>>(), before);
+        w.apply(owner, command.clone(), T0).unwrap();
+        if let Some(o) = w.object(placed.id) {
+            assert_eq!(o.origin, origin);
+        }
+    }
+}
+
+#[test]
+fn a_forbidden_group_member_refuses_duplicate_without_ids_or_events() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let (x, y) = linked_pair(&mut w, a);
+    w.objects.get_mut(&y).unwrap().origin.as_mut().unwrap().copy = false;
+    let before = w.objects().into_iter().cloned().collect::<Vec<_>>();
+    let next = w.next_id;
+    assert!(matches!(
+        w.apply(b, Command::ObjectDuplicate { id: x, offset: Vec3::X }, T0),
+        Err(WorldError::PermissionDenied(_))
+    ));
+    assert_eq!(w.objects().into_iter().cloned().collect::<Vec<_>>(), before);
+    assert_eq!(w.next_id, next);
+    // Creator exemption still permits copying that exact group.
+    assert_eq!(
+        created_objects(
+            &w.apply(a, Command::ObjectDuplicate { id: x, offset: Vec3::Z }, T0).unwrap()
+        )
+        .len(),
+        2
+    );
+}
+
+#[test]
+fn flag_changes_apply_to_future_placements_and_linking_never_rewrites_origin() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let original = made_item(&mut w, a, (true, true, true));
+    let first = created_objects(&place_item(&mut w, a, original, Vec3::ZERO).unwrap()).remove(0);
+    flags(&mut w, a, original, (false, false, false)).unwrap();
+    let second = created_objects(&place_item(&mut w, a, original, Vec3::X).unwrap()).remove(0);
+    assert!(w.object(first.id).unwrap().origin.as_ref().unwrap().copy);
+    assert!(!w.object(second.id).unwrap().origin.as_ref().unwrap().copy);
+    let origins = (first.origin.clone(), second.origin.clone());
+    w.apply(a, Command::ObjectLink { ids: vec![first.id, second.id] }, T0).unwrap();
+    assert_eq!(w.object(first.id).unwrap().origin, origins.0);
+    assert_eq!(w.object(second.id).unwrap().origin, origins.1);
+    assert!(matches!(take(&mut w, a, first.id), Err(WorldError::InvalidArgument(_))));
+    w.apply(a, Command::ObjectUnlink { id: first.id }, T0).unwrap();
+    assert_eq!(w.object(first.id).unwrap().origin, origins.0);
+    assert_eq!(w.object(second.id).unwrap().origin, origins.1);
+}

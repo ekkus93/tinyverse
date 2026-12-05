@@ -147,18 +147,24 @@ owning test suites. No task here authorises changing a user's existing world.
     grouped members, scripts/data, boolean constraints and failed migration/take/
     placement transactions preserve the expected rows and origin.
 
-- [ ] **R3.2 Enforce lifecycle rules**
+- [x] **R3.2 Enforce lifecycle rules**
   - Depends on: R3.0–R3.1 and R2.
   - Owns: `tv-world` object/inventory/scripting handlers and their tests;
     `tv-server` inventory/script integration tests.
-  - [ ] Carry origin through place, take, allowed duplicate, edits and link/unlink.
+  - [x] Carry origin through place, take, allowed duplicate, edits and link/unlink.
     Refuse mixed-origin takes and whole-group operations with a forbidden member.
-  - [ ] Apply modify restrictions to shape/script access and preserve existing
+  - [x] Apply modify restrictions to shape/script access and preserve existing
     administrative edit powers without resetting creator or flags.
-  - [ ] Cover all eight flag combinations, creator/non-creator, locks, scripts,
+  - [x] Cover all eight flag combinations, creator/non-creator, locks, scripts,
     texture/mesh references, failures and restart between transitions.
   - Done when: A's no-copy/no-transfer item stays A's and restricted after B
     places and retakes it; forbidden duplication/giving changes nothing.
+
+  - Evidence (2026-12-05): `scripts/check.sh` passes (866 Rust cases).
+    All eight flag combinations retain origin through creator/recipient linked-group
+    lifecycles; the real-session regression restarts after give, place and take/give,
+    preserving scripts, stored values and asset references. Mixed takes and forbidden
+    copies are atomic; unlocking does not bypass modify; administrative edits remain.
 
 - [ ] **R3.3 Show restrictions consistently**
   - Depends on: R3.0 and R3.2.

@@ -177,3 +177,222 @@ async fn take_needs_the_creator_and_visitors_may_only_request_and_delete() {
     assert!(e.message.contains("inventory_place.position"), "{}", e.message);
     server.shutdown().await.unwrap();
 }
+
+async fn item_reply(s: &mut Session, seq: u32) -> v1::InventoryItem {
+    let m = s.recv_where("item reply", |m| m.reply_to == seq && updated_item(m).is_some()).await;
+    updated_item(&m).unwrap().clone()
+}
+
+async fn ack_reply(s: &mut Session, seq: u32) {
+    s.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+}
+
+fn assert_origin_item(item: &v1::InventoryItem, creator: &str, bits: u8) {
+    assert_eq!(item.creator_id, creator);
+    assert_eq!(
+        (item.copy, item.transfer, item.modify),
+        (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0)
+    );
+    assert_eq!(item.objects.len(), 2);
+    assert!(item.objects.iter().all(|o| o.texture == "picture" && o.mesh == "model"));
+}
+
+#[tokio::test]
+async fn every_permission_tuple_survives_give_place_take_and_restart() {
+    use tv_proto::Encoding;
+    let world = TestWorld::new();
+    let (maker_id, maker_token) = world.create_token("maker", ClientKind::Human, Role::Builder);
+    let (_, holder_token) = world.create_token("holder", ClientKind::Human, Role::Builder);
+    let (_, next_token) = world.create_token("next", ClientKind::Human, Role::Builder);
+    let hello_for = |token: &str| v1::Hello { object_origin: Some(true), ..with_token("", token) };
+    let server = world.start().await;
+    let mut maker = join_with(&server, Encoding::Json, hello_for(&maker_token)).await;
+    let mut holder = join_with(&server, Encoding::Json, hello_for(&holder_token)).await;
+    let source = "if store.get(\"marker\") == nil then store.set(\"marker\", \"retained\") end\nfunction on_touch(who) end";
+    let mut held = Vec::new();
+    for bits in 0u8..8 {
+        let mut ids = Vec::new();
+        for member in 0..2 {
+            let seq = maker
+                .send(C::ObjectCreate(v1::ObjectCreate {
+                    spec: Some(v1::ObjectSpec {
+                        texture: "picture".into(),
+                        mesh: "model".into(),
+                        ..box_at(bits as f32 * 3.0 + member as f32, 0.5, 0.0)
+                    }),
+                }))
+                .await;
+            let m = maker.recv_where("create", |m| m.reply_to == seq && created(m).is_some()).await;
+            ids.push(created(&m).unwrap().id);
+        }
+        let seq = maker
+            .send(C::ScriptSet(v1::ScriptSet { object_id: ids[0], source: source.into() }))
+            .await;
+        let reply = maker
+            .recv_where("script", |m| {
+                m.reply_to == seq && matches!(m.body, Some(S::ScriptInfo(_) | S::Error(_)))
+            })
+            .await;
+        let Some(S::ScriptInfo(info)) = reply.body else {
+            panic!("script refused for flags {bits}: {reply:?}")
+        };
+        assert!(info.error.is_empty(), "{}", info.error);
+        // Exercise the normal server script-submission budget, including restarts.
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let seq = maker.send(C::ObjectLink(v1::ObjectLink { object_ids: ids.clone() })).await;
+        for _ in 0..2 {
+            maker
+                .recv_where("linked", |m| {
+                    m.reply_to == seq && matches!(m.body, Some(S::ObjectUpdated(_)))
+                })
+                .await;
+        }
+        let seq = maker.send(C::InventoryTake(v1::InventoryTake { object_id: ids[0] })).await;
+        let item = item_reply(&mut maker, seq).await;
+        let seq = maker
+            .send(C::InventorySetFlags(v1::InventorySetFlags {
+                item_id: item.id,
+                copy: bits & 1 != 0,
+                transfer: bits & 2 != 0,
+                modify: bits & 4 != 0,
+            }))
+            .await;
+        item_reply(&mut maker, seq).await;
+        let recipient = holder.avatar_id();
+        let seq = maker
+            .send(C::InventoryGive(v1::InventoryGive { item_id: item.id, avatar_id: recipient }))
+            .await;
+        ack_reply(&mut maker, seq).await;
+        let m = holder.recv_where("given item", |m| updated_item(m).is_some()).await;
+        let given = updated_item(&m).unwrap();
+        assert_origin_item(given, maker_id.as_str(), bits);
+        held.push((bits, given.id));
+    }
+    server.shutdown().await.unwrap();
+    drop((maker, holder));
+    let saved_scripts = world.store().load_item_scripts().unwrap();
+    assert_eq!(saved_scripts.len(), 16); // Creator originals and recipient copies.
+    assert!(saved_scripts.iter().all(|s| s.source == source
+        && s.data == vec![("marker".into(), tv_store::StoredValue::Text("retained".into()))]));
+
+    let server = world.start().await;
+    let maker = join_with(&server, Encoding::Json, hello_for(&maker_token)).await;
+    let mut holder = join_with(&server, Encoding::Json, hello_for(&holder_token)).await;
+    let listed = list(&mut holder).await;
+    let mut placed = Vec::new();
+    for &(bits, id) in &held {
+        assert_origin_item(listed.iter().find(|i| i.id == id).unwrap(), maker_id.as_str(), bits);
+        let seq = holder
+            .send(C::InventoryPlace(v1::InventoryPlace {
+                item_id: id,
+                position: Some(v(bits as f32 * 3.0, 0.0, 0.0)),
+            }))
+            .await;
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            let m =
+                holder.recv_where("placed", |m| m.reply_to == seq && created(m).is_some()).await;
+            let object = created(&m).unwrap();
+            let origin = object.origin.as_ref().unwrap();
+            assert_eq!(origin.creator_id, maker_id.as_str());
+            assert_eq!(
+                (origin.copy, origin.transfer, origin.modify),
+                (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0)
+            );
+            assert_eq!(object.spec.as_ref().unwrap().locked, bits & 4 == 0);
+            ids.push(object.id);
+        }
+        placed.push((bits, ids));
+    }
+    server.shutdown().await.unwrap();
+    drop((maker, holder));
+    let stored = world.store().load_world().unwrap();
+    assert_eq!(stored.objects.len(), 16);
+    assert!(world.store().load_scripts().unwrap().iter().all(|s| s.source == source
+        && s.data == vec![("marker".into(), tv_store::StoredValue::Text("retained".into()))]));
+
+    let server = world.start().await;
+    let mut maker = join_with(&server, Encoding::Json, hello_for(&maker_token)).await;
+    let mut holder = join_with(&server, Encoding::Json, hello_for(&holder_token)).await;
+    let mut next = join_with(&server, Encoding::Json, hello_for(&next_token)).await;
+    for (bits, ids) in placed {
+        let seq = holder
+            .send(C::ObjectDuplicate(v1::ObjectDuplicate {
+                object_id: ids[0],
+                offset: Some(v(0.0, 0.0, 2.0)),
+            }))
+            .await;
+        if bits & 1 == 0 {
+            let (reply, e) = holder.error().await;
+            assert_eq!((reply, code(&e)), (seq, ErrorCode::PermissionDenied));
+        } else {
+            for _ in 0..2 {
+                let m = holder
+                    .recv_where("duplicate", |m| m.reply_to == seq && created(m).is_some())
+                    .await;
+                let o = created(&m).unwrap();
+                assert!(!o.scripted);
+                assert_eq!(o.origin.as_ref().unwrap().creator_id, maker_id.as_str());
+                assert_eq!(o.origin.as_ref().unwrap().modify, bits & 4 != 0);
+            }
+        }
+        if bits & 4 == 0 {
+            // Unlocking administratively cannot widen the item's permissions.
+            let seq = maker
+                .send(C::ObjectUpdate(v1::ObjectUpdate {
+                    id: ids[0],
+                    locked: Some(false),
+                    ..Default::default()
+                }))
+                .await;
+            maker
+                .recv_where("unlocked", |m| {
+                    m.reply_to == seq && matches!(m.body, Some(S::ObjectUpdated(_)))
+                })
+                .await;
+            for body in [
+                C::ScriptGet(v1::ScriptGet { object_id: ids[0] }),
+                C::ScriptSet(v1::ScriptSet { object_id: ids[0], source: "x = 1".into() }),
+                C::ObjectUpdate(v1::ObjectUpdate {
+                    id: ids[0],
+                    text: Some("mine".into()),
+                    ..Default::default()
+                }),
+                C::InventoryTake(v1::InventoryTake { object_id: ids[0] }),
+            ] {
+                let seq = holder.send(body).await;
+                let (reply, e) = holder.error().await;
+                assert_eq!((reply, code(&e)), (seq, ErrorCode::PermissionDenied));
+            }
+        }
+        let taker = if bits & 4 == 0 { &mut maker } else { &mut holder };
+        let seq = taker.send(C::InventoryTake(v1::InventoryTake { object_id: ids[0] })).await;
+        let item = item_reply(taker, seq).await;
+        assert_origin_item(&item, maker_id.as_str(), bits);
+        let seq = taker
+            .send(C::InventoryGive(v1::InventoryGive {
+                item_id: item.id,
+                avatar_id: next.avatar_id(),
+            }))
+            .await;
+        if bits & 4 == 0 || bits & 2 != 0 {
+            ack_reply(taker, seq).await;
+            let m = next.recv_where("forwarded item", |m| updated_item(m).is_some()).await;
+            assert_origin_item(updated_item(&m).unwrap(), maker_id.as_str(), bits);
+        } else {
+            let (reply, e) = taker.error().await;
+            assert_eq!((reply, code(&e)), (seq, ErrorCode::PermissionDenied));
+        }
+    }
+    server.shutdown().await.unwrap();
+    drop((maker, holder, next));
+    let server = world.start().await;
+    let mut next = join_with(&server, Encoding::Json, hello_for(&next_token)).await;
+    let items = list(&mut next).await;
+    assert_eq!(items.len(), 6);
+    for item in items {
+        let bits = u8::from(item.copy) | u8::from(item.transfer) << 1 | u8::from(item.modify) << 2;
+        assert_origin_item(&item, maker_id.as_str(), bits);
+    }
+    server.shutdown().await.unwrap();
+}
