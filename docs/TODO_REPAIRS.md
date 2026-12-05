@@ -382,6 +382,11 @@ owning test suites. No task here authorises changing a user's existing world.
     (-6.6, 0.5, 7.9) with the water surface at 0.5 m, but no frame shows the body in the water,
     the badge has no swim state, and the mouse wheel did not zoom the camera. Not possible here:
     touchpad controls (no touchpad).
+  - Swim check (2026-12-05, not ticked): house template with a glass pond at (-7.7, 0.25, 9.0),
+    3.8 × 3.0 m, water surface 0.5 m. A probe agent walked to the pond centre with MoveTo; the
+    real player (Swimmer) flew, then walked into the pond with real input on the RDP display
+    `:10`, and stood at (-7.94, 0.50, 9.30). The mode badge read "Walk", not a swim state, and
+    the body bobs up and down in the water rather than swimming. Open as R7.5.
 
 - [ ] **R7.3 Performance and fresh-machine acceptance**
   - [x] Measure the existing 10,000-object scene on a supported integrated-or-better
@@ -416,3 +421,12 @@ owning test suites. No task here authorises changing a user's existing world.
     evidence that formal dress is drawn.
   - Done when: each seated outfit has a picture that matches its model, and the in-game
     difference is either fixed or explained.
+
+- [ ] **R7.5 Swimming in water (found in R7.2 swim check, 2026-12-05)**
+  - [ ] An avatar standing in a water object (`water = true`, SPEC 18) reports the swim
+    state: the mode badge reads "Swim" and the body swims, not walks. Observed: the badge
+    read "Walk" at (-7.94, 0.50, 9.30) in the pond, and the body bobs up and down.
+  - [ ] Decide whether the bobbing is the walk animation at the water edge or a fault of the
+    water surface, and fix whichever it is.
+  - Done when: a real-input check in the pond shows the swim badge and a swim body, with a
+    picture recorded in `tmp/`.
