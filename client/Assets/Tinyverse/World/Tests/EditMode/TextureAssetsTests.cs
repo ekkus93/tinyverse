@@ -57,5 +57,27 @@ namespace Tinyverse.World.Tests
             TextureAssets.Loaded -= handler;
             Assert.AreEqual("door", got);
         }
+        [Test]
+        public void ReplacingAnImageReleasesThePreviousTextureAndRefusalsKeepTheNewOne()
+        {
+            Assert.IsTrue(TextureAssets.Put("picture", Png(4, 4)));
+            var previous = TextureAssets.Get("picture");
+            Assert.IsTrue(TextureAssets.Put("picture", Png(8, 8)));
+            var current = TextureAssets.Get("picture");
+            Assert.IsTrue(previous == null, "the replaced native texture was destroyed");
+            Assert.AreEqual(8, current.width);
+            Assert.IsFalse(TextureAssets.Put("picture", new byte[] { 1, 2, 3 }));
+            Assert.AreSame(current, TextureAssets.Get("picture"));
+        }
+
+        [Test]
+        public void APermanentImageFailureLastsUntilTheNextGeneration()
+        {
+            TextureAssets.FailedPermanently("bad");
+            Assert.IsFalse(TextureAssets.NeedsRequest("bad"));
+            TextureAssets.Clear();
+            Assert.IsTrue(TextureAssets.NeedsRequest("bad"));
+        }
+
     }
 }

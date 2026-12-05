@@ -186,29 +186,45 @@ owning test suites. No task here authorises changing a user's existing world.
 
 ## R4 — Fetch all scene assets (F4)
 
-- [ ] **R4.1 Schedule requests and retries**
+- [x] **R4.1 Schedule requests and retries**
   - Owns: `Bootstrap/WorldSession.cs`, a Bootstrap scheduler and its tests;
     World texture/mesh cache interfaces where needed.
-  - [ ] Share deduplicated raw fetches across image, mesh and terrain consumers;
+  - [x] Share deduplicated raw fetches across image, mesh and terrain consumers;
     enforce four in flight, 15 starts/second and burst eight.
-  - [ ] Implement explicit states, terrain priority, four paced transient retries
+  - [x] Implement explicit states, terrain priority, four paced transient retries
     and terminal failures without repeated-frame request loops.
-  - [ ] Cancel generations on Welcome/reconnect/world change/dispose; ignore stale
+  - [x] Cancel generations on Welcome/reconnect/world change/dispose; ignore stale
     replies and release replaced resources.
   - Done when: deterministic clock tests prove budgets, deduplication, priority,
     bounded retries and cancellation, including 200 queued names.
 
-- [ ] **R4.2 Prove recovery in a real session**
+  - Evidence (2026-12-05): `AssetFetchSchedulerTests` (EditMode, deterministic clock)
+    cover 200 names under the token bucket, the four-in-flight limit, byte sharing
+    across consumers, exactly four paced retries for refusals and timeouts, permanent
+    refusals not retried, terrain-first with ordinary requests not starved, stale
+    generations ignored for a reused name, and disposal. Unity EditMode: 816 passed.
+
+- [x] **R4.2 Prove recovery in a real session**
   - Depends on: R4.1 and R1.
   - Owns: `Bootstrap/Tests/PlayMode/`, existing fake/real server fixtures.
-  - [ ] Join a stationary scene with at least 100 distinct image/mesh assets and
+  - [x] Join a stationary scene with at least 100 distinct image/mesh assets and
     assert every valid reference loads without any object edit.
-  - [ ] Test transient refusal/timeouts, missing/corrupt assets, terrain priority
+  - [x] Test transient refusal/timeouts, missing/corrupt assets, terrain priority
     and switching worlds with reused names.
-  - [ ] On exhausted required-terrain failure, provide a readable join failure
+  - [x] On exhausted required-terrain failure, provide a readable join failure
     and retry path; decorative failures retain fallback without blocking play.
   - Done when: all cases finish within finite test deadlines, resources/requests
     are cleaned up, and both Unity suites pass.
+
+  - Evidence (2026-12-05): `AssetFetchSessionTests.AStationarySceneOfHundredAssetsLoadsWithoutAnyEdit`
+    (PlayMode) joins 100 distinct assets (60 meshes, 40 images) and 2 more names: every
+    valid model and image loads and is drawn with no object edited or created, one
+    refused request is retried once, and a missing name stays on its fallback without
+    repeat requests. Terrain priority and the exhausted-terrain join failure are covered
+    by `AssetFailureSessionTests`; reused names across worlds by
+    `MeshSessionTests.ANewWelcomeReloadsSharedNamesAndIgnoresThePreviousReply`;
+    corrupt models by `ACyclicLegacyModelKeepsFallbackAndLaterEventsStillArrive` and
+    the unreadable-mesh test. Unity PlayMode: 392 passed, 0 failed, 6 skipped.
 
 ## R5 — Serve the runtime terrain (F5)
 

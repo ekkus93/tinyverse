@@ -132,6 +132,7 @@ namespace Tinyverse.Bootstrap
             objectsRoot.SetParent(root.transform, false);
             Environment = new WorldEnvironment(root.transform);
             Objects = new ObjectRegistry(objectsRoot);
+            assetFetch = new AssetFetchScheduler(() => Time.realtimeSinceStartupAsDouble, FetchAsset);
             TextureAssets.Loaded += onImageLoaded;
             MeshAssets.Loaded += onMeshLoaded;
 
@@ -192,6 +193,7 @@ namespace Tinyverse.Bootstrap
             SnapshotComplete = false;
 
             // Rebuild from scratch: nothing from the previous connection survives.
+            ResetAssets(clearDecoded: true);
             Objects.Clear();
             Worn.Clear();
             foreach (var r in remotes.Values) if (r != null) UnityEngine.Object.Destroy(r.gameObject);
@@ -287,11 +289,7 @@ namespace Tinyverse.Bootstrap
             AvatarWater.Surface = waterSurface;
         }
 
-        /// <summary>
-        /// Fetches the world's terrain (SPEC 23), if it has one, and holds the local avatar where the server put it
-        /// until the terrain is built, so it does not fall through ground that is not there yet. Without terrain, or if
-        /// it cannot be had, the ground stays flat.
-        /// </summary>
+        /// <summary>Fetch required terrain first and hold the avatar until its surface is ready.</summary>
         void TerrainWelcomed(P.Welcome w)
         {
             string name = w.World?.Terrain ?? "";
@@ -300,34 +298,22 @@ namespace Tinyverse.Bootstrap
             if (LocalAvatar != null) LocalAvatar.WaitingForGround = TerrainPending;
             if (!TerrainPending) return;
             float size = Environment.Current.GroundSize;
-            void Done(TerrainMap map)
-            {
-                if (welcome != WelcomeCount) return; // a later Welcome started over
-                if (map != null) Environment.SetTerrain(map);
-                SetUpWater();
-                TerrainPending = false;
-                if (LocalAvatar != null) LocalAvatar.WaitingForGround = false;
-            }
-            Request(new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } },
-                reply =>
+            assetFetch.Queue(name, true,
+                payload =>
                 {
-                    byte[] data = reply.AssetData?.Data.ToByteArray();
-                    if (TerrainMap.TryDecode(data, size, out var map, out string error))
+                    if (welcome != WelcomeCount) return;
+                    if (!TerrainMap.TryDecode(payload.Bytes, size, out var map, out string error))
                     {
-                        Debug.Log($"[Session] terrain {name}: {map.Samples} by {map.Samples} over {map.Size} m");
-                        Done(map);
+                        TerrainFailed(name, error);
+                        return;
                     }
-                    else
-                    {
-                        Debug.LogWarning($"[Session] terrain {name} could not be read ({error}); the ground stays flat");
-                        Done(null);
-                    }
+                    Environment.SetTerrain(map);
+                    SetUpWater();
+                    TerrainPending = false;
+                    if (LocalAvatar != null) LocalAvatar.WaitingForGround = false;
+                    if (SnapshotComplete) Ready?.Invoke();
                 },
-                e =>
-                {
-                    Debug.LogWarning($"[Session] terrain {name} not fetched: {e}; the ground stays flat");
-                    Done(null);
-                });
+                failure => TerrainFailed(name, failure.Message));
         }
 
         /// <summary>The world's terrain is on its way: the local avatar waits for it.</summary>
@@ -341,42 +327,37 @@ namespace Tinyverse.Bootstrap
             RequestMesh(d.Mesh);
         }
 
-        /// <summary>Asks the server for an asset's image, once; the object is drawn again when it arrives.</summary>
         void RequestMesh(string name)
         {
             if (!MeshAssets.NeedsRequest(name)) return;
-            Request(new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } },
-                reply =>
+            assetFetch.Queue(name, false,
+                payload =>
                 {
-                    if (reply.AssetData == null || !MeshAssets.Put(name, reply.AssetData.Data.ToByteArray()))
-                    {
-                        Debug.LogWarning($"[Session] mesh {name} could not be read");
-                        MeshAssets.Failed(name);
-                    }
+                    if (MeshAssets.Put(name, payload.Bytes)) return;
+                    MeshAssets.FailedPermanently(name);
+                    Debug.LogWarning($"[Session] mesh {name} could not be read");
                 },
-                e =>
+                failure =>
                 {
-                    Debug.LogWarning($"[Session] mesh {name} not fetched: {e}");
-                    MeshAssets.Failed(name);
+                    MeshAssets.FailedPermanently(name);
+                    Debug.LogWarning($"[Session] mesh {name} not fetched: {failure.Message}");
                 });
         }
 
         void RequestImage(string name)
         {
             if (!TextureAssets.NeedsRequest(name)) return;
-            Request(new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } },
-                reply =>
+            assetFetch.Queue(name, false,
+                payload =>
                 {
-                    if (reply.AssetData == null || !TextureAssets.Put(name, reply.AssetData.Data.ToByteArray()))
-                    {
-                        Debug.LogWarning($"[Session] image {name} could not be read");
-                        TextureAssets.Failed(name);
-                    }
+                    if (TextureAssets.Put(name, payload.Bytes)) return;
+                    TextureAssets.FailedPermanently(name);
+                    Debug.LogWarning($"[Session] image {name} could not be read");
                 },
-                e =>
+                failure =>
                 {
-                    Debug.LogWarning($"[Session] image {name} not fetched: {e}");
-                    TextureAssets.Failed(name);
+                    TextureAssets.FailedPermanently(name);
+                    Debug.LogWarning($"[Session] image {name} not fetched: {failure.Message}");
                 });
         }
 
@@ -390,7 +371,7 @@ namespace Tinyverse.Bootstrap
         {
             SnapshotComplete = true;
             RefreshPeople();
-            Ready?.Invoke();
+            if (!TerrainPending) Ready?.Invoke();
         }
 
         // ---------------------------------------------------------------- avatars
@@ -529,7 +510,9 @@ namespace Tinyverse.Bootstrap
         {
             if (disposed) return;
             conn.Pump();
-            if (disposed) return;
+            if (disposed || ended) return;
+            if (conn.State == Net.ConnectionState.Connected) assetFetch.Tick();
+            if (disposed || ended) return;
 
             if (LocalAvatar != null)
             {
@@ -606,6 +589,7 @@ namespace Tinyverse.Bootstrap
                 try { u(); } catch (Exception e) { Debug.LogException(e); }
             }
             unsubscribe.Clear();
+            assetFetch.Dispose();
             conn.Dispose();
             SeatsDispose();
             ScriptsDispose();

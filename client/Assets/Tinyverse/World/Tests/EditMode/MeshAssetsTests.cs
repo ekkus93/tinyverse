@@ -123,5 +123,14 @@ namespace Tinyverse.World.Tests
             Assert.AreSame(mesh, MeshAssets.Get("statue"), "failed replacement keeps the working mesh");
         }
 
+        [Test]
+        public void APermanentMeshFailureLastsUntilTheNextGeneration()
+        {
+            MeshAssets.FailedPermanently("bad");
+            Assert.IsFalse(MeshAssets.NeedsRequest("bad"));
+            MeshAssets.Clear();
+            Assert.IsTrue(MeshAssets.NeedsRequest("bad"));
+        }
+
     }
 }

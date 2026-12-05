@@ -147,6 +147,7 @@ namespace Tinyverse.Bootstrap
         void OnStateChanged(Net.ConnectionState s)
         {
             ui?.StatusBar.SetConnectionState(ProtoConvert.ToUI(s));
+            if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected) ResetAssets(clearDecoded: false);
             if (s == Net.ConnectionState.Reconnecting) AddSystem("Connection lost. Reconnecting…");
         }
 
