@@ -373,6 +373,10 @@ namespace Tinyverse.UI.Tests
             s.SetMoveMode(MoveMode.Run);
             Assert.That(s.ModeText, Is.EqualTo("Run"));
             Assert.That(s.MoveMode, Is.EqualTo(MoveMode.Run));
+            s.SetMoveMode(MoveMode.Swim);
+            Assert.That(s.ModeText, Is.EqualTo("Swim"));
+            Assert.That(s.Root.Q("statusMode").ClassListContains("tv-mode--swim"), Is.True);
+            Assert.That(s.Root.Q("statusMode").ClassListContains("tv-mode--run"), Is.False);
             s.SetMoveMode(MoveMode.Sit);
             Assert.That(s.ModeText, Is.EqualTo("Sit"), "seated, not Walk");
             Assert.That(s.Root.Q("statusMode").ClassListContains("tv-mode--sit"), Is.True);

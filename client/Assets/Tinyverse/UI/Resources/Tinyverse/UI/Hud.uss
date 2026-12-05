@@ -92,6 +92,11 @@
     background-color: var(--tv-accent-soft);
 }
 
+.tv-mode--swim {
+    color: var(--tv-world);
+    background-color: var(--tv-world-soft);
+}
+
 .tv-mode--sit {
     color: var(--tv-system);
     background-color: var(--tv-raised);
