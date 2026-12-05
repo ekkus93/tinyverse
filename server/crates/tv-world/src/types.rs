@@ -240,12 +240,30 @@ impl Default for ObjectSpec {
     }
 }
 
+/// The original creator and the permissions carried by a placed inventory item.
+/// Absence on an object is the legacy owner with all three flags enabled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObjectOrigin {
+    pub creator: UserId,
+    pub copy: bool,
+    pub transfer: bool,
+    pub modify: bool,
+}
+
+impl ObjectOrigin {
+    pub fn unrestricted(creator: UserId) -> Self {
+        Self { creator, copy: true, transfer: true, modify: true }
+    }
+}
+
 /// An object that exists in the world.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Object {
     pub id: EntityId,
-    /// The user who created it.
+    /// The current permission owner.
     pub owner: UserId,
+    /// Server-owned provenance, distinct from the current permission owner.
+    pub origin: Option<ObjectOrigin>,
     pub spec: ObjectSpec,
     /// The object has a script, running or failed. Never set by a command:
     /// the host reports it with [`crate::World::set_script_flags`]. Not
@@ -260,7 +278,11 @@ pub struct Object {
 impl Object {
     /// An object without a script.
     pub fn new(id: EntityId, owner: UserId, spec: ObjectSpec) -> Self {
-        Object { id, owner, spec, scripted: false, touchable: false }
+        Object { id, owner, origin: None, spec, scripted: false, touchable: false }
+    }
+
+    pub fn effective_origin(&self) -> ObjectOrigin {
+        self.origin.clone().unwrap_or_else(|| ObjectOrigin::unrestricted(self.owner.clone()))
     }
 }
 

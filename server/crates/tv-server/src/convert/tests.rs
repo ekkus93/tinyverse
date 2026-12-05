@@ -27,6 +27,7 @@ fn avatar(id: u64) -> w::Avatar {
 
 fn object(id: u64) -> w::Object {
     w::Object {
+        origin: None,
         id,
         owner: w::UserId("owner".into()),
         scripted: false,
@@ -777,4 +778,33 @@ fn every_event_kind_converts() {
         assert!(event_body(&host, 0).is_none());
         let _ = Event::new(Audience::Host, host);
     }
+}
+
+#[test]
+fn object_origin_uses_legacy_owner_and_preserves_explicit_false_flags() {
+    let mut legacy = object(7);
+    assert_eq!(
+        object_to(&legacy).origin,
+        Some(v1::ObjectOrigin {
+            creator_id: "owner".into(),
+            copy: true,
+            transfer: true,
+            modify: true,
+        })
+    );
+    legacy.origin = Some(w::ObjectOrigin {
+        creator: w::UserId("maker".into()),
+        copy: false,
+        transfer: false,
+        modify: false,
+    });
+    assert_eq!(
+        object_to(&legacy).origin,
+        Some(v1::ObjectOrigin {
+            creator_id: "maker".into(),
+            copy: false,
+            transfer: false,
+            modify: false,
+        })
+    );
 }

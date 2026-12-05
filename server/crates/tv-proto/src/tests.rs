@@ -94,6 +94,7 @@ fn inventory_item() -> InventoryItem {
 
 fn object() -> ObjectInfo {
     ObjectInfo {
+        origin: None,
         id: 7,
         owner_id: "owner".into(),
         spec: Some(spec()),
@@ -119,6 +120,7 @@ fn chat_entry() -> ChatEntry {
 fn client_bodies() -> Vec<C> {
     vec![
         C::Hello(Hello {
+            object_origin: None,
             protocol_version: PROTOCOL_VERSION,
             kind: ClientKind::Agent as i32,
             name: "scout".into(),
@@ -412,4 +414,31 @@ fn empty_binary_frame_is_an_empty_message() {
     // treat a missing body as a bad request.
     let msg: ClientMessage = decode(&Frame::Binary(Vec::new())).unwrap();
     assert_eq!(msg, ClientMessage::default());
+}
+
+#[test]
+fn object_origin_preserves_false_flags_and_legacy_absence() {
+    let legacy = object();
+    assert!(serde_json::to_value(&legacy).unwrap().get("origin").is_none());
+    let mut current = legacy.clone();
+    current.origin = Some(ObjectOrigin {
+        creator_id: "maker".into(),
+        copy: false,
+        transfer: false,
+        modify: false,
+    });
+    for encoding in [Encoding::Binary, Encoding::Json] {
+        assert_eq!(decode::<ObjectInfo>(&encode(&legacy, encoding)).unwrap(), legacy);
+        assert_eq!(decode::<ObjectInfo>(&encode(&current, encoding)).unwrap(), current);
+    }
+    let json = serde_json::to_value(&current).unwrap();
+    // Proto3 omits false scalar defaults; the enclosing message preserves presence.
+    assert!(json["origin"].is_object());
+    assert_eq!(json["origin"]["creatorId"], "maker");
+    for capability in [None, Some(false), Some(true)] {
+        let hello = Hello { object_origin: capability, ..Default::default() };
+        let value = serde_json::to_value(&hello).unwrap();
+        assert_eq!(value.get("objectOrigin").is_some(), capability.is_some());
+        assert_eq!(decode::<Hello>(&encode(&hello, Encoding::Json)).unwrap(), hello);
+    }
 }

@@ -69,6 +69,7 @@ pub struct JoinMsg {
     /// Goes into `Welcome.session_token` (empty for token logins).
     pub session_token: String,
     pub encoding: Encoding,
+    pub object_origin: bool,
     pub hello_seq: u32,
     pub outbound: mpsc::Sender<Outbound>,
     pub reply: oneshot::Sender<Result<Joined, Refusal>>,
@@ -82,30 +83,69 @@ pub struct Joined {
     pub role: Role,
 }
 
-/// A server message encoded at most once per encoding.
+/// Encode additive object metadata only for JSON peers that explicitly opted in.
+fn encode_for(msg: &v1::ServerMessage, encoding: Encoding, object_origin: bool) -> Frame {
+    if encoding != Encoding::Json || object_origin {
+        return tv_proto::encode(msg, encoding);
+    }
+    let mut legacy = msg.clone();
+    let strip = |object: &mut v1::ObjectInfo| object.origin = None;
+    match legacy.body.as_mut() {
+        Some(S::Snapshot(s)) => s.objects.iter_mut().for_each(strip),
+        Some(S::ObjectCreated(c)) => {
+            if let Some(o) = &mut c.object {
+                strip(o);
+            }
+        }
+        Some(S::ObjectUpdated(c)) => {
+            if let Some(o) = &mut c.object {
+                strip(o);
+            }
+        }
+        Some(S::Observation(o)) => {
+            for seen in &mut o.objects {
+                if let Some(object) = &mut seen.object {
+                    strip(object);
+                }
+            }
+        }
+        _ => {}
+    }
+    tv_proto::encode(&legacy, encoding)
+}
+
+/// A server message encoded at most once per encoding/capability variant.
 struct Encoded {
     msg: v1::ServerMessage,
     binary: Option<Frame>,
     json: Option<Frame>,
+    legacy_json: Option<Frame>,
 }
 
 impl Encoded {
     fn new(reply_to: u32, body: S) -> Self {
-        Encoded { msg: v1::ServerMessage { reply_to, body: Some(body) }, binary: None, json: None }
+        Encoded {
+            msg: v1::ServerMessage { reply_to, body: Some(body) },
+            binary: None,
+            json: None,
+            legacy_json: None,
+        }
     }
 
-    fn frame(&mut self, encoding: Encoding) -> Frame {
-        let slot = match encoding {
-            Encoding::Binary => &mut self.binary,
-            Encoding::Json => &mut self.json,
+    fn frame(&mut self, encoding: Encoding, object_origin: bool) -> Frame {
+        let slot = match (encoding, object_origin) {
+            (Encoding::Binary, _) => &mut self.binary,
+            (Encoding::Json, true) => &mut self.json,
+            (Encoding::Json, false) => &mut self.legacy_json,
         };
-        slot.get_or_insert_with(|| tv_proto::encode(&self.msg, encoding)).clone()
+        slot.get_or_insert_with(|| encode_for(&self.msg, encoding, object_origin)).clone()
     }
 }
 
 struct SessionTx {
     tx: mpsc::Sender<Outbound>,
     encoding: Encoding,
+    object_origin: bool,
 }
 
 /// What [`Fanout::deliver`] could not handle itself.
@@ -127,7 +167,17 @@ pub struct Fanout {
 
 impl Fanout {
     pub fn insert(&mut self, avatar: EntityId, tx: mpsc::Sender<Outbound>, encoding: Encoding) {
-        self.sessions.insert(avatar, SessionTx { tx, encoding });
+        self.insert_with_origin(avatar, tx, encoding, false);
+    }
+
+    pub fn insert_with_origin(
+        &mut self,
+        avatar: EntityId,
+        tx: mpsc::Sender<Outbound>,
+        encoding: Encoding,
+        object_origin: bool,
+    ) {
+        self.sessions.insert(avatar, SessionTx { tx, encoding, object_origin });
     }
 
     pub fn remove(&mut self, avatar: EntityId) -> bool {
@@ -186,8 +236,12 @@ impl Fanout {
 
     /// Sends one message to one avatar. Returns the avatar if it was dropped.
     pub fn send(&mut self, avatar: EntityId, reply_to: u32, body: S) -> Option<EntityId> {
-        let encoding = self.sessions.get(&avatar)?.encoding;
-        let frame = tv_proto::encode(&v1::ServerMessage { reply_to, body: Some(body) }, encoding);
+        let session = self.sessions.get(&avatar)?;
+        let frame = encode_for(
+            &v1::ServerMessage { reply_to, body: Some(body) },
+            session.encoding,
+            session.object_origin,
+        );
         (!self.push(avatar, Outbound::Frame(frame))).then_some(avatar)
     }
 
@@ -215,14 +269,16 @@ impl Fanout {
                 EventKind::AvatarStates(updates) => {
                     let mut shared: HashMap<u32, Option<Encoded>> = HashMap::new();
                     for id in recipients {
-                        let Some(encoding) = self.sessions.get(&id).map(|s| s.encoding) else {
+                        let Some((encoding, origin)) =
+                            self.sessions.get(&id).map(|s| (s.encoding, s.object_origin))
+                        else {
                             continue;
                         };
                         let reply_to = reply_to_for(id);
                         let own = updates.iter().any(|u| u.id == id && !u.server_driven);
                         let frame = if own {
                             convert::avatar_states_to(updates, Some(id), now_ms)
-                                .map(|b| Encoded::new(reply_to, b).frame(encoding))
+                                .map(|b| Encoded::new(reply_to, b).frame(encoding, origin))
                         } else {
                             shared
                                 .entry(reply_to)
@@ -231,7 +287,7 @@ impl Fanout {
                                         .map(|b| Encoded::new(reply_to, b))
                                 })
                                 .as_mut()
-                                .map(|e| e.frame(encoding))
+                                .map(|e| e.frame(encoding, origin))
                         };
                         if let Some(frame) = frame
                             && !self.push(id, Outbound::Frame(frame))
@@ -246,12 +302,16 @@ impl Fanout {
                     let mut others = Encoded::new(0, body.clone());
                     let mut actor = cause.map(|(_, seq)| Encoded::new(seq, body));
                     for id in recipients {
-                        let Some(encoding) = self.sessions.get(&id).map(|s| s.encoding) else {
+                        let Some((encoding, origin)) =
+                            self.sessions.get(&id).map(|s| (s.encoding, s.object_origin))
+                        else {
                             continue;
                         };
                         let frame = match (&mut actor, cause) {
-                            (Some(a), Some((actor_id, _))) if actor_id == id => a.frame(encoding),
-                            _ => others.frame(encoding),
+                            (Some(a), Some((actor_id, _))) if actor_id == id => {
+                                a.frame(encoding, origin)
+                            }
+                            _ => others.frame(encoding, origin),
                         };
                         if !self.push(id, Outbound::Frame(frame)) {
                             out.dropped.push(id);
@@ -471,7 +531,8 @@ impl Hub {
     }
 
     fn join(&mut self, join: JoinMsg) {
-        let JoinMsg { request, session_token, encoding, hello_seq, outbound, reply } = join;
+        let JoinMsg { request, session_token, encoding, object_origin, hello_seq, outbound, reply } =
+            join;
         let now = now_ms();
         let (id, events) = match self.world.join(request, now) {
             Ok(joined) => joined,
@@ -493,7 +554,7 @@ impl Hub {
         // ahead of them.
         let config = self.world.config();
         let encode = |reply_to: u32, body: S| {
-            tv_proto::encode(&v1::ServerMessage { reply_to, body: Some(body) }, encoding)
+            encode_for(&v1::ServerMessage { reply_to, body: Some(body) }, encoding, object_origin)
         };
         let mut frames = vec![encode(
             hello_seq,
@@ -521,7 +582,7 @@ impl Hub {
         let joined = Joined { avatar: id, user_id: avatar.user_id.clone(), role: avatar.role };
         let queued = outbound.try_send(Outbound::Frames(frames)).is_ok();
         if queued && reply.send(Ok(joined)).is_ok() {
-            self.fanout.insert(id, outbound, encoding);
+            self.fanout.insert_with_origin(id, outbound, encoding, object_origin);
             tracing::info!(avatar = id, user = %avatar.user_id, name = %avatar.name, "joined");
             self.deliver(events, None);
         } else {
@@ -993,5 +1054,31 @@ mod tests {
         f.deliver(&[Event::new(Audience::All, EventKind::Ack)], None, 0);
         assert!(matches!(a.try_recv().unwrap(), Outbound::Frame(Frame::Text(_))));
         assert!(matches!(b.try_recv().unwrap(), Outbound::Frame(Frame::Binary(_))));
+    }
+    #[test]
+    fn legacy_json_omits_origin_in_every_object_message_and_cache_variant() {
+        let object = convert::object_to(&object(5));
+        assert!(object.origin.is_some());
+        let bodies = vec![
+            S::Snapshot(v1::Snapshot { objects: vec![object.clone()], ..Default::default() }),
+            S::ObjectCreated(v1::ObjectCreated { object: Some(object.clone()), by_avatar_id: 1 }),
+            S::ObjectUpdated(v1::ObjectUpdated { object: Some(object.clone()), by_avatar_id: 1 }),
+            S::Observation(v1::Observation {
+                objects: vec![v1::observation::SeenObject {
+                    object: Some(object),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        ];
+        for body in bodies {
+            let mut encoded = Encoded::new(7, body);
+            let Frame::Text(modern) = encoded.frame(Encoding::Json, true) else { panic!() };
+            let Frame::Text(legacy) = encoded.frame(Encoding::Json, false) else { panic!() };
+            assert!(modern.contains("\"origin\":"));
+            assert!(!legacy.contains("\"origin\":"));
+            assert_eq!(encoded.frame(Encoding::Json, true), Frame::Text(modern));
+            assert_eq!(encoded.frame(Encoding::Json, false), Frame::Text(legacy));
+        }
     }
 }

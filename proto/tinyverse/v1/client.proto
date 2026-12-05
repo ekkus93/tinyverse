@@ -84,6 +84,10 @@ message Hello {
   Appearance appearance = 6;
   // Name and version of the client software, for the host's log.
   string client_name = 7;
+  // Opt into ObjectInfo.origin on JSON replies. Absence keeps legacy JSON
+  // clients (which may reject unknown fields) working. New JSON clients may
+  // retry once without this optional field if an old server rejects it.
+  optional bool object_origin = 8;
 }
 
 // The client's own simulated avatar state. Sent at up to 15 Hz while moving

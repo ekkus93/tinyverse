@@ -236,6 +236,7 @@ async fn handshake(
         },
         session_token: admitted.session_token,
         encoding: conn.encoding,
+        object_origin: hello.object_origin.unwrap_or(false),
         hello_seq: seq,
         outbound: tx,
         reply: reply_tx,

@@ -497,6 +497,7 @@ mod tests {
         };
         assert_eq!(chat_line(&e), "[local] door (object 12, script): creak");
         let o = ObjectInfo {
+            origin: None,
             id: 12,
             owner_id: "u".into(),
             spec: Some(ObjectSpec {

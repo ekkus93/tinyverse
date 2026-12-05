@@ -240,6 +240,16 @@ message ObjectInfo {
   bool scripted = 4;
   // Its script is running and reacts to ObjectTouch. Set by the server only.
   bool touchable = 5;
+  // Server-owned creator and permission snapshot. Absent on legacy servers.
+  ObjectOrigin origin = 6;
+}
+
+// Survives inventory placement and taking. No client request may set it.
+message ObjectOrigin {
+  string creator_id = 1;
+  bool copy = 2;
+  bool transfer = 3;
+  bool modify = 4;
 }
 
 // An item in a user's inventory (SPEC 19.2): one object or a linked group saved

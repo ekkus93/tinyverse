@@ -238,6 +238,7 @@ impl World {
                 let id = self.next_id;
                 let owner_id = self.avatars[&me].info.user_id.clone();
                 let obj = ObjectInfo {
+                    origin: None,
                     id,
                     owner_id,
                     spec: Some(spec),

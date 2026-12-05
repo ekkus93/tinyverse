@@ -18,6 +18,7 @@ fn temp_db() -> (tempfile::TempDir, PathBuf) {
 
 fn object(id: EntityId) -> Object {
     Object {
+        origin: None,
         id,
         owner: UserId::from("owner-1"),
         scripted: false,
@@ -38,6 +39,7 @@ fn awkward_objects() -> Vec<Object> {
         for (mi, &material) in MATERIALS.iter().enumerate() {
             let k = (si * MATERIALS.len() + mi) as f32;
             objects.push(Object {
+                origin: None,
                 id,
                 owner: UserId::from(format!("user-{}", si % 3).as_str()),
                 scripted: false,
@@ -514,6 +516,7 @@ fn version_1_file_written_by_hand_opens() {
     assert_eq!(
         world.objects,
         vec![Object {
+            origin: None,
             id: 7,
             owner: UserId::from("u-1"),
             scripted: false,
@@ -1133,6 +1136,7 @@ fn version_1_file_is_migrated_with_its_data() {
     let world = store.load_world().unwrap();
     assert_eq!(world.next_entity_id, 12);
     let hut = Object {
+        origin: None,
         id: 3,
         owner: UserId::from("u-1"),
         scripted: false,
@@ -1156,6 +1160,7 @@ fn version_1_file_is_migrated_with_its_data() {
         },
     };
     let ball = Object {
+        origin: None,
         id: 11,
         owner: UserId::from("u-2"),
         scripted: false,
@@ -1287,6 +1292,7 @@ fn version_2_file_is_migrated_with_its_data() {
     let mut store = Store::open(&path).unwrap();
     assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let bench = Object {
+        origin: None,
         id: 5,
         owner: UserId::from("u-1"),
         scripted: false,
@@ -1366,6 +1372,7 @@ fn version_3_file_is_migrated_with_its_data() {
     let mut store = Store::open(&path).unwrap();
     assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
     let pool = Object {
+        origin: None,
         id: 7,
         owner: UserId::from("u-2"),
         scripted: false,

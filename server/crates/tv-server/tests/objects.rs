@@ -343,3 +343,63 @@ async fn a_failed_group_duplicate_is_absent_from_later_snapshots_and_storage() {
     }
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn origin_capability_applies_to_snapshot_live_updates_and_observation() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut maker = join(&server, "maker").await;
+    maker.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(box_at(0.0, 0.5, 0.0)) })).await;
+    let first =
+        created(&maker.recv_where("created", |m| created(m).is_some()).await).unwrap().clone();
+    assert!(first.origin.is_none()); // Legacy JSON clients stay compatible.
+    let mut legacy = join(&server, "legacy").await;
+    let mut modern = join_with(
+        &server,
+        tv_proto::Encoding::Json,
+        v1::Hello { object_origin: Some(true), ..hello("modern") },
+    )
+    .await;
+    let binary = join_with(&server, tv_proto::Encoding::Binary, hello("binary")).await;
+    assert!(legacy.snapshot_objects()[0].origin.is_none());
+    let expected = v1::ObjectOrigin {
+        creator_id: maker.user_id().into(),
+        copy: true,
+        transfer: true,
+        modify: true,
+    };
+    assert_eq!(modern.snapshot_objects()[0].origin.as_ref(), Some(&expected));
+    assert_eq!(binary.snapshot_objects()[0].origin.as_ref(), Some(&expected));
+    maker.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(box_at(1.0, 0.5, 0.0)) })).await;
+    for (client, opted_in) in [(&mut legacy, false), (&mut modern, true)] {
+        let event = client.recv_where("created", |m| created(m).is_some()).await;
+        assert_eq!(created(&event).unwrap().origin.is_some(), opted_in);
+        if opted_in {
+            assert_eq!(created(&event).unwrap().origin.as_ref(), Some(&expected));
+        }
+    }
+    maker
+        .send(C::ObjectUpdate(v1::ObjectUpdate {
+            id: first.id,
+            name: Some("updated".into()),
+            ..Default::default()
+        }))
+        .await;
+    for (client, opted_in) in [(&mut legacy, false), (&mut modern, true)] {
+        let event =
+            client.recv_where("updated", |m| matches!(m.body, Some(S::ObjectUpdated(_)))).await;
+        let Some(S::ObjectUpdated(event)) = event.body else { unreachable!() };
+        assert_eq!(event.object.unwrap().origin.is_some(), opted_in);
+        let seq = client.send(C::Observe(v1::Observe { radius: 0.0 })).await;
+        let reply = client.recv_where("observation", |m| m.reply_to == seq).await;
+        let Some(S::Observation(observation)) = reply.body else { panic!("expected observation") };
+        assert!(!observation.objects.is_empty());
+        assert!(
+            observation
+                .objects
+                .iter()
+                .all(|o| o.object.as_ref().unwrap().origin.is_some() == opted_in)
+        );
+    }
+    server.shutdown().await.unwrap();
+}

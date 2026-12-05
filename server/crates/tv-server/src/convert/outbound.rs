@@ -134,7 +134,14 @@ pub fn spec_to(s: &w::ObjectSpec) -> v1::ObjectSpec {
 }
 
 pub fn object_to(o: &w::Object) -> v1::ObjectInfo {
+    let origin = o.effective_origin();
     v1::ObjectInfo {
+        origin: Some(v1::ObjectOrigin {
+            creator_id: origin.creator.0,
+            copy: origin.copy,
+            transfer: origin.transfer,
+            modify: origin.modify,
+        }),
         id: o.id,
         owner_id: o.owner.0.clone(),
         spec: Some(spec_to(&o.spec)),

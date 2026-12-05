@@ -694,6 +694,7 @@ async fn create_edit_and_delete_objects() {
         msg.seq,
         S::ObjectCreated(ObjectCreated {
             object: Some(tv_proto::v1::ObjectInfo {
+                origin: None,
                 id: 9,
                 owner_id: ME_USER.into(),
                 scripted: false,
@@ -1518,6 +1519,7 @@ async fn others_are_seen_sitting_and_seats_are_made_with_create_and_edit() {
     let spec = oc.spec.unwrap();
     assert!(spec.seat);
     let created = tv_proto::v1::ObjectInfo {
+        origin: None,
         id: 20,
         owner_id: ME_USER.into(),
         spec: Some(spec),
@@ -1579,6 +1581,7 @@ async fn water_is_made_with_create_and_edit_and_listed() {
     let spec = oc.spec.unwrap();
     assert!(spec.water && !spec.solid && !spec.seat);
     let created = tv_proto::v1::ObjectInfo {
+        origin: None,
         id: 21,
         owner_id: ME_USER.into(),
         spec: Some(spec),

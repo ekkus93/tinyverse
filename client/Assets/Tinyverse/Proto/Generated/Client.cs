@@ -69,72 +69,73 @@ namespace Tinyverse.Proto {
             "aW55dmVyc2UudjEuQXNzZXRQdXRIABIrCglhc3NldF9nZXQYLSABKAsyFi50",
             "aW55dmVyc2UudjEuQXNzZXRHZXRIAEIGCgRib2R5IiYKCEFzc2V0UHV0EgwK",
             "BG5hbWUYASABKAkSDAoEZGF0YRgCIAEoDCIYCghBc3NldEdldBIMCgRuYW1l",
-            "GAEgASgJIrsBCgVIZWxsbxIYChBwcm90b2NvbF92ZXJzaW9uGAEgASgNEiYK",
+            "GAEgASgJIukBCgVIZWxsbxIYChBwcm90b2NvbF92ZXJzaW9uGAEgASgNEiYK",
             "BGtpbmQYAiABKA4yGC50aW55dmVyc2UudjEuQ2xpZW50S2luZBIMCgRuYW1l",
             "GAMgASgJEhAKCHBhc3N3b3JkGAQgASgJEg0KBXRva2VuGAUgASgJEiwKCmFw",
             "cGVhcmFuY2UYBiABKAsyGC50aW55dmVyc2UudjEuQXBwZWFyYW5jZRITCgtj",
-            "bGllbnRfbmFtZRgHIAEoCSI/CgtBdmF0YXJTdGF0ZRIwCgl0cmFuc2Zvcm0Y",
-            "ASABKAsyHS50aW55dmVyc2UudjEuQXZhdGFyVHJhbnNmb3JtIlIKBk1vdmVU",
-            "bxIiCgZ0YXJnZXQYASABKAsyEi50aW55dmVyc2UudjEuVmVjMxIkCgRtb2Rl",
-            "GAIgASgOMhYudGlueXZlcnNlLnYxLk1vdmVNb2RlIgYKBFN0b3AiQAoEQ2hh",
-            "dBIqCgdjaGFubmVsGAEgASgOMhkudGlueXZlcnNlLnYxLkNoYXRDaGFubmVs",
-            "EgwKBHRleHQYAiABKAkiNQoSQ2hhdEhpc3RvcnlSZXF1ZXN0EhAKCHNpbmNl",
-            "X21zGAEgASgDEg0KBWxpbWl0GAIgASgNIjYKDE9iamVjdENyZWF0ZRImCgRz",
-            "cGVjGAEgASgLMhgudGlueXZlcnNlLnYxLk9iamVjdFNwZWMizAMKDE9iamVj",
-            "dFVwZGF0ZRIKCgJpZBgBIAEoBBIRCgRuYW1lGAIgASgJSACIAQESJwoFc2hh",
-            "cGUYAyABKA4yEy50aW55dmVyc2UudjEuU2hhcGVIAYgBARIkCghwb3NpdGlv",
-            "bhgEIAEoCzISLnRpbnl2ZXJzZS52MS5WZWMzEiQKCHJvdGF0aW9uGAUgASgL",
-            "MhIudGlueXZlcnNlLnYxLlF1YXQSIQoFc2NhbGUYBiABKAsyEi50aW55dmVy",
-            "c2UudjEuVmVjMxIiCgVjb2xvchgHIAEoCzITLnRpbnl2ZXJzZS52MS5Db2xv",
-            "chItCghtYXRlcmlhbBgIIAEoDjIWLnRpbnl2ZXJzZS52MS5NYXRlcmlhbEgC",
-            "iAEBEhIKBXNvbGlkGAkgASgISAOIAQESEwoGbG9ja2VkGAogASgISASIAQES",
-            "EQoEdGV4dBgLIAEoCUgFiAEBEhEKBHNlYXQYDCABKAhIBogBARISCgV3YXRl",
-            "chgNIAEoCEgHiAEBQgcKBV9uYW1lQggKBl9zaGFwZUILCglfbWF0ZXJpYWxC",
-            "CAoGX3NvbGlkQgkKB19sb2NrZWRCBwoFX3RleHRCBwoFX3NlYXRCCAoGX3dh",
-            "dGVyIhoKDE9iamVjdERlbGV0ZRIKCgJpZBgBIAEoBCIgCgpPYmplY3RMaW5r",
-            "EhIKCm9iamVjdF9pZHMYASADKAQiIQoMT2JqZWN0VW5saW5rEhEKCW9iamVj",
-            "dF9pZBgBIAEoBCJICg9PYmplY3REdXBsaWNhdGUSEQoJb2JqZWN0X2lkGAEg",
-            "ASgEEiIKBm9mZnNldBgCIAEoCzISLnRpbnl2ZXJzZS52MS5WZWMzIjAKC09i",
-            "amVjdFRvdWNoEhEKCW9iamVjdF9pZBgBIAEoBBIOCgZtZW1iZXIYAiABKA0i",
-            "LgoJU2NyaXB0U2V0EhEKCW9iamVjdF9pZBgBIAEoBBIOCgZzb3VyY2UYAiAB",
-            "KAkiHgoJU2NyaXB0R2V0EhEKCW9iamVjdF9pZBgBIAEoBCIYCgNTaXQSEQoJ",
-            "b2JqZWN0X2lkGAEgASgEIgcKBVN0YW5kIhIKEEludmVudG9yeVJlcXVlc3Qi",
-            "IgoNSW52ZW50b3J5VGFrZRIRCglvYmplY3RfaWQYASABKAQiRwoOSW52ZW50",
-            "b3J5UGxhY2USDwoHaXRlbV9pZBgBIAEoBBIkCghwb3NpdGlvbhgCIAEoCzIS",
-            "LnRpbnl2ZXJzZS52MS5WZWMzIjAKD0ludmVudG9yeVJlbmFtZRIPCgdpdGVt",
-            "X2lkGAEgASgEEgwKBG5hbWUYAiABKAkiIgoPSW52ZW50b3J5RGVsZXRlEg8K",
-            "B2l0ZW1faWQYASABKAQiMwoNSW52ZW50b3J5R2l2ZRIPCgdpdGVtX2lkGAEg",
-            "ASgEEhEKCWF2YXRhcl9pZBgCIAEoBCJUChFJbnZlbnRvcnlTZXRGbGFncxIP",
-            "CgdpdGVtX2lkGAEgASgEEgwKBGNvcHkYAiABKAgSEAoIdHJhbnNmZXIYAyAB",
-            "KAgSDgoGbW9kaWZ5GAQgASgIIkoKDUludmVudG9yeVdlYXISDwoHaXRlbV9p",
-            "ZBgBIAEoBBIoCgVwb2ludBgCIAEoDjIZLnRpbnl2ZXJzZS52MS5BdHRhY2hQ",
-            "b2ludCIjChBJbnZlbnRvcnlUYWtlT2ZmEg8KB2l0ZW1faWQYASABKAQijgEK",
-            "DEludmVudG9yeUZpdBIPCgdpdGVtX2lkGAEgASgEEiQKCHBvc2l0aW9uGAIg",
-            "ASgLMhIudGlueXZlcnNlLnYxLlZlYzMSJAoIcm90YXRpb24YAyABKAsyEi50",
-            "aW55dmVyc2UudjEuUXVhdBIhCgVzY2FsZRgEIAEoCzISLnRpbnl2ZXJzZS52",
-            "MS5WZWMzIjUKEkludmVudG9yeVNjcmlwdEdldBIPCgdpdGVtX2lkGAEgASgE",
-            "Eg4KBm1lbWJlchgCIAEoDSJFChJJbnZlbnRvcnlTY3JpcHRTZXQSDwoHaXRl",
-            "bV9pZBgBIAEoBBIOCgZzb3VyY2UYAiABKAkSDgoGbWVtYmVyGAMgASgNIkMK",
-            "GEludmVudG9yeVJ1bldoaWxlV29yblNldBIPCgdpdGVtX2lkGAEgASgEEhYK",
-            "DnJ1bl93aGlsZV93b3JuGAIgASgIIhkKB09ic2VydmUSDgoGcmFkaXVzGAEg",
-            "ASgCIj0KDVNldEFwcGVhcmFuY2USLAoKYXBwZWFyYW5jZRgBIAEoCzIYLnRp",
-            "bnl2ZXJzZS52MS5BcHBlYXJhbmNlIukCCgVBZG1pbhIoCgRraWNrGAEgASgL",
-            "MhgudGlueXZlcnNlLnYxLkFkbWluLktpY2tIABImCgNiYW4YAiABKAsyFy50",
-            "aW55dmVyc2UudjEuQWRtaW4uQmFuSAASKgoFdW5iYW4YAyABKAsyGS50aW55",
-            "dmVyc2UudjEuQWRtaW4uVW5iYW5IABIvCghzZXRfcm9sZRgEIAEoCzIbLnRp",
-            "bnl2ZXJzZS52MS5BZG1pbi5TZXRSb2xlSAAaJwoES2ljaxIPCgd1c2VyX2lk",
-            "GAEgASgJEg4KBnJlYXNvbhgCIAEoCRomCgNCYW4SDwoHdXNlcl9pZBgBIAEo",
-            "CRIOCgZyZWFzb24YAiABKAkaGAoFVW5iYW4SDwoHdXNlcl9pZBgBIAEoCRo8",
-            "CgdTZXRSb2xlEg8KB3VzZXJfaWQYASABKAkSIAoEcm9sZRgCIAEoDjISLnRp",
-            "bnl2ZXJzZS52MS5Sb2xlQggKBmFjdGlvbiIeCgRQaW5nEhYKDmNsaWVudF90",
-            "aW1lX21zGAEgASgDQhKqAg9UaW55dmVyc2UuUHJvdG9iBnByb3RvMw=="));
+            "bGllbnRfbmFtZRgHIAEoCRIaCg1vYmplY3Rfb3JpZ2luGAggASgISACIAQFC",
+            "EAoOX29iamVjdF9vcmlnaW4iPwoLQXZhdGFyU3RhdGUSMAoJdHJhbnNmb3Jt",
+            "GAEgASgLMh0udGlueXZlcnNlLnYxLkF2YXRhclRyYW5zZm9ybSJSCgZNb3Zl",
+            "VG8SIgoGdGFyZ2V0GAEgASgLMhIudGlueXZlcnNlLnYxLlZlYzMSJAoEbW9k",
+            "ZRgCIAEoDjIWLnRpbnl2ZXJzZS52MS5Nb3ZlTW9kZSIGCgRTdG9wIkAKBENo",
+            "YXQSKgoHY2hhbm5lbBgBIAEoDjIZLnRpbnl2ZXJzZS52MS5DaGF0Q2hhbm5l",
+            "bBIMCgR0ZXh0GAIgASgJIjUKEkNoYXRIaXN0b3J5UmVxdWVzdBIQCghzaW5j",
+            "ZV9tcxgBIAEoAxINCgVsaW1pdBgCIAEoDSI2CgxPYmplY3RDcmVhdGUSJgoE",
+            "c3BlYxgBIAEoCzIYLnRpbnl2ZXJzZS52MS5PYmplY3RTcGVjIswDCgxPYmpl",
+            "Y3RVcGRhdGUSCgoCaWQYASABKAQSEQoEbmFtZRgCIAEoCUgAiAEBEicKBXNo",
+            "YXBlGAMgASgOMhMudGlueXZlcnNlLnYxLlNoYXBlSAGIAQESJAoIcG9zaXRp",
+            "b24YBCABKAsyEi50aW55dmVyc2UudjEuVmVjMxIkCghyb3RhdGlvbhgFIAEo",
+            "CzISLnRpbnl2ZXJzZS52MS5RdWF0EiEKBXNjYWxlGAYgASgLMhIudGlueXZl",
+            "cnNlLnYxLlZlYzMSIgoFY29sb3IYByABKAsyEy50aW55dmVyc2UudjEuQ29s",
+            "b3ISLQoIbWF0ZXJpYWwYCCABKA4yFi50aW55dmVyc2UudjEuTWF0ZXJpYWxI",
+            "AogBARISCgVzb2xpZBgJIAEoCEgDiAEBEhMKBmxvY2tlZBgKIAEoCEgEiAEB",
+            "EhEKBHRleHQYCyABKAlIBYgBARIRCgRzZWF0GAwgASgISAaIAQESEgoFd2F0",
+            "ZXIYDSABKAhIB4gBAUIHCgVfbmFtZUIICgZfc2hhcGVCCwoJX21hdGVyaWFs",
+            "QggKBl9zb2xpZEIJCgdfbG9ja2VkQgcKBV90ZXh0QgcKBV9zZWF0QggKBl93",
+            "YXRlciIaCgxPYmplY3REZWxldGUSCgoCaWQYASABKAQiIAoKT2JqZWN0TGlu",
+            "axISCgpvYmplY3RfaWRzGAEgAygEIiEKDE9iamVjdFVubGluaxIRCglvYmpl",
+            "Y3RfaWQYASABKAQiSAoPT2JqZWN0RHVwbGljYXRlEhEKCW9iamVjdF9pZBgB",
+            "IAEoBBIiCgZvZmZzZXQYAiABKAsyEi50aW55dmVyc2UudjEuVmVjMyIwCgtP",
+            "YmplY3RUb3VjaBIRCglvYmplY3RfaWQYASABKAQSDgoGbWVtYmVyGAIgASgN",
+            "Ii4KCVNjcmlwdFNldBIRCglvYmplY3RfaWQYASABKAQSDgoGc291cmNlGAIg",
+            "ASgJIh4KCVNjcmlwdEdldBIRCglvYmplY3RfaWQYASABKAQiGAoDU2l0EhEK",
+            "CW9iamVjdF9pZBgBIAEoBCIHCgVTdGFuZCISChBJbnZlbnRvcnlSZXF1ZXN0",
+            "IiIKDUludmVudG9yeVRha2USEQoJb2JqZWN0X2lkGAEgASgEIkcKDkludmVu",
+            "dG9yeVBsYWNlEg8KB2l0ZW1faWQYASABKAQSJAoIcG9zaXRpb24YAiABKAsy",
+            "Ei50aW55dmVyc2UudjEuVmVjMyIwCg9JbnZlbnRvcnlSZW5hbWUSDwoHaXRl",
+            "bV9pZBgBIAEoBBIMCgRuYW1lGAIgASgJIiIKD0ludmVudG9yeURlbGV0ZRIP",
+            "CgdpdGVtX2lkGAEgASgEIjMKDUludmVudG9yeUdpdmUSDwoHaXRlbV9pZBgB",
+            "IAEoBBIRCglhdmF0YXJfaWQYAiABKAQiVAoRSW52ZW50b3J5U2V0RmxhZ3MS",
+            "DwoHaXRlbV9pZBgBIAEoBBIMCgRjb3B5GAIgASgIEhAKCHRyYW5zZmVyGAMg",
+            "ASgIEg4KBm1vZGlmeRgEIAEoCCJKCg1JbnZlbnRvcnlXZWFyEg8KB2l0ZW1f",
+            "aWQYASABKAQSKAoFcG9pbnQYAiABKA4yGS50aW55dmVyc2UudjEuQXR0YWNo",
+            "UG9pbnQiIwoQSW52ZW50b3J5VGFrZU9mZhIPCgdpdGVtX2lkGAEgASgEIo4B",
+            "CgxJbnZlbnRvcnlGaXQSDwoHaXRlbV9pZBgBIAEoBBIkCghwb3NpdGlvbhgC",
+            "IAEoCzISLnRpbnl2ZXJzZS52MS5WZWMzEiQKCHJvdGF0aW9uGAMgASgLMhIu",
+            "dGlueXZlcnNlLnYxLlF1YXQSIQoFc2NhbGUYBCABKAsyEi50aW55dmVyc2Uu",
+            "djEuVmVjMyI1ChJJbnZlbnRvcnlTY3JpcHRHZXQSDwoHaXRlbV9pZBgBIAEo",
+            "BBIOCgZtZW1iZXIYAiABKA0iRQoSSW52ZW50b3J5U2NyaXB0U2V0Eg8KB2l0",
+            "ZW1faWQYASABKAQSDgoGc291cmNlGAIgASgJEg4KBm1lbWJlchgDIAEoDSJD",
+            "ChhJbnZlbnRvcnlSdW5XaGlsZVdvcm5TZXQSDwoHaXRlbV9pZBgBIAEoBBIW",
+            "Cg5ydW5fd2hpbGVfd29ybhgCIAEoCCIZCgdPYnNlcnZlEg4KBnJhZGl1cxgB",
+            "IAEoAiI9Cg1TZXRBcHBlYXJhbmNlEiwKCmFwcGVhcmFuY2UYASABKAsyGC50",
+            "aW55dmVyc2UudjEuQXBwZWFyYW5jZSLpAgoFQWRtaW4SKAoEa2ljaxgBIAEo",
+            "CzIYLnRpbnl2ZXJzZS52MS5BZG1pbi5LaWNrSAASJgoDYmFuGAIgASgLMhcu",
+            "dGlueXZlcnNlLnYxLkFkbWluLkJhbkgAEioKBXVuYmFuGAMgASgLMhkudGlu",
+            "eXZlcnNlLnYxLkFkbWluLlVuYmFuSAASLwoIc2V0X3JvbGUYBCABKAsyGy50",
+            "aW55dmVyc2UudjEuQWRtaW4uU2V0Um9sZUgAGicKBEtpY2sSDwoHdXNlcl9p",
+            "ZBgBIAEoCRIOCgZyZWFzb24YAiABKAkaJgoDQmFuEg8KB3VzZXJfaWQYASAB",
+            "KAkSDgoGcmVhc29uGAIgASgJGhgKBVVuYmFuEg8KB3VzZXJfaWQYASABKAka",
+            "PAoHU2V0Um9sZRIPCgd1c2VyX2lkGAEgASgJEiAKBHJvbGUYAiABKA4yEi50",
+            "aW55dmVyc2UudjEuUm9sZUIICgZhY3Rpb24iHgoEUGluZxIWCg5jbGllbnRf",
+            "dGltZV9tcxgBIAEoA0ISqgIPVGlueXZlcnNlLlByb3RvYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Tinyverse.Proto.CommonReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.ClientMessage), global::Tinyverse.Proto.ClientMessage.Parser, new[]{ "Seq", "Hello", "AvatarState", "MoveTo", "Stop", "Chat", "ChatHistoryRequest", "ObjectCreate", "ObjectUpdate", "ObjectDelete", "Observe", "SetAppearance", "Admin", "Ping", "ObjectTouch", "ScriptSet", "ScriptGet", "Sit", "Stand", "ObjectLink", "ObjectUnlink", "ObjectDuplicate", "InventoryRequest", "InventoryTake", "InventoryPlace", "InventoryRename", "InventoryDelete", "InventoryGive", "InventorySetFlags", "InventoryWear", "InventoryTakeOff", "InventoryFit", "InventoryScriptGet", "InventoryScriptSet", "InventoryRunWhileWornSet", "AssetPut", "AssetGet" }, new[]{ "Body" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AssetPut), global::Tinyverse.Proto.AssetPut.Parser, new[]{ "Name", "Data" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AssetGet), global::Tinyverse.Proto.AssetGet.Parser, new[]{ "Name" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Hello), global::Tinyverse.Proto.Hello.Parser, new[]{ "ProtocolVersion", "Kind", "Name", "Password", "Token", "Appearance", "ClientName" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Hello), global::Tinyverse.Proto.Hello.Parser, new[]{ "ProtocolVersion", "Kind", "Name", "Password", "Token", "Appearance", "ClientName", "ObjectOrigin" }, new[]{ "ObjectOrigin" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.AvatarState), global::Tinyverse.Proto.AvatarState.Parser, new[]{ "Transform" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.MoveTo), global::Tinyverse.Proto.MoveTo.Parser, new[]{ "Target", "Mode" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tinyverse.Proto.Stop), global::Tinyverse.Proto.Stop.Parser, null, null, null, null, null),
@@ -2743,6 +2744,7 @@ namespace Tinyverse.Proto {
   {
     private static readonly pb::MessageParser<Hello> _parser = new pb::MessageParser<Hello>(() => new Hello());
     private pb::UnknownFieldSet _unknownFields;
+    private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pb::MessageParser<Hello> Parser { get { return _parser; } }
@@ -2770,6 +2772,7 @@ namespace Tinyverse.Proto {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public Hello(Hello other) : this() {
+      _hasBits0 = other._hasBits0;
       protocolVersion_ = other.protocolVersion_;
       kind_ = other.kind_;
       name_ = other.name_;
@@ -2777,6 +2780,7 @@ namespace Tinyverse.Proto {
       token_ = other.token_;
       appearance_ = other.appearance_ != null ? other.appearance_.Clone() : null;
       clientName_ = other.clientName_;
+      objectOrigin_ = other.objectOrigin_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -2887,6 +2891,36 @@ namespace Tinyverse.Proto {
       }
     }
 
+    /// <summary>Field number for the "object_origin" field.</summary>
+    public const int ObjectOriginFieldNumber = 8;
+    private bool objectOrigin_;
+    /// <summary>
+    /// Opt into ObjectInfo.origin on JSON replies. Absence keeps legacy JSON
+    /// clients (which may reject unknown fields) working. New JSON clients may
+    /// retry once without this optional field if an old server rejects it.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool ObjectOrigin {
+      get { if ((_hasBits0 & 1) != 0) { return objectOrigin_; } else { return false; } }
+      set {
+        _hasBits0 |= 1;
+        objectOrigin_ = value;
+      }
+    }
+    /// <summary>Gets whether the "object_origin" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasObjectOrigin {
+      get { return (_hasBits0 & 1) != 0; }
+    }
+    /// <summary>Clears the value of the "object_origin" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearObjectOrigin() {
+      _hasBits0 &= ~1;
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -2909,6 +2943,7 @@ namespace Tinyverse.Proto {
       if (Token != other.Token) return false;
       if (!object.Equals(Appearance, other.Appearance)) return false;
       if (ClientName != other.ClientName) return false;
+      if (ObjectOrigin != other.ObjectOrigin) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -2923,6 +2958,7 @@ namespace Tinyverse.Proto {
       if (Token.Length != 0) hash ^= Token.GetHashCode();
       if (appearance_ != null) hash ^= Appearance.GetHashCode();
       if (ClientName.Length != 0) hash ^= ClientName.GetHashCode();
+      if (HasObjectOrigin) hash ^= ObjectOrigin.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -2969,6 +3005,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(58);
         output.WriteString(ClientName);
       }
+      if (HasObjectOrigin) {
+        output.WriteRawTag(64);
+        output.WriteBool(ObjectOrigin);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -3007,6 +3047,10 @@ namespace Tinyverse.Proto {
         output.WriteRawTag(58);
         output.WriteString(ClientName);
       }
+      if (HasObjectOrigin) {
+        output.WriteRawTag(64);
+        output.WriteBool(ObjectOrigin);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -3037,6 +3081,9 @@ namespace Tinyverse.Proto {
       }
       if (ClientName.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(ClientName);
+      }
+      if (HasObjectOrigin) {
+        size += 1 + 1;
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -3073,6 +3120,9 @@ namespace Tinyverse.Proto {
       }
       if (other.ClientName.Length != 0) {
         ClientName = other.ClientName;
+      }
+      if (other.HasObjectOrigin) {
+        ObjectOrigin = other.ObjectOrigin;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -3120,6 +3170,10 @@ namespace Tinyverse.Proto {
             ClientName = input.ReadString();
             break;
           }
+          case 64: {
+            ObjectOrigin = input.ReadBool();
+            break;
+          }
         }
       }
     #endif
@@ -3164,6 +3218,10 @@ namespace Tinyverse.Proto {
           }
           case 58: {
             ClientName = input.ReadString();
+            break;
+          }
+          case 64: {
+            ObjectOrigin = input.ReadBool();
             break;
           }
         }
