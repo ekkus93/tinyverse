@@ -41,6 +41,17 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void StatusBar_SaysSwimInOpenWater()
+        {
+            // The body is walking in the water and the swim state comes from the water, not the move mode.
+            Assert.AreEqual(UI.MoveMode.Swim, WorldSession.StatusMoveMode(false, MoveKind.Walk, swimming: true));
+            Assert.AreEqual(UI.MoveMode.Swim, WorldSession.StatusMoveMode(false, MoveKind.Walk, running: true, swimming: true), "swimming wins over running");
+            Assert.AreEqual(UI.MoveMode.Walk, WorldSession.StatusMoveMode(false, MoveKind.Walk, swimming: false));
+            Assert.AreEqual(UI.MoveMode.Fly, WorldSession.StatusMoveMode(false, MoveKind.Fly, swimming: true), "flying wins over swimming");
+            Assert.AreEqual(UI.MoveMode.Sit, WorldSession.StatusMoveMode(true, MoveKind.Walk, swimming: true), "seated wins over swimming");
+        }
+
+        [Test]
         public void StatusBar_SaysRunWhileRunningIsOn()
         {
             // Shift held or the Caps Lock run lock: Run, standing still too, so the lock's state is always visible.

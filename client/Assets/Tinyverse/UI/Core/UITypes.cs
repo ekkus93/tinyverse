@@ -12,8 +12,8 @@ namespace Tinyverse.UI
 
     public enum ConnectionState { Disconnected, Connecting, Connected, Reconnecting }
 
-    /// <summary>How the own avatar moves, for the status bar. <see cref="Sit"/>: seated on an object.</summary>
-    public enum MoveMode { Walk, Run, Fly, Sit }
+    /// <summary>How the own avatar moves, for the status bar. <see cref="Sit"/>: seated on an object. <see cref="Swim"/>: standing or moving in open water.</summary>
+    public enum MoveMode { Walk, Run, Fly, Sit, Swim }
 
     public enum Role { Visitor, Builder, Owner }
 
