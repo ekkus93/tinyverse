@@ -157,3 +157,35 @@ fn terrain_generate_import_and_clear() {
     let refused = run(&["terrain", "import", dir, "/no/such.png", "--height", "3"]);
     assert!(!refused.status.success());
 }
+
+/// The repairs' F5 case (SPEC repairs 6): a 10 m map under a 3 m ceiling. Every client gets the 3 m surface, the
+/// stored map keeps its 10 m, and widening the bounds on a later start brings the original heights back.
+#[tokio::test]
+async fn a_terrain_above_the_bounds_is_served_at_the_bounds_until_they_widen() {
+    let stored = Terrain::new("t", 5, 256.0, vec![10.0; 25]).unwrap().encode();
+    let world = TestWorld::with(|f| {
+        f.terrain = "t".into();
+        f.ground_size = 256.0;
+        f.bounds.max = [128.0, 3.0, 128.0];
+    });
+    world.store().save_asset("t", "", TERRAIN_CONTENT_TYPE, &stored).unwrap();
+
+    let server = world.start().await;
+    let mut a = join(&server, "walker").await;
+    let served = asset(&mut a, "t").await.expect("the terrain asset");
+    let map = Terrain::decode("t", &served, 256.0).expect("a terrain");
+    assert_eq!(map.range(), (3.0, 3.0), "served at the ceiling");
+    server.shutdown().await.unwrap();
+
+    let kept = world.store().load_assets().unwrap();
+    let source = kept.iter().find(|a| a.name == "t").expect("stored");
+    assert_eq!(source.data, stored, "the stored map is not rewritten at start-up");
+
+    world.edit(|f| f.bounds.max = [128.0, 10.0, 128.0]);
+    let server = world.start().await;
+    let mut a = join(&server, "walker").await;
+    let served = asset(&mut a, "t").await.expect("the terrain asset");
+    let map = Terrain::decode("t", &served, 256.0).expect("a terrain");
+    assert_eq!(map.range(), (10.0, 10.0), "widening the bounds recovers the stored heights");
+    server.shutdown().await.unwrap();
+}

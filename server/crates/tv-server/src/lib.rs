@@ -197,9 +197,9 @@ pub async fn start_with(
 
     // The assets come before the world: its terrain is one (SPEC 23).
     let stored_assets = store.call(|s| s.load_assets()).await?.context("cannot load the assets")?;
-    let assets = assets::Assets::new(stored_assets);
+    let mut assets = assets::Assets::new(stored_assets);
     tracing::info!(assets = assets.len(), "assets loaded");
-    terrain::load(&file, &assets, &mut config)?;
+    terrain::load(&file, &mut assets, &mut config)?;
     if let Some(t) = &config.terrain {
         let (low, high) = t.range();
         tracing::info!(name = %t.asset, samples = t.samples(), low, high, "terrain loaded");

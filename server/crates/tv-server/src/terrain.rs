@@ -17,26 +17,47 @@ pub const DEFAULT_NAME: &str = "terrain";
 /// The owner recorded for a terrain asset: no user, the host made it.
 const HOST: &str = "";
 
-/// Puts the terrain `world.toml` names into `config`. A name that is not a
-/// terrain asset in the world is an error: the world would otherwise start
-/// with a different ground than its host asked for.
-pub fn load(file: &WorldFile, assets: &Assets, config: &mut WorldConfig) -> anyhow::Result<()> {
+/// Puts the terrain `world.toml` names into `config`, and makes the world's copy canonical before any session
+/// starts (SPEC repairs 6): the stored map is clamped into the world's height bounds and encoded once, the
+/// runtime terrain is decoded from those exact bytes, and the asset is replaced in memory by them, so every
+/// `AssetGet` serves what the server walks on. The stored asset and `world.toml` are not changed, so widening
+/// the bounds later brings back the original heights. A name that is not a terrain asset in the world is an
+/// error: the world would otherwise start with a different ground than its host asked for.
+pub fn load(file: &WorldFile, assets: &mut Assets, config: &mut WorldConfig) -> anyhow::Result<()> {
     if file.terrain.is_empty() {
         return Ok(());
     }
     let name = &file.terrain;
-    let asset = assets.get(name).with_context(|| {
-        format!("world.toml names the terrain {name:?}, but the world has no asset of that name")
-    })?;
-    if asset.content_type != TERRAIN_CONTENT_TYPE {
-        bail!("world.toml names the terrain {name:?}, but that asset is not terrain");
-    }
-    let mut terrain = Terrain::decode(name, &asset.data, config.ground_size)
+    let (owner, data) = {
+        let asset = assets.get(name).with_context(|| {
+            format!(
+                "world.toml names the terrain {name:?}, but the world has no asset of that name"
+            )
+        })?;
+        if asset.content_type != TERRAIN_CONTENT_TYPE {
+            bail!("world.toml names the terrain {name:?}, but that asset is not terrain");
+        }
+        (asset.owner.clone(), asset.data.clone())
+    };
+    let stored = Terrain::decode(name, &data, config.ground_size)
         .map_err(anyhow::Error::msg)
         .with_context(|| format!("the terrain {name:?} cannot be read"))?;
-    terrain.clamp(config.bounds_min.y, config.bounds_max.y);
-    config.terrain = Some(Arc::new(terrain));
+    let (runtime, bytes) = canonical(stored, config.bounds_min.y, config.bounds_max.y)
+        .map_err(anyhow::Error::msg)
+        .with_context(|| format!("the terrain {name:?} cannot be made canonical"))?;
+    assets.insert(name, &owner, TERRAIN_CONTENT_TYPE, bytes);
+    config.terrain = Some(Arc::new(runtime));
     Ok(())
+}
+
+/// A terrain as the server runs and serves it: every sample clamped into `low..=high` before anything is
+/// interpolated, encoded once, and decoded again from those bytes. Returns the decoded terrain and the bytes.
+/// Decoding what was encoded means the runtime samples the same numbers the clients decode from the bytes.
+pub fn canonical(mut terrain: Terrain, low: f32, high: f32) -> Result<(Terrain, Vec<u8>), String> {
+    terrain.clamp(low, high);
+    let bytes = terrain.encode();
+    let decoded = Terrain::decode(&terrain.asset, &bytes, terrain.size())?;
+    Ok((decoded, bytes))
 }
 
 /// Samples per side for a ground square of `size` metres: about one a metre, within the format's limits.
@@ -161,4 +182,136 @@ fn set_name(world: &WorldDir, name: Option<&str>) -> anyhow::Result<()> {
     let edited = edit_top_level_string(&text, "terrain", name);
     toml::from_str::<WorldFile>(&edited).context("the edited world.toml does not read back")?;
     std::fs::write(&path, edited).with_context(|| format!("cannot write {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A world file with a terrain of the given name, a ground square of `size` metres and height bounds `low..high`.
+    fn world(size: f32, low: f32, high: f32) -> WorldFile {
+        WorldFile::parse(&format!(
+            "terrain = \"t\"\nground_size = {size}\n[bounds]\nmin = [-128.0, {low}, -128.0]\nmax = [128.0, {high}, 128.0]\n"
+        ))
+        .unwrap()
+    }
+
+    /// Loads `map` as the stored terrain "t" of a world with bounds `low..high`: the runtime terrain and the assets.
+    fn load_map(map: Terrain, low: f32, high: f32) -> (WorldConfig, Assets) {
+        let file = world(map.size(), low, high);
+        let mut assets = Assets::default();
+        assets.insert("t", "", TERRAIN_CONTENT_TYPE, map.encode());
+        let mut config = file.world_config();
+        load(&file, &mut assets, &mut config).unwrap();
+        (config, assets)
+    }
+
+    fn served(assets: &Assets, size: f32) -> Terrain {
+        Terrain::decode("t", &assets.get("t").unwrap().data, size).unwrap()
+    }
+
+    /// Pseudo-random positions across the square and a little beyond it.
+    fn probes(size: f32) -> Vec<(f32, f32)> {
+        let mut x = 0.123_f32;
+        (0..400)
+            .map(|k| {
+                x = (x * 7.31 + 0.61).fract();
+                let y = (x * 3.17 + k as f32 * 0.013).fract();
+                ((x - 0.5) * size * 1.1, (y - 0.5) * size * 1.1)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_map_above_the_bounds_is_served_at_the_bounds() {
+        // The repairs' reproduction: a 10 m map under a 3 m ceiling.
+        let map = Terrain::new("t", 2, 256.0, vec![10.0; 4]).unwrap();
+        let (config, assets) = load_map(map, -4.0, 3.0);
+        let runtime = config.terrain.unwrap();
+        assert_eq!(served(&assets, 256.0).range(), (3.0, 3.0));
+        for (x, z) in probes(256.0) {
+            assert_eq!(runtime.height_at(x, z), 3.0);
+        }
+    }
+
+    #[test]
+    fn samples_are_clamped_before_the_surface_is_interpolated() {
+        // Samples 0 and 10 along x, clamped to 0 and 3: the middle of the cell is their mean, 1.5, not the
+        // clamp of the mean (3).
+        let map = Terrain::new("t", 2, 2.0, vec![0.0, 10.0, 0.0, 10.0]).unwrap();
+        let (config, assets) = load_map(map, 0.0, 3.0);
+        let runtime = config.terrain.unwrap();
+        assert!((runtime.height_at(0.0, 0.0) - 1.5).abs() < 1e-3);
+        assert!((served(&assets, 2.0).height_at(0.0, 0.0) - 1.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_constant_map_stays_constant_in_and_out_of_bounds() {
+        let flat = Terrain::new("t", 3, 8.0, vec![7.0; 9]).unwrap();
+        let (config, assets) = load_map(flat.clone(), 0.0, 3.0);
+        assert_eq!(config.terrain.unwrap().height_at(1.0, -2.0), 3.0);
+        assert_eq!(served(&assets, 8.0).range(), (3.0, 3.0));
+        let (config, assets) = load_map(flat, 0.0, 10.0);
+        assert_eq!(config.terrain.unwrap().height_at(1.0, -2.0), 7.0);
+        assert_eq!(served(&assets, 8.0).range(), (7.0, 7.0));
+    }
+
+    #[test]
+    fn runtime_and_served_bytes_agree_exactly_at_every_probe() {
+        let n = 33;
+        let heights: Vec<f32> = (0..n * n)
+            .map(|k| {
+                let (i, j) = ((k % n) as f32, (k / n) as f32);
+                (i * 0.37).sin() * 4.0 + (j * 0.21).cos() * 3.0 + 1.5
+            })
+            .collect();
+        let map = Terrain::new("t", n, 32.0, heights).unwrap();
+        let (config, assets) = load_map(map, -2.0, 3.0);
+        let runtime = config.terrain.unwrap();
+        let served = served(&assets, 32.0);
+        for (x, z) in probes(32.0) {
+            assert_eq!(runtime.height_at(x, z), served.height_at(x, z), "at {x}, {z}");
+        }
+    }
+
+    #[test]
+    fn quantisation_moves_each_sample_by_less_than_a_millimetre_of_the_span() {
+        let n = 17;
+        let heights: Vec<f32> = (0..n * n).map(|k| ((k * 37) % 101) as f32 * 0.1 - 2.0).collect();
+        let map = Terrain::new("t", n, 16.0, heights.clone()).unwrap();
+        let (_, assets) = load_map(map, -2.0, 9.0);
+        let served = served(&assets, 16.0);
+        let span = 9.0 - (-2.0);
+        for j in 0..n {
+            for i in 0..n {
+                let want = heights[j * n + i].clamp(-2.0, 9.0);
+                assert!(
+                    (served.sample(i, j) - want).abs() <= span / 65535.0 + 1e-4,
+                    "sample {i},{j}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_canonical_map_is_a_fixed_point() {
+        let n = 9;
+        let heights: Vec<f32> = (0..n * n).map(|k| (k as f32 * 0.9).sin() * 5.0).collect();
+        let (first, bytes) =
+            canonical(Terrain::new("t", n, 8.0, heights).unwrap(), -1.0, 4.0).unwrap();
+        let (second, again) = canonical(first.clone(), -1.0, 4.0).unwrap();
+        assert_eq!(bytes, again, "encoding a canonical map again changes nothing");
+        assert_eq!(first.range(), second.range());
+    }
+
+    #[test]
+    fn a_terrain_that_is_not_terrain_is_refused_and_left_alone() {
+        let file = world(8.0, 0.0, 3.0);
+        let mut assets = Assets::default();
+        assets.insert("t", "", "image/png", vec![1, 2, 3]);
+        let mut config = file.world_config();
+        assert!(load(&file, &mut assets, &mut config).is_err());
+        assert_eq!(assets.get("t").unwrap().content_type, "image/png");
+        assert!(config.terrain.is_none());
+    }
 }
