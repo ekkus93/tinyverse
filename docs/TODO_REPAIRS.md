@@ -166,17 +166,23 @@ owning test suites. No task here authorises changing a user's existing world.
     preserving scripts, stored values and asset references. Mixed takes and forbidden
     copies are atomic; unlocking does not bypass modify; administrative edits remain.
 
-- [ ] **R3.3 Show restrictions consistently**
+- [x] **R3.3 Show restrictions consistently**
   - Depends on: R3.0 and R3.2.
   - Owns: client `World` plain data, `Build`, `UI`, `Bootstrap` conversions/glue;
     `agents/tvagent`, scripter permission helpers and `tv-mcp` object formatting.
-  - [ ] Carry optional metadata without introducing protobuf dependencies outside
+  - [x] Carry optional metadata without introducing protobuf dependencies outside
     Net/Bootstrap; gate controls and return readable server refusals.
-  - [ ] Prevent create-based undo/redo from dropping restricted origin; implement
+  - [x] Prevent create-based undo/redo from dropping restricted origin; implement
     the documented explanatory omission when authoritative restoration is absent.
-  - [ ] Verify legacy metadata, current role changes and scripter read/write rights.
+  - [x] Verify legacy metadata, current role changes and scripter read/write rights.
   - Done when: Unity and Python suites pass and UI/MCP/agent behavior agrees with
     server permissions. Do not introduce a new object-restoration protocol here.
+
+  - Evidence (2026-12-05): `scripts/check.sh` passed (870 Rust cases),
+    Unity passed 805 EditMode and 387 PlayMode cases (six screenshot skips), and
+    Python passed 151 cases. Single/group duplication uses the server; restricted
+    and mixed-group history omissions preserve origin. Explicit legacy JSON
+    rejection retries once; authentication errors do not trigger that fallback.
 
 ## R4 — Fetch all scene assets (F4)
 

@@ -71,6 +71,7 @@ pub struct State {
     /// Session token from Welcome, preferred over the configured one.
     session_token: Option<String>,
     reconnecting: bool,
+    legacy_object_origin: bool,
 }
 
 #[derive(Debug)]
@@ -106,15 +107,26 @@ struct ConnectError {
     permanent: bool,
     /// The remembered session token was rejected; retry with the configured one.
     retry_without_session_token: bool,
+    retry_without_origin: bool,
 }
 
 impl ConnectError {
     fn transient(message: String) -> Self {
-        ConnectError { message, permanent: false, retry_without_session_token: false }
+        ConnectError {
+            message,
+            permanent: false,
+            retry_without_session_token: false,
+            retry_without_origin: false,
+        }
     }
 
     fn permanent(message: String) -> Self {
-        ConnectError { message, permanent: true, retry_without_session_token: false }
+        ConnectError {
+            message,
+            permanent: true,
+            retry_without_session_token: false,
+            retry_without_origin: false,
+        }
     }
 }
 
@@ -314,9 +326,19 @@ impl Bridge {
 
     /// One login attempt. The caller holds `connect_lock`.
     async fn connect(&self) -> Result<(), ConnectError> {
-        let result = match self.connect_inner().await {
-            Err(e) if e.retry_without_session_token => self.connect_inner().await,
-            other => other,
+        let mut retried_token = false;
+        let mut retried_origin = false;
+        let result = loop {
+            match self.connect_inner().await {
+                Err(e) if e.retry_without_origin && !retried_origin => {
+                    retried_origin = true;
+                    self.lock().legacy_object_origin = true;
+                }
+                Err(e) if e.retry_without_session_token && !retried_token => {
+                    retried_token = true;
+                }
+                result => break result,
+            }
         };
         if let Err(e) = &result {
             self.lock().last_error = Some(e.message.clone());
@@ -387,7 +409,7 @@ impl Bridge {
         let hello = ClientMessage {
             seq: self.next_seq(),
             body: Some(client_message::Body::Hello(Hello {
-                object_origin: None,
+                object_origin: (!self.lock().legacy_object_origin).then_some(true),
                 protocol_version: tv_proto::PROTOCOL_VERSION,
                 kind: ClientKind::Agent as i32,
                 name,
@@ -409,6 +431,18 @@ impl Bridge {
                 match msg.body {
                     Some(Body::Welcome(w)) => return Ok(w),
                     Some(Body::Error(e)) => {
+                        if !self.lock().legacy_object_origin
+                            && e.code == ErrorCode::BadRequest as i32
+                            && (e.message.contains("unknown field `objectOrigin`")
+                                || e.message.contains("unknown field `object_origin`"))
+                        {
+                            return Err(ConnectError {
+                                retry_without_origin: true,
+                                ..ConnectError::transient(
+                                    "legacy server does not support object origin".into(),
+                                )
+                            });
+                        }
                         if e.code == ErrorCode::InvalidToken as i32 && used_session_token {
                             // Our remembered session token went stale; fall
                             // back to the configured credential once.

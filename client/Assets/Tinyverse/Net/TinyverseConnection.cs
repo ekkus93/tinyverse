@@ -236,6 +236,7 @@ namespace Tinyverse.Net
                 var hello = new P.Hello
                 {
                     ProtocolVersion = ProtocolVersion,
+                    ObjectOrigin = true,
                     Kind = options.Kind,
                     Name = options.DisplayName,
                     Password = options.Password,

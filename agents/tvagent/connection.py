@@ -125,10 +125,30 @@ class Connection:
         self._tasks: list[asyncio.Task] = []
         self.closed = asyncio.Event()
         self.kicked_reason: str | None = None
+        self._legacy_object_origin = False
 
     async def join(self, hello: dict[str, Any], timeout: float = 10.0) -> dict[str, Any]:
-        """Connects, sends Hello and reads Welcome, the snapshot and the chat
-        history. Returns the Welcome body. Raises ServerError on refusal."""
+        """Join with origin metadata, falling back once for explicit legacy rejection."""
+        payload = dict(hello)
+        if self._legacy_object_origin:
+            payload.pop("objectOrigin", None)
+        deadline = time.monotonic() + timeout
+        try:
+            return await self._join(payload, timeout)
+        except ServerError as error:
+            if ("objectOrigin" not in payload or error.code != "ERROR_CODE_BAD_REQUEST"
+                    or not any(f"unknown field `{field}`" in error.message
+                               for field in ("objectOrigin", "object_origin"))):
+                raise
+            self._legacy_object_origin = True
+            payload.pop("objectOrigin", None)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise asyncio.TimeoutError("timed out joining the world") from error
+            return await self._join(payload, remaining)
+
+    async def _join(self, hello: dict[str, Any], timeout: float) -> dict[str, Any]:
+        """Connect, authenticate and consume the join sequence."""
         # The websockets library sends WebSocket ping frames by itself, which
         # also keep the connection from idling out; we send protocol Pings too.
         base, pin = split_pin(self.url)

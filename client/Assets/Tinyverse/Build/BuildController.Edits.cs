@@ -179,24 +179,19 @@ namespace Tinyverse.Building
                 return;
             }
             float step = MoveSnap > 0f ? MoveSnap : 0.5f;
-            if (members.Count <= 1 && GroupOf(d) == 0)
+            if (!SelectionDuplicable)
             {
-                var copy = d;
-                copy.Id = 0;
-                copy.OwnerId = null;
-                var p = d.Position + Vector3.right * step;
-                if (!BuildMath.InBounds(p, limits.BoundsMin, limits.BoundsMax)) p = d.Position - Vector3.right * step;
-                copy.Position = BuildMath.ClampToBounds(p, limits.BoundsMin, limits.BoundsMax);
-                RequestCreate(copy);
+                Refuse("The creator does not allow copying one or more selected objects.");
                 return;
             }
-
             float sign = 1f;
             foreach (var id in members)
                 if (registry.TryGet(id, out var m) && !BuildMath.InBounds(m.Position + Vector3.right * step, limits.BoundsMin, limits.BoundsMax))
                     sign = -1f;
             var offset = Vector3.right * (step * sign);
             int batch = history.NextBatch();
+            foreach (var id in members)
+                if (registry.TryGet(id, out var data) && !history.CanRecreate(data)) nonRestorableDuplicateBatches.Add(batch);
             foreach (var unit in BuildGroups.Units(members, GroupOfId))
                 DuplicateRequested?.Invoke(unit, offset, batch);
         }
@@ -205,7 +200,35 @@ namespace Tinyverse.Building
         /// A copy the server made for a duplicate action (batch from <see cref="DuplicateRequested"/>): recorded so
         /// undo removes it with the rest of that action's copies.
         /// </summary>
-        public void NotifyDuplicated(int batch, PrimData copy) => history.RecordCreate(copy, batch);
+        int lastSelectedDuplicateBatch, lastUnrecordedDuplicateBatch;
+        readonly HashSet<int> nonRestorableDuplicateBatches = new HashSet<int>();
+
+        public bool SelectionDuplicable
+        {
+            get
+            {
+                if (!CanBuild || !selected.HasValue) return false;
+                foreach (var id in members)
+                    if (registry.TryGet(id, out var data) && !(CanDuplicate?.Invoke(data) ?? data.EffectiveOrigin.Copy)) return false;
+                return true;
+            }
+        }
+
+        public void NotifyDuplicated(int batch, PrimData copy)
+        {
+            bool recorded = !nonRestorableDuplicateBatches.Contains(batch) && history.RecordCreate(copy, batch);
+            if (!recorded && lastUnrecordedDuplicateBatch != batch)
+            {
+                history.InvalidateRedo();
+                lastUnrecordedDuplicateBatch = batch;
+                Refuse("This copy keeps its creator and permissions and is not added to undo history.");
+            }
+            if (lastSelectedDuplicateBatch != batch)
+            {
+                lastSelectedDuplicateBatch = batch;
+                Select(copy.Id);
+            }
+        }
 
         /// <summary>
         /// Deletes the selected prims (undoable): one request per group or loose prim, and every member is recorded for
@@ -252,8 +275,19 @@ namespace Tinyverse.Building
             var all = new List<ulong>(members);
             var units = BuildGroups.Units(all, GroupOfId);
             int batch = all.Count > 1 ? history.NextBatch() : 0;
+            bool restorable = true;
             foreach (var id in all)
-                if (registry.TryGet(id, out var m)) history.RecordDelete(m, batch);
+                if (registry.TryGet(id, out var data) && !history.CanRecreate(data)) restorable = false;
+            if (restorable)
+            {
+                foreach (var id in all)
+                    if (registry.TryGet(id, out var m)) history.RecordDelete(m, batch);
+            }
+            else
+            {
+                history.InvalidateRedo();
+                Refuse("This deletion cannot be undone while preserving the objects' creator and permissions.");
+            }
             foreach (var unit in units)
             {
                 var taken = new List<ulong>();

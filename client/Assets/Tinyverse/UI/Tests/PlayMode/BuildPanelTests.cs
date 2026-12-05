@@ -496,5 +496,17 @@ namespace Tinyverse.UI.Tests
             Assert.That(Shown(B.Root.Q("buildTools")), Is.True);
             Assert.That(B.DisabledReason, Is.Null);
         }
+        [Test]
+        public void CopyAndEditControlsFollowIndependentPermissions()
+        {
+            B.SetSelection(Sample, editable: false, canDuplicate: true);
+            Assert.IsTrue(B.IsInspectorReadOnly);
+            Assert.IsTrue(B.DuplicateButton.enabledSelf);
+            B.SetSelection(Sample, editable: true, canDuplicate: false);
+            Assert.IsFalse(B.IsInspectorReadOnly);
+            Assert.IsFalse(B.DuplicateButton.enabledSelf);
+            Assert.That(B.DuplicateButton.tooltip, Does.Contain("creator"));
+        }
+
     }
 }

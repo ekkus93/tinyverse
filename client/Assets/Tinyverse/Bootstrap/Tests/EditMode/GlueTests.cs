@@ -488,4 +488,38 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual("", ProtoConvert.ToEnvironment(new P.WorldInfo()).Ground ?? "");
         }
     }
+    public sealed class OriginPermissionTests
+    {
+        [Test]
+        public void LegacyAbsenceAndExplicitFalseOriginRemainDistinct()
+        {
+            var legacy = ProtoConvert.ToPrim(new P.ObjectInfo { OwnerId = "maker" });
+            Assert.IsFalse(legacy.Origin.HasValue);
+            Assert.AreEqual("maker", legacy.EffectiveOrigin.CreatorId);
+            Assert.IsTrue(legacy.EffectiveOrigin.Copy && legacy.EffectiveOrigin.Transfer && legacy.EffectiveOrigin.Modify);
+            var current = ProtoConvert.ToPrim(new P.ObjectInfo { OwnerId = "holder", Origin = new P.ObjectOrigin { CreatorId = "maker" } });
+            Assert.IsTrue(current.Origin.HasValue);
+            Assert.IsFalse(current.EffectiveOrigin.Copy || current.EffectiveOrigin.Transfer || current.EffectiveOrigin.Modify);
+        }
+
+        [Test]
+        public void AllFlagsRespectCreatorHolderAndCurrentRole()
+        {
+            for (int bits = 0; bits < 8; bits++)
+            {
+                var data = new PrimData { OwnerId = "holder", Origin = new PrimOrigin
+                { CreatorId = "maker", Copy = (bits & 1) != 0, Transfer = (bits & 2) != 0, Modify = (bits & 4) != 0 } };
+                Assert.AreEqual((bits & 4) != 0, Permissions.CanEdit(P.Role.Builder, "holder", data));
+                Assert.AreEqual((bits & 1) != 0, Permissions.CanDuplicate(P.Role.Builder, "holder", data));
+                Assert.IsTrue(Permissions.CanEdit(P.Role.Builder, "maker", data));
+                Assert.IsTrue(Permissions.CanDuplicate(P.Role.Builder, "maker", data));
+                Assert.IsTrue(Permissions.CanEdit(P.Role.Owner, "admin", data));
+                Assert.IsFalse(Permissions.CanEdit(P.Role.Visitor, "maker", data));
+                Assert.IsFalse(Permissions.CanDuplicate(P.Role.Visitor, "maker", data));
+                Assert.AreEqual(bits == 7, Permissions.CanRestoreOrigin("maker", data));
+                Assert.IsFalse(Permissions.CanRestoreOrigin("holder", data));
+            }
+        }
+    }
+
 }

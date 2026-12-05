@@ -442,14 +442,40 @@ namespace Tinyverse.Building.Tests
         }
 
         [UnityTest]
-        public IEnumerator DuplicateOfASingleObjectStillCreatesACopy()
+        public IEnumerator DuplicateOfASingleObjectWaitsForAnAuthoritativeCopy()
         {
             MakeScene();
             c.Select(3);
             c.DuplicateSelection();
-            Assert.That(duplicates, Is.Empty);
-            Assert.That(reg.All.Count(), Is.EqualTo(4));
+            Assert.That(duplicates.Count, Is.EqualTo(1));
+            Assert.That(duplicates[0].id, Is.EqualTo(3UL));
+            Assert.That(reg.All.Count(), Is.EqualTo(3), "no create-based duplicate fallback");
             yield return null;
         }
+        [UnityTest]
+        public IEnumerator AMixedOriginGroupNeverLeavesPartialUndoRestoration()
+        {
+            MakeScene();
+            c.CanRestoreOrigin = _ => true;
+            reg.TryGet(1, out var first);
+            reg.TryGet(2, out var second);
+            first.Origin = new PrimOrigin { CreatorId = "me", Copy = true, Transfer = true, Modify = true };
+            second.Origin = new PrimOrigin { CreatorId = "me", Copy = true, Transfer = false, Modify = true };
+            reg.Upsert(first); reg.Upsert(second);
+            c.Select(1);
+            int batch = 0;
+            c.DuplicateRequested += (_, _, b) => batch = b;
+            c.DuplicateSelection();
+            first.Id = 100; second.Id = 101;
+            reg.Upsert(first); c.NotifyDuplicated(batch, first);
+            reg.Upsert(second); c.NotifyDuplicated(batch, second);
+            Assert.IsFalse(c.CanUndo, "neither member may be restored with new unrestricted origin");
+            c.Select(1);
+            c.DeleteSelection();
+            Assert.IsFalse(c.CanUndo, "deleting the mixed group also omits the entire action");
+            Assert.That(refusals.Last(), Does.Contain("cannot be undone"));
+            yield return null;
+        }
+
     }
 }

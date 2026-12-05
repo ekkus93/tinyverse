@@ -90,6 +90,7 @@ pub struct Script {
     pub snapshot: Snapshot,
     pub history: Vec<ChatEntry>,
     pub refuse: Option<(ErrorCode, String)>,
+    pub legacy_origin: bool,
     /// Answer like the real server: `Ack` to MoveTo and Stop, and the
     /// speaker's own ChatMessage (with reply_to) to Chat. Off for tests that
     /// answer by hand, e.g. with an Error.
@@ -174,6 +175,7 @@ impl Default for Script {
             },
             history: vec![chat(ADA, ADA_USER, "Ada", 2, "welcome, everyone")],
             refuse: None,
+            legacy_origin: false,
             auto_reply: true,
         }
     }
@@ -293,6 +295,18 @@ async fn serve(
         }
     };
     let script = script.lock().unwrap().clone();
+    if script.legacy_origin && hello.object_origin.is_some() {
+        let err = ServerMessage {
+            reply_to: seq,
+            body: Some(S::Error(tv_proto::v1::Error {
+                code: ErrorCode::BadRequest as i32,
+                message: "unknown field `objectOrigin`".into(),
+            })),
+        };
+        let _ = sink.send(frame(&err)).await;
+        let _ = sink.close().await;
+        return;
+    }
     if let Some((code, message)) = script.refuse {
         let err = ServerMessage {
             reply_to: seq,

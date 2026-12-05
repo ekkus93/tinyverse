@@ -128,5 +128,12 @@ pub(super) fn describe_object(
         parts.push("water (avatars swim in it)".into());
     }
     parts.push(format!("owner {}", owner(&o.owner_id)));
+    if let Some(origin) = &o.origin {
+        parts.push(format!("creator {}", owner(&origin.creator_id)));
+        parts.push(format!(
+            "permissions copy={}, transfer={}, modify={}",
+            origin.copy, origin.transfer, origin.modify
+        ));
+    }
     parts.join(", ")
 }

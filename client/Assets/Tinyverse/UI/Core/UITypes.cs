@@ -165,6 +165,7 @@ namespace Tinyverse.UI
         /// <summary>Water that avatars swim in.</summary>
         public bool Water;
         public string OwnerName;
+        public string OriginDescription;
         /// <summary>Floating text drawn above the object; null or empty for none.</summary>
         public string Text;
         /// <summary>The object has a script (the server says so).</summary>

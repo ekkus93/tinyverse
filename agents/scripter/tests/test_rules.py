@@ -232,3 +232,18 @@ def test_pacer_keeps_a_token_for_restoring():
         assert loop.time() - t0 >= 0.08
 
     asyncio.run(go())
+
+
+def test_origin_modify_is_checked_before_ownership_or_unlocked_state():
+    for owner, locked in [(ADA, False), (ADA, True), (BOB, False)]:
+        o = obj("1", owner, locked=locked)
+        o["origin"] = {"creatorId": BOB, "copy": True, "transfer": True}
+        decision = may_edit("ROLE_BUILDER", ADA, o)
+        assert not decision.allowed and decision.reason == "no-modify"
+        assert may_edit("ROLE_OWNER", OLA, o).allowed
+    own = obj("1", BOB, locked=True)
+    own["origin"] = {"creatorId": BOB}  # All false, creator still exempt.
+    assert may_edit("ROLE_BUILDER", BOB, own).allowed
+    own["origin"]["modify"] = True
+    own["spec"]["locked"] = False
+    assert may_edit("ROLE_BUILDER", ADA, own).allowed

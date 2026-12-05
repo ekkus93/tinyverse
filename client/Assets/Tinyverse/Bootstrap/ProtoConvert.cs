@@ -315,6 +315,11 @@ namespace Tinyverse.Bootstrap
             {
                 Id = o.Id,
                 OwnerId = o.OwnerId ?? "",
+                Origin = o.Origin == null ? (PrimOrigin?)null : new PrimOrigin
+                {
+                    CreatorId = o.Origin.CreatorId, Copy = o.Origin.Copy,
+                    Transfer = o.Origin.Transfer, Modify = o.Origin.Modify
+                },
                 Name = s.Name ?? "",
                 Shape = ToPrimShape(s.Shape),
                 Material = ToPrimMaterial(s.Material),

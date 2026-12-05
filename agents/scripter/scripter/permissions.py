@@ -6,7 +6,7 @@ change any object. It must not do for someone what they could not do
 themselves, so it checks the *asker's* rights here (SPEC 6 and 14.6):
 
 * a world owner may edit any object;
-* a builder may edit objects they own, and unlocked objects of others;
+* a builder needs the creator's modify permission, then ownership or an unlocked object;
 * a visitor may edit nothing.
 
 The asker is taken from the chat event the server delivered (its avatar id,
@@ -40,7 +40,7 @@ class Asker:
 @dataclass(frozen=True)
 class Decision:
     allowed: bool
-    #: "ok", "visitor", "locked", "gone", "no-object", "unknown-role"
+    #: "ok", "visitor", "locked", "no-modify", "gone", "no-object", "unknown-role"
     reason: str
 
 
@@ -52,6 +52,9 @@ def may_edit(role: str, user_id: str, obj: dict[str, Any] | None) -> Decision:
     if role == OWNER:
         return Decision(True, "ok")
     if role == BUILDER:
+        origin = obj.get("origin")
+        if origin is not None and not origin.get("modify", False) and origin.get("creatorId") != user_id:
+            return Decision(False, "no-modify")
         if user_id and obj.get("ownerId") == user_id:
             return Decision(True, "ok")
         if not (obj.get("spec") or {}).get("locked", False):
@@ -92,6 +95,7 @@ def check(asker: Asker, object_id: str, state: WorldState) -> Decision:
 
 REFUSALS = {
     "visitor": "Sorry {name}, visitors can't change scripts in this world, so I can't do it for you either.",
+    "no-modify": "Sorry {name}, the creator of {obj} does not allow changes to its script.",
     "locked": "Sorry {name}, {obj} is locked by its owner, so only they (or a world owner) can change its script.",
     "gone": "",
     "no-object": "Sorry {name}, I can't find that object any more.",

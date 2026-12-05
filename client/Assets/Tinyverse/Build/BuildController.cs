@@ -106,6 +106,12 @@ namespace Tinyverse.Building
         public bool CanBuild { get; set; } = true;
         /// <summary>Whether this user may edit a prim. Null means yes. False keeps it selectable but read-only.</summary>
         public Func<PrimData, bool> CanEdit { get; set; }
+        public Func<PrimData, bool> CanDuplicate { get; set; }
+        public Func<PrimData, bool> CanRestoreOrigin
+        {
+            get => history.CanRestoreOrigin;
+            set => history.CanRestoreOrigin = value;
+        }
         /// <summary>Whether the user may take this prim into the inventory (its creator, or a world owner); null allows all.</summary>
         public Func<PrimData, bool> CanTake { get; set; }
         /// <summary>Whether the inventory has room for another item; null means yes.</summary>

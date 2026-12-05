@@ -545,5 +545,33 @@ namespace Tinyverse.Building.Tests
             h.RecordLink(new ulong[] { 5 }, true);
             Assert.That(h.UndoCount, Is.EqualTo(0));
         }
+        [Test]
+        public void RestrictedCreatesAndDeletionsAreNeverRecreatedByHistory()
+        {
+            for (int bits = 0; bits < 7; bits++)
+            {
+                var data = new PrimData { Id = 1, Origin = new PrimOrigin
+                { CreatorId = "maker", Copy = (bits & 1) != 0, Transfer = (bits & 2) != 0, Modify = (bits & 4) != 0 } };
+                var history = new UndoHistory();
+                Assert.IsFalse(history.RecordDelete(data));
+                Assert.IsFalse(history.RecordCreate(data));
+                Assert.IsFalse(history.CanUndo);
+                Assert.IsFalse(history.CanRedo);
+            }
+        }
+
+        [Test]
+        public void AChangedRestorationPermissionDropsRecreationWithoutSendingCreate()
+        {
+            var data = new PrimData { Id = 1 };
+            var world = new FakeWorld();
+            var history = new UndoHistory();
+            Assert.IsTrue(history.RecordDelete(data));
+            history.CanRestoreOrigin = _ => false;
+            Assert.AreEqual(UndoResult.Dropped, history.Undo(world));
+            Assert.IsEmpty(world.PendingCreates);
+            Assert.IsFalse(history.CanRedo);
+        }
+
     }
 }
