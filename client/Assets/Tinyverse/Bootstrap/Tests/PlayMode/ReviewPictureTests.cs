@@ -152,6 +152,56 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.That(File.Exists(closePath) && File.Exists(thirdPath), Is.True, "both pictures are written");
         }
 
+        /// <summary>Outfits of the feminine preset, seated and seen from close up, one picture each (SPEC 5.2, M11.D).</summary>
+        [UnityTest]
+        public IEnumerator SeatedAvatarInEachFeminineOutfitFromClose()
+        {
+            string dir = ReviewDir();
+            server = new ServerFixture("Outfit Review", template: "empty");
+            yield return server.Start();
+            viewer = new SessionHarness();
+            yield return viewer.Join(server.Url, "Viewer", "");
+            pat = new Observer();
+            yield return pat.Join(server.Url, "Pat", server.OwnerToken);
+
+            var chair = pat.Conn.RequestAsync(new P.ClientMessage
+            {
+                ObjectCreate = new P.ObjectCreate
+                {
+                    Spec = new P.ObjectSpec
+                    {
+                        Name = "chair", Shape = P.Shape.Box, Position = new P.Vec3 { X = 0, Y = 0.225f, Z = 0 },
+                        Scale = new P.Vec3 { X = 0.5f, Y = 0.45f, Z = 0.5f }, Rotation = new P.Quat { X = 0, Y = 0, Z = 0, W = 1 },
+                        Color = Rgb(0.55f, 0.36f, 0.2f), Material = P.Material.Matte, Seat = true,
+                    },
+                },
+            });
+            yield return Wait.For(() => chair.IsCompleted, 15f, "the server to answer the seat");
+            Assert.That(chair.Result.BodyCase, Is.EqualTo(P.ServerMessage.BodyOneofCase.ObjectCreated), chair.Result.ToString());
+            ulong seat = chair.Result.ObjectCreated.Object.Id;
+            pat.Conn.Sit(seat);
+            yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.CurrentPose.SeatedOn != 0, 15f, "the viewer to see Pat seated");
+
+            foreach (string outfit in new[] { "casual", "shorts", "formal" })
+            {
+                pat.Conn.SetAppearance(new P.Appearance
+                {
+                    BodyPreset = "feminine", HairStyle = "long", HairColor = Rgb(0.42f, 0.25f, 0.12f),
+                    BodyColor = Rgb(0.3f, 0.55f, 0.85f), SkinColor = Rgb(0.87f, 0.70f, 0.58f),
+                    TopColor = Rgb(0.85f, 0.35f, 0.4f), BottomColor = Rgb(0.2f, 0.22f, 0.28f), Outfit = outfit,
+                });
+                yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.Look.Outfit == outfit, 15f,
+                    "the viewer to see Pat in the " + outfit + " outfit");
+                yield return Wait.Seconds(1.5f);
+
+                var pose = Find(viewer, "Pat").transform;
+                Vector3 head = pose.position + Vector3.up * 0.9f;
+                Camera close = MakeCamera("Close " + outfit, head + pose.forward * 2.4f + Vector3.up * 0.1f, pose.position + Vector3.up * 0.7f);
+                yield return Facing(close);
+                Save(close, Path.Combine(dir, "avatar-seated-outfit-" + outfit + ".png"));
+            }
+        }
+
         [UnityTest]
         public IEnumerator HillsMeetingTheSeaFromTheShoreAndFromAbove()
         {
