@@ -383,9 +383,18 @@ owning test suites. No task here authorises changing a user's existing world.
     touchpad controls (no touchpad).
 
 - [ ] **R7.3 Performance and fresh-machine acceptance**
-  - [ ] Measure the existing 10,000-object scene on a supported integrated-or-better
+  - [x] Measure the existing 10,000-object scene on a supported integrated-or-better
     GPU, recording resolution, scene/camera, interval, frame times and hardware.
     Evaluate the original 60 fps criterion separately from CPU-only timings.
+    Evidence (2026-12-05, `ScenePerformanceTests`, console display :0 on the AMD
+    Ryzen 7 5825U, Radeon Graphics on radeonsi/OpenGL 4.6 — not llvmpipe; Unity 6000.6.11f1,
+    vsync off): 10,000 objects (six shapes, five materials), ground 512 m, time of day 14;
+    camera 70°, 1280×720, 4× MSAA, rendered to a texture each frame; 120 warm-up and 900
+    measured frames. Frame time mean 464.83 ms, median 437.73 ms, p95 580.78 ms,
+    p99 1135.48 ms, max 1857.37 ms. 900 of 900 frames exceed 16.7 ms, so the 60 fps
+    criterion is **not met** on this GPU. CPU (Tick + Render, main thread) mean 228.44 ms,
+    max 983.09 ms, so the CPU cost is also high. Raw data: `tmp/perf/summary.txt` and
+    `tmp/perf/frames.csv` (scratch; not committed).
   - [ ] On a fresh Linux machine, unpack the package and host a new world; join
     from a second machine and exercise edits, reconnection and persistence.
   - Done when: measured results and the two-machine procedure are recorded.
