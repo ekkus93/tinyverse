@@ -1,0 +1,243 @@
+# Tinyverse — Review Repairs TODO
+
+Status: in progress, 2026-12-05. Completion evidence is recorded per task.
+Requirements are in [SPEC_REPAIRS.md](SPEC_REPAIRS.md). The original
+[TODO.md](TODO.md) remains the historical milestone record.
+
+Baseline: revision `4a29347550977ddcd62331d541fa79b6a9f6bf04`. Review checks
+passed 842 Rust cases, 786 Unity EditMode, 383 Unity PlayMode and 144 Python
+agent tests. One Rust timing benchmark and six Unity screenshot cases were
+skipped. These counts do not establish that the five defects are fixed.
+
+## How to use this plan
+
+Work in the order below. Each task owns its implementation paths and tests;
+inspect callers before changing shared types. R3.0 is the coordinator step for
+frozen-contract additions. Other tasks must not introduce further contract
+changes implicitly. Preserve generated files through code generation and keep
+Unity `.meta` files with their assets.
+
+Tick a task only when every required child and its done-when checks pass.
+Record commands, results and any manual evidence beside the task. Store scratch
+worlds and logs under repository `tmp/`; permanent regressions belong in the
+owning test suites. No task here authorises changing a user's existing world.
+
+| Order | Task | Dependency | Specification |
+| --- | --- | --- | --- |
+| 1 | R0 Baseline and fixtures | None | §1 |
+| 2 | R1 Bounded GLB loading | R0 | §2 / F3 |
+| 3 | R2 Atomic duplication | R0 | §4 / F2 |
+| 4 | R3 Persistent item origin | R2; contracts before consumers | §3 / F1 |
+| 5 | R4 Asset fetch scheduler | R1 | §5 / F4 |
+| 6 | R5 Canonical terrain | R0; final session test after R4 | §6 / F5 |
+| 7 | R6 Documentation | R1–R5 results | §7 |
+| 8 | R7 Integration and acceptance | R1–R6 | §7 |
+
+## R0 — Establish the repair baseline
+
+- [x] **R0 Baseline and regression fixtures**
+  - Owns: owning module test directories; temporary reproduction inputs in `tmp/`.
+  - [x] Record starting revision, working-tree changes and tool versions. Preserve
+    unrelated work, including untracked contributor guidance.
+  - [x] Reproduce each F1–F5 case from SPEC_REPAIRS; distinguish F4's demonstrated
+    server throttling from the client recovery path that still needs a live test.
+  - [x] Create small deterministic fixtures for cyclic/malformed GLBs, a boundary
+    group, restricted-item transitions, many asset names and clipped terrain.
+  - Done when: every defect has a concrete expected/actual result and a fixture
+    ready for a permanent regression test. Keep hang probes out of the Unity
+    process until bounded parsing is in place.
+
+  - Evidence (2026-12-05): baseline fixtures and observed outcomes are recorded in
+    `server/crates/tv-server/tests/fixtures/repairs/README.md`; F1/F2/F5 world API,
+    F3 isolated timeout and F4 fresh loopback server probes reproduced the review.
+
+## R1 — Bounded GLB loading (F3)
+
+- [ ] **R1.1 Validate new uploads**
+  - Owns: `server/crates/tv-server/src/assets.rs`, supporting validation module,
+    `server/crates/tv-server/tests/images.rs` and relevant unit tests.
+  - [ ] Validate chunks, supported graph structure, typed references, accessors,
+    arithmetic and embedded image dimensions within the specification's budgets.
+  - [ ] Refuse cycles, repeated references and work/depth limits before admission;
+    failed replacement preserves the old asset.
+  - Done when: malformed/budget cases fail readably, current gallery GLBs remain
+    accepted, and Rust checks pass.
+
+- [ ] **R1.2 Bound and clean up client decoding**
+  - Owns: `client/Assets/Tinyverse/World/{GlbLoader,MiniJson,MeshAssets}.cs` and
+    `World/Tests/EditMode/`.
+  - [ ] Enforce parser/traversal budgets; replace invalid-offset/null comparisons
+    with explicit failures; validate counts, strides, ranges and triangle indices.
+  - [ ] Validate image dimensions before decoding and release partial Unity
+    resources on failure.
+  - [ ] Add graph, accessor, image and allocation-boundary regressions alongside
+    existing transform/winding/normal tests.
+  - Done when: invalid files return a clean failure within bounded work, the
+    disposable-process hang reproduction terminates normally, and EditMode passes.
+
+- [ ] **R1.3 Recover within a session**
+  - Owns: `Bootstrap/WorldSession.cs`, relevant `Bootstrap/Tests/PlayMode/` and
+    World mesh cache tests.
+  - [ ] Load an invalid asset already stored by an older server; keep fallback
+    geometry, show one useful diagnostic and process a later chat/object event.
+  - Done when: PlayMode proves the session stays responsive and valid model
+    loading still works; no invalid input can stall the test runner.
+
+## R2 — Atomic group duplication (F2)
+
+- [ ] **R2 Prepare before committing**
+  - Owns: `server/crates/tv-world/src/world/objects.rs`, tests/linking.rs and
+    appropriate `tv-server` object integration tests.
+  - [ ] Preflight all members, offsets, bounds and limits before allocating IDs
+    or mutating the object map.
+  - [ ] Test invalid first, middle and last members, invalid offsets and capacity.
+    Assert unchanged objects, next ID and event/persistence state on failure.
+  - [ ] Verify another client's snapshot contains no partial copy; a successful
+    duplicate contains every member under one new group and survives reopening.
+  - Done when: the boundary reproduction leaves two objects after refusal, all
+    positive group cases pass, and `scripts/check.sh` passes.
+
+## R3 — Preserve creator and restrictions (F1)
+
+- [ ] **R3.0 Establish contracts — coordinator**
+  - Owns: `proto/tinyverse/v1/`, `server/crates/tv-world/src/types.rs`, protocol
+    conversions/codecs, generated C#, and directly affected compile fixtures.
+  - [ ] Add the optional server-owned object origin described in §3.3; document
+    legacy absence and explicit false flags. Update public Rust representations.
+  - [ ] Keep origin out of client create/update inputs; retain existing placement
+    ownership and creator exemption semantics.
+  - [ ] Regenerate C# and update binary/JSON round-trip and legacy-input tests.
+  - Done when: all consumers compile, old messages decode, false flags round-trip
+    correctly, and the generated-code check passes.
+
+- [ ] **R3.1 Persist origin and migrate worlds**
+  - Depends on: R3.0.
+  - Owns: `server/crates/tv-store/`, `tv-server` loading/persistence conversions.
+  - [ ] Append the next schema migration; retain existing inventory creator/flags.
+    Initialise legacy objects from stored owner with enabled flags and their
+    existing lock, without guessing lost history.
+  - [ ] Save/load origin atomically with objects and inventory transitions.
+  - [ ] Test migration, reopen, transaction rollback, grouped objects and scripts.
+  - Done when: pre-repair worlds open, new origin survives restart, and migration
+    failure leaves the old schema/data intact.
+
+- [ ] **R3.2 Enforce lifecycle rules**
+  - Depends on: R3.0–R3.1 and R2.
+  - Owns: `tv-world` object/inventory/scripting handlers and their tests;
+    `tv-server` inventory/script integration tests.
+  - [ ] Carry origin through place, take, allowed duplicate, edits and link/unlink.
+    Refuse mixed-origin takes and whole-group operations with a forbidden member.
+  - [ ] Apply modify restrictions to shape/script access and preserve existing
+    administrative edit powers without resetting creator or flags.
+  - [ ] Cover all eight flag combinations, creator/non-creator, locks, scripts,
+    texture/mesh references, failures and restart between transitions.
+  - Done when: A's no-copy/no-transfer item stays A's and restricted after B
+    places and retakes it; forbidden duplication/giving changes nothing.
+
+- [ ] **R3.3 Show restrictions consistently**
+  - Depends on: R3.0 and R3.2.
+  - Owns: client `World` plain data, `Build`, `UI`, `Bootstrap` conversions/glue;
+    `agents/tvagent`, scripter permission helpers and `tv-mcp` object formatting.
+  - [ ] Carry optional metadata without introducing protobuf dependencies outside
+    Net/Bootstrap; gate controls and return readable server refusals.
+  - [ ] Prevent create-based undo/redo from dropping restricted origin; implement
+    the documented explanatory omission when authoritative restoration is absent.
+  - [ ] Verify legacy metadata, current role changes and scripter read/write rights.
+  - Done when: Unity and Python suites pass and UI/MCP/agent behavior agrees with
+    server permissions. Do not introduce a new object-restoration protocol here.
+
+## R4 — Fetch all scene assets (F4)
+
+- [ ] **R4.1 Schedule requests and retries**
+  - Owns: `Bootstrap/WorldSession.cs`, a Bootstrap scheduler and its tests;
+    World texture/mesh cache interfaces where needed.
+  - [ ] Share deduplicated raw fetches across image, mesh and terrain consumers;
+    enforce four in flight, 15 starts/second and burst eight.
+  - [ ] Implement explicit states, terrain priority, four paced transient retries
+    and terminal failures without repeated-frame request loops.
+  - [ ] Cancel generations on Welcome/reconnect/world change/dispose; ignore stale
+    replies and release replaced resources.
+  - Done when: deterministic clock tests prove budgets, deduplication, priority,
+    bounded retries and cancellation, including 200 queued names.
+
+- [ ] **R4.2 Prove recovery in a real session**
+  - Depends on: R4.1 and R1.
+  - Owns: `Bootstrap/Tests/PlayMode/`, existing fake/real server fixtures.
+  - [ ] Join a stationary scene with at least 100 distinct image/mesh assets and
+    assert every valid reference loads without any object edit.
+  - [ ] Test transient refusal/timeouts, missing/corrupt assets, terrain priority
+    and switching worlds with reused names.
+  - [ ] On exhausted required-terrain failure, provide a readable join failure
+    and retry path; decorative failures retain fallback without blocking play.
+  - Done when: all cases finish within finite test deadlines, resources/requests
+    are cleaned up, and both Unity suites pass.
+
+## R5 — Serve the runtime terrain (F5)
+
+- [ ] **R5.1 Canonicalise before serving**
+  - Owns: `tv-server/src/{terrain,assets,lib}.rs`, terrain unit/integration tests.
+  - [ ] Clamp decoded samples, encode once and derive runtime terrain from those
+    exact bytes; replace active in-memory asset bytes before sessions start.
+  - [ ] Preserve the stored source asset and configuration; normal explicit
+    import/generate saves keep their documented behavior.
+  - [ ] Test changed lower/upper bounds, mixed cells, constant maps, quantisation,
+    restart and later widening of bounds.
+  - Done when: the 10 m/3 m reproduction returns the same 3 m surface from runtime
+    and AssetGet, and `scripts/check.sh` passes without a new terrain protocol.
+
+- [ ] **R5.2 Compare all consumers**
+  - Depends on: R5.1; complete after R4 for scheduler/session coverage.
+  - Owns: World terrain tests, `Bootstrap/Tests/PlayMode/TerrainPlayTests.cs`,
+    agent terrain tests and appropriate server fixtures.
+  - [ ] Compare samples, cell interiors and edges with Unity mesh/collider heights
+    and Python sampling of the served bytes.
+  - [ ] Repeat walking without corrections and ordinary hills/sea-water cases.
+  - Done when: runtime, served map and consumers agree within a declared floating
+    point tolerance; the source map is recoverable after widening bounds.
+
+## R6 — Reconcile documentation
+
+- [ ] **R6 Record precise requirements and evidence**
+  - Owns: `docs/{SPEC,TODO,AGENT_API}.md`, relevant README/comments and these repair
+    documents. Make historical status corrections explicit and dated.
+  - [ ] Document origin/migration compatibility, bounded GLB support, retry/failure
+    behavior and startup terrain canonicalisation after their tests pass.
+  - [ ] Align the agent-limit wording with SPEC 9; describe controls as read-only
+    and keep build-panel upload as a separate open UI requirement.
+  - [ ] Describe tv-mcp's delegated terrain movement accurately; correct Pietà
+    provenance wording and stale M12 status/multiple-script comments.
+  - [ ] Separate absent milestone-tag evidence from runtime correctness. Do not
+    create retrospective tags or assert unperformed hardware/manual checks.
+  - Done when: docs match the final implementation, each F1–F5 result links to
+    permanent tests, and unresolved acceptance/follow-up work remains visible.
+
+## R7 — Integration and acceptance
+
+- [ ] **R7.1 Automated integration**
+  - [ ] Run `scripts/check.sh` and both agents' pytest suites with their development
+    dependencies. Record actual results and skip reasons.
+  - [ ] Run `scripts/unity.sh test-edit` and `scripts/unity.sh test-play` after
+    building the server. Verify the permanent F1–F5 regressions execute.
+  - [ ] Build a fresh Linux player and package with the current release server.
+    Exercise packaged hosting and smoke checks against a scratch world.
+  - [ ] Check all committed gallery meshes and gallery construction; inspect
+    codegen freshness and the final diff for unintended assets/config changes.
+  - Done when: checks pass, regressions are executed rather than skipped, and
+    build/package evidence identifies the exact revision and bundled server.
+
+- [ ] **R7.2 Visual and real-input acceptance**
+  - [ ] Capture the required script-panel, labels, avatar sitting/hair/outfit,
+    camera and hills/sea views with a graphics device; inspect the images.
+  - [ ] Try build mode, chat, people/settings, walking/running/flying/swimming,
+    the view cube and touchpad controls with real input.
+  - Done when: observations, hardware and evidence are recorded; any visible
+    defect has its own open task. Headless success alone does not close this.
+
+- [ ] **R7.3 Performance and fresh-machine acceptance**
+  - [ ] Measure the existing 10,000-object scene on a supported integrated-or-better
+    GPU, recording resolution, scene/camera, interval, frame times and hardware.
+    Evaluate the original 60 fps criterion separately from CPU-only timings.
+  - [ ] On a fresh Linux machine, unpack the package and host a new world; join
+    from a second machine and exercise edits, reconnection and persistence.
+  - Done when: measured results and the two-machine procedure are recorded.
+    Keep unavailable checks open; a release/tag decision follows actual acceptance.
