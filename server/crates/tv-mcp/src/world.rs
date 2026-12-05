@@ -387,6 +387,7 @@ impl Bridge {
         let hello = ClientMessage {
             seq: self.next_seq(),
             body: Some(client_message::Body::Hello(Hello {
+                object_origin: None,
                 protocol_version: tv_proto::PROTOCOL_VERSION,
                 kind: ClientKind::Agent as i32,
                 name,

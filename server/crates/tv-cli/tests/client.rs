@@ -36,7 +36,14 @@ fn entry(text: &str) -> ChatEntry {
 }
 
 fn object(id: u64) -> ObjectInfo {
-    ObjectInfo { id, owner_id: "u".into(), spec: None, scripted: false, touchable: false }
+    ObjectInfo {
+        origin: None,
+        id,
+        owner_id: "u".into(),
+        spec: None,
+        scripted: false,
+        touchable: false,
+    }
 }
 
 async fn join_with_chunks(encoding: Encoding) {

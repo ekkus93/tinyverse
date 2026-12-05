@@ -115,16 +115,21 @@ owning test suites. No task here authorises changing a user's existing world.
 
 ## R3 — Preserve creator and restrictions (F1)
 
-- [ ] **R3.0 Establish contracts — coordinator**
+- [x] **R3.0 Establish contracts — coordinator**
   - Owns: `proto/tinyverse/v1/`, `server/crates/tv-world/src/types.rs`, protocol
     conversions/codecs, generated C#, and directly affected compile fixtures.
-  - [ ] Add the optional server-owned object origin described in §3.3; document
+  - [x] Add the optional server-owned object origin described in §3.3; document
     legacy absence and explicit false flags. Update public Rust representations.
-  - [ ] Keep origin out of client create/update inputs; retain existing placement
+  - [x] Keep origin out of client create/update inputs; retain existing placement
     ownership and creator exemption semantics.
-  - [ ] Regenerate C# and update binary/JSON round-trip and legacy-input tests.
+  - [x] Regenerate C# and update binary/JSON round-trip and legacy-input tests.
   - Done when: all consumers compile, old messages decode, false flags round-trip
     correctly, and the generated-code check passes.
+
+  - Evidence (2026-12-05): `scripts/check.sh` passed (856 Rust cases),
+    including binary/JSON origin and capability round trips, legacy JSON omission
+    and opted-in snapshot/event/observation sessions. All 801 EditMode cases pass;
+    generated C# is current and all Rust consumers compile.
 
 - [ ] **R3.1 Persist origin and migrate worlds**
   - Depends on: R3.0.

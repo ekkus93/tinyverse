@@ -58,6 +58,7 @@ pub fn chat(sender: u64, user: &str, name: &str, channel: i32, text: &str) -> Ch
 
 pub fn object(id: u64, owner: &str, name: &str, p: Vec3) -> ObjectInfo {
     ObjectInfo {
+        origin: None,
         id,
         owner_id: owner.into(),
         scripted: false,

@@ -204,6 +204,7 @@ async fn look_sends_observe_and_prints_the_lists() {
 fn created(spec: ObjectSpec, id: u64) -> S {
     S::ObjectCreated(ObjectCreated {
         object: Some(ObjectInfo {
+            origin: None,
             id,
             owner_id: "user-3".into(),
             spec: Some(spec),
@@ -309,6 +310,7 @@ async fn update_sends_only_given_fields() {
         );
         let spec = ObjectSpec { position: u.position, ..Default::default() };
         let obj = ObjectInfo {
+            origin: None,
             id: 42,
             owner_id: "user-3".into(),
             spec: Some(spec),
@@ -821,6 +823,7 @@ async fn create_and_update_carry_the_floating_text() {
         let s = oc.spec.unwrap();
         assert_eq!(s.text, "Push me\nplease");
         let mut obj = ObjectInfo {
+            origin: None,
             id: 42,
             owner_id: "user-3".into(),
             spec: Some(s),
@@ -977,6 +980,7 @@ async fn create_and_update_carry_the_seat_flag() {
         let s = oc.spec.unwrap();
         assert!(s.seat);
         let mut obj = ObjectInfo {
+            origin: None,
             id: 42,
             owner_id: "user-3".into(),
             spec: Some(s),

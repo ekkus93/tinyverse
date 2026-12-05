@@ -137,7 +137,14 @@ async fn eight_clients_walk_chat_and_build() {
     let mut sessions = Vec::new();
     for i in 0..CLIENTS {
         let encoding = if i % 2 == 0 { Encoding::Binary } else { Encoding::Json };
-        sessions.push(join_with(&server, encoding, hello(&format!("soak{i}"))).await);
+        sessions.push(
+            join_with(
+                &server,
+                encoding,
+                v1::Hello { object_origin: Some(true), ..hello(&format!("soak{i}")) },
+            )
+            .await,
+        );
     }
     // Each client only hears AvatarJoined for those after it; drain them in
     // the activity loop (they are not problems).

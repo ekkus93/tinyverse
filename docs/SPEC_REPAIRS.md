@@ -145,6 +145,14 @@ Older clients may omit the display metadata, but the server still enforces the
 rules. Updated clients/agents accept legacy metadata. Preserve current protobuf
 binary/JSON compatibility and regenerate C#.
 
+Compatibility detail established during R3.0: existing Rust JSON decoders reject
+unknown fields. Add optional `Hello.object_origin` (field 8) to opt into origin
+metadata on JSON replies. Without opt-in, omit origin from initial snapshots,
+subsequent object events and observations. Binary readers ignore additive fields.
+New JSON clients retry once without the optional handshake field only when an
+older server explicitly rejects that unknown field; never retry authentication
+failures this way. Do not weaken global input validation.
+
 This is the one repair requiring proposed frozen-contract changes. Establish
 them in the coordinator task before changing dependent modules; this documentation
 change does not itself implement or approve a protocol migration.

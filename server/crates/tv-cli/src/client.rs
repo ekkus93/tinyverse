@@ -308,6 +308,7 @@ impl Client {
 
     async fn join(&mut self, opts: &ClientOptions, deadline: Instant) -> Result<(), ClientError> {
         let hello = v1::Hello {
+            object_origin: None,
             protocol_version: PROTOCOL_VERSION,
             kind: opts.kind as i32,
             name: opts.name.clone(),

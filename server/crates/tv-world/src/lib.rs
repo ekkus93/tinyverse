@@ -27,7 +27,7 @@ pub use terrain::{
 };
 pub use types::{
     Appearance, AttachPoint, Avatar, AvatarTransform, ChatChannel, ChatEntry, ClientKind, Color,
-    EntityId, InventoryItem, Limits, Material, MoveMode, Object, ObjectPatch, ObjectSpec,
-    Observation, Role, Seen, Shape, UserId, WorldConfig, asset_name_ok,
+    EntityId, InventoryItem, Limits, Material, MoveMode, Object, ObjectOrigin, ObjectPatch,
+    ObjectSpec, Observation, Role, Seen, Shape, UserId, WorldConfig, asset_name_ok,
 };
 pub use world::World;
