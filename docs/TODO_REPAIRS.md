@@ -250,15 +250,27 @@ owning test suites. No task here authorises changing a user's existing world.
     10 m map as 3 m, leaves the stored map unchanged, and widening the bounds on a later
     start serves 10 m again.
 
-- [ ] **R5.2 Compare all consumers**
+- [x] **R5.2 Compare all consumers**
   - Depends on: R5.1; complete after R4 for scheduler/session coverage.
   - Owns: World terrain tests, `Bootstrap/Tests/PlayMode/TerrainPlayTests.cs`,
     agent terrain tests and appropriate server fixtures.
-  - [ ] Compare samples, cell interiors and edges with Unity mesh/collider heights
+  - [x] Compare samples, cell interiors and edges with Unity mesh/collider heights
     and Python sampling of the served bytes.
-  - [ ] Repeat walking without corrections and ordinary hills/sea-water cases.
+  - [x] Repeat walking without corrections and ordinary hills/sea-water cases.
   - Done when: runtime, served map and consumers agree within a declared floating
     point tolerance; the source map is recoverable after widening bounds.
+
+  - Evidence (2026-12-05): `server/crates/tv-server/tests/fixtures/repairs/terrain-consumers.json`
+    holds three maps (clipped with mixed cells, constant, ordinary hills), their stored and
+    served bytes, and 845, 101 and 845 probe points: samples, cell centres, diagonal midpoints,
+    edge-adjacent points, random points inside and points outside the square. Tolerances:
+    Rust 1e-5 (`terrain_consumers.rs`), Python 1e-4 (`agents/greeter/tests/test_pure.py`),
+    Unity 1e-3 (`TerrainConsumerTests`: decoded `HeightAt` and the collider's raycast).
+    Walking without corrections: the existing hills walk (`TerrainPlayTests`) and the new
+    sea-world walk (`SeaTerrainPlayTests`, a 128 m square whose west half is sea over a
+    bed reaching -2 m, walked into and swum at the surface, zero corrections). Unity
+    EditMode 818 passed, PlayMode 393 passed with 6 skipped; greeter 42 and scripter 110
+    Python tests passed.
 
 ## R6 — Reconcile documentation
 
