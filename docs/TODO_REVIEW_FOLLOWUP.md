@@ -1,6 +1,7 @@
 # Tinyverse Review Follow-up TODO
 
-Status: proposed, 2026-12-06. Requirements and baseline are in
+Status: in progress, 2026-12-06. Wave 1 (U1, P2, T1, E1) merged on `followup-wave1`: Rust 904
+passed, 0 failed, 2 ignored; EditMode 854 passed; PlayMode 414 passed, 0 failed, 11 skipped. Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -15,19 +16,31 @@ Tick an item only after its acceptance evidence is recorded.
 
 ## U1 and U2 — Guard history-driven deletion (A1)
 
-- [ ] **U1 Define and enforce the guarded delete contract**
+- [x] **U1 Define and enforce the guarded delete contract**
   - Owns `proto/tinyverse/v1/`, directly affected generated C#, `tv-world`
     world rules and `tv-server` conversion and wire tests.
-  - [ ] Establish the request and compatibility behavior in the coordinator
+  - [x] Establish the request and compatibility behavior in the coordinator
     step. Keep ordinary Delete compatible and make unsupported guarded
     requests fail safely on old servers.
-  - [ ] Validate the exact member set and edit rights in the authoritative
+  - [x] Validate the exact member set and edit rights in the authoritative
     world operation before removing any member or emitting a deletion.
-  - [ ] Test matching solo/group deletion, mismatch, permission refusal and a
+  - [x] Test matching solo/group deletion, mismatch, permission refusal and a
     group change after the client snapshot. Assert unchanged membership,
     scripts and events on refusal.
   - Done when clients cannot delete unrecorded group members through the
     guarded request and Rust/codegen checks pass.
+  - Evidence (2026-12-06, commit `746df0b`): `ObjectDeleteGuarded { id, expected_ids }` is client
+    field 46 (C# regenerated); `Command::ObjectDeleteGuarded` checks, in the one world step that
+    deletes, that the object's current group equals the expected set and that the actor may edit
+    each member, else `InvalidArgument` ("changed since ... nothing was deleted") with no change.
+    It shares ObjectDelete's rate budget; ObjectDelete is unchanged. A server without the message
+    decodes it as a message with no body and answers BAD_REQUEST, deleting nothing and keeping the
+    session (`a_message_type_the_server_does_not_know_is_refused_and_deletes_nothing`), so a client
+    needs no capability flag and must not fall back. Tests: tv-world `linking` (matching loose and
+    group, loose object linked by another builder, member added or removed, edit rights, unknown
+    object) and tv-server `a_guarded_delete_of_an_object_linked_since_deletes_nothing` (JSON
+    sender; no deletion seen by the other client; both scripts kept; whole group then deleted).
+    With the group check disabled, the two mismatch world tests and the wire test failed.
 
 - [ ] **U2 Use the guard for client undo and redo**
   - Depends on U1. Owns Unity Build, Bootstrap/Net glue and their tests.
@@ -59,42 +72,73 @@ Tick an item only after its acceptance evidence is recorded.
   - Done when a failed transition leaves every source script and stored value
     recoverable and succeeds with all members intact after retry.
 
-- [ ] **P2 Return upload success only after storage commits**
+- [x] **P2 Return upload success only after storage commits**
   - Owns server asset/hub/store paths, their tests, and the Build panel upload
     request/response glue.
-  - [ ] Order validation, database writes and cache publication so overlapping
+  - [x] Order validation, database writes and cache publication so overlapping
     puts preserve ownership, capacity and the correct bytes.
-  - [ ] Return the matching error on a failed insert or replacement. Keep prior
+  - [x] Return the matching error on a failed insert or replacement. Keep prior
     bytes and owner, if any. Keep the Build panel and CLI status accurate.
-  - [ ] Test failed insert, failed replacement, overlapping puts and successful
+  - [x] Test failed insert, failed replacement, overlapping puts and successful
     retry. Check `AssetGet` immediately and after reopen. Test the Unity panel
     shows a refusal and clears its busy state.
   - Done when every acknowledged upload is durable and failed writes leave
     both live and saved asset state intact.
+  - Evidence (2026-12-06, commit `7884da1`): uploads queue on the hub and are written one at a
+    time in arrival order; each is checked against committed assets when its turn comes, written
+    on the store thread, and its result comes back on a channel served by the hub loop, so the
+    world keeps running. Ack and the cache update follow the commit; a failed write answers
+    INTERNAL ("nothing was changed, try again") and keeps any previous bytes and owner. Faults are
+    real SQLite triggers in the scratch database. Tests in `tv-server/tests/images.rs`: failed
+    first upload, failed replacement, overlapping puts of one name, capacity, ack then AssetGet;
+    the first four failed on the old `hub.rs`. Unity PlayMode
+    `ImageUploadFailureTests.AFailedStoreIsShownNotCachedAndTheControlsComeBack` failed with the
+    busy reset disabled. Known: a write that never reports back (a store-thread panic) would hold
+    later uploads.
 
 ## T1 and E1 — Close test coverage gaps (A4, A5)
 
-- [ ] **T1 Isolate parallel CLI fixture worlds**
+- [x] **T1 Isolate parallel CLI fixture worlds**
   - Owns `server/crates/tv-cli/tests/real_server.rs` and shared test helpers
     only as needed.
-  - [ ] Use exclusive directory creation and scoped lifetime/cleanup. Keep
+  - [x] Use exclusive directory creation and scoped lifetime/cleanup. Keep
     each server tied to its own directory through shutdown.
-  - [ ] Verify simultaneous fixtures have distinct directories. Repeat the
+  - [x] Verify simultaneous fixtures have distinct directories. Repeat the
     CLI real-server integration tests in parallel and run the default Rust gate.
   - Done when the default gate passes without serialisation and the fixture
     isolation check binds under parallel setup.
+  - Evidence (2026-12-06, commit `ab9f896`): `fixture_dir()` uses `tempfile::Builder` (exclusive
+    creation); `Server` owns the `TempDir` after its child, and `Drop` stops and waits for the child
+    before the directory goes, including when start-up panics. Tests:
+    `fixture_dirs_are_distinct_under_parallel_setup_and_removed_on_drop` (16 threads x 50) and
+    `simultaneous_servers_use_distinct_worlds_and_clean_up` (4 real servers). The old
+    `pid-nanos` names collided under concurrent generation (156, 13 and 1 duplicates in three
+    runs of 3200). The CLI real-server tests passed 5 runs by default and 3 with 16 threads; the
+    default `scripts/check.sh` passed in integration. One unrelated failure seen during T1,
+    `tv-server` `run_self_signed_creates_a_certificate_and_prints_its_pin`, did not reproduce;
+    the server now installs its shutdown handlers before its ready line (`b9f2655`) and those
+    asserts print the exit status.
 
-- [ ] **E1 Verify 100 referenced assets against a real Rust server**
+- [x] **E1 Verify 100 referenced assets against a real Rust server**
   - Owns Unity Bootstrap PlayMode and scratch world fixture helpers.
-  - [ ] Prepare a scratch world with at least 100 distinct valid referenced
+  - [x] Prepare a scratch world with at least 100 distinct valid referenced
     image and mesh names. Join the actual Rust process over WebSocket.
-  - [ ] Verify the initial reference count and every final mesh/texture binding
+  - [x] Verify the initial reference count and every final mesh/texture binding
     within a stated deadline. Keep the objects stationary and unedited.
-  - [ ] Retain the deterministic fake tests for retry, failure, priority and
+  - [x] Retain the deterministic fake tests for retry, failure, priority and
     generation changes. Record the real test outcome and its real server
     revision in integration evidence.
   - Done when the new live-server test executes and passes with the normal
     asset request limits.
+  - Evidence (2026-12-06, commit `bf48b98`): `LiveAssetSessionTests.HundredReferencedAssetsLoadFromTheRealServerWithoutAnyEdit`
+    starts the real `tinyverse-server` on a scratch `empty` world, uploads 60 GLB names (one shared
+    triangle model) and 40 images (PNG and JPEG) at the server's normal AssetPut rate, creates 100
+    objects, and joins a normal `WorldSession` over WebSocket. It checks 100 references in the
+    snapshot, then that within 60 s every mesh is the drawn `sharedMesh` and every image is the
+    drawn `_MainTex` with `_UseTex` 1, with no ObjectUpdated seen. Loading took about 6 s; the
+    test takes about 2 min, mostly seeding. It failed with the deadline cut to 2 s, with textures
+    not applied (`ObjectRegistry.RefreshTexture`), and with meshes not bound (`RefreshMesh`). In
+    integration it ran and passed against a server built from `followup-wave1`.
 
 ## D1 — Correct the API documentation (A6)
 
