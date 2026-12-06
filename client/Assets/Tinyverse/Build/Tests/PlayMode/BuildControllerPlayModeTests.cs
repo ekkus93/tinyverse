@@ -1139,5 +1139,96 @@ namespace Tinyverse.Building.Tests
             yield return null;
         }
 
+
+        static int BatchCount(BuildController controller)
+        {
+            var f = typeof(BuildController).GetField("nonRestorableDuplicateBatches",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            return ((System.Collections.ICollection)f.GetValue(controller)).Count;
+        }
+
+        [UnityTest]
+        public IEnumerator ACreateRepliedToBeforeItsObjectArrivesIsRecordedWithTheServersOrigin()
+        {
+            c.CanRestoreOrigin = d => d.EffectiveOrigin.Copy && d.EffectiveOrigin.Transfer && d.EffectiveOrigin.Modify;
+            server.AutoCreate = false;
+            c.Tool = BuildTool.Place;
+            yield return Click(new Vector3(1, 0, 1));
+            var (data, token) = server.Creates[0];
+            c.NotifyCreated(token, 77);                 // the reply comes first
+            Assert.That(c.CanUndo, Is.False, "nothing is recorded without the server's origin");
+            data.Id = 77;
+            data.OwnerId = "me";
+            data.Origin = new PrimOrigin { CreatorId = "me", Copy = true, Transfer = true, Modify = true };
+            reg.Upsert(data);                           // then the object event
+            Assert.That(c.CanUndo, Is.True);
+            Assert.That(c.History.UndoSteps.Last().After.Origin.HasValue, Is.True, "the recorded create carries the origin");
+            Assert.That(c.History.UndoSteps.Last().After.Origin.Value.CreatorId, Is.EqualTo("me"));
+        }
+
+        [UnityTest]
+        public IEnumerator ACreateWhoseOriginCannotBeRestoredIsNotRecordedAndTheUserIsToldWhateverTheOrder()
+        {
+            c.CanRestoreOrigin = d => d.EffectiveOrigin.Copy && d.EffectiveOrigin.Transfer && d.EffectiveOrigin.Modify;
+            server.AutoCreate = false;
+            c.Tool = BuildTool.Place;
+            yield return Click(new Vector3(1, 0, 1));
+            var (data, token) = server.Creates[0];
+            data.Id = 77;
+            data.OwnerId = "me";
+            data.Origin = new PrimOrigin { CreatorId = "me", Copy = true, Transfer = false, Modify = true };
+            c.NotifyCreated(token, 77);
+            Assert.That(server.Refusals, Is.Empty, "still waiting for the object");
+            reg.Upsert(data);
+            Assert.That(c.CanUndo, Is.False);
+            Assert.That(server.Refusals.Last(), Does.Contain("not added to undo history"));
+        }
+
+        [UnityTest]
+        public IEnumerator DuplicateGatingWithoutARuleLetsTheCreatorCopyWhatCopyForbids()
+        {
+            c.CanDuplicate = null;
+            var mine = Box(1, Vector3.zero);
+            mine.Origin = new PrimOrigin { CreatorId = "me", Copy = false, Transfer = false, Modify = true };
+            reg.Upsert(mine);
+            c.Select(1);
+            Assert.That(c.SelectionDuplicable, Is.True, "the creator may copy it");
+
+            var theirs = Box(2, new Vector3(3, 0, 0));
+            theirs.Origin = new PrimOrigin { CreatorId = "them", Copy = false, Transfer = false, Modify = true };
+            reg.Upsert(theirs);
+            c.Select(2);
+            Assert.That(c.SelectionDuplicable, Is.False, "somebody else's no-copy object stays refused");
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ANonRestorableDuplicateBatchIsForgottenOnceItsCopiesArrive()
+        {
+            var data = Box(1, Vector3.zero);
+            data.Origin = new PrimOrigin { CreatorId = "me", Copy = true, Transfer = false, Modify = true };
+            reg.Upsert(data);
+            c.Select(1);
+            c.DuplicateSelection();
+            Assert.That(server.Duplicates.Count, Is.EqualTo(1));
+            Assert.That(c.CanUndo, Is.False, "the copy is not undoable");
+            Assert.That(BatchCount(c), Is.EqualTo(0), "the batch is gone once its copy was seen");
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ClearingTheHistoryForgetsNonRestorableDuplicateBatches()
+        {
+            server.AutoCreate = false;
+            var data = Box(1, Vector3.zero);
+            data.Origin = new PrimOrigin { CreatorId = "me", Copy = true, Transfer = false, Modify = true };
+            reg.Upsert(data);
+            c.Select(1);
+            c.DuplicateSelection();
+            Assert.That(BatchCount(c), Is.EqualTo(1), "its copy is still to come");
+            c.History.Clear();
+            Assert.That(BatchCount(c), Is.EqualTo(0));
+            yield return null;
+        }
     }
 }
