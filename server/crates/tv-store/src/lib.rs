@@ -223,6 +223,24 @@ impl Store {
         item_deletes: &[EntityId],
         next_entity_id: EntityId,
     ) -> Result<(), StoreError> {
+        self.save_transition(upserts, deletes, item_upserts, item_deletes, next_entity_id, &[])
+    }
+
+    /// Like [`Store::save_world`], and also stores `scripts` (each with its
+    /// data, replacing what the key had) in the same transaction, after the
+    /// deletions: an inventory move that copies scripts to new objects or
+    /// items, and removes the source, is stored whole or not at all. A
+    /// deleted object or item takes its own script along, so a script in
+    /// `scripts` must belong to something that is not deleted by it.
+    pub fn save_transition(
+        &mut self,
+        upserts: &[Object],
+        deletes: &[EntityId],
+        item_upserts: &[InventoryItem],
+        item_deletes: &[EntityId],
+        next_entity_id: EntityId,
+        scripts: &[ScriptRecord],
+    ) -> Result<(), StoreError> {
         let next = to_i64(next_entity_id)?;
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         {
@@ -277,6 +295,22 @@ impl Store {
                 }
             }
             Self::write_inventories(&tx, item_upserts, item_deletes)?;
+            let mut put_script = tx.prepare_cached(UPSERT_SCRIPT)?;
+            let mut clear_data = tx.prepare_cached(DELETE_SCRIPT_DATA)?;
+            let mut put_data = tx.prepare_cached(UPSERT_SCRIPT_DATA)?;
+            for script in scripts {
+                let id = to_i64(script.object)?;
+                put_script.execute(params![id, script.source])?;
+                clear_data.execute([id])?;
+                for (key, value) in &script.data {
+                    put_data.execute(params![
+                        id,
+                        key,
+                        codec::value_kind(value),
+                        codec::value_sql(value)
+                    ])?;
+                }
+            }
             // The counter never goes backwards.
             tx.prepare_cached(
                 "INSERT INTO meta (key, value) VALUES (?1, ?2) \

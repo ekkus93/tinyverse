@@ -69,6 +69,10 @@ pub struct Scripts {
     /// The keys of the scripts of each item's members (SPEC 19.6.1), so that
     /// deleting an item forgets all of them.
     item_keys: BTreeMap<EntityId, Vec<EntityId>>,
+    /// Set while the events of an inventory move are delivered whose script
+    /// copies the store has already committed (see [`Scripts::copy_records`]):
+    /// `copy` then changes only memory.
+    copies_committed: bool,
 }
 
 impl Scripts {
@@ -80,7 +84,33 @@ impl Scripts {
             sources: BTreeMap::new(),
             data: BTreeMap::new(),
             item_keys: BTreeMap::new(),
+            copies_committed: false,
         }
+    }
+
+    /// The script rows that the `ScriptCopied` events among `events` will
+    /// create, as they stand now (source and data of each `from`), for the
+    /// store to commit together with the move. A script that is missing is
+    /// left out, as `copy` would.
+    pub fn copy_records(&self, events: &[Event]) -> Vec<ScriptRecord> {
+        events
+            .iter()
+            .filter_map(|event| match &event.kind {
+                tv_world::EventKind::ScriptCopied { from, to, .. } => {
+                    let source = self.sources.get(from)?.clone();
+                    let data = self.data.get(from).map(Vec::as_slice).unwrap_or_default();
+                    let data = data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
+                    Some(ScriptRecord { object: *to, source, data })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Says whether the store already holds the script copies of the events
+    /// delivered next (set it before, clear it after).
+    pub fn set_copies_committed(&mut self, committed: bool) {
+        self.copies_committed = committed;
     }
 
     pub fn enabled(&self) -> bool {
@@ -396,13 +426,16 @@ impl Scripts {
         }
         let stored: Vec<(String, StoredValue)> =
             data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
-        let saved = source.clone();
-        store.submit(move |s| {
-            let result = s.save_script(to, &saved).and_then(|()| s.save_script_data(to, &stored));
-            if let Err(e) = result {
-                tracing::error!(from, to, "cannot store a copied script: {e}");
-            }
-        });
+        if !self.copies_committed {
+            let saved = source.clone();
+            store.submit(move |s| {
+                let result =
+                    s.save_script(to, &saved).and_then(|()| s.save_script_data(to, &stored));
+                if let Err(e) = result {
+                    tracing::error!(from, to, "cannot store a copied script: {e}");
+                }
+            });
+        }
         let touchable = match (&mut self.engine, world.object(to)) {
             (Some(engine), Some(_)) => {
                 engine.load(to, &source, data.clone(), world, now_ms).handlers.touch

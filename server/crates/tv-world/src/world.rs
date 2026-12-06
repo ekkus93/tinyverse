@@ -34,6 +34,10 @@ use crate::types::{
 
 /// The complete state of one world: who is present, what has been built, and
 /// recent chat.
+///
+/// `Clone` lets the host try a command on a copy and keep the copy only if
+/// it could store the outcome.
+#[derive(Clone)]
 pub struct World {
     config: WorldConfig,
     avatars: BTreeMap<EntityId, Presence>,
@@ -49,6 +53,7 @@ pub struct World {
 }
 
 /// An avatar plus the bookkeeping the rules need about it.
+#[derive(Clone)]
 struct Presence {
     /// `avatar.transform` is always the last accepted transform.
     avatar: Avatar,
