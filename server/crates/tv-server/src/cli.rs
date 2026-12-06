@@ -741,6 +741,9 @@ fn run(
     let runtime = tokio::runtime::Runtime::new()?;
     runtime.block_on(async {
         let server = crate::start_with(dir, bind, tuning, tls.as_ref()).await?;
+        // Before the ready line: whoever reads it may signal at once, and a signal that comes
+        // before its handler exists kills the process without saving the world.
+        let shutdown = shutdown_signal();
         let mut lines = Vec::new();
         if let (Some(files), Some(fingerprint)) = (&tls, server.tls_fingerprint()) {
             tracing::info!(cert = %files.cert.display(), %fingerprint, "serving TLS");
@@ -762,33 +765,42 @@ fn run(
             tracing::warn!("cannot write to stdout");
         }
         tracing::info!("listening on {}", server.ws_url());
-        server.run_until(shutdown_signal()).await?;
+        server.run_until(shutdown).await?;
         tracing::info!("stopped");
         Ok(())
     })
 }
 
-async fn shutdown_signal() {
+/// Installs the SIGINT and SIGTERM handlers now and returns a future that ends when either
+/// arrives. The handlers exist from this call, not from the future's first poll.
+fn shutdown_signal() -> impl std::future::Future<Output = ()> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        match signal(SignalKind::terminate()) {
-            Ok(mut term) => {
-                tokio::select! {
-                    _ = tokio::signal::ctrl_c() => {}
-                    _ = term.recv() => {}
+        let term = signal(SignalKind::terminate());
+        let int = signal(SignalKind::interrupt());
+        async move {
+            match (term, int) {
+                (Ok(mut term), Ok(mut int)) => {
+                    tokio::select! {
+                        _ = int.recv() => {}
+                        _ = term.recv() => {}
+                    }
+                }
+                _ => {
+                    let _ = tokio::signal::ctrl_c().await;
                 }
             }
-            Err(_) => {
-                let _ = tokio::signal::ctrl_c().await;
-            }
+            tracing::info!("shutting down");
         }
     }
     #[cfg(not(unix))]
     {
-        let _ = tokio::signal::ctrl_c().await;
+        async move {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("shutting down");
+        }
     }
-    tracing::info!("shutting down");
 }
 
 fn password(
