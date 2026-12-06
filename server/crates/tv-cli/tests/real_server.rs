@@ -37,12 +37,20 @@ fn server_binary() -> Option<PathBuf> {
     }
 }
 
+/// A fresh, exclusively created scratch directory (`mkdir` fails rather than
+/// reusing an existing one), removed when dropped.
+fn fixture_dir() -> tempfile::TempDir {
+    tempfile::Builder::new().prefix("tv-cli-real-").tempdir().expect("create the fixture dir")
+}
+
 /// A running server on a fresh world. Dropping it stops the server with
 /// SIGTERM (then SIGKILL as a fallback) and removes the world, even when the
 /// test panics.
 struct Server {
     child: Child,
-    dir: PathBuf,
+    /// Declared after `child` and dropped after `Drop::drop` has stopped the
+    /// server, so the directory outlives the process that uses it.
+    dir: tempfile::TempDir,
     world: PathBuf,
     url: String,
 }
@@ -56,14 +64,8 @@ impl Server {
 
     /// [`Server::start`] with extra arguments for `run`.
     fn start_with(bin: &Path, tls: bool, run_args: &[&str]) -> Server {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
-        let dir = std::env::temp_dir().join(format!(
-            "tv-cli-real-{}-{}",
-            std::process::id(),
-            nanos.as_nanos()
-        ));
-        let world = dir.join("world");
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = fixture_dir();
+        let world = dir.path().join("world");
         let ok = |args: &[&std::ffi::OsStr]| {
             let out = Command::new(bin).args(args).output().unwrap();
             assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
@@ -72,7 +74,7 @@ impl Server {
         if tls {
             ok(&["tls".as_ref(), "self-signed".as_ref(), world.as_os_str()]);
         }
-        let mut child = Command::new(bin)
+        let child = Command::new(bin)
             .arg("run")
             .arg(&world)
             .args(["--bind", "127.0.0.1", "--port", "0"])
@@ -81,9 +83,12 @@ impl Server {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
+        // From here a panic drops `server`, which stops the child and then
+        // removes the directory.
+        let mut server = Server { child, dir, world, url: String::new() };
         // stdout announces `listening on ws[s]://...`; keep draining it after
         // that so the server never writes into a closed pipe.
-        let stdout = child.stdout.take().unwrap();
+        let stdout = server.child.stdout.take().unwrap();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -92,7 +97,6 @@ impl Server {
                 }
             }
         });
-        let mut server = Server { child, dir, world, url: String::new() };
         server.url = rx
             .recv_timeout(Duration::from_secs(20))
             .expect("the server did not report its address");
@@ -142,7 +146,7 @@ impl Drop for Server {
                 }
             }
         }
-        let _ = std::fs::remove_dir_all(&self.dir);
+        // `self.dir` (a TempDir) removes the directory after this returns.
     }
 }
 
@@ -217,7 +221,7 @@ async fn the_script_commands_work_against_the_real_server() {
     let Some(bin) = server_binary() else { return };
     let server = Server::start(&bin, false);
     let url = server.url.as_str();
-    let dir = server.dir.clone();
+    let dir = server.dir.path().to_path_buf();
     let token = dir.join("owner.token");
     std::fs::write(&token, server.owner_token()).unwrap();
     let tok = token.to_str().unwrap();
@@ -431,4 +435,52 @@ async fn tls_mismatches_fail_readably_with_exit_2() {
     let other = Server::start(&bin, true);
     let why = connect_error(&tls.url, Some(&other.cert())).await;
     assert!(why.contains("signed neither by a certificate in --ca-file"), "{why}");
+}
+
+/// Distinct names under simultaneous setup, and removal on drop.
+#[test]
+fn fixture_dirs_are_distinct_under_parallel_setup_and_removed_on_drop() {
+    const THREADS: usize = 16;
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(THREADS));
+    let handles: Vec<_> = (0..THREADS)
+        .map(|_| {
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                (0..50).map(|_| fixture_dir()).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let dirs: Vec<_> = handles.into_iter().flat_map(|h| h.join().unwrap()).collect();
+    let paths: Vec<PathBuf> = dirs.iter().map(|d| d.path().to_path_buf()).collect();
+    let unique: std::collections::HashSet<_> = paths.iter().collect();
+    assert_eq!(unique.len(), THREADS * 50, "fixture directories collided");
+    assert!(paths.iter().all(|p| p.is_dir()));
+    drop(dirs);
+    assert!(paths.iter().all(|p| !p.exists()), "directories survived their owners");
+}
+
+/// The same with real servers: each keeps its own world, and the directory
+/// goes only after the server has exited.
+#[test]
+fn simultaneous_servers_use_distinct_worlds_and_clean_up() {
+    let Some(bin) = server_binary() else { return };
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let (bin, barrier) = (bin.clone(), barrier.clone());
+            std::thread::spawn(move || {
+                barrier.wait();
+                let server = Server::start(&bin, false);
+                assert!(server.world.join("owner.token").is_file());
+                let dir = server.dir.path().to_path_buf();
+                drop(server);
+                assert!(!dir.exists(), "{} survived its server", dir.display());
+                dir
+            })
+        })
+        .collect();
+    let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    let dirs: std::collections::HashSet<_> = results.iter().collect();
+    assert_eq!(dirs.len(), 4);
 }
