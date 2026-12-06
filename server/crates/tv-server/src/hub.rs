@@ -366,6 +366,23 @@ pub struct Hub {
     upload_busy: bool,
     stored_tx: mpsc::UnboundedSender<StoredUpload>,
     stored_rx: mpsc::UnboundedReceiver<StoredUpload>,
+    /// An inventory move of scripted things that waits for its transaction
+    /// (see [`Hub::transition`]). While it does, the world neither ticks nor
+    /// takes commands.
+    transition: Option<PendingTransition>,
+    transition_tx: mpsc::UnboundedSender<Result<(), String>>,
+    transition_rx: mpsc::UnboundedReceiver<Result<(), String>>,
+}
+
+/// A take, place or give that moves scripts, tried on a copy of the world
+/// and waiting for the store to commit its rows. The copy replaces the live
+/// world only after the commit; a failure just drops it.
+struct PendingTransition {
+    /// The world as it is once the command has been applied.
+    world: World,
+    events: Vec<Event>,
+    avatar: EntityId,
+    seq: u32,
 }
 
 /// An `AssetPut` waiting for the store.
@@ -421,6 +438,7 @@ impl Hub {
         let (failed_tx, failed_rx) = mpsc::unbounded_channel();
         let (checked_tx, checked_rx) = mpsc::unbounded_channel();
         let (stored_tx, stored_rx) = mpsc::unbounded_channel();
+        let (transition_tx, transition_rx) = mpsc::unbounded_channel();
         Hub {
             world,
             scripts,
@@ -437,6 +455,9 @@ impl Hub {
             upload_busy: false,
             stored_tx,
             stored_rx,
+            transition: None,
+            transition_tx,
+            transition_rx,
         }
     }
 
@@ -464,7 +485,7 @@ impl Hub {
                         break;
                     }
                 }
-                _ = tick.tick() => {
+                _ = tick.tick(), if self.transition.is_none() => {
                     let now = Instant::now();
                     let dt = now.duration_since(last_tick).as_secs_f32();
                     last_tick = now;
@@ -478,7 +499,8 @@ impl Hub {
                 Some(batch) = self.failed_rx.recv() => self.dirty.restore(&batch, 0),
                 Some(checked) = self.checked_rx.recv() => self.checked_admin(checked),
                 Some(stored) = self.stored_rx.recv() => self.upload_stored(stored),
-                msg = rx.recv() => match msg {
+                Some(result) = self.transition_rx.recv() => self.transition_stored(result),
+                msg = rx.recv(), if self.transition.is_none() => match msg {
                     Some(msg) => self.handle(msg),
                     None => break,
                 },
@@ -486,6 +508,13 @@ impl Hub {
         }
         self.fanout.close_all();
         self.users.store(0, Ordering::Relaxed);
+        if self.transition.is_some() {
+            // Its rows are queued on the store: take its outcome into the
+            // world first, or the last flush would bring the source back.
+            if let Some(result) = self.transition_rx.recv().await {
+                self.transition_stored(result);
+            }
+        }
         self.final_flush().await;
     }
 
@@ -508,9 +537,120 @@ impl Hub {
     }
 
     fn apply(&mut self, avatar: EntityId, seq: u32, command: Command) {
+        if self.moves_scripts(&command) {
+            self.transition(avatar, seq, command);
+            return;
+        }
         match self.world.apply(avatar, command, now_ms()) {
             Ok(events) => self.deliver(events, Some((avatar, seq))),
             Err(error) => self.refuse(avatar, seq, Refusal::from(&error)),
+        }
+    }
+
+    /// Whether `command` is a take, place or give of something with a script.
+    fn moves_scripts(&self, command: &Command) -> bool {
+        match command {
+            Command::InventoryTake { object_id } => {
+                let Some(object) = self.world.object(*object_id) else { return false };
+                let group = object.spec.link_group;
+                object.scripted
+                    || (group != 0
+                        && self
+                            .world
+                            .objects()
+                            .iter()
+                            .any(|o| o.spec.link_group == group && o.scripted))
+            }
+            Command::InventoryPlace { item_id, .. } | Command::InventoryGive { item_id, .. } => {
+                self.world.inventory_item(*item_id).is_some_and(|item| item.scripted)
+            }
+            _ => false,
+        }
+    }
+
+    /// A take, place or give that moves scripts (SPEC REVIEW FOLLOWUP 3).
+    /// The command is tried on a copy of the world. If it succeeds, the rows
+    /// it changes (objects, items, id counter) and every script and its
+    /// stored values that it creates, together with the removal of what it
+    /// takes away, are committed in one SQLite transaction on the store
+    /// thread; the hub task goes on meanwhile but takes no commands and runs
+    /// no tick, so nothing changes what was prepared. Only when the store
+    /// reports the commit does the copy become the world, the events go out
+    /// and the scripts change ([`Hub::transition_stored`]). On an error the
+    /// copy is dropped: the world, its scripts and the saved state stay as
+    /// they were, and the sender gets an error. The transaction queues behind
+    /// the flushes and script writes submitted before it, and the world is
+    /// flushed from its live state afterwards, so no older write can undo it.
+    fn transition(&mut self, avatar: EntityId, seq: u32, command: Command) {
+        let mut trial = self.world.clone();
+        let events = match trial.apply(avatar, command, now_ms()) {
+            Ok(events) => events,
+            Err(error) => return self.refuse(avatar, seq, Refusal::from(&error)),
+        };
+        // What the events touched, as the copy now has it.
+        let mut touched = Dirty::new(self.world.next_entity_id());
+        touched.note_all(&events);
+        let batch = touched
+            .take(
+                trial.next_entity_id(),
+                |id| trial.object(id).cloned(),
+                |id| trial.inventory_item(id).cloned(),
+            )
+            .unwrap_or(SaveBatch {
+                upserts: Vec::new(),
+                deletes: Vec::new(),
+                item_upserts: Vec::new(),
+                item_deletes: Vec::new(),
+                next_entity_id: trial.next_entity_id(),
+            });
+        let scripts = self.scripts.copy_records(&events);
+        let done = self.transition_tx.clone();
+        let store = self.store.clone();
+        tokio::spawn(async move {
+            let result = store
+                .call(move |s| {
+                    s.save_transition(
+                        &batch.upserts,
+                        &batch.deletes,
+                        &batch.item_upserts,
+                        &batch.item_deletes,
+                        batch.next_entity_id,
+                        &scripts,
+                    )
+                })
+                .await;
+            let result = match result {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(e)) => Err(e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = done.send(result);
+        });
+        self.transition = Some(PendingTransition { world: trial, events, avatar, seq });
+    }
+
+    /// The store's answer to [`Hub::transition`].
+    fn transition_stored(&mut self, result: Result<(), String>) {
+        let Some(PendingTransition { world, events, avatar, seq }) = self.transition.take() else {
+            return;
+        };
+        match result {
+            Ok(()) => {
+                self.world = world;
+                self.scripts.set_copies_committed(true);
+                self.deliver(events, Some((avatar, seq)));
+                self.scripts.set_copies_committed(false);
+            }
+            Err(e) => {
+                tracing::error!("cannot store an inventory move, nothing was changed: {e}");
+                self.refuse(
+                    avatar,
+                    seq,
+                    Refusal::internal(
+                        "the server could not store the change; nothing was changed, try again",
+                    ),
+                );
+            }
         }
     }
 
