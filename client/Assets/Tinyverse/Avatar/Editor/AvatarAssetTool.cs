@@ -161,7 +161,7 @@ namespace Tinyverse.Avatars.Editor
                 Debug.Log($"[AvatarAssetTool] saved {target} ({clip.length:0.00} s, human {clip.humanMotion})");
             }
             AssetDatabase.SaveAssets();
-            // The swimming clips are authored low in the water; lift them clear of the avatar's position.
+            // Lift the flying copies (Hover, FlyForward) clear of the avatar's position; the swimming copies stay at their authored depth.
             FlightClipLevels.Apply();
             MeasureRootMotion();
         }
