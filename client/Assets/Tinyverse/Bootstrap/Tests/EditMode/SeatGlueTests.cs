@@ -41,6 +41,19 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void TakeRefusal_ShowsTheServersExplanationForAMixedGroup()
+        {
+            const string mixed = "the group has different creators or permissions; unlink it and take each item separately";
+            Assert.AreEqual("The group has different creators or permissions; unlink it and take each item separately.",
+                WorldSession.TakeRefusal(P.ErrorCode.InvalidArgument, mixed));
+            // Other refusals keep the usual text for their code.
+            Assert.AreEqual(ErrorText.Describe(P.ErrorCode.PermissionDenied, "nope"),
+                WorldSession.TakeRefusal(P.ErrorCode.PermissionDenied, "nope"));
+            Assert.AreEqual(ErrorText.Describe(P.ErrorCode.InvalidArgument, ""),
+                WorldSession.TakeRefusal(P.ErrorCode.InvalidArgument, ""));
+        }
+
+        [Test]
         public void StatusBar_SaysSwimInOpenWater()
         {
             // The body is walking in the water and the swim state comes from the water, not the move mode.
