@@ -191,7 +191,13 @@ namespace Tinyverse.Building
             var offset = Vector3.right * (step * sign);
             int batch = history.NextBatch();
             foreach (var id in members)
-                if (registry.TryGet(id, out var data) && !history.CanRecreate(data)) nonRestorableDuplicateBatches.Add(batch);
+                if (registry.TryGet(id, out var data) && !history.CanRecreate(data))
+                {
+                    // One copy of every member is expected back; the batch is forgotten when all have been seen.
+                    EnsureEditHooks();
+                    nonRestorableDuplicateBatches[batch] = members.Count;
+                    break;
+                }
             foreach (var unit in BuildGroups.Units(members, GroupOfId))
                 DuplicateRequested?.Invoke(unit, offset, batch);
         }
@@ -201,7 +207,57 @@ namespace Tinyverse.Building
         /// undo removes it with the rest of that action's copies.
         /// </summary>
         int lastSelectedDuplicateBatch, lastUnrecordedDuplicateBatch;
-        readonly HashSet<int> nonRestorableDuplicateBatches = new HashSet<int>();
+        /// <summary>Duplicate batches that cannot be undone, with the copies still to arrive; emptied with the history.</summary>
+        readonly Dictionary<int, int> nonRestorableDuplicateBatches = new Dictionary<int, int>();
+        /// <summary>Creates the server has answered before the registry has the object: id to the request's data.</summary>
+        readonly Dictionary<ulong, PrimData> createsAwaitingObject = new Dictionary<ulong, PrimData>();
+        bool editHooked, addedHooked;
+
+        void EnsureEditHooks()
+        {
+            if (editHooked) return;
+            editHooked = true;
+            history.Cleared += () =>
+            {
+                nonRestorableDuplicateBatches.Clear();
+                createsAwaitingObject.Clear();
+                UnhookAdded();
+            };
+        }
+
+        void HookAdded()
+        {
+            if (addedHooked) return;
+            addedHooked = true;
+            registry.Added += OnAddedForCreate;
+        }
+
+        void UnhookAdded()
+        {
+            if (!addedHooked) return;
+            addedHooked = false;
+            registry.Added -= OnAddedForCreate;
+        }
+
+        void OnAddedForCreate(PrimData d)
+        {
+            if (this == null) { UnhookAdded(); return; }
+            if (!createsAwaitingObject.TryGetValue(d.Id, out var requested)) return;
+            createsAwaitingObject.Remove(d.Id);
+            if (createsAwaitingObject.Count == 0) UnhookAdded();
+            RecordCreated(requested, d);
+        }
+
+        /// <summary>
+        /// Without a <see cref="CanDuplicate"/> rule: the prim's copy permission, or being its creator, as
+        /// <c>Rules.CanDuplicate</c> says.
+        /// </summary>
+        bool CanDuplicateData(PrimData data)
+        {
+            if (CanDuplicate != null) return CanDuplicate(data);
+            var origin = data.EffectiveOrigin;
+            return origin.Copy || (!string.IsNullOrEmpty(origin.CreatorId) && origin.CreatorId == data.OwnerId);
+        }
 
         public bool SelectionDuplicable
         {
@@ -209,14 +265,20 @@ namespace Tinyverse.Building
             {
                 if (!CanBuild || !selected.HasValue) return false;
                 foreach (var id in members)
-                    if (registry.TryGet(id, out var data) && !(CanDuplicate?.Invoke(data) ?? data.EffectiveOrigin.Copy)) return false;
+                    if (registry.TryGet(id, out var data) && !CanDuplicateData(data)) return false;
                 return true;
             }
         }
 
         public void NotifyDuplicated(int batch, PrimData copy)
         {
-            bool recorded = !nonRestorableDuplicateBatches.Contains(batch) && history.RecordCreate(copy, batch);
+            bool nonRestorable = nonRestorableDuplicateBatches.TryGetValue(batch, out int left);
+            if (nonRestorable)
+            {
+                if (left <= 1) nonRestorableDuplicateBatches.Remove(batch);
+                else nonRestorableDuplicateBatches[batch] = left - 1;
+            }
+            bool recorded = !nonRestorable && history.RecordCreate(copy, batch);
             if (!recorded && lastUnrecordedDuplicateBatch != batch)
             {
                 history.InvalidateRedo();
@@ -372,13 +434,28 @@ namespace Tinyverse.Building
             {
                 createTokens.Remove(requestToken);
                 d.Id = id;
-                if (registry.TryGet(id, out var stored)) d.OwnerId = stored.OwnerId;
-                history.RecordCreate(d);
+                // The origin is the server's: recorded once the registry has the object, whichever of the reply
+                // and the object event came first.
+                if (registry.TryGet(id, out var stored)) RecordCreated(d, stored);
+                else
+                {
+                    EnsureEditHooks();
+                    createsAwaitingObject[id] = d;
+                    HookAdded();
+                }
                 if (registry.Contains(id)) Select(id);
                 else pendingSelect = id;
                 return;
             }
             history.NotifyCreated(requestToken, id);
+        }
+
+        void RecordCreated(PrimData requested, PrimData stored)
+        {
+            requested.OwnerId = stored.OwnerId;
+            requested.Origin = stored.Origin;
+            if (!history.RecordCreate(requested))
+                Refuse("This object keeps its creator and permissions and is not added to undo history.");
         }
 
         public void NotifyCreateFailed(int requestToken, string reason)
