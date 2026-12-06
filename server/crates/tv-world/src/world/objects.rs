@@ -304,7 +304,16 @@ impl World {
                         ..source
                     },
                 )?;
-                let copy_owner = if unmodifiable { origin.creator.clone() } else { owner.clone() };
+                // Who owns the copy decides who may take it (`may_take`). Without modify it goes to the
+                // creator, as placing does. Without transfer it stays with the object's owner: otherwise
+                // a third builder could copy someone's no-transfer object and take the copy (SPEC 19.4).
+                let copy_owner = if unmodifiable {
+                    origin.creator.clone()
+                } else if bound && !origin.transfer {
+                    object.owner.clone()
+                } else {
+                    owner.clone()
+                };
                 Ok((spec, origin, copy_owner))
             })
             .collect::<Result<_, _>>()?;

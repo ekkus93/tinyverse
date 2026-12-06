@@ -1034,7 +1034,11 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
 - **Flags.** The creator is never bound by the flags. Placing or giving an
   item without the copy flag moves it. The objects placed from an item
   without the modify flag are owned by the item's creator and locked, so only
-  the creator can edit them.
+  the creator can edit them. Duplicating an object follows the same rules for
+  everyone but its creator: without copy it is refused, without modify the
+  copy belongs to the creator, and without transfer the copy belongs to the
+  object's owner, not to the builder who duplicated it, so it cannot be taken
+  into someone else's inventory (repairs R3.2, 2026-12-06).
 - **Worn state** exists only while the avatar is in the world. Leaving,
   being kicked or banned takes everything off; the items stay in the
   inventory. Deleting a worn item takes it off. Giving a worn item, or placing

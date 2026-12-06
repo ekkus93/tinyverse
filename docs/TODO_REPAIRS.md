@@ -165,6 +165,12 @@ owning test suites. No task here authorises changing a user's existing world.
     lifecycles; the real-session regression restarts after give, place and take/give,
     preserving scripts, stored values and asset references. Mixed takes and forbidden
     copies are atomic; unlocking does not bypass modify; administrative edits remain.
+  - Correction (2026-12-06, from the review of this file): a third builder could duplicate
+    a placed no-transfer object (copy and modify on), own the copy and take it, so the item
+    reached someone it was never given to. Fixed in `tv-world` `object_duplicate`: without
+    transfer, a copy made by anyone but the creator belongs to the source object's owner.
+    Regression `a_third_builder_cannot_take_a_copy_of_a_no_transfer_object` (fails on the
+    old code at the ownership check, passes now); SPEC 19.4 "Flags" states the rule.
 
 - [x] **R3.3 Show restrictions consistently**
   - Depends on: R3.0 and R3.2.

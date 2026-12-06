@@ -787,6 +787,48 @@ fn a_forbidden_group_member_refuses_duplicate_without_ids_or_events() {
 }
 
 #[test]
+fn a_third_builder_cannot_take_a_copy_of_a_no_transfer_object() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let c = join(&mut w, "c", Role::Builder);
+    // A gives B an item that may be copied and changed but not passed on; B places it.
+    let held = gifted(&mut w, a, b, (true, false, true));
+    let placed = created_objects(&place_item(&mut w, b, held, Vec3::new(1.0, 0.0, 1.0)).unwrap());
+    assert_eq!(placed[0].owner, "b".into());
+
+    // C may copy it (copy is on), but the copy stays B's, so C cannot take it into C's inventory.
+    let copies = created_objects(
+        &w.apply(c, Command::ObjectDuplicate { id: placed[0].id, offset: Vec3::X }, T0).unwrap(),
+    );
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].owner, "b".into(), "a no-transfer copy stays with the object's owner");
+    assert_eq!(copies[0].origin.as_ref().unwrap().creator, "a".into());
+    assert!(matches!(take(&mut w, c, copies[0].id), Err(WorldError::PermissionDenied(_))));
+    assert!(w.inventory(&"c".into()).is_empty(), "C holds nothing of A's");
+    // B, who holds it, may take the copy back as before.
+    assert!(take(&mut w, b, copies[0].id).is_ok());
+
+    // The same when the creator placed it: C's copy is A's.
+    let own = made_item(&mut w, a, (true, false, true));
+    let placed = created_objects(&place_item(&mut w, a, own, Vec3::new(5.0, 0.0, 5.0)).unwrap());
+    let copies = created_objects(
+        &w.apply(c, Command::ObjectDuplicate { id: placed[0].id, offset: Vec3::X }, T0).unwrap(),
+    );
+    assert_eq!(copies[0].owner, "a".into());
+    assert!(matches!(take(&mut w, c, copies[0].id), Err(WorldError::PermissionDenied(_))));
+
+    // With transfer on, a copy still belongs to whoever made it, as before.
+    let free = gifted(&mut w, a, b, (true, true, true));
+    let placed = created_objects(&place_item(&mut w, b, free, Vec3::new(9.0, 0.0, 9.0)).unwrap());
+    let copies = created_objects(
+        &w.apply(c, Command::ObjectDuplicate { id: placed[0].id, offset: Vec3::X }, T0).unwrap(),
+    );
+    assert_eq!(copies[0].owner, "c".into());
+    assert!(take(&mut w, c, copies[0].id).is_ok());
+}
+
+#[test]
 fn flag_changes_apply_to_future_placements_and_linking_never_rewrites_origin() {
     let mut w = world();
     let a = join(&mut w, "a", Role::Builder);
