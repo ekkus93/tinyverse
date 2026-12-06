@@ -970,6 +970,43 @@ fn object_deletion_and_script_cleanup_are_one_transaction() {
 }
 
 #[test]
+fn a_transition_stores_removals_items_and_scripts_whole_or_not_at_all() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_objects(&[object(1)], &[], 5).unwrap();
+    store.save_script(1, "old").unwrap();
+    store.save_script_data(1, &data(&[("k", StoredValue::Bool(true))])).unwrap();
+    let mut moved = item(4, "u", 1);
+    moved.script_keys = vec![];
+    let scripts = [
+        script(4, "old", data(&[("k", StoredValue::Bool(true))])),
+        script(5, "second", data(&[("j", StoredValue::Number(2.0))])),
+    ];
+    // The second script is refused: the object, its script and data stay, and nothing else appears.
+    store
+        .conn
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse BEFORE INSERT ON scripts WHEN NEW.source = 'second' \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    store.save_transition(&[], &[1], &[moved.clone()], &[], 6, &scripts).unwrap_err();
+    assert_eq!(store.load_world().unwrap().objects, vec![object(1)]);
+    assert!(store.load_world().unwrap().inventories.is_empty());
+    assert_eq!(
+        store.load_scripts().unwrap(),
+        vec![script(1, "old", data(&[("k", StoredValue::Bool(true))]))]
+    );
+    assert_eq!(store.load_world().unwrap().next_entity_id, 5);
+    store.conn.execute_batch("DROP TRIGGER refuse").unwrap();
+    store.save_transition(&[], &[1], &[moved], &[], 6, &scripts).unwrap();
+    let loaded = store.load_world().unwrap();
+    assert!(loaded.objects.is_empty());
+    assert_eq!(loaded.inventories.len(), 1);
+    assert_eq!(loaded.next_entity_id, 6);
+    assert!(store.load_scripts().unwrap().is_empty());
+}
+
+#[test]
 fn script_saved_before_its_object() {
     let mut store = Store::open_in_memory().unwrap();
     store.save_script(4, "early").unwrap();
