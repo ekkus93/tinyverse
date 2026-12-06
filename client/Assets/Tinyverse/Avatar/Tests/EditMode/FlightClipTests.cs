@@ -35,10 +35,13 @@ namespace Tinyverse.Avatars.Tests
         }
 
         [Test]
-        public void SwimmingClipsShareTheFlyingAssets()
+        public void SwimmingClipsHaveTheirOwnAssetsAtAuthoredDepth()
         {
-            Assert.That(HumanAnimationPlayer.AssetName(HumanClip.SwimIdle), Is.EqualTo("Hover"));
-            Assert.That(HumanAnimationPlayer.AssetName(HumanClip.SwimForward), Is.EqualTo("FlyForward"));
+            // Swimming plays the library's swimming clips as they were authored (level zero), not the flying clips.
+            Assert.That(HumanAnimationPlayer.AssetName(HumanClip.SwimIdle), Is.EqualTo("SwimIdle"));
+            Assert.That(HumanAnimationPlayer.AssetName(HumanClip.SwimForward), Is.EqualTo("SwimForward"));
+            Assert.That(Settings(HumanClip.SwimIdle).level, Is.EqualTo(0f).Within(1e-5f));
+            Assert.That(Settings(HumanClip.SwimForward).level, Is.EqualTo(0f).Within(1e-5f));
         }
 
         [Test]

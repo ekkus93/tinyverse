@@ -282,8 +282,7 @@ namespace Tinyverse.Avatars
 
         /// <summary>
         /// Poses the figure for <paramref name="pose"/>: in open water (see <see cref="AvatarWater"/>) and not flying
-        /// it swims, and the figure is lowered so the swimming clips sit at the depth they were authored at (the
-        /// flying clips share their assets, lifted clear of the position).
+        /// it swims with the swimming clips, which are drawn at the depth they were authored at.
         /// </summary>
         public void Animate(in AvatarPose pose, float dt)
         {
@@ -291,7 +290,7 @@ namespace Tinyverse.Avatars
             bool seated = pose.IsSeated;
             bool water = !seated && pose.Animation != AvatarAnimations.Fly && AvatarWater.IsOpenWater(pose.Position);
             player.Update(HumanAnimationLogic.Choose(pose.Animation, pose.Velocity, water, seated, animator.humanScale), dt);
-            var offset = new Vector3(0f, player.SwimDrop * animator.humanScale, 0f);
+            var offset = Vector3.zero;
             // Seated, the hips go onto the seat point whatever the body's proportions: the pose is measured as
             // drawn (in the figure's own space, so its offset does not count) and moved to put the hip joints
             // SeatClearance above the seat and SeatBack behind its middle. Blending in or out, by the clip's share.

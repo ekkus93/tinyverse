@@ -29,10 +29,11 @@ unzipped packs (`-executeMethod Tinyverse.Avatars.Editor.AvatarAssetTool.Prepare
   `Base Characters/Unity/`. Unchanged files; at runtime only the head and neck, eyes and eyebrows are used.
 - `Models/Hair_SimpleParted.fbx`, `Hair_Buzzed.fbx`, `Hair_BuzzedFemale.fbx`, `Hair_Long.fbx`, `Hair_Buns.fbx`,
   `Hair_Beard.fbx` — Base Characters pack, `Hairstyles/Rigged to Head Bone/FBX (Unity)/`. Unchanged files.
-- `Animations/Walk.anim`, `Jog.anim`, `Sprint.anim`, `Hover.anim`, `FlyForward.anim`, `Fall.anim` —
-  the clips `Walk_Loop`, `Jog_Fwd_Loop`, `Sprint_Loop`, `Swim_Idle_Loop`, `Swim_Fwd_Loop` and
-  `Jump_Loop` from the Animation Library's `Unity/UAL1_Standard.fbx`, imported as humanoid clips with the root
-  baked into the pose and saved on their own. The 23 MB library file itself is not in the repository.
+- `Animations/Walk.anim`, `Jog.anim`, `Sprint.anim`, `Hover.anim`, `FlyForward.anim`, `SwimIdle.anim`,
+  `SwimForward.anim`, `Fall.anim` — the clips `Walk_Loop`, `Jog_Fwd_Loop`, `Sprint_Loop`, `Swim_Idle_Loop`,
+  `Swim_Fwd_Loop` and `Jump_Loop` from the Animation Library's `Unity/UAL1_Standard.fbx`, imported as humanoid
+  clips with the root baked into the pose and saved on their own. `Hover` and `FlyForward` are the two swimming
+  clips lifted for flying; `SwimIdle` and `SwimForward` are the same two clips as swimming, at their authored depth. The 23 MB library file itself is not in the repository.
 - `Textures/Skin_Masculine.png`, `Skin_Feminine.png` — `T_Superhero_Male_Ligh.png` and
   `T_Superhero_Female_Light_BaseColor.png` from the Base Characters pack, reduced to 1024 px, turned to greyscale
   and brightened so that the material colour sets the skin tone.
