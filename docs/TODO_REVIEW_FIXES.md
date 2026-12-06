@@ -1,8 +1,9 @@
 # Tinyverse — Review Fixes TODO
 
-Status: in progress, 2026-12-06. Wave 1 (V, P, A, E) merged on branch
-`review-fixes-wave1`; checks there: Rust 890 passed, 0 failed, 2 ignored; EditMode 854
-passed; PlayMode 407 passed, 0 failed, 11 skipped (picture tests). Requirements are in
+Status: in progress, 2026-12-06. V, P, A, E, B, T, R and D merged on branch
+`review-fixes-wave1`; checks there: Rust 891 passed, 0 failed, 2 ignored; EditMode 854
+passed; PlayMode 412 passed, 0 failed, 11 skipped (picture tests). Open: E1 (one case to
+decide), T1 (Python), D1 (package run) and Z1. Requirements are in
 [SPEC_REVIEW_FIXES.md](SPEC_REVIEW_FIXES.md). This follows the review of
 [TODO_REPAIRS.md](TODO_REPAIRS.md) at revision `7f9367c`; its permission bypass
 was fixed in `487fced` (R3.2) and is not repeated here.
@@ -155,19 +156,29 @@ commands and results beside it.
 
 ## B — Build mode
 
-- [ ] **B1 Build mode**
+- [x] **B1 Build mode**
   - Owns: `Build/BuildController.Edits.cs`, `Build/UndoHistory.cs`,
     `Bootstrap/WorldSession.Build.cs` (the `GatedBuildInput` comment only),
     `Build/Tests/`.
-  - [ ] Record a create's undo when its origin is known; never clear redo
+  - [x] Record a create's undo when its origin is known; never clear redo
     silently (SPEC §5).
-  - [ ] Drop finished batches from `nonRestorableDuplicateBatches`; clear it
+  - [x] Drop finished batches from `nonRestorableDuplicateBatches`; clear it
     with the history.
-  - [ ] `SelectionDuplicable` applies the creator exemption when
+  - [x] `SelectionDuplicable` applies the creator exemption when
     `CanDuplicate` is not set.
-  - [ ] Correct the `GatedBuildInput` summary for R7.6.
+  - [x] Correct the `GatedBuildInput` summary for R7.6.
   - Done when: tests cover the reply-before-event order and the gating
     fallback; EditMode and PlayMode pass.
+  - Evidence (2026-12-06, commit `0ac811d`): `NotifyCreated` takes owner and origin from the
+    server's object, waiting for the registry's `Added` event when the reply comes first; a
+    refused record tells the user instead of clearing redo silently. Duplicate batches count
+    down and are dropped when their copies arrive, and `UndoHistory.Cleared` clears them.
+    `SelectionDuplicable` goes through `CanDuplicateData`. Five PlayMode tests in
+    `BuildControllerPlayModeTests` (`ACreateRepliedToBeforeItsObjectArrives...`,
+    `ACreateWhoseOriginCannotBeRestored...`, `DuplicateGatingWithoutARule...`,
+    `ANonRestorableDuplicateBatchIsForgotten...`, `ClearingTheHistoryForgets...`); exactly
+    these five failed with the fix reverted. Known: a batch whose copies never arrive stays
+    until the history is cleared, which the session never does.
 
 ## E — Evidence for ticked repair tasks
 
@@ -205,46 +216,64 @@ commands and results beside it.
   - Owns: `tv-server/tests/terrain_consumers.rs`, `tv-server/src/terrain.rs`
     (tests), `tv-server/tests/fixtures/repairs/terrain-consumers.json`,
     `agents/greeter/tests/test_pure.py`, Unity `TerrainConsumerTests`.
-  - [ ] Probes at every cell-edge middle and in both triangles of every cell.
-  - [ ] Unit test: a sample below the lower bound reads the lower bound.
-  - [ ] Each tolerance stated with its reason; Unity's below half the
+  - [x] Probes at every cell-edge middle and in both triangles of every cell.
+  - [x] Unit test: a sample below the lower bound reads the lower bound.
+  - [x] Each tolerance stated with its reason; Unity's below half the
     quantisation step, or the reason written down.
   - [ ] Regenerate the fixture; Rust, Python and Unity consumers pass.
-  - [ ] Correct the sea-bed depth in R5.2's evidence.
+  - [x] Correct the sea-bed depth in R5.2's evidence.
   - Done when: all three consumers pass on the new fixture; add a dated note to
     R5.2 in TODO_REPAIRS.
+  - Evidence (2026-12-06, commit `64d99af`; not ticked): probes 2365, 261 and 2365 per map;
+    breaking the triangle choice failed the Rust test and two Unity tests. The lower-clamp
+    test failed without the clamp. Tolerances Rust 1e-5, Python 1e-5, Unity 5e-5, each with
+    its reason. Rust and Unity pass on the new fixture. Open: the greeter's pytest was not
+    run (pytest and `websockets` not installed); a hand check with `tvagent.terrain.decode`
+    gave a largest difference of 1.47e-6. Runs in Z1. R5.2 note added.
 
 ## R — Avatar review evidence
 
-- [ ] **R1 Avatar review evidence**
+- [x] **R1 Avatar review evidence**
   - Owns: `Bootstrap/Tests/PlayMode/ReviewPictureTests.cs`,
     `Avatar/Editor/FlightClipLevels.cs`, `Avatar/Editor/AvatarAssetTool.cs`,
     `Avatar/HumanAnimation.cs` (comments only).
-  - [ ] Seated pictures of all 12 outfit bodies; inspect each; open a task for
+  - [x] Seated pictures of all 12 outfit bodies; inspect each; open a task for
     any defect.
-  - [ ] Rename the outfit test; correct the class summary.
-  - [ ] The outfit test asserts each figure's preset and outfit; the pond test
+  - [x] Rename the outfit test; correct the class summary.
+  - [x] The outfit test asserts each figure's preset and outfit; the pond test
     waits for and asserts swimming before each picture.
-  - [ ] A before/after picture pair for R7.5 (`84da896^` and now, same scene and
+  - [x] A before/after picture pair for R7.5 (`84da896^` and now, same scene and
     time), or reword R7.5 to what the pictures show.
-  - [ ] Correct the stale avatar comments (SPEC §8).
+  - [x] Correct the stale avatar comments (SPEC §8).
   - Done when: pictures recorded in `tmp/` and inspected; PlayMode passes with
     `TINYVERSE_REVIEW_DIR` set; dated notes on R7.4 and R7.5.
+  - Evidence (2026-12-06, commit `d12d676`): the outfit test (already named
+    `SeatedAvatarInEachFeminineOutfitFromClose`) covers all 12 bodies front and side and
+    asserts preset, outfit and seated; the wrong outfit made it fail. The pond test waits for
+    and asserts the swim clips; forcing `water = false` made it fail. All pictures inspected,
+    no defect (pictures in `tmp/r1/`). PlayMode with `TINYVERSE_REVIEW_DIR` on display :10:
+    412 passed, 0 failed, 6 skipped. R7.5 is reworded to the pose change the before/after
+    pair shows. Notes on R7.4 and R7.5 added.
 
 ## D — Documentation
 
 - [ ] **D1 Documentation**
   - Owns: `docs/TODO_REPAIRS.md`, `docs/TODO.md` (M11.D note only),
     `scripts/package-linux.sh`.
-  - [ ] Dated correction to R6 for the M16 build-panel upload.
-  - [ ] Reconcile R7.4's fourth child with its second; drop the stale
+  - [x] Dated correction to R6 for the M16 build-panel upload.
+  - [x] Reconcile R7.4's fourth child with its second; drop the stale
     "uncommitted" note and the "once the test is fixed" follow-up.
-  - [ ] Optionally cite the feminine formal seated picture in M11.D, dated.
+  - [x] Optionally cite the feminine formal seated picture in M11.D, dated.
   - [ ] The package records the git revision and whether the tree was clean.
-  - [ ] A dated note in TODO_REPAIRS that the review's findings are tracked
+  - [x] A dated note in TODO_REPAIRS that the review's findings are tracked
     here.
   - Done when: the docs match the code; the package script's output names its
     revision.
+  - Evidence (2026-12-06; not ticked): TODO_REPAIRS has the review note at its head, the
+    R6 correction (`6c9135f`, SPEC 21.3), R7.4 reconciled with `37becda` and the skirt fix
+    named as `21ba4c2`, and notes on R4.2, R5.2 and R7.5. M11.D cites the seated feminine
+    formal picture. `scripts/package-linux.sh` prints the revision and writes it to
+    `REVISION` and the README; not yet run (Z1).
 
 ## Z — Integration
 
