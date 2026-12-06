@@ -1089,18 +1089,28 @@ mod tests {
     fn every_server_message_carrying_object_info_is_in_the_stripping_list() {
         const STRIPPED: [&str; 4] = ["Snapshot", "ObjectCreated", "ObjectUpdated", "Observation"];
         let proto = include_str!("../../../../proto/tinyverse/v1/server.proto");
+        // Every block (message, oneof, enum) is pushed when it opens and popped when it closes;
+        // a block that opens and closes on one line (`message Ack {}`) is neither. Only message
+        // blocks carry a name. A field is credited to the outermost message around it.
         let mut stack: Vec<String> = Vec::new();
         let mut found = std::collections::BTreeSet::new();
         for line in proto.lines().map(str::trim) {
-            if let Some(rest) = line.strip_prefix("message ") {
-                stack.push(rest.trim_end_matches('{').trim().to_owned());
-            } else if line == "}" {
+            if line.starts_with("//") {
+                continue;
+            }
+            let name = line.strip_prefix("message ").and_then(|rest| {
+                rest.split(|c: char| c.is_whitespace() || c == '{').next().map(str::to_owned)
+            });
+            let carries = line
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .any(|word| word == "ObjectInfo");
+            if carries && let Some(top) = stack.first().cloned().or_else(|| name.clone()) {
+                found.insert(top);
+            }
+            if line.ends_with('{') {
+                stack.push(name.unwrap_or_default());
+            } else if line.starts_with('}') {
                 stack.pop();
-            } else if !line.starts_with("//")
-                && line.split_whitespace().any(|word| word == "ObjectInfo")
-                && let Some(top) = stack.first()
-            {
-                found.insert(top.clone());
             }
         }
         let expected: std::collections::BTreeSet<String> =

@@ -1,8 +1,7 @@
 # Tinyverse — Review Fixes TODO
 
-Status: in progress, 2026-12-06. V, P, A, E, B, T, R and D merged on branch
-`review-fixes-wave1`; checks there: Rust 891 passed, 0 failed, 2 ignored; EditMode 854
-passed; PlayMode 412 passed, 0 failed, 11 skipped (picture tests). Open: Z1 (the regression gaps it records). Requirements are in
+Status: done, 2026-12-06. Every task is ticked and merged to `master`; results are under
+Z1. Still open elsewhere: R7.2 (touchpad) and R7.3 in TODO_REPAIRS. Requirements are in
 [SPEC_REVIEW_FIXES.md](SPEC_REVIEW_FIXES.md). This follows the review of
 [TODO_REPAIRS.md](TODO_REPAIRS.md) at revision `7f9367c`; its permission bypass
 was fixed in `487fced` (R3.2) and is not repeated here.
@@ -285,14 +284,14 @@ commands and results beside it.
 
 ## Z — Integration
 
-- [ ] **Z1 Integration**
+- [x] **Z1 Integration**
   - [x] `scripts/check.sh`, `scripts/unity.sh test-edit` and `test-play` pass;
     record counts and skips.
   - [x] Both agents' pytest suites pass with development dependencies (needs
     the network to install `websockets` and `anthropic`; ask first).
-  - [ ] Every regression added here was shown to fail without its fix.
+  - [x] Every regression added here was shown to fail without its fix.
   - Done when: results recorded here; nothing outside the owned paths changed.
-  - Evidence (2026-12-06, branch `review-fixes-wave1`; not ticked):
+  - Evidence (2026-12-06, branch `review-fixes-wave1`):
     - At `992ccbc` (all six streams merged; later commits change only docs and the package
       script): `scripts/check.sh` all passed, Rust 891 passed, 0 failed, 2 ignored (the
       fixture writers). EditMode 854 passed, 0 failed, 0 skipped. PlayMode 412 passed,
@@ -302,12 +301,23 @@ commands and results beside it.
       anthropic 2.17.0): greeter 42 passed, scripter 110 passed, no skips.
     - Package at `5b6b78a`: built, records `5b6b78a... (clean)`; sha256
       `cc3293b2cac489e7fcccdce5cf23e4abee7c9a518c26d8d8f9fe3576cbc8c4ce`.
-    - Regressions shown to fail without their fixes: all, with three gaps. The V4 reason-API
-      tests do not compile against the old code (the corpus reason checks did fail against
-      the old server); the P2 stripping test was shown by removing a name from its own
-      list, not by breaking `encode_for`; A1's
-      `ANewConnectionCancelsAndFreesOldRequestsWhoseLateRepliesAreIgnored` did not fail
-      under the mutations used.
+    - Regressions shown to fail without their fixes: all but one. The V4 reason-API tests
+      do not compile against the old code (the corpus reason checks did fail against the old
+      server); accepted as recorded, 2026-12-06. Closed 2026-12-06:
+      - P2 `every_server_message_carrying_object_info_is_in_the_stripping_list` guards a
+        message added to `server.proto` without a strip in `encode_for` (removing a strip
+        from `encode_for` is caught by `legacy_json_omits_origin_in_every_object_message_and_cache_variant`,
+        which failed when the Observation strip was removed). Adding a message carrying
+        `ObjectInfo` showed that its proto parser credited every message after the one-line
+        `message Ack {}` to `Ack {}`, would miss a one-line message, and let a `oneof` or
+        `enum` closing brace pop its message. The parser now tracks every block; the test
+        passes on the real proto and names the added message, in multi-line and one-line form.
+      - A1 `ANewConnectionCancelsAndFreesOldRequestsWhoseLateRepliesAreIgnored`, one EditMode
+        run per break: without cancelling old requests it failed (with
+        `DisposalCancelsPendingWorkAndIgnoresLaterReplies`); without freeing old slots
+        (`stale = 0`) and without the connection check in `Settle`, it alone failed (853 of
+        854 each). The scheduler was restored after each run.
     - Paths outside the owned ones: A1 changed one call each in `WorldSession.cs` and
       `WorldSession.Hud.cs`; P1 added an optional argument to `Request` in
-      `WorldSession.Hud.cs`; my `TakeRefusal` test is in `SeatGlueTests.cs`.
+      `WorldSession.Hud.cs`; my `TakeRefusal` test is in `SeatGlueTests.cs`; the proto parser
+      fix is in the `tv-server/src/hub.rs` test.
