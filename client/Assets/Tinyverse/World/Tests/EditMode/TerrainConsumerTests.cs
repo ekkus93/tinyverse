@@ -12,7 +12,12 @@ namespace Tinyverse.World.Tests
     /// </summary>
     public class TerrainConsumerTests
     {
-        const float Tolerance = 1e-3f;
+        // 5e-5 m, below half the 16-bit quantisation step of the fixture's largest height range (the hills map,
+        // about 8.94 m over 65535 steps: half a step is 6.8e-5 m), so a decoder that rounded a sample to the wrong
+        // step could not pass. Quantisation is not itself an error here: Unity decodes the same served bytes the
+        // fixture's heights were computed from. What remains is 32-bit float arithmetic (an ulp near 8 m is 1e-6)
+        // and the fixture's own rounding to 1e-6; the collider's raycast starts 100 m up, where an ulp is 7.6e-6.
+        const float Tolerance = 5e-5f;
 
         static string FixturePath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..",
             "server", "crates", "tv-server", "tests", "fixtures", "repairs", "terrain-consumers.json"));

@@ -37,8 +37,10 @@ fn cases() -> Vec<(&'static str, Terrain, f32, f32)> {
     ]
 }
 
-/// Probe points: samples, cell centres, the middles of cell edges and diagonals, pseudo-random points inside the
-/// square, and points outside it.
+/// Probe points: samples; the middle of every horizontal and vertical cell edge; the middle of every cell (on the
+/// diagonal); a point well inside each of the two triangles of every cell (the one the diagonal leaves below and
+/// the one above it, so a consumer that splits cells along the other diagonal or uses one triangle's plane for
+/// both is caught); pseudo-random points inside the square, and points outside it.
 fn probes(size: f32, n: usize) -> Vec<(f32, f32)> {
     let s = size / (n - 1) as f32;
     let at = |i: f32, j: f32| (-size * 0.5 + i * s, -size * 0.5 + j * s);
@@ -48,11 +50,22 @@ fn probes(size: f32, n: usize) -> Vec<(f32, f32)> {
             out.push(at(i as f32, j as f32));
         }
     }
+    for j in 0..n {
+        for i in 0..n - 1 {
+            out.push(at(i as f32 + 0.5, j as f32)); // middle of a horizontal edge (along x)
+        }
+    }
+    for j in 0..n - 1 {
+        for i in 0..n {
+            out.push(at(i as f32, j as f32 + 0.5)); // middle of a vertical edge (along z)
+        }
+    }
     for j in 0..n - 1 {
         for i in 0..n - 1 {
             let (i, j) = (i as f32, j as f32);
-            out.push(at(i + 0.5, j + 0.5));
-            out.push(at(i + 0.25, j + 0.75));
+            out.push(at(i + 0.5, j + 0.5)); // on the diagonal
+            out.push(at(i + 0.75, j + 0.25)); // triangle (i,j) (i+1,j) (i+1,j+1): fu > fv
+            out.push(at(i + 0.25, j + 0.75)); // triangle (i,j) (i,j+1) (i+1,j+1): fu < fv
         }
     }
     let mut x = 0.371_f32;
@@ -128,6 +141,9 @@ fn the_runtime_terrain_gives_the_fixtures_heights_and_bytes() {
                 point[1].as_f64().unwrap() as f32,
                 point[2].as_f64().unwrap() as f32,
             );
+            // 1e-5: the fixture stores heights rounded to 1e-6, and the runtime and the writer run the same f32
+            // code on the same bytes, so the only difference is that rounding (5e-7) plus one f32 ulp at the
+            // largest height here (about 1e-6 near 10 m).
             assert!((runtime.height_at(x, z) - h).abs() <= 1e-5, "{name}: runtime at {x}, {z}");
             assert_eq!(
                 decoded.height_at(x, z),

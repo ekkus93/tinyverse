@@ -359,7 +359,11 @@ def test_terrain_agrees_with_the_runtime_on_the_shared_fixture():
     for case in cases:
         served = decode(bytes.fromhex(case["served"]), case["size"])
         for x, z, runtime in case["probes"]:
-            assert served.height_at(x, z) == pytest.approx(runtime, abs=1e-4), (case["name"], x, z)
+            # 1e-5: the fixture rounds heights to 1e-6 (5e-7 of error), and Python computes in 64-bit floats where
+            # the runtime used 32-bit ones (about 1e-6 at heights near 10 m); the largest difference seen on this
+            # fixture is 1.5e-6, so 1e-5 leaves a margin of several times without hiding a wrong triangle (the
+            # smallest such error on these maps is millimetres).
+            assert served.height_at(x, z) == pytest.approx(runtime, abs=1e-5), (case["name"], x, z)
 
 
 def test_move_to_targets_the_terrain_height():
