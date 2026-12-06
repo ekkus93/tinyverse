@@ -421,12 +421,7 @@ impl World {
         Some(Object {
             id,
             owner: item.owner.clone(),
-            origin: Some(crate::ObjectOrigin {
-                creator: item.creator.clone(),
-                copy: item.copy,
-                transfer: item.transfer,
-                modify: item.modify,
-            }),
+            origin: Some(item.origin()),
             spec,
             scripted: item.scripted_members.contains(&member),
             touchable: item.touchable_members.contains(&member),

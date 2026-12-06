@@ -54,6 +54,7 @@ impl World {
 
     /// Copies the worn list of the avatar of `user` (if present) into the
     /// avatar and returns the event that announces it.
+    #[must_use]
     pub(super) fn worn_changed(&mut self, user: &UserId) -> Option<Event> {
         let worn = self.worn_by(user);
         let presence = self.avatars.values_mut().find(|p| &p.avatar.user_id == user)?;
@@ -270,7 +271,6 @@ impl World {
                 "the group has different creators or permissions; unlink it and take each item separately".to_owned(),
             ));
         }
-        let creator = origin.creator;
         let name = {
             let name = first.spec.name.trim();
             let name = if name.is_empty() { "Object" } else { name };
@@ -319,15 +319,16 @@ impl World {
             ));
             events.extend(self.seat_changed(member));
         }
+        let (creator, copy, transfer, modify) = origin.item_terms();
         let item = InventoryItem {
             id,
             owner: taker.user_id,
             creator,
             name,
             objects,
-            copy: origin.copy,
-            transfer: origin.transfer,
-            modify: origin.modify,
+            copy,
+            transfer,
+            modify,
             worn_at: None,
             fit_position: Vec3::ZERO,
             fit_rotation: Quat::IDENTITY,
@@ -405,12 +406,7 @@ impl World {
             let scripted = item.scripted_members.contains(&(index as u32));
             let mut object =
                 Object::new(id, owner.clone(), ObjectSpec { link_group: group, ..spec });
-            object.origin = Some(crate::ObjectOrigin {
-                creator: item.creator.clone(),
-                copy: item.copy,
-                transfer: item.transfer,
-                modify: item.modify,
-            });
+            object.origin = Some(item.origin());
             // The host compiles the script and reports whether it reacts to touch.
             object.scripted = scripted;
             placed.push((index as u32, id));
@@ -575,13 +571,14 @@ impl World {
         item.transfer = transfer;
         item.modify = modify;
         let item = item.clone();
-        if item.worn_at.is_some() {
-            self.worn_changed(&owner);
-        }
-        Ok(vec![
+        let mut events = vec![
             super::ack(actor),
-            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item)),
-        ])
+            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item.clone())),
+        ];
+        if item.worn_at.is_some() {
+            events.extend(self.worn_changed(&owner));
+        }
+        Ok(events)
     }
 
     pub(super) fn inventory_delete(

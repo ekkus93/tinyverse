@@ -198,7 +198,6 @@ impl World {
             let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
             may_edit(&editor, object)?;
         }
-        let group = self.allocate_id();
         // Groups that lose members here: a group left with one object is
         // unlinked, so the last object does not keep a group of its own.
         let mut left: Vec<EntityId> = Vec::new();
@@ -208,7 +207,9 @@ impl World {
                 left.push(old);
             }
         }
-        let mut changed: Vec<EntityId> = ids.clone();
+        // The member left alone changes too, so the actor must be able to edit it.
+        // Check everything before allocating or mutating: a refusal changes nothing.
+        let mut leftovers: Vec<EntityId> = Vec::new();
         for old in left {
             let rest: Vec<EntityId> = self
                 .objects
@@ -217,9 +218,15 @@ impl World {
                 .map(|o| o.id)
                 .collect();
             if rest.len() == 1 {
-                changed.push(rest[0]);
-                self.objects.get_mut(&rest[0]).expect("listed above").spec.link_group = 0;
+                may_edit(&editor, &self.objects[&rest[0]])?;
+                leftovers.push(rest[0]);
             }
+        }
+        let group = self.allocate_id();
+        let mut changed: Vec<EntityId> = ids.clone();
+        for id in leftovers {
+            changed.push(id);
+            self.objects.get_mut(&id).expect("listed above").spec.link_group = 0;
         }
         for &id in &ids {
             self.objects.get_mut(&id).expect("checked above").spec.link_group = group;
@@ -277,12 +284,6 @@ impl World {
         if members.is_empty() {
             return Err(not_found(id));
         }
-        let max = self.config.limits.max_objects;
-        if self.objects.len() + members.len() > max {
-            return Err(WorldError::LimitExceeded(format!(
-                "the world already holds {max} objects"
-            )));
-        }
         // Refusals must not allocate ids, mutate the world or emit a partial group.
         let specs: Vec<_> = members
             .iter()
@@ -317,6 +318,12 @@ impl World {
                 Ok((spec, origin, copy_owner))
             })
             .collect::<Result<_, _>>()?;
+        let max = self.config.limits.max_objects;
+        if self.objects.len() + members.len() > max {
+            return Err(WorldError::LimitExceeded(format!(
+                "the world already holds {max} objects"
+            )));
+        }
         let linked = specs.len() > 1;
         let group = if linked { self.allocate_id() } else { 0 };
         let mut events = Vec::new();

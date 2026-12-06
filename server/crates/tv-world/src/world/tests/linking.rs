@@ -257,3 +257,22 @@ fn invalid_duplicate_offsets_and_capacity_do_not_change_the_world() {
     assert_eq!(w.objects().len(), 2);
     assert_eq!(w.next_entity_id(), before);
 }
+
+#[test]
+fn linking_checks_edit_rights_on_the_member_left_alone_in_an_old_group() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let p = create(&mut w, a, spec_at(Vec3::ZERO));
+    let q = create(&mut w, a, spec_at(Vec3::X));
+    link(&mut w, a, &[p, q]).unwrap();
+    let patch = ObjectPatch { locked: Some(true), ..ObjectPatch::default() };
+    w.apply(a, Command::ObjectUpdate { id: q, patch }, T0).unwrap();
+    // The group is locked as a whole only through q; unlock p so B may edit it.
+    let r = create(&mut w, b, spec_at(Vec3::Z));
+    let before: Vec<_> = w.objects().into_iter().cloned().collect();
+    let next = w.next_entity_id();
+    assert!(matches!(link(&mut w, b, &[p, r]), Err(WorldError::PermissionDenied(_))));
+    assert_eq!(w.objects().into_iter().cloned().collect::<Vec<_>>(), before);
+    assert_eq!(w.next_entity_id(), next, "a refusal allocates nothing");
+}
