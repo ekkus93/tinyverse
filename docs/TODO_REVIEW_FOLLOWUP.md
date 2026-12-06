@@ -1,7 +1,8 @@
 # Tinyverse Review Follow-up TODO
 
-Status: in progress, 2026-12-06. Wave 1 (U1, P2, T1, E1) merged on `followup-wave1`: Rust 904
-passed, 0 failed, 2 ignored; EditMode 854 passed; PlayMode 414 passed, 0 failed, 11 skipped. Requirements and baseline are in
+Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
+`followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
+0 failed, 12 skipped. Open: D1, G1 (see TODO_FOLLOWUP_FINDINGS), M1, M2 and Z1. Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -42,35 +43,64 @@ Tick an item only after its acceptance evidence is recorded.
     sender; no deletion seen by the other client; both scripts kept; whole group then deleted).
     With the group check disabled, the two mismatch world tests and the wire test failed.
 
-- [ ] **U2 Use the guard for client undo and redo**
+- [x] **U2 Use the guard for client undo and redo**
   - Depends on U1. Owns Unity Build, Bootstrap/Net glue and their tests.
-  - [ ] Record and remap the full expected set from confirmed state. Wait for
+  - [x] Record and remap the full expected set from confirmed state. Wait for
     recreated objects and their group to be confirmed before redo.
-  - [ ] Route history deletes through the guard. Explain changed membership or
+  - [x] Route history deletes through the guard. Explain changed membership or
     unsupported guard without sending ordinary Delete. Update undo/redo
     history according to actual results.
-  - [ ] Add two-client coverage for later linking and redo after regrouping.
+  - [x] Add two-client coverage for later linking and redo after regrouping.
     Cover unchanged solo/group history, remapped IDs and readable refusal.
   - Done when both Unity suites pass and failed history actions leave unrelated
     objects and their scripts intact.
+  - Evidence (2026-12-06, commit `fd452d6`): each history step records its link group; a unit is the
+    batch's steps of one group (or the loose object), remapped to server-assigned ids. Undo of a
+    create or duplicate and redo of a delete check the anchor's current group against that set
+    and send `ObjectDeleteGuarded`; a differing group, a restore still being relinked, a server
+    INVALID_ARGUMENT or an old server's BAD_REQUEST leave the unit where it was with a readable
+    message and no entry claiming success. Selections across groups are handled per unit; redo of
+    a create relinks a duplicated group. Ordinary Delete still sends `ObjectDelete`. Tests: six
+    EditMode (`UndoHistoryTests`), eight fake-server PlayMode (`GuardedUndoSessionTests`) and two
+    real-server two-client PlayMode (`GuardedUndoLiveTests`: a builder's box linked by the owner;
+    a stranger linked into a restored group). Skipping the check and sending ordinary Delete failed
+    4 EditMode and 10 PlayMode tests. Known limits (SPEC_FOLLOWUP_FINDINGS K4-K6): a timed-out
+    guarded delete rolls back even if the server deleted; the refusal is recognised by the word
+    "changed"; the live tests wait fixed seconds; the server-refusal EditMode test was not shown
+    failing.
 
 ## P1 and P2 — Make persistence outcomes visible (A2, A3)
 
-- [ ] **P1 Persist inventory moves with their member scripts**
+- [x] **P1 Persist inventory moves with their member scripts**
   - Owns `tv-store`, server persistence/script and inventory command plumbing,
     and the affected internal world transition paths.
-  - [ ] Prepare take, place and give with object/item rows, original creator
+  - [x] Prepare take, place and give with object/item rows, original creator
     and flags, and each member's script source, key and stored values.
-  - [ ] Save the transition in one transaction. Coordinate with pending world
+  - [x] Save the transition in one transaction. Coordinate with pending world
     and script writes. Apply and publish the successful transition after
     commit. Preserve the previous live and saved state on error.
-  - [ ] Add scratch SQLite fault tests for a later member's destination
+  - [x] Add scratch SQLite fault tests for a later member's destination
     script/data write. Compare live replies, other clients' events, and the
     database after reopening. Remove the fault and verify retry.
-  - [ ] Retest normal copy/move paths, all eight permission combinations,
+  - [x] Retest normal copy/move paths, all eight permission combinations,
     per-member scripts and asset references across normal restart.
   - Done when a failed transition leaves every source script and stored value
     recoverable and succeeds with all members intact after retry.
+  - Evidence (2026-12-06, commit `789dcc8`): a scripted take, place or give runs on a clone of the
+    world; the objects, items, each member's script with its values (from `ScriptCopied`) and the
+    id counter are written by `Store::save_transition` in one immediate SQLite transaction on the
+    store thread, and the result returns on a channel. Only after the commit does the clone become
+    the world and the events go out; on failure the clone is dropped, nothing is sent, and the
+    sender gets INTERNAL ("nothing was changed, try again"). Store jobs run in order, so older
+    flushes precede the transaction and later ones read the committed world; shutdown waits for
+    a pending result. Tests in `tv-server/tests/transitions.rs` (SQLite triggers on a later
+    member's script, its values, and `inventory_items`): take, place and give as copy and move,
+    and a same-run retry; each checks the error, no broadcast to a watcher, the database unchanged
+    after reopening, and every member's script and values after retry and restart. All seven
+    failed on the old path. The eight-flag and migration tests pass through the new path.
+    Decided by the user, 2026-12-06: accepted with the world pausing (no ticks, no client
+    messages) while a transition commits, and with `Clone` derived on `World` (additive). Tracked
+    as K1-K3 in SPEC_FOLLOWUP_FINDINGS.
 
 - [x] **P2 Return upload success only after storage commits**
   - Owns server asset/hub/store paths, their tests, and the Build panel upload
@@ -166,6 +196,14 @@ Tick an item only after its acceptance evidence is recorded.
     settings, mean throughput, frame-time percentiles and slow-frame count.
   - Done when the rendered scene sustains at least 60 fps over the measured
     interval. Leave this item open if no qualifying run meets the target.
+  - Profiling (2026-12-06, commit `f69e409`, instrumentation only; not ticked): `:0` is gone after a
+    reboot and OpenGL on `:10` is llvmpipe, so the AMD GPU was measured through Vulkan (RADV
+    RENOIR) in the editor. The R7.3 harness renders twice per frame (its enabled camera has a
+    target texture and the test also calls `Render`). With one render, 143 ms mean, CPU-bound:
+    about 8,100 draws, each object on its own, because `ObjectRegistry.ApplyProperties` sets
+    `_UseTex` (a `UnityPerMaterial` value) per renderer. With only the instanced colour and
+    highlight per renderer: 1,665 draws and a 15.1 ms mean (900 frames: median 14.45, p95 19.8,
+    p99 21.3, 137 over 16.7 ms). Work to reach 60 fps is in TODO_FOLLOWUP_FINDINGS (H1, H2, B1-B3).
 
 - [ ] **M1 Verify physical touchpad controls**
   - Depends on the Z1 package. Covers R7.2.
