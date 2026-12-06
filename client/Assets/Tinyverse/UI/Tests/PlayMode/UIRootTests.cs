@@ -146,6 +146,21 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void EscapeClosesBuildModeBeforeOpeningMenu()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            int toggles = 0;
+            UI.BuildModeToggled += () => toggles++;
+            Assert.That(UI.HandleEscape(), Is.EqualTo("build"));
+            Assert.That(toggles, Is.EqualTo(1), "Escape asks for build mode to close, as the panel's X does");
+            Assert.That(UI.Menu.IsVisible, Is.False, "the menu waits for the next Escape");
+            UI.SetBuildMode(false); // what the session does on the toggle
+            Assert.That(UI.HandleEscape(), Is.EqualTo("open-menu"));
+            Assert.That(UI.Menu.IsVisible, Is.True);
+        }
+
+        [Test]
         public void EscapeOnFrontEndScreens()
         {
             int cancels = 0, backs = 0;

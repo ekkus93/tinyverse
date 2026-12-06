@@ -382,6 +382,15 @@ owning test suites. No task here authorises changing a user's existing world.
     (-6.6, 0.5, 7.9) with the water surface at 0.5 m, but no frame shows the body in the water,
     the badge has no swim state, and the mouse wheel did not zoom the camera. Not possible here:
     touchpad controls (no touchpad).
+  - Real-input recheck (2026-12-05, not ticked; player and `tmp/rt/world` on test server
+    port 46202, pictures in `tmp/rt/shots2/`): mouse wheel zooms in and out over the view
+    (`01`–`03`), so the earlier "wheel did not zoom" was the pointer, not the camera. The menu
+    button opened and closed the menu on four clicks, with and without a hover first
+    (`04`–`07`); the earlier "first click did nothing" did not reproduce. Build (B) opened
+    its panel with pictures and the view cube (`08`); People listed the one person (`10`);
+    chat sent "hello from real input" (`13`–`14`). Escape did not close the Build panel: it
+    opened the menu instead (`11`), filed as R7.6. Touchpad still not possible here (no
+    touchpad hardware). Swim with real input is covered by R7.5.
   - Swim check (2026-12-05, not ticked): house template with a glass pond at (-7.7, 0.25, 9.0),
     3.8 × 3.0 m, water surface 0.5 m. A probe agent walked to the pond centre with MoveTo; the
     real player (Swimmer) flew, then walked into the pond with real input on the RDP display
@@ -459,3 +468,12 @@ owning test suites. No task here authorises changing a user's existing world.
     and the body swims. Your avatar treads water upright at the surface; the probe avatar
     in the pond is face down in a stroke. Pictures: `tmp/r75/in-water.png` and
     `tmp/r75/in-water-tilt.png`.
+
+- [x] **R7.6 Escape does not close the Build panel (found in R7.2 recheck, 2026-12-05)**
+  - Observed: with Build open (B), Escape opens the main menu and leaves Build open. Escape
+    closed the open People panel in the same run. Picture: `tmp/rt/shots2/11-after-escape-1.png`.
+  - [x] Fixed: Escape in the HUD now closes Build mode (the same event as the panel's X)
+    before it opens the menu; the menu and People still come first. `UIRootTests.
+    EscapeClosesBuildModeBeforeOpeningMenu`; PlayMode 400 passed, 0 failed. Real input on the
+    rebuilt player: Build open (`20-build-open.png`), Escape closes it (`21-escape-with-build.png`),
+    the next Escape opens the menu (`22-escape-again.png`).
