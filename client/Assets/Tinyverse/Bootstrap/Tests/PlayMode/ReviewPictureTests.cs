@@ -96,6 +96,17 @@ namespace Tinyverse.Bootstrap.Tests
         static RemoteAvatar Find(SessionHarness v, string name) =>
             v.Session.RemoteAvatars.Values.FirstOrDefault(a => a.DisplayName == name);
 
+        /// <summary>Hides every figure but the one under <paramref name="keep"/>: the viewer's own avatar stands on the
+        /// same spot as a seated test avatar and would otherwise block the picture of it.</summary>
+        static void HideOtherFigures(Transform keep)
+        {
+            foreach (var figure in UnityEngine.Object.FindObjectsByType<Tinyverse.Avatars.HumanFigure>(FindObjectsSortMode.None))
+            {
+                if (keep != null && figure.transform.IsChildOf(keep)) continue;
+                foreach (var r in figure.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            }
+        }
+
         [UnityTest]
         public IEnumerator SeatedAvatarWithLongHairFromCloseAndFromTheCamera()
         {
@@ -182,23 +193,32 @@ namespace Tinyverse.Bootstrap.Tests
             pat.Conn.Sit(seat);
             yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.CurrentPose.SeatedOn != 0, 15f, "the viewer to see Pat seated");
 
-            foreach (string outfit in new[] { "casual", "shorts", "formal" })
+            // Every outfit the presets offer (the feminine ones first, as before), each with its body's default hair.
+            var looks = new[]
             {
+                (preset: "feminine", outfit: "casual"), (preset: "feminine", outfit: "shorts"), (preset: "feminine", outfit: "formal"),
+                (preset: "feminine_slim", outfit: "formal"), (preset: "masculine", outfit: "sweater"), (preset: "masculine", outfit: "formal"),
+            };
+            foreach (var (preset, outfit) in looks)
+            {
+                string hair = preset.StartsWith("feminine") ? "long" : "short";
                 pat.Conn.SetAppearance(new P.Appearance
                 {
-                    BodyPreset = "feminine", HairStyle = "long", HairColor = Rgb(0.42f, 0.25f, 0.12f),
+                    BodyPreset = preset, HairStyle = hair, HairColor = Rgb(0.42f, 0.25f, 0.12f),
                     BodyColor = Rgb(0.3f, 0.55f, 0.85f), SkinColor = Rgb(0.87f, 0.70f, 0.58f),
                     TopColor = Rgb(0.85f, 0.35f, 0.4f), BottomColor = Rgb(0.2f, 0.22f, 0.28f), Outfit = outfit,
                 });
-                yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.Look.Outfit == outfit, 15f,
-                    "the viewer to see Pat in the " + outfit + " outfit");
+                yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.Look.BodyPreset == preset && a.Look.Outfit == outfit, 15f,
+                    "the viewer to see Pat as " + preset + " in the " + outfit + " outfit");
                 yield return Wait.Seconds(1.5f);
 
                 var pose = Find(viewer, "Pat").transform;
+                HideOtherFigures(pose);
                 Vector3 head = pose.position + Vector3.up * 0.9f;
                 Camera close = MakeCamera("Close " + outfit, head + pose.forward * 2.4f + Vector3.up * 0.1f, pose.position + Vector3.up * 0.7f);
                 yield return Facing(close);
-                Save(close, Path.Combine(dir, "avatar-seated-outfit-" + outfit + ".png"));
+                string name = preset == "feminine" ? outfit : preset + "-" + outfit;
+                Save(close, Path.Combine(dir, "avatar-seated-outfit-" + name + ".png"));
             }
         }
 
