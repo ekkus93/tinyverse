@@ -1081,4 +1081,30 @@ mod tests {
             assert_eq!(encoded.frame(Encoding::Json, false), Frame::Text(legacy));
         }
     }
+
+    /// Every server message that carries `ObjectInfo` (directly or in a nested message) must be in
+    /// the legacy-JSON stripping list of `encode_for`. Reads the schema, so a new message with an
+    /// `ObjectInfo` field fails here until `encode_for` and this list are both updated.
+    #[test]
+    fn every_server_message_carrying_object_info_is_in_the_stripping_list() {
+        const STRIPPED: [&str; 4] = ["Snapshot", "ObjectCreated", "ObjectUpdated", "Observation"];
+        let proto = include_str!("../../../../proto/tinyverse/v1/server.proto");
+        let mut stack: Vec<String> = Vec::new();
+        let mut found = std::collections::BTreeSet::new();
+        for line in proto.lines().map(str::trim) {
+            if let Some(rest) = line.strip_prefix("message ") {
+                stack.push(rest.trim_end_matches('{').trim().to_owned());
+            } else if line == "}" {
+                stack.pop();
+            } else if !line.starts_with("//")
+                && line.split_whitespace().any(|word| word == "ObjectInfo")
+                && let Some(top) = stack.first()
+            {
+                found.insert(top.clone());
+            }
+        }
+        let expected: std::collections::BTreeSet<String> =
+            STRIPPED.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(found, expected, "a server message carries ObjectInfo: update encode_for");
+    }
 }

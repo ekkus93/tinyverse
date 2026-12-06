@@ -233,7 +233,8 @@ message ObjectSpec {
 message ObjectInfo {
   // Entity id; unique for the lifetime of the world, never reused.
   uint64 id = 1;
-  // User id of the creator.
+  // User id of the permission owner: the user who may edit, take or delete the object. The
+  // creator is origin.creator; the two differ once someone else places or receives the object.
   string owner_id = 2;
   ObjectSpec spec = 3;
   // The object has a script (running or failed). Set by the server only.
