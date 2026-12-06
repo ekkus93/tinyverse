@@ -4,6 +4,7 @@
 #     tinyverse_Data/StreamingAssets/server/tinyverse-server   bundled for "Host a world"
 #     bin/tinyverse-server, bin/tv-cli, bin/tv-mcp             for headless hosting, tests and agents
 #     README.txt
+#     REVISION                      the git revision built and whether the tree was clean
 # Usage: scripts/package-linux.sh
 set -euo pipefail
 
@@ -15,6 +16,16 @@ dist="$root/dist"
 stage="$dist/stage"
 name="tinyverse-linux-x86_64"
 pkg="$stage/tinyverse"
+
+# The revision being packaged, read before building so release evidence can name it.
+# "modified" means tracked files differ from that commit; untracked files are not counted.
+revision="$(git -C "$root" rev-parse HEAD)"
+if [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ]; then
+  tree="clean"
+else
+  tree="modified"
+fi
+echo "== packaging revision $revision ($tree)"
 
 echo "== building the server (release)"
 (cd "$root/server" && cargo build --release --workspace --bins)
@@ -37,6 +48,7 @@ version="$(sed -n 's/^  bundleVersion: //p' "$root/client/ProjectSettings/Projec
 cat >"$pkg/README.txt" <<EOF
 Tinyverse ${version} for Linux x86_64
 =================================
+Built from revision ${revision} (${tree} tree).
 
 A small self-hosted virtual world: host one, invite friends and AI agents,
 walk, fly, chat and build together.
@@ -65,8 +77,11 @@ Worlds you host live in ~/.config/unity3d/Tinyverse/Tinyverse/worlds/
 unless you choose another folder.
 EOF
 
+printf 'revision %s\ntree %s\n' "$revision" "$tree" >"$pkg/REVISION"
+
 echo "== packaging"
 mkdir -p "$dist"
 tar -C "$stage" -czf "$dist/$name.tar.gz" tinyverse
 rm -rf "$stage"
 ls -l "$dist/$name.tar.gz"
+echo "revision $revision ($tree)"

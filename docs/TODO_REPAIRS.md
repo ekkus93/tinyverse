@@ -4,6 +4,10 @@ Status: in progress, 2026-12-05. Completion evidence is recorded per task.
 Requirements are in [SPEC_REPAIRS.md](SPEC_REPAIRS.md). The original
 [TODO.md](TODO.md) remains the historical milestone record.
 
+Review (2026-12-06): a code review of this plan found further issues, including some in
+ticked tasks. They are specified in [SPEC_REVIEW_FIXES.md](SPEC_REVIEW_FIXES.md) and
+tracked in [TODO_REVIEW_FIXES.md](TODO_REVIEW_FIXES.md); the dated notes below point there.
+
 Baseline: revision `4a29347550977ddcd62331d541fa79b6a9f6bf04`. Review checks
 passed 842 Rust cases, 786 Unity EditMode, 383 Unity PlayMode and 144 Python
 agent tests. One Rust timing benchmark and six Unity screenshot cases were
@@ -231,6 +235,17 @@ owning test suites. No task here authorises changing a user's existing world.
     `MeshSessionTests.ANewWelcomeReloadsSharedNamesAndIgnoresThePreviousReply`;
     corrupt models by `ACyclicLegacyModelKeepsFallbackAndLaterEventsStillArrive` and
     the unreadable-mesh test. Unity PlayMode: 392 passed, 0 failed, 6 skipped.
+  - Note (2026-12-06, review fix E1): several claims above had no session test. Added in
+    `AssetEvidenceSessionTests`: a timeout retried and then loaded, a corrupt image keeping
+    its fallback while later events arrive, an earlier Welcome's requests not counting
+    against the new limit, a decorative failure on a terrain world reaching Ready, and a
+    second join succeeding after the exhausted-terrain failure (also through `App`, in
+    `TerrainRetryAppTests`). The hundred-asset test now checks each image is drawn with
+    its texture. Terrain queued after many names cannot arise in a session, since every
+    Welcome queues terrain first; `TerrainIsSentFirstAndTheAvatarIsFreedWhileManyNamesWait`
+    shows terrain first with 120 names queued, and the ordering itself is EditMode
+    `TerrainGoesFirstAndOrdinaryAssetsAreNotStarved`. The scheduler fixes of review fix A1
+    (connection errors retryable, limits kept across resets) came with these.
 
 ## R5 — Serve the runtime terrain (F5)
 
@@ -277,6 +292,13 @@ owning test suites. No task here authorises changing a user's existing world.
     bed reaching -2 m, walked into and swum at the surface, zero corrections). Unity
     EditMode 818 passed, PlayMode 393 passed with 6 skipped; greeter 42 and scripter 110
     Python tests passed.
+  - Correction (2026-12-06, review fix T1): the sea bed in `SeaTerrainPlayTests` reaches
+    -4 m (imported with `--base -4 --height 10`), not -2 m. The probes above did not include
+    the middles of cell edges, and the quarter point lay in one triangle of each cell. The
+    fixture now adds every edge middle and a point in each triangle: 2365, 261 and 2365
+    probes. Tolerances, each justified beside its check: Rust 1e-5, Python 1e-5 (was 1e-4),
+    Unity 5e-5 (was 1e-3; below half the 16-bit step of the hills map's range). A unit test
+    `a_sample_below_the_lower_bound_reads_the_lower_bound` covers the lower clamp.
 
 ## R6 — Reconcile documentation
 
@@ -323,6 +345,11 @@ owning test suites. No task here authorises changing a user's existing world.
 
     Unresolved, still visible: the milestone tags (M4.I release evidence, `v0.1.0`), the
     build-panel image upload, and R7.2 and R7.3 below (real input, graphics, fresh machine, timing).
+  - Correction (2026-12-06): the build-panel image upload was built in M16 (`6c9135f`,
+    2026-12-05), after the evidence above was written. SPEC 21.3 describes it: the panel's
+    Pictures section checks a PNG or JPEG and its size, sends `AssetPut`, and the inspector's
+    Picture field sets an object's `texture`. It is no longer unresolved. Still unresolved:
+    the milestone tags and R7.2 and R7.3.
 
 ## R7 — Integration and acceptance
 
@@ -429,7 +456,7 @@ owning test suites. No task here authorises changing a user's existing world.
     Fix the skinning or the model so the skirt holds its shape when seated, and check the
     other outfits (casual, shorts, formal, and the modern slim presets) in the same pose.
     Cause: the skirt hem was bound rigidly to one thigh (`Bottom` vertices above the knee,
-    z 0.5–0.8 m). Fix (uncommitted, 2026-12-05): `tools/avatars/generate.py`
+    z 0.5–0.8 m). Fix (commit `21ba4c2`, 2026-12-05): `tools/avatars/generate.py`
     `soften_skirt_weights` spreads those weights over neighbouring vertices, enabled by
     `"skirt": true` on the two formal presets in `presets.json`; the two formal FBX files
     are regenerated, and no other model changed. Proxy check (`tmp/r74/sitstretch.py`,
@@ -450,13 +477,19 @@ owning test suites. No task here authorises changing a user's existing world.
     clothes in any of the six. The Blender proxy (thighs flexed 90°, hips not lowered) is
     too noisy to judge outfits and was not used for this decision.
   - [x] Explain why the in-game seated picture of the formal outfit showed a short-sleeved
-    top, bare arms and short dark bottoms. Explained: those pictures were the casual and
-    shorts looks. The review test captured them before the outfit changed (its picture
-    changes from run to run). The formal figure in the viewer has the formal meshes and
-    materials (`Body_feminine__formal`, Bottom 1078 vertices). The skirt is knee-length at
-    rest (hem z 0.545 m, knee z 0.465 m), so a seated skirt rides up above the knee, as the
-    in-game view showed. The outfit row in M11.D can now cite the formal outfit, once the
-    picture test is fixed to wait for the outfit change.
+    top, bare arms and short dark bottoms. Explained: those pictures showed another look,
+    because the viewer's own avatar stood on the seat and hid the seated one (fixed in
+    `37becda`, as the second child says). The formal figure in the viewer has the formal
+    meshes and materials (`Body_feminine__formal`, Bottom 1078 vertices). The skirt is
+    knee-length at rest (hem z 0.545 m, knee z 0.465 m), so a seated skirt rides up above
+    the knee, as the in-game view showed.
+  - Note (2026-12-06, review fix R1): the earlier text here blamed the outfit change's
+    timing; the second child's cause is the right one. The picture test now covers all 12
+    bodies in `tools/avatars/presets.json`, front and side, and asserts each figure's preset
+    and outfit and that it is seated before capturing. All 12 were inspected
+    (`tmp/r1/after/avatar-seated-outfit-*.png`, scratch): no spike, stretch or leg through
+    the clothes. The slim and standard feminine bodies are hard to tell apart at that
+    framing, and the close frame crops the feet; neither is an avatar defect.
   - Done when: each seated outfit has a picture that matches its model, and the in-game
     difference is either fixed or explained.
 
@@ -474,6 +507,15 @@ owning test suites. No task here authorises changing a user's existing world.
     and the body swims. Your avatar treads water upright at the surface; the probe avatar
     in the pond is face down in a stroke. Pictures: `tmp/r75/in-water.png` and
     `tmp/r75/in-water-tilt.png`.
+  - Correction (2026-12-06, review fix R1): a before picture (rendered with the avatar files
+    of `84da896^`) and an after picture of the same pond scene show that the swimming pose
+    changed. Before, the arms are bent at the elbows and the knees drawn up under the body;
+    after, the body lies level with the arms reaching out and the legs trailing behind.
+    Treading water looks almost the same in both. Bobbing is motion and cannot be seen in
+    a still, so the claim above is restated as: the swim clips replace the flying clips,
+    and the swimming pose differs. Pictures: `tmp/r1/before/` and `tmp/r1/after/`
+    `avatar-pond-*.png` (scratch). The pond test now waits for the swim clips and asserts
+    them before each picture.
 
 - [x] **R7.6 Escape does not close the Build panel (found in R7.2 recheck, 2026-12-05)**
   - Observed: with Build open (B), Escape opens the main menu and leaves Build open. Escape
