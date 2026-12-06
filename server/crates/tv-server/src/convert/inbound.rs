@@ -24,6 +24,8 @@ pub fn message_type(body: &C) -> Option<MessageType> {
         C::ObjectCreate(_) => MessageType::ObjectCreate,
         C::ObjectUpdate(_) => MessageType::ObjectUpdate,
         C::ObjectDelete(_) => MessageType::ObjectDelete,
+        // Shares ObjectDelete's budget: it is the same edit with a check first.
+        C::ObjectDeleteGuarded(_) => MessageType::ObjectDelete,
         C::ObjectLink(_) => MessageType::ObjectLink,
         C::ObjectUnlink(_) => MessageType::ObjectUnlink,
         C::ObjectDuplicate(_) => MessageType::ObjectDuplicate,
@@ -273,6 +275,9 @@ pub fn command_from(body: &C) -> Result<Command, Refusal> {
         }
         C::ObjectUpdate(u) => Command::ObjectUpdate { id: u.id, patch: patch_from(u)? },
         C::ObjectDelete(d) => Command::ObjectDelete { id: d.id },
+        C::ObjectDeleteGuarded(d) => {
+            Command::ObjectDeleteGuarded { id: d.id, expected: d.expected_ids.clone() }
+        }
         C::ObjectLink(l) => Command::ObjectLink { ids: l.object_ids.clone() },
         C::ObjectUnlink(u) => Command::ObjectUnlink { id: u.object_id },
         C::ObjectDuplicate(d) => Command::ObjectDuplicate {
