@@ -2064,6 +2064,7 @@ dependencies = [
  "rand 0.10.4",
  "rustls",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-tungstenite 0.30.0",
