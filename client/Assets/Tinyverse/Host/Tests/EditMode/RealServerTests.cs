@@ -305,7 +305,15 @@ namespace Tinyverse.Host.Tests
                 Track(reported);
             }
             Track(pid);
-            Assert.That(WaitUntil(() => PortCheck.IsAvailable(settings.Port) == false, TimeSpan.FromSeconds(30)), Is.True, "server did not listen");
+            if (!WaitUntil(() => PortCheck.IsAvailable(settings.Port) == false, TimeSpan.FromSeconds(30)))
+            {
+                // Say what the server did, so a failure on another machine is diagnosable. A pipeline's log is a FIFO
+                // that nothing reads, so only a regular file is read back.
+                string output = !pipeline && File.Exists(logPath) ? File.ReadAllText(logPath) : "(log not readable here)";
+                if (output.Length > 4000) output = "..." + output.Substring(output.Length - 4000);
+                Assert.Fail($"server did not listen on port {settings.Port} within 30 s (pid {pid} alive: {IsAlive(pid)}, "
+                    + $"parent alive: {!parent.HasExited}). Server log:\n{output}");
+            }
             return pid;
         }
 
