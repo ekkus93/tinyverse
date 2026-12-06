@@ -314,4 +314,26 @@ mod tests {
         assert_eq!(assets.get("t").unwrap().content_type, "image/png");
         assert!(config.terrain.is_none());
     }
+
+    /// A sample below the world's lower bound reads exactly the lower bound, in the runtime terrain and in the
+    /// bytes served (without the clamp the encoder would stretch its range down to the stored depth).
+    #[test]
+    fn a_sample_below_the_lower_bound_reads_the_lower_bound() {
+        // One deep pit (-9 m) at sample (1, 1) of a 3 by 3 map on 0 m ground, with the world bounded below at -2 m.
+        let mut heights = vec![0.0; 9];
+        heights[4] = -9.0;
+        let map = Terrain::new("t", 3, 4.0, heights).unwrap();
+        let (config, assets) = load_map(map, -2.0, 5.0);
+        let runtime = config.terrain.as_ref().unwrap();
+        let from_bytes = served(&assets, 4.0);
+        // Exactly: the lowest sample encodes as 0, which decodes to the stored lowest height without arithmetic
+        // error, so no tolerance is needed.
+        assert_eq!(runtime.height_at(0.0, 0.0), -2.0);
+        assert_eq!(from_bytes.height_at(0.0, 0.0), -2.0);
+        assert_eq!(runtime.sample(1, 1), -2.0);
+        // Nothing anywhere reads below the bound.
+        for (x, z) in [(0.5, 0.0), (-0.7, 0.3), (1.0, 1.0), (0.0, -1.9)] {
+            assert!(runtime.height_at(x, z) >= -2.0, "at {x}, {z}");
+        }
+    }
 }
