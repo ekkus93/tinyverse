@@ -259,6 +259,8 @@ namespace Tinyverse.UI
                 case UIScreen.Hud:
                     if (Menu.IsVisible) { Menu.Hide(); return "menu"; }
                     if (People.IsVisible) { People.Hide(); return "people"; }
+                    // Build mode closes as its X button does (the session turns it off), before the menu opens.
+                    if (_buildMode) { BuildModeToggled?.Invoke(); return "build"; }
                     OpenMenu();
                     return "open-menu";
                 case UIScreen.Host:
