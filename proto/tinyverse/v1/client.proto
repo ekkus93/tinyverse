@@ -51,6 +51,7 @@ message ClientMessage {
     InventoryRunWhileWornSet inventory_run_while_worn_set = 43;
     AssetPut asset_put = 44;
     AssetGet asset_get = 45;
+    ObjectDeleteGuarded object_delete_guarded = 46;
   }
 }
 
@@ -157,6 +158,22 @@ message ObjectUpdate {
 // Error.
 message ObjectDelete {
   uint64 id = 1;
+}
+
+// Remove an object only if its group is still exactly the expected set: what
+// undo and redo use, so that members linked or unlinked since cannot be
+// deleted by accident. `id` is the object named; `expected_ids` lists every
+// member the request may delete (just `id` for an object that is not linked)
+// and must include `id`. In one step the server checks that the object's
+// current group equals that set and that the sender may edit each member,
+// then deletes them as ObjectDelete does. Answered by ObjectDeleted (to
+// everyone, one per object) or Error: INVALID_ARGUMENT when the group differs
+// from `expected_ids` (nothing is deleted), NOT_FOUND, PERMISSION_DENIED. A
+// server older than this message answers BAD_REQUEST ("no body") and deletes
+// nothing; a client must not fall back to ObjectDelete then.
+message ObjectDeleteGuarded {
+  uint64 id = 1;
+  repeated uint64 expected_ids = 2;
 }
 
 // Link objects into one group, which is then duplicated and deleted as a

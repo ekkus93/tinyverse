@@ -445,7 +445,10 @@ impl World {
                 self.send(me, seq, S::Ack(Ack {}));
             }
             // The fake world knows no groups: a link is refused as unsupported.
-            C::ObjectLink(_) | C::ObjectUnlink(_) | C::ObjectDuplicate(_) => {
+            C::ObjectLink(_)
+            | C::ObjectUnlink(_)
+            | C::ObjectDuplicate(_)
+            | C::ObjectDeleteGuarded(_) => {
                 self.send(me, seq, err(ErrorCode::BadRequest, "groups are not faked"));
             }
             C::InventoryRequest(_)

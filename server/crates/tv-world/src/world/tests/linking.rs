@@ -276,3 +276,100 @@ fn linking_checks_edit_rights_on_the_member_left_alone_in_an_old_group() {
     assert_eq!(w.objects().into_iter().cloned().collect::<Vec<_>>(), before);
     assert_eq!(w.next_entity_id(), next, "a refusal allocates nothing");
 }
+
+// Guarded delete (review follow-up U1): undo and redo name the members they recorded.
+
+fn guarded(
+    w: &mut World,
+    actor: EntityId,
+    id: EntityId,
+    expected: &[EntityId],
+) -> Result<Vec<Event>, WorldError> {
+    w.apply(actor, Command::ObjectDeleteGuarded { id, expected: expected.to_vec() }, T0)
+}
+
+/// Every object's id and group, to show a refusal changed nothing.
+fn layout(w: &World) -> Vec<(EntityId, EntityId)> {
+    let mut all: Vec<_> = w.objects().iter().map(|o| (o.id, o.spec.link_group)).collect();
+    all.sort_unstable();
+    all
+}
+
+#[test]
+fn a_guarded_delete_removes_a_loose_object_or_a_whole_group_that_matches() {
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let loose = create(&mut w, b, spec_at(Vec3::ZERO));
+    let x = create(&mut w, b, spec_at(Vec3::X));
+    let y = create(&mut w, b, spec_at(Vec3::Y));
+    link(&mut w, b, &[x, y]).unwrap();
+    let events = guarded(&mut w, b, loose, &[loose]).unwrap();
+    assert_eq!(deleted_ids(&events), vec![loose]);
+    // The expected set may come in any order and repeat a member.
+    let events = guarded(&mut w, b, y, &[y, x, y]).unwrap();
+    assert_eq!(deleted_ids(&events), vec![x, y]);
+    assert!(w.objects().is_empty());
+}
+
+#[test]
+fn a_loose_object_linked_by_someone_else_since_is_not_deleted() {
+    // Alice records a loose object; Bob links it to his before her undo arrives.
+    let mut w = world();
+    let alice = join(&mut w, "alice", Role::Builder);
+    let bob = join(&mut w, "bob", Role::Builder);
+    let hers = create(&mut w, alice, spec_at(Vec3::ZERO));
+    let his = create(&mut w, bob, spec_at(Vec3::X));
+    link(&mut w, bob, &[hers, his]).unwrap();
+    let before = layout(&w);
+    let err = guarded(&mut w, alice, hers, &[hers]).unwrap_err();
+    assert!(matches!(&err, WorldError::InvalidArgument(m) if m.contains("changed")), "{err}");
+    assert_eq!(layout(&w), before, "nothing deleted or unlinked");
+    // The ordinary delete still removes the whole group, as before.
+    let events = w.apply(alice, Command::ObjectDelete { id: hers }, T0).unwrap();
+    assert_eq!(deleted_ids(&events), {
+        let mut ids = vec![hers, his];
+        ids.sort_unstable();
+        ids
+    });
+}
+
+#[test]
+fn a_group_with_a_member_added_or_removed_is_not_deleted() {
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let x = create(&mut w, b, spec_at(Vec3::ZERO));
+    let y = create(&mut w, b, spec_at(Vec3::X));
+    let z = create(&mut w, b, spec_at(Vec3::Y));
+    link(&mut w, b, &[x, y]).unwrap();
+    // Added: the group is now x, y, z; the request names only x and y.
+    link(&mut w, b, &[x, y, z]).unwrap();
+    let before = layout(&w);
+    assert!(matches!(guarded(&mut w, b, x, &[x, y]), Err(WorldError::InvalidArgument(_))));
+    assert_eq!(layout(&w), before);
+    // Removed: the request names a member that has left.
+    w.apply(b, Command::ObjectUnlink { id: z }, T0).unwrap();
+    let before = layout(&w);
+    assert!(matches!(guarded(&mut w, b, x, &[x, y, z]), Err(WorldError::InvalidArgument(_))));
+    assert_eq!(layout(&w), before);
+    // The request must name the object itself.
+    assert!(matches!(guarded(&mut w, b, x, &[y]), Err(WorldError::InvalidArgument(_))));
+    assert!(matches!(guarded(&mut w, b, x, &[]), Err(WorldError::InvalidArgument(_))));
+    assert_eq!(layout(&w), before);
+}
+
+#[test]
+fn a_guarded_delete_needs_edit_rights_on_every_member() {
+    let mut w = world();
+    let alice = join(&mut w, "alice", Role::Builder);
+    let bob = join(&mut w, "bob", Role::Builder);
+    let mine = create(&mut w, bob, spec_at(Vec3::ZERO));
+    let locked = create(&mut w, alice, ObjectSpec { locked: true, ..spec_at(Vec3::X) });
+    // Alice links her locked object with Bob's; Bob may not delete hers.
+    link(&mut w, alice, &[mine, locked]).unwrap();
+    let before = layout(&w);
+    let err = guarded(&mut w, bob, mine, &[mine, locked]).unwrap_err();
+    assert!(matches!(err, WorldError::PermissionDenied(_)), "{err}");
+    assert_eq!(layout(&w), before);
+    // Unknown object.
+    assert!(matches!(guarded(&mut w, bob, 9999, &[9999]), Err(WorldError::NotFound(_))));
+}
