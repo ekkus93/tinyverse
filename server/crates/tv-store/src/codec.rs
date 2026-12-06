@@ -148,13 +148,13 @@ pub(crate) const ORIGIN_COLUMNS: &str =
 pub(crate) fn placed_object_from_row(row: &Row<'_>) -> Result<Object, StoreError> {
     let mut object = object_from_row(row)?;
     let corrupt = |e| StoreError::Corrupt(format!("object {} origin: {e}", object.id));
-    let creator: Option<String> = row.get(27).map_err(corrupt)?;
+    let creator: Option<String> = row.get("origin_creator").map_err(corrupt)?;
     if let Some(creator) = creator {
         object.origin = Some(ObjectOrigin {
             creator: creator.into(),
-            copy: row.get(28).map_err(corrupt)?,
-            transfer: row.get(29).map_err(corrupt)?,
-            modify: row.get(30).map_err(corrupt)?,
+            copy: row.get("origin_copy").map_err(corrupt)?,
+            transfer: row.get("origin_transfer").map_err(corrupt)?,
+            modify: row.get("origin_modify").map_err(corrupt)?,
         });
     }
     Ok(object)
