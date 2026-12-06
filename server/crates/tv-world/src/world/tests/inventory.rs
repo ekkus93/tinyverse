@@ -847,3 +847,40 @@ fn flag_changes_apply_to_future_placements_and_linking_never_rewrites_origin() {
     assert_eq!(w.object(first.id).unwrap().origin, origins.0);
     assert_eq!(w.object(second.id).unwrap().origin, origins.1);
 }
+
+#[test]
+fn duplicate_reports_a_forbidden_member_before_the_capacity_limit() {
+    let mut w = world_with(|c| c.limits.max_objects = 2);
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let (x, y) = linked_pair(&mut w, a);
+    w.objects.get_mut(&y).unwrap().origin.as_mut().unwrap().copy = false;
+    // The world is full (2 of 2) and B may not copy: the permission refusal wins.
+    assert!(matches!(
+        w.apply(b, Command::ObjectDuplicate { id: x, offset: Vec3::X }, T0),
+        Err(WorldError::PermissionDenied(_))
+    ));
+    // A may copy it, so for A the capacity limit is the reason.
+    assert!(matches!(
+        w.apply(a, Command::ObjectDuplicate { id: x, offset: Vec3::X }, T0),
+        Err(WorldError::LimitExceeded(_))
+    ));
+}
+
+#[test]
+fn changing_flags_of_a_worn_item_announces_the_worn_list() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let id = made_item(&mut w, a, (true, true, true));
+    w.apply(a, Command::InventoryWear { item_id: id, point: crate::types::AttachPoint::Head }, T0)
+        .unwrap();
+    let events = flags(&mut w, a, id, (false, true, true)).unwrap();
+    let worn = events.iter().find_map(|e| match &e.kind {
+        EventKind::AvatarWorn { avatar, items } => Some((*avatar, items.clone(), e.audience.clone())),
+        _ => None,
+    });
+    let (avatar, items, audience) = worn.expect("AvatarWorn is announced");
+    assert_eq!((avatar, audience), (a, Audience::All));
+    assert_eq!(items.len(), 1);
+    assert!(!items[0].copy, "the announced item carries the new flags");
+}

@@ -162,7 +162,7 @@ namespace Tinyverse.Bootstrap
         /// Sends a request and reports a refusal through <paramref name="onError"/> (default: a toast)
         /// instead of the generic error toast.
         /// </summary>
-        async void Request(P.ClientMessage message, Action<P.ServerMessage> onReply, Action<string> onError = null)
+        async void Request(P.ClientMessage message, Action<P.ServerMessage> onReply, Action<string> onError = null, Func<P.ErrorCode, string, string> describe = null)
         {
             Task<P.ServerMessage> task = conn.RequestAsync(message);
             uint seq = message.Seq;
@@ -176,7 +176,7 @@ namespace Tinyverse.Bootstrap
             catch (TinyverseServerException e)
             {
                 if (disposed) return;
-                string text = ErrorText.Describe(e.Code, e.ServerMessage);
+                string text = describe != null ? describe(e.Code, e.ServerMessage) : ErrorText.Describe(e.Code, e.ServerMessage);
                 if (onError != null) onError(text);
                 else Toast(text, ToastKind.Error);
             }
