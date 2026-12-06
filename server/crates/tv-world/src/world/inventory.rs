@@ -54,6 +54,7 @@ impl World {
 
     /// Copies the worn list of the avatar of `user` (if present) into the
     /// avatar and returns the event that announces it.
+    #[must_use]
     pub(super) fn worn_changed(&mut self, user: &UserId) -> Option<Event> {
         let worn = self.worn_by(user);
         let presence = self.avatars.values_mut().find(|p| &p.avatar.user_id == user)?;
@@ -575,13 +576,14 @@ impl World {
         item.transfer = transfer;
         item.modify = modify;
         let item = item.clone();
-        if item.worn_at.is_some() {
-            self.worn_changed(&owner);
-        }
-        Ok(vec![
+        let mut events = vec![
             super::ack(actor),
-            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item)),
-        ])
+            Event::new(Audience::Only(actor), EventKind::InventoryUpdated(item.clone())),
+        ];
+        if item.worn_at.is_some() {
+            events.extend(self.worn_changed(&owner));
+        }
+        Ok(events)
     }
 
     pub(super) fn inventory_delete(
