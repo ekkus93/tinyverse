@@ -219,6 +219,11 @@ namespace Tinyverse.Bootstrap.Tests
                 yield return Facing(close);
                 string name = preset == "feminine" ? outfit : preset + "-" + outfit;
                 Save(close, Path.Combine(dir, "avatar-seated-outfit-" + name + ".png"));
+
+                // The same look from the side (the avatar's right), where a skirt or a sleeve pulled by the knees shows.
+                Camera side = MakeCamera("Side " + outfit, head + pose.right * 2.4f + Vector3.up * 0.1f, pose.position + Vector3.up * 0.7f);
+                yield return Facing(side);
+                Save(side, Path.Combine(dir, "avatar-seated-outfit-" + name + "-side.png"));
             }
         }
 
