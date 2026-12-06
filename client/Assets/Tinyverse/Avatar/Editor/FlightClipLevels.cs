@@ -57,7 +57,8 @@ namespace Tinyverse.Avatars.Editor
 
                 Fit(fly, HumanClip.FlyForward, FlyClearance, scratch, log);
                 AssetDatabase.SaveAssets();
-                // Swimming draws the same clips at their authored depth by undoing these offsets at run time.
+                // Only the flying copies (Hover, FlyForward) are lifted; the swimming copies (SwimIdle, SwimForward) keep their
+                // authored depth, and the run-time constants below are checked against these clips by FlightClipTests.
                 float h = AnimationUtility.GetAnimationClipSettings(hover).level, v = AnimationUtility.GetAnimationClipSettings(fly).level;
                 if (h != HumanAnimationPlayer.HoverClipLevel || v != HumanAnimationPlayer.FlyForwardClipLevel)
                     Debug.LogWarning($"[FlightClipLevels] update HumanAnimationPlayer: HoverClipLevel = {h:R}f, FlyForwardClipLevel = {v:R}f");

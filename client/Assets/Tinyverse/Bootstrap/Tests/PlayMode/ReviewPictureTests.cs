@@ -18,7 +18,8 @@ namespace Tinyverse.Bootstrap.Tests
     /// Runs only with a graphics device and when <c>TINYVERSE_REVIEW_DIR</c> names the folder to write to:
     /// <c>TINYVERSE_REVIEW_DIR=$PWD/tmp/review TMPDIR=$PWD/tmp Unity -batchmode -projectPath client -runTests
     /// -testPlatform PlayMode -testFilter ReviewPictureTests</c>.
-    /// The outfit is carried but not drawn yet (SPEC 5.2), so no picture can show one.
+    /// The outfit pictures cover every body in <c>tools/avatars/presets.json</c> (12), each asserted to carry the preset and
+    /// outfit it is meant to show; the pond pictures are taken only once the avatar is swimming.
     /// </summary>
     public sealed class ReviewPictureTests
     {
@@ -129,13 +130,31 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.transform.position.x < -3.5f, 30f, "Pat to reach the pond's edge");
             pat.Conn.MoveTo(new P.Vec3 { X = 0f, Y = 0f, Z = 0f });
             yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && HorizontalDistance(a.transform.position, Vector3.zero) < 0.5f, 30f, "Pat to reach the middle");
-            yield return Wait.Seconds(2f);
+            // Treading water: the swimming clips have taken over from the walking ones (the blend takes 1 / SwimBlendRate).
+            yield return Wait.For(() => PatFigure() is HumanFigure f && f.SwimShare > 0.999f
+                && f.Player.Weights[(int)HumanClip.SwimIdle] > 0.99f, 15f, "Pat to tread water");
+            AssertSwimming(PatFigure(), HumanClip.SwimIdle);
 
             Shoot("pond-standing", dir);
             pat.Conn.MoveTo(new P.Vec3 { X = 3f, Y = 0f, Z = 0f });
-            yield return Wait.Seconds(0.8f);
+            // Mid-crossing: the stroke (SwimForward) carries most of the weight.
+            yield return Wait.For(() => PatFigure() is HumanFigure f && Find(viewer, "Pat").transform.position.x > 0.8f
+                && f.SwimShare > 0.999f && f.Player.Weights[(int)HumanClip.SwimForward] > 0.5f, 15f, "Pat to swim across the pond");
+            AssertSwimming(PatFigure(), HumanClip.SwimForward);
             Shoot("pond-swimming", dir);
             yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && HorizontalDistance(a.transform.position, new Vector3(3f, 0f, 0f)) < 0.5f, 30f, "Pat to cross the pond");
+        }
+
+        HumanFigure PatFigure() => Find(viewer, "Pat") is RemoteAvatar a ? a.GetComponentInChildren<HumanFigure>() : null;
+
+        /// <summary>The figure is swimming, not walking or flying: all the weight is on the swimming clips and the given one leads.</summary>
+        static void AssertSwimming(HumanFigure figure, HumanClip lead)
+        {
+            Assert.That(figure, Is.Not.Null, "Pat's figure");
+            Assert.That(figure.SwimShare, Is.GreaterThan(0.999f), "the swimming clips carry the pose");
+            Assert.That(figure.Player.Weights[(int)HumanClip.Walk] + figure.Player.Weights[(int)HumanClip.Hover]
+                + figure.Player.Weights[(int)HumanClip.FlyForward], Is.LessThan(0.01f), "no walking or flying clip is drawn");
+            Assert.That(figure.Player.Weights[(int)lead], Is.GreaterThan(lead == HumanClip.SwimIdle ? 0.99f : 0.5f), lead + " leads");
         }
 
         /// <summary>Distance on the ground, ignoring height (Pat floats at the surface).</summary>
@@ -220,7 +239,8 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.That(File.Exists(closePath) && File.Exists(thirdPath), Is.True, "both pictures are written");
         }
 
-        /// <summary>Outfits of the feminine preset, seated and seen from close up, one picture each (SPEC 5.2, M11.D).</summary>
+        /// <summary>Every body of <c>tools/avatars/presets.json</c> (four presets, each in its casual clothes and its two
+        /// outfits: 12), seated and seen from close up and from the side, one picture each (SPEC 5.2, M11.D).</summary>
         [UnityTest]
         public IEnumerator SeatedAvatarInEachFeminineOutfitFromClose()
         {
@@ -250,12 +270,16 @@ namespace Tinyverse.Bootstrap.Tests
             pat.Conn.Sit(seat);
             yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.CurrentPose.SeatedOn != 0, 15f, "the viewer to see Pat seated");
 
-            // Every outfit the presets offer (the feminine ones first, as before), each with its body's default hair.
+            // Every body the presets offer: each preset in its casual clothes and in its two outfits, with its default hair.
             var looks = new[]
             {
                 (preset: "feminine", outfit: "casual"), (preset: "feminine", outfit: "shorts"), (preset: "feminine", outfit: "formal"),
-                (preset: "feminine_slim", outfit: "formal"), (preset: "masculine", outfit: "sweater"), (preset: "masculine", outfit: "formal"),
+                (preset: "feminine_slim", outfit: "casual"), (preset: "feminine_slim", outfit: "shorts"), (preset: "feminine_slim", outfit: "formal"),
+                (preset: "masculine", outfit: "casual"), (preset: "masculine", outfit: "sweater"), (preset: "masculine", outfit: "formal"),
+                (preset: "masculine_heavy", outfit: "casual"), (preset: "masculine_heavy", outfit: "sweater"), (preset: "masculine_heavy", outfit: "formal"),
             };
+            Assert.That(looks.Length, Is.EqualTo(12));
+            var looksSeen = new System.Collections.Generic.HashSet<string>();
             foreach (var (preset, outfit) in looks)
             {
                 string hair = preset.StartsWith("feminine") ? "long" : "short";
@@ -267,7 +291,14 @@ namespace Tinyverse.Bootstrap.Tests
                 });
                 yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.Look.BodyPreset == preset && a.Look.Outfit == outfit, 15f,
                     "the viewer to see Pat as " + preset + " in the " + outfit + " outfit");
+                yield return Wait.For(() => PatFigure() is HumanFigure f && f.Preset.Id == preset && f.Outfit.Id == outfit, 15f,
+                    "Pat's figure to be built as " + preset + " in the " + outfit + " outfit");
                 yield return Wait.Seconds(1.5f);
+                var figure = PatFigure();
+                Assert.That(figure.Preset.Id, Is.EqualTo(preset), "the figure's body");
+                Assert.That(figure.Outfit.Id, Is.EqualTo(outfit), "the figure's outfit");
+                Assert.That(figure.SitShare, Is.GreaterThan(0.99f), preset + " " + outfit + " is seated");
+                looksSeen.Add(preset + "/" + outfit);
 
                 var pose = Find(viewer, "Pat").transform;
                 HideOtherFigures(pose);
@@ -282,6 +313,7 @@ namespace Tinyverse.Bootstrap.Tests
                 yield return Facing(side);
                 Save(side, Path.Combine(dir, "avatar-seated-outfit-" + name + "-side.png"));
             }
+            Assert.That(looksSeen.Count, Is.EqualTo(12), "twelve different bodies were pictured");
         }
 
         [UnityTest]
