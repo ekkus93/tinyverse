@@ -3449,7 +3449,8 @@ namespace Tinyverse.Proto {
     public const int OwnerIdFieldNumber = 2;
     private string ownerId_ = "";
     /// <summary>
-    /// User id of the creator.
+    /// User id of the permission owner: the user who may edit, take or delete the object. The
+    /// creator is origin.creator; the two differ once someone else places or receives the object.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

@@ -251,6 +251,12 @@ pub struct ObjectOrigin {
 }
 
 impl ObjectOrigin {
+    /// The creator and the copy, transfer and modify flags, in the order
+    /// [`InventoryItem`] stores them: the one way from an origin to an item.
+    pub(crate) fn item_terms(&self) -> (UserId, bool, bool, bool) {
+        (self.creator.clone(), self.copy, self.transfer, self.modify)
+    }
+
     pub fn unrestricted(creator: UserId) -> Self {
         Self { creator, copy: true, transfer: true, modify: true }
     }
@@ -283,6 +289,18 @@ impl Object {
 
     pub fn effective_origin(&self) -> ObjectOrigin {
         self.origin.clone().unwrap_or_else(|| ObjectOrigin::unrestricted(self.owner.clone()))
+    }
+}
+
+impl InventoryItem {
+    /// The origin objects placed from this item carry: the one way from an item to an origin.
+    pub(crate) fn origin(&self) -> ObjectOrigin {
+        ObjectOrigin {
+            creator: self.creator.clone(),
+            copy: self.copy,
+            transfer: self.transfer,
+            modify: self.modify,
+        }
     }
 }
 

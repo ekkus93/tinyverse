@@ -90,9 +90,16 @@ namespace Tinyverse.Bootstrap
                 build.CanTake = d => InventoryRules.CanTakeObject(ProtoConvert.ToUI(Role), UserId, d.OwnerId);
                 build.InventoryHasRoom = () => !inventory.IsFull;
                 build.TakeRequested += id =>
-                    Request(new P.ClientMessage { InventoryTake = new P.InventoryTake { ObjectId = id } }, _ => RequestInventory());
+                    Request(new P.ClientMessage { InventoryTake = new P.InventoryTake { ObjectId = id } }, _ => RequestInventory(),
+                        text => Toast(text, ToastKind.Error), TakeRefusal);
             }
         }
+
+        /// <summary>A refused take: the server's explanation for an invalid group ("unlink it and take each item separately"), not the generic text for the code.</summary>
+        public static string TakeRefusal(P.ErrorCode code, string serverMessage) =>
+            code == P.ErrorCode.InvalidArgument && !string.IsNullOrWhiteSpace(serverMessage)
+                ? char.ToUpperInvariant(serverMessage.Trim()[0]) + serverMessage.Trim().Substring(1) + "."
+                : ErrorText.Describe(code, serverMessage);
 
         /// <summary>A new Welcome: the previous connection's avatars are gone; the own avatar's worn list comes with the Welcome.</summary>
         void WornWelcomed(P.Welcome w) => Worn.Set(w.AvatarId, w.Avatar?.Worn);
