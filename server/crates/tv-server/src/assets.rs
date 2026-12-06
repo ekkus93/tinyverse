@@ -166,36 +166,55 @@ pub fn image_size(data: &[u8]) -> Result<(&'static str, u32, u32), String> {
         return Ok(("image/png", width, height));
     }
     if data.starts_with(&[0xFF, 0xD8]) {
-        let mut i = 2;
-        while i + 4 <= data.len() {
-            if data[i] != 0xFF {
-                break;
-            }
-            let marker = data[i + 1];
-            if marker == 0xFF {
-                i += 1; // fill byte
-                continue;
-            }
-            // Markers without a length: start of image, end of image, restart markers, and standalone TEM.
-            if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
-                i += 2;
-                continue;
-            }
-            let length = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
-            // Start of frame: baseline, extended and progressive.
-            if (0xC0..=0xC2).contains(&marker) {
-                if i + 9 > data.len() {
-                    break;
-                }
-                let height = u16::from_be_bytes([data[i + 5], data[i + 6]]) as u32;
-                let width = u16::from_be_bytes([data[i + 7], data[i + 8]]) as u32;
-                return Ok(("image/jpeg", width, height));
-            }
-            i += 2 + length;
-        }
-        return Err("could not read the size of the JPEG".to_owned());
+        return jpeg_size(data).map(|(w, h)| ("image/jpeg", w, h));
     }
     Err("the image is not a PNG or a JPEG".to_owned())
+}
+
+/// The pixel size from the first start-of-frame segment of a JPEG (SPEC review fixes 2.1). The client reads the same
+/// way (`GlbLoader.ImageDimensions`); the two must give the same answer. A segment length below 2 or past the end of
+/// the data, a start-of-frame shorter than 8, and a size of 0 refuse the file; a short frame is never skipped.
+fn jpeg_size(data: &[u8]) -> Result<(u32, u32), String> {
+    let mut i = 2;
+    loop {
+        if i + 2 > data.len() || data[i] != 0xFF {
+            return Err("the JPEG has no frame header".to_owned());
+        }
+        let marker = data[i + 1];
+        if marker == 0xFF {
+            i += 1; // fill byte
+            continue;
+        }
+        // Markers without a length: start of image, restart markers, and standalone TEM.
+        if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            i += 2;
+            continue;
+        }
+        if i + 4 > data.len() {
+            return Err("the JPEG is cut short".to_owned());
+        }
+        let length = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+        if length < 2 || i + 2 + length > data.len() {
+            return Err(format!(
+                "the JPEG segment at byte {i} has length {length}, which is invalid or runs past the end"
+            ));
+        }
+        // Start of frame: baseline, extended and progressive.
+        if (0xC0..=0xC2).contains(&marker) {
+            if length < 8 {
+                return Err(format!(
+                    "the JPEG frame header at byte {i} is {length} bytes, under 8"
+                ));
+            }
+            let height = u16::from_be_bytes([data[i + 5], data[i + 6]]) as u32;
+            let width = u16::from_be_bytes([data[i + 7], data[i + 8]]) as u32;
+            if width == 0 || height == 0 {
+                return Err("the JPEG has a size of 0".to_owned());
+            }
+            return Ok((width, height));
+        }
+        i += 2 + length;
+    }
 }
 
 #[cfg(test)]
@@ -227,6 +246,23 @@ mod tests {
     fn reads_the_size_of_a_png_and_a_jpeg() {
         assert_eq!(image_size(&png(64, 32)), Ok(("image/png", 64, 32)));
         assert_eq!(image_size(&jpeg(300, 200)), Ok(("image/jpeg", 300, 200)));
+    }
+
+    #[test]
+    fn a_jpeg_frame_header_is_read_strictly() {
+        let frame = [0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x0F, 0xA0, 0x0F, 0xA0, 0x01, 0x01, 0x11, 0x00];
+        // SPEC review fixes 2.1: a short SOF0 is refused, not skipped (it used to read 255 by 1).
+        let mut short = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x06, 0x08, 0x00, 0x01, 0x00];
+        short.extend_from_slice(&frame);
+        assert!(image_size(&short).is_err(), "a frame header of 6 bytes");
+        let mut one = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x01, 0x00];
+        one.extend_from_slice(&frame);
+        assert!(image_size(&one).is_err(), "a segment length below 2");
+        let mut past = vec![0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xFF, 0x00];
+        past.extend_from_slice(&frame);
+        assert!(image_size(&past).is_err(), "a segment running past the end");
+        assert!(image_size(&jpeg(0, 16)).is_err() && image_size(&jpeg(16, 0)).is_err(), "size 0");
+        assert_eq!(image_size(&jpeg(4000, 4000)), Ok(("image/jpeg", 4000, 4000)));
     }
 
     #[test]

@@ -83,7 +83,8 @@ async fn an_image_is_stored_read_back_and_named_by_an_object() {
     server.shutdown().await.unwrap();
 }
 
-/// A GLB file: the glTF 2.0 header and a padding chunk. The server checks the header, not the contents.
+/// A GLB file: the valid triangle with its JSON padded to `total` bytes. The server validates the structure
+/// (`glb.rs`), not just the header, so the padding is whitespace inside the JSON chunk.
 fn glb(total: usize) -> Vec<u8> {
     let mut v = include_bytes!("fixtures/repairs/triangle.glb").to_vec();
     let json = u32::from_le_bytes(v[12..16].try_into().unwrap()) as usize;

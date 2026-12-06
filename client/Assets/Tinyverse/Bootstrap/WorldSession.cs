@@ -333,9 +333,9 @@ namespace Tinyverse.Bootstrap
             assetFetch.Queue(name, false,
                 payload =>
                 {
-                    if (MeshAssets.Put(name, payload.Bytes)) return;
+                    if (MeshAssets.Put(name, payload.Bytes, out string reason)) return;
                     MeshAssets.FailedPermanently(name);
-                    Debug.LogWarning($"[Session] mesh {name} could not be read");
+                    Debug.LogWarning($"[Session] mesh {name} could not be read: {reason}");
                 },
                 failure =>
                 {

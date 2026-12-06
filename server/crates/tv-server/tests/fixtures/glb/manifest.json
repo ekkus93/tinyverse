@@ -1,0 +1,373 @@
+[
+ {
+  "file": "../../../../../../tools/gallery/meshes/baboon.glb",
+  "expect": "admit",
+  "note": "gallery model"
+ },
+ {
+  "file": "../../../../../../tools/gallery/meshes/guanyin.glb",
+  "expect": "admit",
+  "note": "gallery model"
+ },
+ {
+  "file": "../../../../../../tools/gallery/meshes/owl.glb",
+  "expect": "admit",
+  "note": "gallery model"
+ },
+ {
+  "file": "../../../../../../tools/gallery/meshes/pieta-marble.glb",
+  "expect": "admit",
+  "note": "gallery model"
+ },
+ {
+  "file": "../../../../../../tools/gallery/meshes/ting.glb",
+  "expect": "admit",
+  "note": "gallery model"
+ },
+ {
+  "file": "accessor-component-short.glb",
+  "expect": "refuse",
+  "note": "positions as unsigned shorts"
+ },
+ {
+  "file": "accessor-count-0.glb",
+  "expect": "refuse",
+  "note": "count 0"
+ },
+ {
+  "file": "accessor-count-huge.glb",
+  "expect": "refuse",
+  "note": "count 2^64-1"
+ },
+ {
+  "file": "accessor-count-negative.glb",
+  "expect": "refuse",
+  "note": "count -1"
+ },
+ {
+  "file": "accessor-count-overrun.glb",
+  "expect": "refuse",
+  "note": "four vertices where the view holds three",
+  "reason": "runs past"
+ },
+ {
+  "file": "accessor-no-view.glb",
+  "expect": "refuse",
+  "note": "an accessor with no buffer view"
+ },
+ {
+  "file": "accessor-normalized.glb",
+  "expect": "refuse",
+  "note": "a normalized float accessor"
+ },
+ {
+  "file": "accessor-offset-huge.glb",
+  "expect": "refuse",
+  "note": "a byte offset of 2^64-1"
+ },
+ {
+  "file": "accessor-offset-overrun.glb",
+  "expect": "refuse",
+  "note": "an offset that pushes the last vertex past the view",
+  "reason": "runs past"
+ },
+ {
+  "file": "accessor-type-vec2.glb",
+  "expect": "refuse",
+  "note": "type VEC2 for positions"
+ },
+ {
+  "file": "accessor-view-missing.glb",
+  "expect": "refuse",
+  "note": "a buffer view that does not exist"
+ },
+ {
+  "file": "buffer-uri.glb",
+  "expect": "refuse",
+  "note": "an external buffer"
+ },
+ {
+  "file": "child-out-of-range.glb",
+  "expect": "refuse",
+  "note": "a child index past the node list"
+ },
+ {
+  "file": "child-repeated.glb",
+  "expect": "refuse",
+  "note": "one node listed twice as a child",
+  "reason": "more than once"
+ },
+ {
+  "file": "cycle-2.glb",
+  "expect": "refuse",
+  "note": "two nodes that are each other's child",
+  "reason": "its own ancestor"
+ },
+ {
+  "file": "cycle-3.glb",
+  "expect": "refuse",
+  "note": "a cycle of three nodes",
+  "reason": "its own ancestor"
+ },
+ {
+  "file": "depth-66.glb",
+  "expect": "refuse",
+  "note": "a chain of 66 nodes, over the 64 level limit",
+  "reason": "deeper than"
+ },
+ {
+  "file": "dup-key-deep.glb",
+  "expect": "refuse",
+  "note": "a repeated key deep inside an array in extras",
+  "reason": "duplicate"
+ },
+ {
+  "file": "dup-key-nested.glb",
+  "expect": "refuse",
+  "note": "a repeated key inside an accessor",
+  "reason": "duplicate"
+ },
+ {
+  "file": "dup-key-top.glb",
+  "expect": "refuse",
+  "note": "a repeated top-level key",
+  "reason": "duplicate"
+ },
+ {
+  "file": "index-count-not-triangles.glb",
+  "expect": "refuse",
+  "note": "two indices are not a triangle list"
+ },
+ {
+  "file": "index-out-of-range.glb",
+  "expect": "refuse",
+  "note": "an index past the last vertex",
+  "reason": "past the last vertex"
+ },
+ {
+  "file": "indexed-ushort.glb",
+  "expect": "admit",
+  "note": "an indexed triangle, unsigned short indices"
+ },
+ {
+  "file": "inf-position.glb",
+  "expect": "refuse",
+  "note": "an infinite coordinate"
+ },
+ {
+  "file": "jpeg-1025.glb",
+  "expect": "refuse",
+  "note": "a JPEG one pixel over the limit"
+ },
+ {
+  "file": "jpeg-4000.glb",
+  "expect": "refuse",
+  "note": "a JPEG 4000 by 4000",
+  "reason": "over the 1024 px limit"
+ },
+ {
+  "file": "jpeg-length-1.glb",
+  "expect": "refuse",
+  "note": "a segment length below 2",
+  "reason": "segment"
+ },
+ {
+  "file": "jpeg-length-past-end.glb",
+  "expect": "refuse",
+  "note": "a segment that runs past the end of the data"
+ },
+ {
+  "file": "jpeg-no-frame.glb",
+  "expect": "refuse",
+  "note": "no frame header"
+ },
+ {
+  "file": "jpeg-normal.glb",
+  "expect": "admit",
+  "note": "an APP0 segment, then a normal baseline frame"
+ },
+ {
+  "file": "jpeg-progressive.glb",
+  "expect": "admit",
+  "note": "a progressive frame"
+ },
+ {
+  "file": "jpeg-short-sof-alone.glb",
+  "expect": "refuse",
+  "note": "a short SOF0 and nothing after it"
+ },
+ {
+  "file": "jpeg-short-sof-repro.glb",
+  "expect": "refuse",
+  "note": "SPEC 2.1: a short SOF0, then a real one; the server read 255 by 1, the client 4000 by 4000",
+  "reason": "frame header"
+ },
+ {
+  "file": "jpeg-short-sof-small-after.glb",
+  "expect": "refuse",
+  "note": "a short SOF0, then a small valid one: the short one refuses the file"
+ },
+ {
+  "file": "jpeg-zero-size.glb",
+  "expect": "refuse",
+  "note": "a JPEG frame of width 0",
+  "reason": "size of 0"
+ },
+ {
+  "file": "json-depth-65.glb",
+  "expect": "refuse",
+  "note": "JSON nested 65 levels deep"
+ },
+ {
+  "file": "length-field-short.glb",
+  "expect": "refuse",
+  "note": "a length field smaller than the file"
+ },
+ {
+  "file": "matrix-and-trs.glb",
+  "expect": "refuse",
+  "note": "a node with both a matrix and a scale"
+ },
+ {
+  "file": "missing-view.glb",
+  "expect": "refuse",
+  "note": "the position accessor has no buffer view"
+ },
+ {
+  "file": "mode-strip.glb",
+  "expect": "refuse",
+  "note": "triangle strip mode",
+  "reason": "triangles"
+ },
+ {
+  "file": "nan-position.glb",
+  "expect": "refuse",
+  "note": "a NaN coordinate",
+  "reason": "not finite"
+ },
+ {
+  "file": "nodes-4097.glb",
+  "expect": "refuse",
+  "note": "4097 nodes, over the 4096 limit",
+  "reason": "4096 nodes"
+ },
+ {
+  "file": "not-a-glb.glb",
+  "expect": "refuse",
+  "note": "text"
+ },
+ {
+  "file": "not-an-image.glb",
+  "expect": "refuse",
+  "note": "an embedded image that is neither PNG nor JPEG"
+ },
+ {
+  "file": "png-1024.glb",
+  "expect": "admit",
+  "note": "an image exactly at the 1024 px limit"
+ },
+ {
+  "file": "png-1025.glb",
+  "expect": "refuse",
+  "note": "a PNG one pixel over the limit"
+ },
+ {
+  "file": "png-2048.glb",
+  "expect": "refuse",
+  "note": "a PNG 2048 wide",
+  "reason": "over the 1024 px limit"
+ },
+ {
+  "file": "png-zero.glb",
+  "expect": "refuse",
+  "note": "a PNG of width 0"
+ },
+ {
+  "file": "scene-node-twice.glb",
+  "expect": "refuse",
+  "note": "a node used twice in the scene list",
+  "reason": "more than once"
+ },
+ {
+  "file": "scene-non-root.glb",
+  "expect": "refuse",
+  "note": "a scene node that is another node's child"
+ },
+ {
+  "file": "scene-parent-transform.glb",
+  "expect": "admit",
+  "note": "a mesh node under a transformed parent"
+ },
+ {
+  "file": "self-child-twice.glb",
+  "expect": "refuse",
+  "note": "a node that lists itself twice (the exponential case)",
+  "reason": "more than once"
+ },
+ {
+  "file": "stride-0.glb",
+  "expect": "refuse",
+  "note": "byte stride 0"
+ },
+ {
+  "file": "stride-253.glb",
+  "expect": "refuse",
+  "note": "byte stride 253"
+ },
+ {
+  "file": "stride-4.glb",
+  "expect": "refuse",
+  "note": "byte stride 4"
+ },
+ {
+  "file": "stride-exact.glb",
+  "expect": "admit",
+  "note": "stride equal to the element size"
+ },
+ {
+  "file": "stride-huge.glb",
+  "expect": "refuse",
+  "note": "byte stride 18446744073709551615"
+ },
+ {
+  "file": "transform-not-number.glb",
+  "expect": "refuse",
+  "note": "a scale with a string in it"
+ },
+ {
+  "file": "triangle.glb",
+  "expect": "admit",
+  "note": "the minimal valid model"
+ },
+ {
+  "file": "truncated.glb",
+  "expect": "refuse",
+  "note": "a file cut short"
+ },
+ {
+  "file": "version-1.glb",
+  "expect": "refuse",
+  "note": "glTF version 1"
+ },
+ {
+  "file": "view-empty.glb",
+  "expect": "refuse",
+  "note": "a buffer view of length 0"
+ },
+ {
+  "file": "view-offset-huge.glb",
+  "expect": "refuse",
+  "note": "a buffer view offset of 2^64-1"
+ },
+ {
+  "file": "view-other-buffer.glb",
+  "expect": "refuse",
+  "note": "a buffer view in a second buffer"
+ },
+ {
+  "file": "view-too-short.glb",
+  "expect": "refuse",
+  "note": "a buffer view of 12 bytes holding 36",
+  "reason": "runs past"
+ }
+]

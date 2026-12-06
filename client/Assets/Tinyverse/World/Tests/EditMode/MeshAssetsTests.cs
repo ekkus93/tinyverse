@@ -92,7 +92,9 @@ namespace Tinyverse.World.Tests
         [Test]
         public void AnImageThatCannotBeDecodedLeavesTheMeshWithoutOne()
         {
-            Assert.IsTrue(MeshAssets.Put("owl", Glb(new byte[] { 1, 2, 3, 4 })), "the mesh itself is fine");
+            // A header that measures 2 x 2 but holds no pixels: the server and the loader admit it, the decoder cannot read it.
+            var header = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 2 };
+            Assert.IsTrue(MeshAssets.Put("owl", Glb(header)), "the mesh itself is fine");
             Assert.IsNotNull(MeshAssets.Get("owl"));
             Assert.IsNull(MeshAssets.ImageOf("owl"));
         }
@@ -132,5 +134,22 @@ namespace Tinyverse.World.Tests
             Assert.IsTrue(MeshAssets.NeedsRequest("bad"));
         }
 
+
+        [Test]
+        public void AnyExceptionWhileMakingTheImageReleasesWhatWasBuilt()
+        {
+            int meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
+            MeshAssets.TestFault = () => throw new System.InvalidOperationException("late failure");
+            try
+            {
+                Assert.IsTrue(MeshAssets.NeedsRequest("statue"));
+                Assert.IsFalse(MeshAssets.Put("statue", Glb(), out string reason));
+                StringAssert.Contains("late failure", reason);
+            }
+            finally { MeshAssets.TestFault = null; }
+            Assert.AreEqual(meshes, Resources.FindObjectsOfTypeAll<Mesh>().Length, "the loaded mesh was destroyed");
+            Assert.IsNull(MeshAssets.Get("statue"));
+            Assert.IsTrue(MeshAssets.NeedsRequest("statue"), "a later fetch may try again");
+        }
     }
 }
