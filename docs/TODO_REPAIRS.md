@@ -422,8 +422,17 @@ owning test suites. No task here authorises changing a user's existing world.
     99th percentile 2.82× → 1.50×, longest posed edge 0.39 m → 0.11 m. The remaining
     stretch is at the front of the lap (z ≈ 0.72 m). In-game check (2026-12-05, RDP, the
     rebuilt client, avatar seated on a bench in the blouse-and-skirt look, side view): no
-    spikes around the thighs or knees and no legs through the skirt. Still open: the other
-    outfits in the sit pose, and a close-up picture recorded in `tmp/`.
+    spikes around the thighs or knees and no legs through the skirt. The other outfits are
+    still open in the sit pose (see below).
+  - [x] Seated pictures of every outfit the presets offer: feminine casual, shorts and
+    formal, feminine slim formal, masculine sweater and formal, each from close up in the
+    sit pose (`tmp/r74/review/avatar-seated-outfit-*.png`, from `SeatedAvatarInEachFeminineOutfitFromClose`).
+    The pictures now show only the seated avatar: the viewer's own avatar stood on the seat
+    and hid the picture, which is why earlier pictures showed the wrong look. No spike is
+    visible from the front in any of the six.
+  - [ ] Side views of the other outfits in the sit pose. A proxy (Blender, thighs flexed
+    90°, hips not lowered) is too noisy to judge other outfits: its maximum edge stretch is
+    large for every masculine and shorts model, not only the skirts.
   - [x] Explain why the in-game seated picture of the formal outfit showed a short-sleeved
     top, bare arms and short dark bottoms. Explained: those pictures were the casual and
     shorts looks. The review test captured them before the outfit changed (its picture
