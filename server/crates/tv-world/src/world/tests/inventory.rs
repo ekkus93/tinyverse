@@ -876,7 +876,9 @@ fn changing_flags_of_a_worn_item_announces_the_worn_list() {
         .unwrap();
     let events = flags(&mut w, a, id, (false, true, true)).unwrap();
     let worn = events.iter().find_map(|e| match &e.kind {
-        EventKind::AvatarWorn { avatar, items } => Some((*avatar, items.clone(), e.audience.clone())),
+        EventKind::AvatarWorn { avatar, items } => {
+            Some((*avatar, items.clone(), e.audience.clone()))
+        }
         _ => None,
     });
     let (avatar, items, audience) = worn.expect("AvatarWorn is announced");
