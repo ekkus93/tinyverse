@@ -150,6 +150,46 @@ impl World {
         for member in &members {
             may_edit(editor, &self.objects[member])?;
         }
+        Ok(self.remove_members(actor, members))
+    }
+
+    /// `ObjectDelete` that removes nothing unless the group is exactly
+    /// `expected`: undo and redo name what they recorded, so a member linked
+    /// in or out by someone else since is never deleted by accident.
+    pub(super) fn object_delete_guarded(
+        &mut self,
+        actor: EntityId,
+        id: EntityId,
+        expected: Vec<EntityId>,
+    ) -> Result<Vec<Event>, WorldError> {
+        let editor = self.actor(actor)?;
+        let mut expected = expected;
+        expected.sort_unstable();
+        expected.dedup();
+        if !expected.contains(&id) {
+            return Err(WorldError::InvalidArgument(format!(
+                "the expected members must include object {id}"
+            )));
+        }
+        let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
+        may_edit(editor, object)?;
+        let mut members = self.group_of(id);
+        members.sort_unstable();
+        if members != expected {
+            return Err(WorldError::InvalidArgument(format!(
+                "object {id} is now in a group of {} (expected {}); it was changed since, so nothing was deleted",
+                members.len(),
+                expected.len()
+            )));
+        }
+        for member in &members {
+            may_edit(editor, &self.objects[member])?;
+        }
+        Ok(self.remove_members(actor, members))
+    }
+
+    /// Removes checked members and announces each; whoever sat on one stands up.
+    fn remove_members(&mut self, actor: EntityId, members: Vec<EntityId>) -> Vec<Event> {
         let mut events = Vec::new();
         for member in members {
             self.objects.remove(&member);
@@ -160,7 +200,7 @@ impl World {
             // Whoever sat on it stands up where it was.
             events.extend(self.seat_changed(member));
         }
-        Ok(events)
+        events
     }
 
     /// The ids of the object's linked group, or just the object if it is not

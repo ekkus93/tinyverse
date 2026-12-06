@@ -242,6 +242,9 @@ impl World {
             Command::ObjectCreate(spec) => self.object_create(actor, spec),
             Command::ObjectUpdate { id, patch } => self.object_update(actor, id, patch),
             Command::ObjectDelete { id } => self.object_delete(actor, id),
+            Command::ObjectDeleteGuarded { id, expected } => {
+                self.object_delete_guarded(actor, id, expected)
+            }
             Command::ObjectLink { ids } => self.object_link(actor, ids),
             Command::ObjectUnlink { id } => self.object_unlink(actor, id),
             Command::ObjectDuplicate { id, offset } => self.object_duplicate(actor, id, offset),

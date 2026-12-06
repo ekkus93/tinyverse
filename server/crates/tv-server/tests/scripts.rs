@@ -869,3 +869,87 @@ fn tick_cost_with_200_clocks() {
         max(&idle)
     );
 }
+
+/// The reply to `seq`: the Error, or `None` when the request was carried out.
+async fn refusal_of(s: &mut Session, seq: u32) -> Option<v1::Error> {
+    let msg = s
+        .recv_where("ObjectDeleted or Error", |m| {
+            m.reply_to == seq && matches!(m.body, Some(S::ObjectDeleted(_) | S::Error(_)))
+        })
+        .await;
+    match msg.body {
+        Some(S::Error(e)) => Some(e),
+        _ => None,
+    }
+}
+
+fn deletions(messages: &[v1::ServerMessage]) -> Vec<u64> {
+    let mut ids: Vec<u64> = messages
+        .iter()
+        .filter_map(|m| match &m.body {
+            Some(S::ObjectDeleted(d)) => Some(d.id),
+            _ => None,
+        })
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// Review follow-up U1: Alice's undo names the loose object she created; Bob linked it to his
+/// since. The guarded delete is refused over JSON, nothing is deleted for anyone and both scripts
+/// stay; with the whole group named it deletes both.
+#[tokio::test]
+async fn a_guarded_delete_of_an_object_linked_since_deletes_nothing() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut alice = join_with(&server, Encoding::Json, hello("alice")).await;
+    let mut bob = join(&server, "bob").await;
+    let hers = create(&mut alice, named("hers", 1.0, 0.5, 0.0)).await;
+    set_script(&mut alice, hers, TOUCHABLE).await;
+    let his = create(&mut bob, named("his", 2.0, 0.5, 0.0)).await;
+    set_script(&mut bob, his, COUNTER).await;
+    bob.send(C::ObjectLink(v1::ObjectLink { object_ids: vec![hers, his] })).await;
+    bob.recv_where("linked", |m| matches!(m.body, Some(S::ObjectUpdated(_)))).await;
+    bob.collect(Duration::from_millis(200)).await;
+    alice.collect(Duration::from_millis(200)).await;
+
+    let guarded = |expected_ids: Vec<u64>| {
+        C::ObjectDeleteGuarded(v1::ObjectDeleteGuarded { id: hers, expected_ids })
+    };
+    let seq = alice.send(guarded(vec![hers])).await;
+    let error = refusal_of(&mut alice, seq).await.expect("refused");
+    assert_eq!(code(&error), ErrorCode::InvalidArgument);
+    assert!(error.message.contains("changed"), "{}", error.message);
+    assert_eq!(deletions(&bob.collect(Duration::from_millis(300)).await), Vec::<u64>::new());
+    assert_eq!(get_script(&mut alice, hers).await.source, TOUCHABLE);
+    assert_eq!(get_script(&mut bob, his).await.source, COUNTER);
+
+    let seq = alice.send(guarded(vec![his, hers])).await;
+    assert!(refusal_of(&mut alice, seq).await.is_none(), "the whole group is named");
+    let mut both = vec![hers, his];
+    both.sort_unstable();
+    let mut seen = Vec::new();
+    while seen.len() < 2 {
+        let m =
+            bob.recv_where("ObjectDeleted", |m| matches!(m.body, Some(S::ObjectDeleted(_)))).await;
+        seen.push(m);
+    }
+    assert_eq!(deletions(&seen), both);
+}
+
+/// What a server older than ObjectDeleteGuarded does with it: the unknown field leaves the
+/// message without a body, so it answers BAD_REQUEST, deletes nothing and keeps the session.
+#[tokio::test]
+async fn a_message_type_the_server_does_not_know_is_refused_and_deletes_nothing() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "builder").await;
+    let id = create(&mut a, named("kept", 1.0, 0.5, 0.0)).await;
+    // seq = 7 (field 1), then field 99 (length-delimited, empty): a oneof member this server lacks.
+    a.client.send_frame(tv_proto::Frame::Binary(vec![0x08, 0x07, 0x9A, 0x06, 0x00])).await;
+    let (reply_to, error) = a.client.error().await;
+    assert_eq!(reply_to, 7);
+    assert_eq!(code(&error), ErrorCode::BadRequest);
+    assert!(error.message.contains("no body"), "{}", error.message);
+    assert_eq!(get_script(&mut a, id).await.source, "", "the object is still there");
+}
