@@ -417,13 +417,15 @@ fn run_self_signed_creates_a_certificate_and_prints_its_pin() {
     let mut join = String::new();
     stdout.read_line(&mut join).unwrap();
     assert_eq!(join.trim(), format!("join with {url}#sha256={hex}"));
-    assert!(sigterm_and_wait(&mut child).success());
+    let status = sigterm_and_wait(&mut child);
+    assert!(status.success(), "exit status {status:?}");
 
     // The next start keeps the certificate, with or without the flag.
     for extra in [&["--self-signed"][..], &[]] {
         let (mut child, _, _, before) = spawn_run_with_lines(&dir, extra);
         assert_eq!(before, std::slice::from_ref(&line));
-        assert!(sigterm_and_wait(&mut child).success());
+        let status = sigterm_and_wait(&mut child);
+        assert!(status.success(), "exit status {status:?}");
     }
     // No world, no certificate.
     let err = fails(&["run", s(&tmp.path().join("nope")), "--self-signed", "--port", "0"]);
@@ -512,7 +514,8 @@ async fn run_serves_tls_from_the_world_directory() {
     // --no-tls refuses them.
     let (mut child, url, _stdout) = spawn_run(&dir, &["--no-tls"]);
     assert!(url.starts_with("ws://"), "{url}");
-    assert!(sigterm_and_wait(&mut child).success());
+    let status = sigterm_and_wait(&mut child);
+    assert!(status.success(), "exit status {status:?}");
 
     // Explicit flags point anywhere.
     let elsewhere = tmp.path().join("certs");
@@ -522,7 +525,8 @@ async fn run_serves_tls_from_the_world_directory() {
     let (c, k) = (elsewhere.join("c.pem"), elsewhere.join("k.pem"));
     let (mut child, url, _stdout) = spawn_run(&dir, &["--tls-cert", s(&c), "--tls-key", s(&k)]);
     assert!(url.starts_with("wss://"), "{url}");
-    assert!(sigterm_and_wait(&mut child).success());
+    let status = sigterm_and_wait(&mut child);
+    assert!(status.success(), "exit status {status:?}");
 
     // Half a pair in the world directory is a clear error.
     std::fs::copy(&c, &cert).unwrap();
