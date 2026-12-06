@@ -2130,6 +2130,7 @@ dependencies = [
  "png",
  "rand 0.10.4",
  "rcgen",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",
