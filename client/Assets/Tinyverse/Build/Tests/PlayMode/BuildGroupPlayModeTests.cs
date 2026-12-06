@@ -22,6 +22,7 @@ namespace Tinyverse.Building.Tests
 
         readonly Dictionary<ulong, ulong> groups = new Dictionary<ulong, ulong>();
         readonly List<ulong> deletes = new List<ulong>();
+        readonly List<(ulong anchor, ulong[] expected)> guardedDeletes = new List<(ulong, ulong[])>();
         readonly List<(ulong id, PrimData data)> updates = new List<(ulong, PrimData)>();
         readonly List<IReadOnlyList<ulong>> links = new List<IReadOnlyList<ulong>>();
         readonly List<ulong> unlinks = new List<ulong>();
@@ -35,6 +36,7 @@ namespace Tinyverse.Building.Tests
         {
             groups.Clear();
             deletes.Clear();
+            guardedDeletes.Clear();
             updates.Clear();
             links.Clear();
             unlinks.Clear();
@@ -73,6 +75,11 @@ namespace Tinyverse.Building.Tests
                 ulong g = groups.TryGetValue(id, out var gg) ? gg : 0;
                 var gone = g == 0 ? new List<ulong> { id } : reg.All.Where(d => groups.TryGetValue(d.Id, out var x) && x == g).Select(d => d.Id).ToList();
                 foreach (var m in gone) reg.Remove(m);
+            };
+            c.GuardedDeleteRequested += (id, expected) =>
+            {
+                guardedDeletes.Add((id, expected.ToArray()));
+                if (serverDeletes) foreach (var m in expected) reg.Remove(m);
             };
             c.CreateRequested += (d, token) =>
             {

@@ -94,6 +94,8 @@ namespace Tinyverse.Building
 
         void OnChanged(PrimData d)
         {
+            if (pendingRelink.TryGetValue(d.Id, out var relink) && RelinkLanded(relink))
+                foreach (var id in relink) pendingRelink.Remove(id); // seen linked: later changes are other builders'
             if (lastRequested.TryGetValue(d.Id, out var lr) && BuildMath.SameState(lr, d))
                 lastRequested.Remove(d.Id);
             // The echo of the latest edit: the registry shows it now. An echo of an older edit (two quick ticks)
@@ -135,6 +137,8 @@ namespace Tinyverse.Building
             lastRequested.Remove(id);
             optimistic.Remove(id);
             pendingDeletes.Remove(id);
+            pendingRelink.Remove(id);
+            history.NotifyDeleted(id);
             if (pendingSelect == id) pendingSelect = null;
             if (members.Contains(id) || picks.Contains(id))
             {

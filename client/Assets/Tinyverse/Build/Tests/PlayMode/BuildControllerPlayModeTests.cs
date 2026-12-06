@@ -23,6 +23,8 @@ namespace Tinyverse.Building.Tests
             public readonly List<(PrimData data, int token)> Creates = new List<(PrimData, int)>();
             public readonly List<(ulong id, PrimData data, float time, bool dragging)> Updates = new List<(ulong, PrimData, float, bool)>();
             public readonly List<ulong> Deletes = new List<ulong>();
+            /// <summary>Anchors of the guarded deletes that undo and redo send.</summary>
+            public readonly List<ulong> GuardedDeletes = new List<ulong>();
             public readonly List<PrimData> Duplicates = new List<PrimData>();
             public readonly List<string> Refusals = new List<string>();
             public readonly List<PrimData?> Selections = new List<PrimData?>();
@@ -60,6 +62,11 @@ namespace Tinyverse.Building.Tests
                 {
                     Deletes.Add(id);
                     if (AutoDelete) reg.Remove(id);
+                };
+                c.GuardedDeleteRequested += (id, expected) =>
+                {
+                    GuardedDeletes.Add(id);
+                    if (AutoDelete) foreach (var m in expected) reg.Remove(m);
                 };
                 c.Refused += m => Refusals.Add(m);
                 c.SelectionChanged += s => Selections.Add(s);
