@@ -360,6 +360,31 @@ pub struct Hub {
     failed_rx: mpsc::UnboundedReceiver<SaveBatch>,
     checked_tx: mpsc::UnboundedSender<CheckedAdmin>,
     checked_rx: mpsc::UnboundedReceiver<CheckedAdmin>,
+    /// Uploads waiting for their turn: one is written at a time, in arrival order.
+    uploads: VecDeque<PendingUpload>,
+    /// Whether an upload's write is on the store thread.
+    upload_busy: bool,
+    stored_tx: mpsc::UnboundedSender<StoredUpload>,
+    stored_rx: mpsc::UnboundedReceiver<StoredUpload>,
+}
+
+/// An `AssetPut` waiting for the store.
+struct PendingUpload {
+    avatar: EntityId,
+    seq: u32,
+    name: String,
+    data: Vec<u8>,
+}
+
+/// An upload after the store tried to commit it.
+struct StoredUpload {
+    avatar: EntityId,
+    seq: u32,
+    name: String,
+    owner: String,
+    content_type: &'static str,
+    data: Vec<u8>,
+    result: Result<(), String>,
 }
 
 /// An owner's `Ban`, `Unban` or `SetRole` after the store said whether the
@@ -395,6 +420,7 @@ impl Hub {
     ) -> Self {
         let (failed_tx, failed_rx) = mpsc::unbounded_channel();
         let (checked_tx, checked_rx) = mpsc::unbounded_channel();
+        let (stored_tx, stored_rx) = mpsc::unbounded_channel();
         Hub {
             world,
             scripts,
@@ -407,6 +433,10 @@ impl Hub {
             failed_rx,
             checked_tx,
             checked_rx,
+            uploads: VecDeque::new(),
+            upload_busy: false,
+            stored_tx,
+            stored_rx,
         }
     }
 
@@ -447,6 +477,7 @@ impl Hub {
                 _ = flush.tick() => self.flush(),
                 Some(batch) = self.failed_rx.recv() => self.dirty.restore(&batch, 0),
                 Some(checked) = self.checked_rx.recv() => self.checked_admin(checked),
+                Some(stored) = self.stored_rx.recv() => self.upload_stored(stored),
                 msg = rx.recv() => match msg {
                     Some(msg) => self.handle(msg),
                     None => break,
@@ -636,10 +667,10 @@ impl Hub {
         self.users.store(self.fanout.len(), Ordering::Relaxed);
     }
 
-    /// Sends one message outside the world's events; a session dropped on
-    /// the way leaves the world with the `follow` events.
-    /// An image request (SPEC 21): an `AssetGet` answers with the image; an `AssetPut` checks the upload, keeps
-    /// it in memory and sends it to the store, then answers with Ack.
+    /// An image request (SPEC 21): an `AssetGet` answers with the committed image. An `AssetPut` waits its turn
+    /// (uploads are written one at a time, in arrival order); it is checked against the committed assets when its
+    /// turn comes, written by the store thread, and answered only once the write has committed
+    /// ([`Hub::upload_stored`]). The world keeps running meanwhile.
     fn asset(&mut self, avatar: EntityId, seq: u32, request: crate::assets::AssetRequest) {
         use crate::assets::AssetRequest;
         let body = match request {
@@ -652,31 +683,79 @@ impl Hub {
                 }
             },
             AssetRequest::Put { name, data } => {
-                let Some(actor) = self.world.avatar(avatar) else { return };
-                let (user, role) = (actor.user_id.0.clone(), actor.role);
-                let config = self.world.config().clone();
-                match self.assets.check_put(&config, role, &user, &name, &data) {
-                    Ok(content_type) => {
-                        let (owner, stored) = (user.clone(), data.clone());
-                        let (n, ct) = (name.clone(), content_type.to_owned());
-                        self.store.submit(move |s| {
-                            if let Err(e) = s.save_asset(&n, &owner, &ct, &stored) {
-                                tracing::error!(asset = %n, "cannot store an asset: {e}");
-                            }
-                        });
-                        self.assets.insert(&name, &user, content_type, data);
-                        tracing::info!(asset = %name, user = %user, "asset stored");
-                        S::Ack(v1::Ack {})
-                    }
-                    Err(refusal) => refusal.body(),
-                }
+                self.uploads.push_back(PendingUpload { avatar, seq, name, data });
+                self.next_upload();
+                return;
             }
         };
+        self.reply_asset(avatar, seq, body);
+    }
+
+    fn reply_asset(&mut self, avatar: EntityId, seq: u32, body: S) {
         if let Some(dropped) = self.fanout.send(avatar, seq, body) {
             self.drop_avatar(dropped);
         }
     }
 
+    /// Starts the write of the next waiting upload that passes its check. The check runs now, against the assets
+    /// committed so far, so a replacement, ownership and capacity are judged in the order the writes happen.
+    fn next_upload(&mut self) {
+        while !self.upload_busy {
+            let Some(PendingUpload { avatar, seq, name, data }) = self.uploads.pop_front() else {
+                return;
+            };
+            let Some(actor) = self.world.avatar(avatar) else { continue }; // left meanwhile
+            let (user, role) = (actor.user_id.0.clone(), actor.role);
+            let config = self.world.config().clone();
+            match self.assets.check_put(&config, role, &user, &name, &data) {
+                Ok(content_type) => {
+                    self.upload_busy = true;
+                    let tx = self.stored_tx.clone();
+                    self.store.submit(move |s| {
+                        let result = s
+                            .save_asset(&name, &user, content_type, &data)
+                            .map_err(|e| e.to_string());
+                        let _ = tx.send(StoredUpload {
+                            avatar,
+                            seq,
+                            name,
+                            owner: user,
+                            content_type,
+                            data,
+                            result,
+                        });
+                    });
+                }
+                Err(refusal) => self.reply_asset(avatar, seq, refusal.body()),
+            }
+        }
+    }
+
+    /// The store's answer to an upload: on a commit the cache takes the committed value and the uploader gets
+    /// `Ack`; on an error nothing changes and the uploader gets an error. Then the next upload starts.
+    fn upload_stored(&mut self, stored: StoredUpload) {
+        let StoredUpload { avatar, seq, name, owner, content_type, data, result } = stored;
+        self.upload_busy = false;
+        let body = match result {
+            Ok(()) => {
+                self.assets.insert(&name, &owner, content_type, data);
+                tracing::info!(asset = %name, user = %owner, "asset stored");
+                S::Ack(v1::Ack {})
+            }
+            Err(e) => {
+                tracing::error!(asset = %name, "cannot store an asset: {e}");
+                Refusal::internal(format!(
+                    "the server could not store the asset {name}; nothing was changed, try again"
+                ))
+                .body()
+            }
+        };
+        self.reply_asset(avatar, seq, body);
+        self.next_upload();
+    }
+
+    /// Sends one message outside the world's events; a session dropped on
+    /// the way leaves the world with the `follow` events.
     fn send_direct(&mut self, avatar: EntityId, reply_to: u32, body: S, follow: &mut Vec<Event>) {
         if let Some(dropped) = self.fanout.send(avatar, reply_to, body) {
             follow.extend(self.world.leave(dropped, now_ms()));

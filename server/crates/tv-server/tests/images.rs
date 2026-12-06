@@ -148,3 +148,189 @@ async fn an_invalid_mesh_cannot_replace_a_working_asset() {
     assert_eq!(get(&mut a, "triangle").await.unwrap(), triangle);
     server.shutdown().await.unwrap();
 }
+
+// ---- Uploads are acknowledged only after the database commits (review follow-up A3) ----
+
+/// Makes SQLite reject every write to `assets` whose owner matches `when` (an SQL condition on `NEW`), in the
+/// scratch database of `world`: a real constraint failure, no production hook.
+fn inject_fault(world: &TestWorld, when: &str) {
+    let db = rusqlite::Connection::open(world.path().join("world.db")).unwrap();
+    for event in ["INSERT", "UPDATE"] {
+        db.execute_batch(&format!(
+            "CREATE TRIGGER fault_{event} BEFORE {event} ON assets WHEN {when} \
+             BEGIN SELECT RAISE(ABORT, 'injected'); END;"
+        ))
+        .unwrap();
+    }
+}
+
+fn remove_fault(world: &TestWorld) {
+    let db = rusqlite::Connection::open(world.path().join("world.db")).unwrap();
+    db.execute_batch("DROP TRIGGER fault_INSERT; DROP TRIGGER fault_UPDATE;").unwrap();
+}
+
+fn stored(world: &TestWorld, name: &str) -> Option<(String, Vec<u8>)> {
+    world
+        .store()
+        .load_assets()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == name)
+        .map(|a| (a.owner, a.data))
+}
+
+/// Sends a put without waiting for its answer.
+async fn put_start(s: &mut Session, name: &str, data: Vec<u8>) -> u32 {
+    s.send(C::AssetPut(v1::AssetPut { name: name.into(), data })).await
+}
+
+async fn put_finish(s: &mut Session, seq: u32) -> Result<(), v1::Error> {
+    let msg = s
+        .recv_where("Ack or Error", |m| {
+            m.reply_to == seq && matches!(m.body, Some(S::Ack(_) | S::Error(_)))
+        })
+        .await;
+    match msg.body {
+        Some(S::Ack(_)) => Ok(()),
+        Some(S::Error(e)) => Err(e),
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test]
+async fn a_failed_first_upload_leaves_the_name_absent_and_a_retry_works() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "builder").await;
+    inject_fault(&world, "1");
+    let image = png(64, 32);
+    let e = put(&mut a, "brick", image.clone()).await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::Internal);
+    assert!(e.message.contains("brick"), "{}", e.message);
+    // Not cached, not stored.
+    assert_eq!(code(&get(&mut a, "brick").await.unwrap_err()), ErrorCode::NotFound);
+    assert_eq!(stored(&world, "brick"), None);
+
+    // The world still answers, and with the fault gone the same upload succeeds and is read back at once.
+    remove_fault(&world);
+    put(&mut a, "brick", image.clone()).await.unwrap();
+    assert_eq!(get(&mut a, "brick").await.unwrap(), image);
+    assert_eq!(stored(&world, "brick"), Some((a.user_id().to_owned(), image.clone())));
+    server.shutdown().await.unwrap();
+    let server = world.start().await;
+    let mut b = join(&server, "viewer").await;
+    assert_eq!(get(&mut b, "brick").await.unwrap(), image);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_replacement_keeps_the_previous_bytes_and_owner() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "builder").await;
+    let (old, new) = (png(64, 32), png(32, 64));
+    put(&mut a, "brick", old.clone()).await.unwrap();
+    inject_fault(&world, "1");
+    let e = put(&mut a, "brick", new.clone()).await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::Internal);
+    assert_eq!(get(&mut a, "brick").await.unwrap(), old, "live copy");
+    assert_eq!(stored(&world, "brick"), Some((a.user_id().to_owned(), old.clone())), "database");
+    // The owner of the world replacing it fails the same way and does not take it over.
+    let mut o =
+        join_with(&server, tv_proto::Encoding::Json, with_token("o", &world.owner_token())).await;
+    let e = put(&mut o, "brick", new.clone()).await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::Internal);
+    assert_eq!(stored(&world, "brick").unwrap().0, a.user_id());
+
+    let token = a.welcome.session_token.clone();
+    server.shutdown().await.unwrap();
+    let server = world.start().await;
+    let mut a = join_with(&server, tv_proto::Encoding::Json, with_token("builder", &token)).await;
+    assert_eq!(get(&mut a, "brick").await.unwrap(), old, "after reopening");
+    remove_fault(&world);
+    put(&mut a, "brick", new.clone()).await.unwrap();
+    assert_eq!(get(&mut a, "brick").await.unwrap(), new);
+    assert_eq!(stored(&world, "brick").unwrap().1, new);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn overlapping_puts_of_one_name_are_written_in_order() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "alice").await;
+    let mut b = join(&server, "bob").await;
+    // The first upload of the name fails, the second (another user's) was already waiting behind it: it is judged
+    // against what was committed, finds the name free, and takes it.
+    inject_fault(&world, &format!("NEW.owner = '{}'", a.user_id()));
+    let (first, second) = (png(10, 10), png(20, 20));
+    let s1 = put_start(&mut a, "shared", first.clone()).await;
+    let s2 = put_start(&mut b, "shared", second.clone()).await;
+    assert_eq!(code(&put_finish(&mut a, s1).await.unwrap_err()), ErrorCode::Internal);
+    put_finish(&mut b, s2).await.unwrap();
+    assert_eq!(get(&mut a, "shared").await.unwrap(), second);
+    assert_eq!(stored(&world, "shared"), Some((b.user_id().to_owned(), second.clone())));
+
+    // Now bob owns it: alice's overlapping replacement is refused, bob's two in a row end with the later bytes.
+    remove_fault(&world);
+    let (v2, v3) = (png(30, 30), png(40, 40));
+    let s1 = put_start(&mut a, "shared", first.clone()).await;
+    let s2 = put_start(&mut b, "shared", v2.clone()).await;
+    let s3 = put_start(&mut b, "shared", v3.clone()).await;
+    assert_eq!(code(&put_finish(&mut a, s1).await.unwrap_err()), ErrorCode::PermissionDenied);
+    put_finish(&mut b, s2).await.unwrap();
+    put_finish(&mut b, s3).await.unwrap();
+    assert_eq!(get(&mut a, "shared").await.unwrap(), v3);
+    assert_eq!(stored(&world, "shared"), Some((b.user_id().to_owned(), v3.clone())));
+    server.shutdown().await.unwrap();
+    let server = world.start().await;
+    let mut c = join(&server, "carol").await;
+    assert_eq!(get(&mut c, "shared").await.unwrap(), v3);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn overlapping_puts_respect_the_asset_capacity() {
+    let world = TestWorld::new();
+    // 199 of the 200 assets the world keeps are already there.
+    let mut store = world.store();
+    for i in 0..199 {
+        store.save_asset(&format!("old{i}"), "someone", "image/png", &png(2, 2)).unwrap();
+    }
+    drop(store);
+    let server = world.start().await;
+    let mut a = join(&server, "alice").await;
+    inject_fault(&world, "NEW.name = 'one'");
+    // The first fails, so the second fits; a third waiting behind it does not.
+    let s1 = put_start(&mut a, "one", png(8, 8)).await;
+    let s2 = put_start(&mut a, "two", png(9, 9)).await;
+    let s3 = put_start(&mut a, "three", png(7, 7)).await;
+    assert_eq!(code(&put_finish(&mut a, s1).await.unwrap_err()), ErrorCode::Internal);
+    put_finish(&mut a, s2).await.unwrap();
+    assert_eq!(code(&put_finish(&mut a, s3).await.unwrap_err()), ErrorCode::LimitExceeded);
+    let names: Vec<_> = world.store().load_assets().unwrap().into_iter().map(|a| a.name).collect();
+    assert_eq!(names.len(), 200);
+    assert!(names.contains(&"two".to_owned()) && !names.contains(&"one".to_owned()));
+    assert_eq!(code(&get(&mut a, "one").await.unwrap_err()), ErrorCode::NotFound);
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_ack_is_followed_by_the_committed_bytes() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "alice").await;
+    let mut b = join(&server, "bob").await;
+    for i in 1..=20u32 {
+        let image = png(i, i);
+        let name = format!("img{}", i % 3);
+        // alice and bob alternate; whoever is refused (not the owner) just carries on.
+        let s = if i % 2 == 0 { &mut a } else { &mut b };
+        if put(s, &name, image.clone()).await.is_ok() {
+            // From any session, the Ack is followed at once by the committed bytes, which are in the database too.
+            assert_eq!(get(&mut a, &name).await.unwrap(), image);
+            assert_eq!(stored(&world, &name).unwrap().1, image);
+        }
+    }
+    server.shutdown().await.unwrap();
+}
