@@ -3,7 +3,7 @@
 Status: in progress, 2026-12-06. V, P, A, E, B, T, R and D merged on branch
 `review-fixes-wave1`; checks there: Rust 891 passed, 0 failed, 2 ignored; EditMode 854
 passed; PlayMode 412 passed, 0 failed, 11 skipped (picture tests). Open: E1 (one case to
-decide), T1 (Python), D1 (package run) and Z1. Requirements are in
+decide) and Z1 (the regression gaps it records). Requirements are in
 [SPEC_REVIEW_FIXES.md](SPEC_REVIEW_FIXES.md). This follows the review of
 [TODO_REPAIRS.md](TODO_REPAIRS.md) at revision `7f9367c`; its permission bypass
 was fixed in `487fced` (R3.2) and is not repeated here.
@@ -212,7 +212,7 @@ commands and results beside it.
 
 ## T — Terrain fixture
 
-- [ ] **T1 Terrain probes**
+- [x] **T1 Terrain probes**
   - Owns: `tv-server/tests/terrain_consumers.rs`, `tv-server/src/terrain.rs`
     (tests), `tv-server/tests/fixtures/repairs/terrain-consumers.json`,
     `agents/greeter/tests/test_pure.py`, Unity `TerrainConsumerTests`.
@@ -220,16 +220,17 @@ commands and results beside it.
   - [x] Unit test: a sample below the lower bound reads the lower bound.
   - [x] Each tolerance stated with its reason; Unity's below half the
     quantisation step, or the reason written down.
-  - [ ] Regenerate the fixture; Rust, Python and Unity consumers pass.
+  - [x] Regenerate the fixture; Rust, Python and Unity consumers pass.
   - [x] Correct the sea-bed depth in R5.2's evidence.
   - Done when: all three consumers pass on the new fixture; add a dated note to
     R5.2 in TODO_REPAIRS.
-  - Evidence (2026-12-06, commit `64d99af`; not ticked): probes 2365, 261 and 2365 per map;
+  - Evidence (2026-12-06, commit `64d99af`): probes 2365, 261 and 2365 per map;
     breaking the triangle choice failed the Rust test and two Unity tests. The lower-clamp
     test failed without the clamp. Tolerances Rust 1e-5, Python 1e-5, Unity 5e-5, each with
     its reason. Rust and Unity pass on the new fixture. Open: the greeter's pytest was not
     run (pytest and `websockets` not installed); a hand check with `tvagent.terrain.decode`
-    gave a largest difference of 1.47e-6. Runs in Z1. R5.2 note added.
+    gave a largest difference of 1.47e-6. In Z1 the greeter suite passed (42, including the
+    shared-fixture test at 1e-5). R5.2 note added.
 
 ## R — Avatar review evidence
 
@@ -257,30 +258,50 @@ commands and results beside it.
 
 ## D — Documentation
 
-- [ ] **D1 Documentation**
+- [x] **D1 Documentation**
   - Owns: `docs/TODO_REPAIRS.md`, `docs/TODO.md` (M11.D note only),
     `scripts/package-linux.sh`.
   - [x] Dated correction to R6 for the M16 build-panel upload.
   - [x] Reconcile R7.4's fourth child with its second; drop the stale
     "uncommitted" note and the "once the test is fixed" follow-up.
   - [x] Optionally cite the feminine formal seated picture in M11.D, dated.
-  - [ ] The package records the git revision and whether the tree was clean.
+  - [x] The package records the git revision and whether the tree was clean.
   - [x] A dated note in TODO_REPAIRS that the review's findings are tracked
     here.
   - Done when: the docs match the code; the package script's output names its
     revision.
-  - Evidence (2026-12-06; not ticked): TODO_REPAIRS has the review note at its head, the
+  - Evidence (2026-12-06): TODO_REPAIRS has the review note at its head, the
     R6 correction (`6c9135f`, SPEC 21.3), R7.4 reconciled with `37becda` and the skirt fix
     named as `21ba4c2`, and notes on R4.2, R5.2 and R7.5. M11.D cites the seated feminine
     formal picture. `scripts/package-linux.sh` prints the revision and writes it to
-    `REVISION` and the README; not yet run (Z1).
+    `REVISION` and the README. Run in Z1: the log, `REVISION` and README all name
+    `5b6b78ade369008fd7d4ec29cf7a39a459468626 (clean)`.
 
 ## Z — Integration
 
 - [ ] **Z1 Integration**
-  - [ ] `scripts/check.sh`, `scripts/unity.sh test-edit` and `test-play` pass;
+  - [x] `scripts/check.sh`, `scripts/unity.sh test-edit` and `test-play` pass;
     record counts and skips.
-  - [ ] Both agents' pytest suites pass with development dependencies (needs
+  - [x] Both agents' pytest suites pass with development dependencies (needs
     the network to install `websockets` and `anthropic`; ask first).
   - [ ] Every regression added here was shown to fail without its fix.
   - Done when: results recorded here; nothing outside the owned paths changed.
+  - Evidence (2026-12-06, branch `review-fixes-wave1`; not ticked):
+    - At `992ccbc` (all six streams merged; later commits change only docs and the package
+      script): `scripts/check.sh` all passed, Rust 891 passed, 0 failed, 2 ignored (the
+      fixture writers). EditMode 854 passed, 0 failed, 0 skipped. PlayMode 412 passed,
+      0 failed, 11 skipped (screenshot and picture tests needing a graphics device;
+      R1 ran the picture tests with `TINYVERSE_REVIEW_DIR` on display :10).
+    - Agents (approved install into a scratch venv in `tmp/`: pytest 9.2.0, websockets 17.4,
+      anthropic 2.17.0): greeter 42 passed, scripter 110 passed, no skips.
+    - Package at `5b6b78a`: built, records `5b6b78a... (clean)`; sha256
+      `cc3293b2cac489e7fcccdce5cf23e4abee7c9a518c26d8d8f9fe3576cbc8c4ce`.
+    - Regressions shown to fail without their fixes: all, with three gaps. The V4 reason-API
+      tests do not compile against the old code (the corpus reason checks did fail against
+      the old server); the P2 stripping test was shown by removing a name from its own
+      list, not by breaking `encode_for`; A1's
+      `ANewConnectionCancelsAndFreesOldRequestsWhoseLateRepliesAreIgnored` did not fail
+      under the mutations used.
+    - Paths outside the owned ones: A1 changed one call each in `WorldSession.cs` and
+      `WorldSession.Hud.cs`; P1 added an optional argument to `Request` in
+      `WorldSession.Hud.cs`; my `TakeRefusal` test is in `SeatGlueTests.cs`.
