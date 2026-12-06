@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Tinyverse.Net;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Tinyverse.Bootstrap.Tests
 {
@@ -96,11 +100,30 @@ namespace Tinyverse.Bootstrap.Tests
             f.Scheduler.Tick();
             Assert.AreEqual(1, f.Requests.Count);
             f.Complete(f.Requests[0], bytes);
-            f.Scheduler.Queue("shared", false, p => received.Add(p.Bytes), null);
-            Assert.AreEqual(3, received.Count);
+            Assert.AreEqual(2, received.Count);
             Assert.IsTrue(received.All(b => ReferenceEquals(bytes, b)));
             Assert.AreEqual(AssetFetchState.Ready, f.Scheduler.StateOf("shared"));
             Assert.AreEqual(1, f.Requests.Count);
+        }
+
+        [Test]
+        public void ReadyEntriesDropTheirBytesAndALateConsumerFetchesAgain()
+        {
+            using var f = new Fixture();
+            byte[] seen = null;
+            f.Scheduler.Queue("once", false, p => seen = p.Bytes, null);
+            f.Scheduler.Tick();
+            var bytes = new byte[] { 9 };
+            f.Complete(f.Requests[0], bytes);
+            Assert.AreSame(bytes, seen, "listeners still receive the bytes");
+            byte[] late = null;
+            f.Scheduler.Queue("once", false, p => late = p.Bytes, null);
+            Assert.IsNull(late, "the scheduler no longer holds the bytes");
+            f.Scheduler.Tick();
+            Assert.AreEqual(2, f.Requests.Count, "a consumer that arrives late asks again instead of getting null bytes");
+            var fresh = new byte[] { 8 };
+            f.Complete(f.Requests[1], fresh);
+            Assert.AreSame(fresh, late);
         }
 
         [Test]
@@ -170,14 +193,14 @@ namespace Tinyverse.Bootstrap.Tests
             f.Scheduler.Tick();
             var old = f.Requests[0];
             f.Scheduler.Reset();
-            Assert.IsTrue(old.Cancellation.IsCancellationRequested);
+            Assert.IsFalse(old.Cancellation.IsCancellationRequested, "the same connection is still answering it");
             f.Scheduler.Queue("same", false, p => actual = p.Bytes, null);
             f.Scheduler.Tick();
             old.Ready(new AssetPayload(new byte[] { 1 }));
             old.Failed(new AssetFetchFailure("late timeout", true));
             Assert.AreEqual(0, oldReady);
             Assert.IsNull(actual);
-            Assert.AreEqual(1, f.Scheduler.InFlight);
+            Assert.AreEqual(1, f.Scheduler.InFlight, "the old request settled, the new one is in flight");
             var fresh = new byte[] { 2 };
             f.Complete(f.Requests[1], fresh);
             Assert.AreSame(fresh, actual);
@@ -199,6 +222,158 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(0, called);
             Assert.AreEqual(0, f.Scheduler.Count);
             Assert.AreEqual(1, f.Requests.Count);
+        }
+
+        [Test]
+        public void ConnectionLossIsARetryableFailureLikeATimeout()
+        {
+            var lost = WorldSession.FailureOf(new TinyverseConnectionException("closed"));
+            Assert.IsTrue(lost.HasValue);
+            Assert.IsTrue(lost.Value.Retryable);
+            Assert.IsTrue(WorldSession.FailureOf(new TimeoutException()).Value.Retryable);
+            Assert.IsFalse(WorldSession.FailureOf(new OperationCanceledException()).Value.Retryable);
+            Assert.IsNull(WorldSession.FailureOf(new InvalidOperationException()), "a bug is not a request outcome");
+        }
+
+        [Test]
+        public void OldGenerationRequestsKeepTheirSlotsUntilTheySettle()
+        {
+            using var f = new Fixture();
+            for (int i = 0; i < 4; i++) f.Scheduler.Queue("old-" + i, false, null, null);
+            f.Scheduler.Tick();
+            Assert.AreEqual(4, f.Requests.Count);
+            f.Scheduler.Reset();
+            Assert.AreEqual(4, f.Scheduler.InFlight, "the server is still answering them");
+            for (int i = 0; i < 4; i++) f.Scheduler.Queue("new-" + i, false, null, null);
+            f.Now = 5;
+            f.Scheduler.Tick();
+            Assert.AreEqual(4, f.Requests.Count, "no slot is free");
+            f.Complete(f.Requests[0]); // its reply arrives and is discarded
+            Assert.AreEqual(3, f.Scheduler.InFlight);
+            f.Scheduler.Tick();
+            Assert.AreEqual(5, f.Requests.Count);
+            Assert.AreEqual("new-0", f.Requests[4].Name);
+            Assert.AreEqual(4, f.Scheduler.InFlight);
+            f.Requests[1].Failed(new AssetFetchFailure("again", true)); // a second result of a settled slot is ignored
+            f.Requests[1].Failed(new AssetFetchFailure("again", true));
+            Assert.AreEqual(3, f.Scheduler.InFlight, "a request settles once");
+        }
+
+        [Test]
+        public void ASameConnectionResetKeepsTheTokenBucketButANewConnectionRefillsIt()
+        {
+            using var f = new Fixture { Immediate = true };
+            for (int i = 0; i < 30; i++) f.Scheduler.Queue("a-" + i, false, null, null);
+            f.Scheduler.Tick();
+            Assert.AreEqual(8, f.Requests.Count);
+            f.Scheduler.Reset();
+            for (int i = 0; i < 30; i++) f.Scheduler.Queue("b-" + i, false, null, null);
+            f.Scheduler.Tick();
+            Assert.AreEqual(8, f.Requests.Count, "the budget is spent; a Welcome does not refill it");
+            f.Now = 0.25; // three starts' worth
+            f.Scheduler.Tick();
+            Assert.AreEqual(11, f.Requests.Count);
+            f.Scheduler.Reset(newConnection: true);
+            for (int i = 0; i < 30; i++) f.Scheduler.Queue("c-" + i, false, null, null);
+            f.Scheduler.Tick();
+            Assert.AreEqual(19, f.Requests.Count, "a new connection starts with a full burst");
+        }
+
+        [Test]
+        public void ANewConnectionCancelsAndFreesOldRequestsWhoseLateRepliesAreIgnored()
+        {
+            using var f = new Fixture();
+            for (int i = 0; i < 4; i++) f.Scheduler.Queue("old-" + i, false, null, null);
+            f.Scheduler.Tick();
+            var old = f.Requests.ToArray();
+            f.Scheduler.Reset(newConnection: true);
+            Assert.IsTrue(old[0].Cancellation.IsCancellationRequested);
+            Assert.AreEqual(0, f.Scheduler.InFlight);
+            f.Scheduler.Queue("new", false, null, null);
+            f.Scheduler.Tick();
+            Assert.AreEqual(1, f.Scheduler.InFlight);
+            foreach (var r in old) r.Failed(new AssetFetchFailure("cancelled"));
+            Assert.AreEqual(1, f.Scheduler.InFlight, "a request of the old connection does not free a new slot");
+        }
+
+        [Test]
+        public void AThrowingListenerDoesNotSkipTheOthersOnSuccessOrFailure()
+        {
+            using var f = new Fixture();
+            var called = new List<string>();
+            f.Scheduler.Queue("x", false, _ => called.Add("r1"), _ => called.Add("f1"));
+            f.Scheduler.Queue("x", false, _ => throw new InvalidOperationException("boom-ready"), _ => throw new InvalidOperationException("boom-failed"));
+            f.Scheduler.Queue("x", false, _ => called.Add("r3"), _ => called.Add("f3"));
+            f.Scheduler.Tick();
+            LogAssert.Expect(LogType.Exception, new Regex("boom-ready"));
+            f.Complete(f.Requests[0]);
+            CollectionAssert.AreEqual(new[] { "r1", "r3" }, called);
+
+            called.Clear();
+            f.Scheduler.Queue("y", false, _ => called.Add("r1"), _ => called.Add("f1"));
+            f.Scheduler.Queue("y", false, null, _ => throw new InvalidOperationException("boom-failed"));
+            f.Scheduler.Queue("y", false, _ => called.Add("r3"), _ => called.Add("f3"));
+            f.Scheduler.Tick();
+            LogAssert.Expect(LogType.Exception, new Regex("boom-failed"));
+            f.Fail(f.Requests[1], retryable: false);
+            CollectionAssert.AreEqual(new[] { "f1", "f3" }, called);
+        }
+
+        [Test]
+        public void ASessionThatEndsDuringTheCallsStopsTheRemainingListeners()
+        {
+            using var f = new Fixture();
+            var called = new List<string>();
+            f.Scheduler.Queue("t", true, _ => { called.Add("first"); f.Scheduler.Reset(newConnection: true); }, null);
+            f.Scheduler.Queue("t", false, _ => called.Add("second"), null);
+            f.Scheduler.Tick();
+            f.Complete(f.Requests[0]);
+            CollectionAssert.AreEqual(new[] { "first" }, called);
+
+            called.Clear();
+            f.Scheduler.Queue("u", true, null, _ => { called.Add("first"); f.Scheduler.Dispose(); });
+            f.Scheduler.Queue("u", false, null, _ => called.Add("second"));
+            f.Scheduler.Tick();
+            f.Fail(f.Requests[1], retryable: false);
+            CollectionAssert.AreEqual(new[] { "first" }, called);
+        }
+
+        [Test]
+        public void AClockThatStepsBackIsNotCreditedTwice()
+        {
+            using var f = new Fixture { Immediate = true };
+            for (int i = 0; i < 60; i++) f.Scheduler.Queue("n-" + i, false, null, null);
+            f.Now = 10;
+            f.Scheduler.Tick();
+            Assert.AreEqual(8, f.Requests.Count, "the burst, nothing more");
+            f.Now = 5;
+            f.Scheduler.Tick();
+            f.Now = 10;
+            f.Scheduler.Tick();
+            Assert.AreEqual(8, f.Requests.Count, "the interval from 5 to 10 was already credited");
+            f.Now = 10.25;
+            f.Scheduler.Tick();
+            Assert.AreEqual(11, f.Requests.Count);
+        }
+
+        [Test]
+        public void TwoHundredNamesWithHeldRepliesAreBoundByTheFourInFlightLimit()
+        {
+            using var f = new Fixture();
+            int ready = 0;
+            for (int i = 0; i < 200; i++) f.Scheduler.Queue("asset-" + i, false, _ => ready++, null);
+            double hold = 0.5; // four slots over half a second is 8/s, below the bucket's 15/s
+            int step = 0;
+            for (; step <= 6000 && ready < 200; step++)
+            {
+                f.Now = step / 100.0;
+                foreach (var r in f.Requests.Where(r => !r.Finished && f.Now - r.At >= hold).ToArray()) f.Complete(r);
+                f.Scheduler.Tick();
+                Assert.LessOrEqual(f.Scheduler.InFlight, AssetFetchScheduler.MaxInFlight);
+            }
+            Assert.AreEqual(200, ready);
+            Assert.AreEqual(4, f.Maximum);
+            Assert.GreaterOrEqual(f.Now, 24.0, "200 requests, four at a time, half a second each: the bucket alone would take 13 s");
         }
     }
 }
