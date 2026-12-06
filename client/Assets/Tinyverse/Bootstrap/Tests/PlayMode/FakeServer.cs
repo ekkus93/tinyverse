@@ -176,6 +176,8 @@ namespace Tinyverse.Bootstrap.Tests
         public readonly ScriptedTouchInput TouchInput = new ScriptedTouchInput { HasPointer = false };
         public readonly Tinyverse.Avatars.ScriptedAvatarInput Input = new Tinyverse.Avatars.ScriptedAvatarInput();
         public readonly Building.ScriptedBuildInput BuildInput = new Building.ScriptedBuildInput { HasPointer = false };
+        /// <summary>How long a request waits for its reply; tests of timeouts shorten it.</summary>
+        public TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
         public UIRoot UI;
         public Camera Camera;
         public WorldSession Session;
@@ -192,6 +194,7 @@ namespace Tinyverse.Bootstrap.Tests
             Conn = new TinyverseConnection(new ConnectionSettings
             {
                 TransportFactory = Server.Create,
+                RequestTimeout = RequestTimeout,
                 ReconnectBaseDelay = TimeSpan.FromMilliseconds(500),
                 ReconnectMaxDelay = TimeSpan.FromMilliseconds(1000),
                 MaxReconnectAttempts = 10,

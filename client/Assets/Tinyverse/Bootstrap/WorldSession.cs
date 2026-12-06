@@ -193,7 +193,7 @@ namespace Tinyverse.Bootstrap
             SnapshotComplete = false;
 
             // Rebuild from scratch: nothing from the previous connection survives.
-            ResetAssets(clearDecoded: true);
+            ResetAssets(clearDecoded: true, newConnection: false);
             Objects.Clear();
             Worn.Clear();
             foreach (var r in remotes.Values) if (r != null) UnityEngine.Object.Destroy(r.gameObject);
