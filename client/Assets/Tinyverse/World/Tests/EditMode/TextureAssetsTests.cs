@@ -79,5 +79,22 @@ namespace Tinyverse.World.Tests
             Assert.IsTrue(TextureAssets.NeedsRequest("bad"));
         }
 
+
+        [Test]
+        public void ABigPictureIsRefusedBeforeItIsDecoded()
+        {
+            // SPEC review fixes 2.1: the same 1024 px limit as the server and as images inside models.
+            Assert.IsFalse(TextureAssets.Put("huge", Png(2048, 16)), "wider than 1024");
+            Assert.IsNull(TextureAssets.Get("huge"));
+            Assert.IsFalse(TextureAssets.Put("tall", Png(16, 1025)));
+            Assert.IsTrue(TextureAssets.Put("edge", Png(1024, 8)), "exactly 1024 is allowed");
+        }
+
+        [Test]
+        public void AJpegWithAShortFrameHeaderIsRefused()
+        {
+            var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0, 6, 8, 0, 1, 0, 0xFF, 0xC0, 0, 11, 8, 0, 16, 0, 16, 1, 1, 0x11, 0 };
+            Assert.IsFalse(TextureAssets.Put("short", jpeg));
+        }
     }
 }

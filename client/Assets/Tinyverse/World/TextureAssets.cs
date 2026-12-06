@@ -15,6 +15,9 @@ namespace Tinyverse.World
         static readonly Dictionary<string, Texture2D> loaded = new Dictionary<string, Texture2D>();
         static readonly HashSet<string> requested = new HashSet<string>();
 
+        /// <summary>The largest side of an image, in pixels; the server's limit (SPEC 21.1).</summary>
+        const int MaxSide = 1024;
+
         /// <summary>Raised with the name of an asset once its image is decoded.</summary>
         public static event Action<string> Loaded;
 
@@ -35,8 +38,15 @@ namespace Tinyverse.World
         /// <summary>Decodes the bytes of an asset (PNG or JPEG). Returns false if they are not an image.</summary>
         public static bool Put(string name, byte[] data)
         {
+            // Measure the header first, as for an image inside a model: decoding a huge picture is the cost to avoid.
+            if (data == null || data.Length == 0 || !GlbLoader.ImageDimensions(data, out int width, out int height) ||
+                width <= 0 || height <= 0 || width > MaxSide || height > MaxSide)
+            {
+                requested.Remove(name);
+                return false;
+            }
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
-            if (data == null || data.Length == 0 || !ImageConversion.LoadImage(texture, data))
+            if (!ImageConversion.LoadImage(texture, data))
             {
                 Discard(texture);
                 requested.Remove(name);

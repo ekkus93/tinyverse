@@ -160,6 +160,7 @@ namespace Tinyverse.World.Tests
         [Test]
         public void NodeDepthAndWorkAreBounded()
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             string chain = string.Join(",", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 66),
                 i => i == 65 ? "{\"mesh\":0}" : "{\"children\":[" + (i + 1) + "]}"));
             string many = string.Join(",", System.Linq.Enumerable.Repeat("{}", 4097));
@@ -168,6 +169,7 @@ namespace Tinyverse.World.Tests
                 Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle, nodes: "\"nodes\":[" + nodes + "],")));
             string nested = new string('[', 66) + "0" + new string(']', 66);
             Assert.Throws<System.FormatException>(() => MiniJson.Parse(nested));
+            Assert.Less(clock.ElapsedMilliseconds, 2000, "the refusals take bounded work");
         }
 
         [TestCase("\"count\":3", "\"count\":2147483647")]
@@ -211,6 +213,61 @@ namespace Tinyverse.World.Tests
             image[18] = 8; // width 2048, big endian
             image[23] = 1;
             Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle, image: image)));
+        }
+
+        static byte[] PngHeader(int width, int height)
+        {
+            var image = new byte[24];
+            System.Array.Copy(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, image, 8);
+            System.Array.Copy(System.Text.Encoding.ASCII.GetBytes("IHDR"), 0, image, 12, 4);
+            image[16] = (byte)(width >> 24); image[17] = (byte)(width >> 16); image[18] = (byte)(width >> 8); image[19] = (byte)width;
+            image[20] = (byte)(height >> 24); image[21] = (byte)(height >> 16); image[22] = (byte)(height >> 8); image[23] = (byte)height;
+            return image;
+        }
+
+        [Test]
+        public void ARefusalNamesTheRuleThatFailed()
+        {
+            // A cycle, an accessor that runs past its view, and an oversized image (SPEC review fixes 2.4).
+            Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle,
+                nodes: "\"nodes\":[{\"children\":[1]},{\"children\":[0]}],"), out string cycle));
+            StringAssert.Contains("is its own ancestor", cycle);
+            Assert.IsNull(GlbLoader.Load(RewriteJson(TestGlb.Build(TestGlb.Triangle),
+                j => j.Replace("\"byteOffset\":0,\"byteLength\":36", "\"byteOffset\":0,\"byteLength\":12")), out string overrun));
+            StringAssert.Contains("accessors[0] runs past its buffer view", overrun);
+            Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle, image: PngHeader(2048, 1)), out string big));
+            StringAssert.Contains("image 0 is 2048 x 1, over the 1024 px limit", big);
+            Assert.IsNull(GlbLoader.Load(new byte[40], out string junk));
+            StringAssert.Contains("GLB", junk);
+        }
+
+        [Test]
+        public void TheJpegFrameHeaderIsReadAsTheServerReadsIt()
+        {
+            // SPEC review fixes 2.1: a 6-byte SOF0 is refused, not skipped to the 4000 x 4000 frame after it.
+            var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0, 6, 8, 0, 1, 0, 0xFF, 0xC0, 0, 11, 8, 0x0F, 0xA0, 0x0F, 0xA0, 1, 1, 0x11, 0 };
+            Assert.IsFalse(GlbLoader.ImageDimensions(jpeg, out int w, out int h, out string why));
+            StringAssert.Contains("frame header", why);
+            Assert.AreEqual(0, w * h);
+            var ok = new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 20, 0, 30, 1, 1, 0x11, 0 };
+            Assert.IsTrue(GlbLoader.ImageDimensions(ok, out w, out h));
+            Assert.AreEqual((30, 20), (w, h));
+            var zero = new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 0, 0, 30, 1, 1, 0x11, 0 };
+            Assert.IsFalse(GlbLoader.ImageDimensions(zero, out _, out _));
+        }
+
+        [Test]
+        public void AnyExceptionAfterTheMeshIsBuiltReleasesIt()
+        {
+            int before = Resources.FindObjectsOfTypeAll<Mesh>().Length;
+            GlbLoader.TestFault = () => throw new System.InvalidOperationException("late failure");
+            try
+            {
+                Assert.IsNull(GlbLoader.Load(TestGlb.Build(TestGlb.Triangle), out string reason));
+                StringAssert.Contains("late failure", reason);
+            }
+            finally { GlbLoader.TestFault = null; }
+            Assert.AreEqual(before, Resources.FindObjectsOfTypeAll<Mesh>().Length, "the built mesh was destroyed");
         }
 
         [Test]

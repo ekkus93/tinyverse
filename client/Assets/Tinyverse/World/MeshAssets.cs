@@ -34,10 +34,16 @@ namespace Tinyverse.World
             return requested.Add(name);
         }
 
+        /// <summary>A test seam: called while the model's image is being made, so a test can fail it and check cleanup.</summary>
+        public static Action TestFault;
+
         /// <summary>Loads the bytes of a mesh asset (GLB). Returns false if they are not a usable GLB file.</summary>
-        public static bool Put(string name, byte[] data)
+        public static bool Put(string name, byte[] data) => Put(name, data, out _);
+
+        /// <summary>As <see cref="Put(string, byte[])"/>, saying why a file was refused.</summary>
+        public static bool Put(string name, byte[] data, out string reason)
         {
-            var result = GlbLoader.Load(data);
+            var result = GlbLoader.Load(data, out reason);
             if (result == null)
             {
                 requested.Remove(name);
@@ -47,6 +53,7 @@ namespace Tinyverse.World
             Texture2D texture = null;
             try
             {
+                TestFault?.Invoke();
                 if (result.Image != null)
                 {
                     texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = name + " image", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
@@ -54,11 +61,13 @@ namespace Tinyverse.World
                     else { Discard(texture); texture = null; }
                 }
             }
-            catch (Exception e) when (e is ArgumentException || e is UnityException)
+            catch (Exception e)
             {
+                // Whatever went wrong, nothing built so far is left behind.
                 if (texture != null) Discard(texture);
                 Discard(result.Mesh);
                 requested.Remove(name);
+                reason = e.GetType().Name + ": " + e.Message;
                 return false;
             }
             if (meshes.TryGetValue(name, out var previous)) Discard(previous);
