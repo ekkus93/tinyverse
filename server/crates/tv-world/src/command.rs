@@ -71,6 +71,16 @@ pub enum Command {
     ObjectDelete {
         id: u64,
     },
+    /// Remove an object only if its group is exactly `expected` (which must
+    /// include `id`; just `id` for an object that is not linked). The group
+    /// and the actor's edit rights on every member are checked in this one
+    /// step, so a group changed by someone else since the request was made is
+    /// refused with `InvalidArgument` and nothing is removed. Otherwise as
+    /// `ObjectDelete`. Errors: `InvalidArgument`, `NotFound`, `PermissionDenied`.
+    ObjectDeleteGuarded {
+        id: u64,
+        expected: Vec<u64>,
+    },
     /// Link objects into one group ([`crate::ObjectSpec::link_group`]), which
     /// is then duplicated and deleted as a whole (SPEC 19.2). The actor must
     /// be able to edit every object, as for `ObjectUpdate`; objects already
