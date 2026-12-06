@@ -58,6 +58,12 @@ namespace Tinyverse.Building
         /// it is given, so a group is asked for by one of its members only.
         /// </summary>
         public event Action<ulong> DeleteRequested;
+        /// <summary>
+        /// Undo of a create or duplicate, or redo of a delete, removes these objects: delete the anchor only if the
+        /// server's current group of it is exactly the expected set (which includes it), else refuse. The glue must
+        /// never answer with an ordinary delete. Reply with <see cref="NotifyGuardedDeleteRefused"/> if refused.
+        /// </summary>
+        public event Action<ulong, IReadOnlyList<ulong>> GuardedDeleteRequested;
         /// <summary>Take this prim, with its whole group, into the inventory (M12.B). The server removes the members.</summary>
         public event Action<ulong> TakeRequested;
         /// <summary>Link these (two or more) prims into one group.</summary>
@@ -283,6 +289,9 @@ namespace Tinyverse.Building
         readonly HashSet<ulong> selectedGroups = new HashSet<ulong>();
         // Delete requests in flight: the request's id -> every prim it takes with it.
         readonly Dictionary<ulong, List<ulong>> pendingDeletes = new Dictionary<ulong, List<ulong>>();
+        // Objects an undo restored and asked to be linked again, until the registry shows the group (or the link failed).
+        // Each restored object maps to the set it is to be linked with.
+        readonly Dictionary<ulong, List<ulong>> pendingRelink = new Dictionary<ulong, List<ulong>>();
         ulong? pendingSelect;
         bool ctrlHeld;
         BuildHandle hovered;
@@ -377,7 +386,12 @@ namespace Tinyverse.Building
             registry.Changed += OnChanged;
             registry.Removed += OnRemoved;
             history.Changed += () => UndoStateChanged?.Invoke(history.CanUndo, history.CanRedo);
-            history.GroupRestored += ids => LinkRequested?.Invoke(new List<ulong>(ids));
+            history.GroupRestored += ids =>
+            {
+                var set = new List<ulong>(ids);
+                foreach (var id in set) pendingRelink[id] = set;
+                LinkRequested?.Invoke(new List<ulong>(ids));
+            };
 
             gizmo = new TransformGizmo(transform);
             preview = new GameObject("BuildPreview");

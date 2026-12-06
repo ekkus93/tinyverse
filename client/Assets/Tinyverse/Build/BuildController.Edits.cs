@@ -278,6 +278,8 @@ namespace Tinyverse.Building
                 if (left <= 1) nonRestorableDuplicateBatches.Remove(batch);
                 else nonRestorableDuplicateBatches[batch] = left - 1;
             }
+            // The group the server put the copy in, as confirmed: undo may delete exactly that group's recorded members.
+            copy.LinkGroup = GroupOf(copy);
             bool recorded = !nonRestorable && history.RecordCreate(copy, batch);
             if (!recorded && lastUnrecordedDuplicateBatch != batch)
             {
@@ -343,7 +345,11 @@ namespace Tinyverse.Building
             if (restorable)
             {
                 foreach (var id in all)
-                    if (registry.TryGet(id, out var m)) history.RecordDelete(m, batch);
+                    if (registry.TryGet(id, out var m))
+                    {
+                        m.LinkGroup = GroupOf(m);
+                        history.RecordDelete(m, batch);
+                    }
             }
             else
             {
@@ -423,6 +429,39 @@ namespace Tinyverse.Building
                 Refuse($"Can't {what}: the object was deleted or changed by someone else.");
             else if (r == UndoResult.Busy)
                 Refuse($"Can't {what} yet: waiting for the server.");
+            // Some units of a selection may have gone ahead while others were refused.
+            if (history.LastRefusal != null) Refuse(history.LastRefusal);
+        }
+
+        /// <summary>
+        /// The server refused a guarded delete asked for by an undo or redo (its group changed, or it is an older
+        /// server without the guard): nothing was deleted. The steps go back, no redo entry claims success, and the
+        /// message is shown.
+        /// </summary>
+        public void NotifyGuardedDeleteRefused(ulong anchor, string message)
+        {
+            // Already seen to succeed (the objects are gone): a late error is not news.
+            if (history.NotifyDeleteRefused(anchor)) Refuse(message);
+        }
+
+        /// <summary>True once the registry shows all of these in one link group.</summary>
+        bool RelinkLanded(List<ulong> ids)
+        {
+            ulong group = 0;
+            foreach (var id in ids)
+            {
+                if (!registry.TryGet(id, out var d)) return true; // gone: nothing to wait for
+                ulong g = GroupOf(d);
+                if (g == 0 || (group != 0 && g != group)) return false;
+                group = g;
+            }
+            return true;
+        }
+
+        /// <summary>A request to link these objects failed: they are not waiting to be grouped any more.</summary>
+        public void NotifyLinkRefused(IReadOnlyList<ulong> ids)
+        {
+            foreach (var id in ids) pendingRelink.Remove(id);
         }
 
         // ------------------------------------------------------------------ replies from the glue
@@ -454,6 +493,7 @@ namespace Tinyverse.Building
         {
             requested.OwnerId = stored.OwnerId;
             requested.Origin = stored.Origin;
+            requested.LinkGroup = GroupOf(stored);
             if (!history.RecordCreate(requested))
                 Refuse("This object keeps its creator and permissions and is not added to undo history.");
         }
@@ -508,7 +548,28 @@ namespace Tinyverse.Building
 
             public void RequestUpdate(ulong id, PrimData data) => c.RequestUpdate(id, data);
 
-            public void RequestDelete(ulong id) => c.DeleteRequested?.Invoke(id);
+            public DeleteCheck CheckGuardedDelete(IReadOnlyList<ulong> expected)
+            {
+                if (expected.Count == 0 || !c.registry.TryGet(expected[0], out var anchor)) return DeleteCheck.Changed;
+                ulong group = c.GroupOf(anchor);
+                var actual = new HashSet<ulong> { anchor.Id };
+                if (group != 0)
+                    foreach (var d in c.registry.All)
+                        if (c.GroupOf(d) == group) actual.Add(d.Id);
+                if (actual.SetEquals(expected))
+                {
+                    foreach (var id in expected) c.pendingRelink.Remove(id);
+                    return DeleteCheck.Ok;
+                }
+                // Not the expected group: still waiting for the relink to land, or somebody changed it since.
+                foreach (var id in expected)
+                    if (c.pendingRelink.TryGetValue(id, out var set) && !c.RelinkLanded(set)) return DeleteCheck.Restoring;
+                foreach (var id in expected) c.pendingRelink.Remove(id);
+                return DeleteCheck.Changed;
+            }
+
+            public void RequestGuardedDelete(ulong anchor, IReadOnlyList<ulong> expected) =>
+                c.GuardedDeleteRequested?.Invoke(anchor, new List<ulong>(expected));
 
             public int ReserveToken() => c.nextToken++;
 

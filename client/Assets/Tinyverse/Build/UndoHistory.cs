@@ -49,6 +49,22 @@ namespace Tinyverse.Building
         Dropped,
         /// <summary>The step waits for a server id from an earlier recreate; try again shortly.</summary>
         Busy,
+        /// <summary>
+        /// A deletion was not sent: the objects' group is not the one the step recorded, or its restoration is still
+        /// pending. The step is untouched; <see cref="UndoHistory.LastRefusal"/> says why.
+        /// </summary>
+        Refused,
+    }
+
+    /// <summary>The target's answer to the preflight of a guarded delete.</summary>
+    public enum DeleteCheck
+    {
+        /// <summary>The objects' current group is exactly the expected set.</summary>
+        Ok,
+        /// <summary>The current group differs from the expected set (someone linked, unlinked or removed members).</summary>
+        Changed,
+        /// <summary>The expected objects are still being restored or relinked after an undo or redo.</summary>
+        Restoring,
     }
 
     /// <summary>What <see cref="UndoHistory"/> acts on. The build controller implements it; tests fake it.</summary>
@@ -57,7 +73,17 @@ namespace Tinyverse.Building
         /// <summary>True if the prim exists and is in (or has just been asked to be in) the given state.</summary>
         bool IsInState(ulong id, in PrimData expected);
         void RequestUpdate(ulong id, PrimData data);
-        void RequestDelete(ulong id);
+        /// <summary>
+        /// Preflight of a history-driven deletion against the current registry: is the group of the first id exactly
+        /// the expected set (all of them, nobody else), and are no restore or relink requests pending for it?
+        /// </summary>
+        DeleteCheck CheckGuardedDelete(IReadOnlyList<ulong> expected);
+        /// <summary>
+        /// Deletes the objects only if the server's current group of <paramref name="anchor"/> is exactly the expected
+        /// set (which includes it). Never an ordinary delete: that would take the whole current group. The outcome
+        /// comes back through <see cref="UndoHistory.NotifyDeleteRefused"/> (refused) or the objects disappearing.
+        /// </summary>
+        void RequestGuardedDelete(ulong anchor, IReadOnlyList<ulong> expected);
         /// <summary>A fresh, non-zero create request token.</summary>
         int ReserveToken();
         /// <summary>Raises a create with a token from <see cref="ReserveToken"/>. The reply may arrive synchronously.</summary>
@@ -191,41 +217,138 @@ namespace Tinyverse.Building
 
         public UndoResult Redo(IUndoTarget target) => Run(target, redo, undo, false);
 
+        /// <summary>Why the last undo or redo left a deletion unsent (null if nothing was refused).</summary>
+        public string LastRefusal { get; private set; }
+
         UndoResult Run(IUndoTarget target, List<UndoStep> from, List<UndoStep> to, bool isUndo)
         {
+            LastRefusal = null;
             if (from.Count == 0) return UndoResult.Nothing;
+            // The steps to run, top first: one step, or the run of steps on top that share a batch number.
+            var run = new List<UndoStep>();
             int batch = from[from.Count - 1].Batch;
-            if (batch == 0) return RunOne(target, from, to, isUndo);
-
-            // A batch is the run of steps on top that share its number: all or none start, so none is left behind.
-            int n = 0;
-            for (int i = from.Count - 1; i >= 0 && from[i].Batch == batch; i--)
+            for (int i = from.Count - 1; i >= 0; i--)
             {
+                if (batch != 0 && from[i].Batch != batch) break;
                 if (from[i].PendingToken != 0) return UndoResult.Busy;
-                n++;
+                run.Add(from[i]);
+                if (batch == 0) break;
             }
             var result = UndoResult.Dropped;
-            for (int i = 0; i < n; i++)
+            var handled = new HashSet<UndoStep>();
+            foreach (var step in run)
             {
-                var r = RunOne(target, from, to, isUndo);
+                if (!handled.Add(step)) continue;
+                UndoResult r;
+                if (RemovesPrim(step, isUndo))
+                {
+                    var unit = UnitOf(step, run);
+                    foreach (var u in unit) handled.Add(u);
+                    r = RemoveUnit(target, from, to, isUndo, unit);
+                }
+                else r = RunOne(target, from, to, isUndo, step);
                 if (r == UndoResult.Applied || result != UndoResult.Applied) result = r;
             }
             return result;
         }
 
-        UndoResult RunOne(IUndoTarget target, List<UndoStep> from, List<UndoStep> to, bool isUndo)
-        {
-            var step = from[from.Count - 1];
-            if (step.PendingToken != 0) return UndoResult.Busy;
+        /// <summary>Create-undo and Delete-redo remove the prim; the other combinations recreate or modify it.</summary>
+        static bool RemovesPrim(UndoStep step, bool isUndo) =>
+            (step.Kind == UndoKind.Create || step.Kind == UndoKind.Delete) && (step.Kind == UndoKind.Create) == isUndo;
 
+        /// <summary>
+        /// The steps that make up one deletion: the members of one recorded link group (same batch), or the step
+        /// alone for a loose prim. A group is deleted whole or not at all.
+        /// </summary>
+        static List<UndoStep> UnitOf(UndoStep step, List<UndoStep> run)
+        {
+            var unit = new List<UndoStep> { step };
+            ulong group = LinkGroupOf(step);
+            if (group == 0 || step.Batch == 0) return unit;
+            foreach (var other in run)
+                if (other != step && SameGroup(other, step)) unit.Add(other);
+            return unit;
+        }
+
+        UndoResult RemoveUnit(IUndoTarget target, List<UndoStep> from, List<UndoStep> to, bool isUndo, List<UndoStep> unit)
+        {
+            string what = isUndo ? "undo" : "redo";
+            // Something deleted or changed one of them since: the step can no longer be replayed.
+            foreach (var step in unit)
+            {
+                var expected = step.Kind == UndoKind.Create ? step.After : step.Before;
+                if (!target.IsInState(step.Id, expected))
+                {
+                    foreach (var u in unit) DropStep(from, u);
+                    return UndoResult.Dropped;
+                }
+            }
+            var ids = new List<ulong>();
+            foreach (var step in unit) ids.Add(step.Id);
+            var check = target.CheckGuardedDelete(ids);
+            if (check != DeleteCheck.Ok)
+            {
+                // Nothing is sent and the steps stay where they are: no redo entry claims a deletion.
+                LastRefusal = check == DeleteCheck.Restoring
+                    ? $"Can't {what} yet: the restored objects are still being linked back together. Try again in a moment."
+                    : $"Can't {what}: the objects' link group changed since (someone linked or unlinked them). Nothing was deleted.";
+                return UndoResult.Refused;
+            }
+            var flight = new InFlight { Anchor = ids[0], Ids = new HashSet<ulong>(ids), From = from, To = to };
+            // In stack order, so a refusal puts them back as they were.
+            foreach (var step in from)
+                if (unit.Contains(step)) flight.Steps.Add(step);
+            foreach (var step in unit)
+            {
+                from.Remove(step);
+                to.Add(step);
+            }
+            inFlight.Add(flight);
+            Changed?.Invoke();
+            target.RequestGuardedDelete(ids[0], ids);
+            return UndoResult.Applied;
+        }
+
+        sealed class InFlight
+        {
+            public ulong Anchor;
+            public HashSet<ulong> Ids;
+            public readonly List<UndoStep> Steps = new List<UndoStep>();
+            public List<UndoStep> From, To;
+        }
+
+        /// <summary>Guarded deletes sent and not yet seen to succeed or fail.</summary>
+        readonly List<InFlight> inFlight = new List<InFlight>();
+
+        /// <summary>
+        /// The server refused the guarded delete asked for with this anchor: nothing was deleted, so its steps go
+        /// back to where they came from and no step claims the deletion happened.
+        /// </summary>
+        public bool NotifyDeleteRefused(ulong anchor)
+        {
+            int i = inFlight.FindIndex(f => f.Anchor == anchor);
+            if (i < 0) return false;
+            var flight = inFlight[i];
+            inFlight.RemoveAt(i);
+            foreach (var step in flight.Steps)
+                if (flight.To.Remove(step)) flight.From.Add(step);
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>The prim is gone: a guarded delete that took it succeeded.</summary>
+        public void NotifyDeleted(ulong id) => inFlight.RemoveAll(f => f.Ids.Contains(id));
+
+        UndoResult RunOne(IUndoTarget target, List<UndoStep> from, List<UndoStep> to, bool isUndo, UndoStep step)
+        {
             if (step.Kind == UndoKind.Link)
             {
                 // The state the step expects now: after the action for undo, before it for redo.
                 bool expected = isUndo ? step.Linked : !step.Linked;
-                if (!target.IsLinked(step.Members, expected)) return Drop(from);
+                if (!target.IsLinked(step.Members, expected)) return DropStep(from, step);
                 // Undoing a link unlinks, undoing an unlink links again; redo does what the step did.
                 bool linkNow = isUndo ? !step.Linked : step.Linked;
-                from.RemoveAt(from.Count - 1);
+                from.Remove(step);
                 to.Add(step);
                 if (linkNow) target.RequestLink(step.Members);
                 else target.RequestUnlink(step.Members[0]);
@@ -233,34 +356,22 @@ namespace Tinyverse.Building
                 return UndoResult.Applied;
             }
 
-            // Create-undo and Delete-redo remove the prim; Delete-undo and Create-redo recreate it.
-            bool removes = (step.Kind == UndoKind.Create) == isUndo;
             if (step.Kind == UndoKind.Modify)
             {
                 var expected = isUndo ? step.After : step.Before;
-                if (!target.IsInState(step.Id, expected)) return Drop(from);
+                if (!target.IsInState(step.Id, expected)) return DropStep(from, step);
                 var apply = isUndo ? step.Before : step.After;
                 apply.Id = step.Id;
-                from.RemoveAt(from.Count - 1);
+                from.Remove(step);
                 to.Add(step);
                 target.RequestUpdate(step.Id, apply);
-            }
-            else if (removes)
-            {
-                var expected = step.Kind == UndoKind.Create ? step.After : step.Before;
-                if (!target.IsInState(step.Id, expected)) return Drop(from);
-                from.RemoveAt(from.Count - 1);
-                to.Add(step);
-                // The server deletes a linked prim's whole group with it, so an earlier step of this batch that
-                // removed the same group has already removed this one; asking again would fail.
-                if (!GroupRemovedInBatch(step, to)) target.RequestDelete(step.Id);
             }
             else
             {
                 var data = step.Kind == UndoKind.Create ? step.After : step.Before;
-                if (!CanRecreate(data)) return Drop(from);
+                if (!CanRecreate(data)) return DropStep(from, step);
                 data.Id = 0;
-                from.RemoveAt(from.Count - 1);
+                from.Remove(step);
                 to.Add(step);
                 int token = target.ReserveToken();
                 step.PendingToken = token;
@@ -273,27 +384,13 @@ namespace Tinyverse.Building
             return UndoResult.Applied;
         }
 
-        /// <summary>
-        /// True when a step of the same batch, already run in this direction, removes a member of the same link
-        /// group as <paramref name="step"/> (a removing step: a Create to undo or a Delete to redo).
-        /// </summary>
-        static bool GroupRemovedInBatch(UndoStep step, List<UndoStep> done)
-        {
-            ulong group = LinkGroupOf(step);
-            if (group == 0 || step.Batch == 0) return false;
-            foreach (var other in done)
-                if (other.Kind == step.Kind && other.Batch == step.Batch && other.Id != step.Id && LinkGroupOf(other) == group)
-                    return true;
-            return false;
-        }
-
         static ulong LinkGroupOf(UndoStep step) =>
             step.Kind == UndoKind.Create ? step.After.LinkGroup : step.Before.LinkGroup;
 
-        UndoResult Drop(List<UndoStep> from)
+        UndoResult DropStep(List<UndoStep> from, UndoStep step)
         {
-            Forget(from[from.Count - 1]);
-            from.RemoveAt(from.Count - 1);
+            Forget(step);
+            from.Remove(step);
             Changed?.Invoke();
             return UndoResult.Dropped;
         }
@@ -341,16 +438,19 @@ namespace Tinyverse.Building
         /// </summary>
         void RelinkRestoredGroup(UndoStep step)
         {
-            if (step.Kind != UndoKind.Delete || step.Batch == 0 || LinkGroupOf(step) == 0) return;
+            if ((step.Kind != UndoKind.Delete && step.Kind != UndoKind.Create) || step.Batch == 0 || LinkGroupOf(step) == 0) return;
             foreach (var p in pending.Values)
                 if (SameGroup(p, step)) return;
+            // The members recreated together sit on one stack, wherever the run left them.
             var ids = new List<ulong>();
+            foreach (var s in undo)
+                if (SameGroup(s, step) && s.Id != 0) ids.Add(s.Id);
             foreach (var s in redo)
                 if (SameGroup(s, step) && s.Id != 0) ids.Add(s.Id);
             if (ids.Count > 1) GroupRestored?.Invoke(ids);
         }
 
-        /// <summary>True when both steps are deletes of members of one group, recorded in one batch.</summary>
+        /// <summary>True when both steps are creates (or both deletes) of members of one group, recorded in one batch.</summary>
         static bool SameGroup(UndoStep s, UndoStep step) =>
             s.Kind == step.Kind && s.Batch == step.Batch && LinkGroupOf(s) == LinkGroupOf(step);
 
@@ -397,6 +497,7 @@ namespace Tinyverse.Building
             undo.Clear();
             redo.Clear();
             pending.Clear();
+            inFlight.Clear();
             Changed?.Invoke();
             Cleared?.Invoke();
         }

@@ -52,6 +52,7 @@ namespace Tinyverse.Bootstrap
             build.CreateRequested += OnBuildCreate;
             build.UpdateRequested += OnBuildUpdate;
             build.DeleteRequested += OnBuildDelete;
+            build.GuardedDeleteRequested += OnBuildGuardedDelete;
             build.LinkRequested += OnBuildLink;
             build.UnlinkRequested += OnBuildUnlink;
             build.DuplicateRequested += OnBuildDuplicate;
@@ -260,7 +261,11 @@ namespace Tinyverse.Bootstrap
         {
             var link = new P.ObjectLink();
             link.ObjectIds.AddRange(ids);
-            Request(new P.ClientMessage { ObjectLink = link }, null, error => Toast(error, ToastKind.Error));
+            Request(new P.ClientMessage { ObjectLink = link }, null, error =>
+            {
+                build?.NotifyLinkRefused(ids);
+                Toast(error, ToastKind.Error);
+            });
         }
 
         void OnBuildUnlink(ulong id)
@@ -289,6 +294,29 @@ namespace Tinyverse.Bootstrap
                 build?.NotifyRefused(id, error);
                 Toast(error, ToastKind.Error);
             });
+        }
+
+        /// <summary>
+        /// Undo of a create or duplicate, redo of a delete: removes exactly the recorded members, or nothing. An
+        /// ordinary ObjectDelete is never the fallback: it would delete whatever group the object is in now, and a
+        /// server without the guard answers BAD_REQUEST and deletes nothing.
+        /// </summary>
+        void OnBuildGuardedDelete(ulong anchor, System.Collections.Generic.IReadOnlyList<ulong> expected)
+        {
+            foreach (var member in expected) BeforeObjectDelete(member);
+            var guarded = new P.ObjectDeleteGuarded { Id = anchor };
+            guarded.ExpectedIds.AddRange(expected);
+            Request(new P.ClientMessage { ObjectDeleteGuarded = guarded }, null,
+                error => build?.NotifyGuardedDeleteRefused(anchor, error), GuardedDeleteError);
+        }
+
+        static string GuardedDeleteError(P.ErrorCode code, string message)
+        {
+            if (code == P.ErrorCode.InvalidArgument && message != null && message.Contains("changed"))
+                return "Can't undo or redo this: the objects' link group changed since (someone linked or unlinked them). Nothing was deleted.";
+            if (code == P.ErrorCode.BadRequest)
+                return "This server is too old to undo or redo a creation or deletion safely, so nothing was deleted. Ask its owner to update it.";
+            return "Nothing was deleted: " + ErrorText.Describe(code, message);
         }
 
         void BuildObjectCreated(P.ObjectCreated m, uint replyTo)

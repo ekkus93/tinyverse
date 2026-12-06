@@ -266,8 +266,10 @@ namespace Tinyverse.Bootstrap.Tests
             S.Build.Redo();
             P.ClientMessage fetch2 = null, del2 = null;
             yield return h.WaitFor(Kind.ScriptGet, 3, m => fetch2 = m);
-            yield return h.WaitFor(Kind.ObjectDelete, 2, m => del2 = m);
-            Assert.AreEqual(50UL, del2.ObjectDelete.Id);
+            // Redo of a deletion is a guarded delete of the restored object (U2), not an ordinary one.
+            yield return h.WaitFor(Kind.ObjectDeleteGuarded, 1, m => del2 = m);
+            Assert.AreEqual(50UL, del2.ObjectDeleteGuarded.Id);
+            Assert.AreEqual(1, h.Server.Of(Kind.ObjectDelete).Count, "only the user's own delete was ordinary");
             // This time the fetch is refused (say, the rights changed): undo still uses what it knew.
             h.Server.Send(Refusal(fetch2.Seq, P.ErrorCode.PermissionDenied, "not yours"));
             h.Server.Send(new P.ServerMessage { ReplyTo = del2.Seq, ObjectDeleted = new P.ObjectDeleted { Id = 50, ByAvatarId = 7 } });
