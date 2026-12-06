@@ -406,8 +406,8 @@ owning test suites. No task here authorises changing a user's existing world.
   - Done when: measured results and the two-machine procedure are recorded.
     Keep unavailable checks open; a release/tag decision follows actual acceptance.
 
-- [ ] **R7.4 Outfits on seated avatars (found in R7.2 review, 2026-12-05)**
-  - [ ] The feminine formal outfit (`Body_feminine__formal`) loses its skirt when seated:
+- [x] **R7.4 Outfits on seated avatars (found in R7.2 review, 2026-12-05)**
+  - [x] The feminine formal outfit (`Body_feminine__formal`) loses its skirt when seated:
     under the sit animation the skirt stretches into sharp spikes around the thighs and
     knees and the legs show through. The model is clean at rest (`tmp/review-outfit/formal-model-alone.png`)
     and in the sit pose from the front (`tmp/review-outfit/formal-model-sitting-front.png`).
@@ -423,16 +423,17 @@ owning test suites. No task here authorises changing a user's existing world.
     stretch is at the front of the lap (z ≈ 0.72 m). In-game check (2026-12-05, RDP, the
     rebuilt client, avatar seated on a bench in the blouse-and-skirt look, side view): no
     spikes around the thighs or knees and no legs through the skirt. The other outfits are
-    still open in the sit pose (see below).
+    checked too, from the front and the side (see below).
   - [x] Seated pictures of every outfit the presets offer: feminine casual, shorts and
     formal, feminine slim formal, masculine sweater and formal, each from close up in the
     sit pose (`tmp/r74/review/avatar-seated-outfit-*.png`, from `SeatedAvatarInEachFeminineOutfitFromClose`).
     The pictures now show only the seated avatar: the viewer's own avatar stood on the seat
     and hid the picture, which is why earlier pictures showed the wrong look. No spike is
     visible from the front in any of the six.
-  - [ ] Side views of the other outfits in the sit pose. A proxy (Blender, thighs flexed
-    90°, hips not lowered) is too noisy to judge other outfits: its maximum edge stretch is
-    large for every masculine and shorts model, not only the skirts.
+  - [x] Side views of every outfit in the sit pose (`tmp/r74/review/avatar-seated-outfit-*-side.png`,
+    from `SeatedAvatarInEachFeminineOutfitFromClose`). No spike, stretch or leg through the
+    clothes in any of the six. The Blender proxy (thighs flexed 90°, hips not lowered) is
+    too noisy to judge outfits and was not used for this decision.
   - [x] Explain why the in-game seated picture of the formal outfit showed a short-sleeved
     top, bare arms and short dark bottoms. Explained: those pictures were the casual and
     shorts looks. The review test captured them before the outfit changed (its picture
