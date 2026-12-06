@@ -104,6 +104,14 @@ namespace Tinyverse.Bootstrap.Tests
             // Every valid object is drawn with its own model, and nothing was sent to change an object.
             for (int i = 0; i < Meshes; i++)
                 Assert.AreSame(MeshAssets.Get($"mesh-{i}"), Drawn(FirstObject + (ulong)i), $"mesh-{i}");
+            // Every image object is drawn with its own texture, not only cached.
+            for (int i = 0; i < Images; i++)
+            {
+                var block = new MaterialPropertyBlock();
+                h.Session.Objects.GetGameObject(FirstObject + (ulong)(Meshes + i)).GetComponent<Renderer>().GetPropertyBlock(block);
+                Assert.AreEqual(1f, block.GetFloat("_UseTex"), $"image-{i} is drawn textured");
+                Assert.AreSame(TextureAssets.Get($"image-{i}"), block.GetTexture("_MainTex"), $"image-{i}");
+            }
             Assert.AreEqual(0, h.Server.Of(Kind.ObjectUpdate).Count, "no object was edited");
             Assert.AreEqual(0, h.Server.Of(Kind.ObjectCreate).Count, "no object was created");
 

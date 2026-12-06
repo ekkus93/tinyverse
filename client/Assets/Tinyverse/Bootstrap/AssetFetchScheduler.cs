@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using UnityEngine;
 
 namespace Tinyverse.Bootstrap
 {
@@ -28,6 +29,13 @@ namespace Tinyverse.Bootstrap
         public delegate void Fetch(string name, CancellationToken cancellation,
             Action<AssetPayload> ready, Action<AssetFetchFailure> failed);
 
+        /// <summary>One started request. It holds its in-flight slot until it settles, even after a reset.</summary>
+        sealed class Slot
+        {
+            public int Connection, Generation;
+            public bool Settled;
+        }
+
         sealed class Entry
         {
             public string Name;
@@ -48,9 +56,10 @@ namespace Tinyverse.Bootstrap
         CancellationTokenSource cancellation = new CancellationTokenSource();
         double tokens = Burst, last;
         long order;
-        int generation, priorityStarts;
+        int generation, connection, priorityStarts, current, stale;
         bool disposed, pumping;
-        public int InFlight { get; private set; }
+        /// <summary>Requests started and not yet settled, including those of an older generation.</summary>
+        public int InFlight => current + stale;
         public int Count => entries.Count;
         public AssetFetchState? StateOf(string name) => entries.TryGetValue(name, out var e) ? e.State : (AssetFetchState?)null;
 
@@ -71,7 +80,16 @@ namespace Tinyverse.Bootstrap
                 entries.Add(name, e);
             }
             e.Priority |= terrain;
-            if (e.State == AssetFetchState.Ready) ready?.Invoke(e.Payload);
+            if (e.State == AssetFetchState.Ready && e.Payload.Bytes == null)
+            {
+                // The bytes were dropped after the last listener ran; a late consumer starts a fresh fetch.
+                e.State = AssetFetchState.Queued;
+                e.Attempts = 0;
+                e.RetryAt = 0;
+                e.Order = order++;
+                e.Waiters.Add((ready, failed));
+            }
+            else if (e.State == AssetFetchState.Ready) ready?.Invoke(e.Payload);
             else if (e.State == AssetFetchState.TerminalFailed) failed?.Invoke(e.Failure);
             else e.Waiters.Add((ready, failed));
         }
@@ -84,8 +102,8 @@ namespace Tinyverse.Bootstrap
             {
                 double now = clock();
                 tokens = Math.Min(Burst, tokens + Math.Max(0, now - last) * StartsPerSecond);
-                last = now;
-                while (!disposed && InFlight < MaxInFlight && tokens >= 1)
+                last = Math.Max(last, now); // a clock that steps back must not credit the same interval twice
+                while (!disposed && current + stale < MaxInFlight && tokens >= 1)
                 {
                     Entry urgent = null, ordinary = null;
                     foreach (var e in entries.Values)
@@ -100,32 +118,49 @@ namespace Tinyverse.Bootstrap
                     if (next == null) break;
                     priorityStarts = next.Priority ? priorityStarts + 1 : 0;
                     tokens--;
-                    InFlight++;
+                    current++;
                     next.Attempts++;
                     next.State = AssetFetchState.InFlight;
-                    int epoch = generation;
+                    var slot = new Slot { Connection = connection, Generation = generation };
                     fetch(next.Name, cancellation.Token,
-                        payload => Complete(next, epoch, payload), failure => Fail(next, epoch, failure));
+                        payload => Complete(next, slot, payload), failure => Fail(next, slot, failure));
                 }
             }
             finally { pumping = false; }
         }
 
-        void Complete(Entry e, int epoch, AssetPayload payload)
+        /// <summary>Settles a slot once. Returns true when the result belongs to the current generation.</summary>
+        bool Settle(Slot slot)
         {
-            if (disposed || epoch != generation || e.State != AssetFetchState.InFlight) return;
-            InFlight--;
+            if (disposed || slot.Settled) return false;
+            slot.Settled = true;
+            if (slot.Connection != connection) return false; // the reset already released this slot
+            if (slot.Generation != generation) { stale--; return false; }
+            current--;
+            return true;
+        }
+
+        void Complete(Entry e, Slot slot, AssetPayload payload)
+        {
+            if (!Settle(slot) || e.State != AssetFetchState.InFlight) return;
+            int epoch = generation;
             e.State = AssetFetchState.Ready;
             e.Payload = payload;
             var listeners = e.Waiters.ToArray();
             e.Waiters.Clear();
-            foreach (var listener in listeners) listener.ready?.Invoke(payload);
+            foreach (var listener in listeners)
+            {
+                if (disposed || epoch != generation) return; // the session ended or reset during the calls
+                try { listener.ready?.Invoke(payload); }
+                catch (Exception ex) { Debug.LogException(ex); }
+            }
+            if (!disposed && epoch == generation) e.Payload = default;
         }
 
-        void Fail(Entry e, int epoch, AssetFetchFailure failure)
+        void Fail(Entry e, Slot slot, AssetFetchFailure failure)
         {
-            if (disposed || epoch != generation || e.State != AssetFetchState.InFlight) return;
-            InFlight--;
+            if (!Settle(slot) || e.State != AssetFetchState.InFlight) return;
+            int epoch = generation;
             if (failure.Retryable && e.Attempts <= Backoff.Length)
             {
                 e.RetryAt = clock() + Backoff[e.Attempts - 1];
@@ -136,24 +171,39 @@ namespace Tinyverse.Bootstrap
             e.Failure = failure;
             var listeners = e.Waiters.ToArray();
             e.Waiters.Clear();
-            foreach (var listener in listeners) listener.failed?.Invoke(failure);
+            foreach (var listener in listeners)
+            {
+                if (disposed || epoch != generation) return;
+                try { listener.failed?.Invoke(failure); }
+                catch (Exception ex) { Debug.LogException(ex); }
+            }
         }
 
-        public void Reset()
+        /// <summary>
+        /// Discards every entry and starts a new generation. On the same connection (<paramref name="newConnection"/>
+        /// false) requests already sent keep their slots until they settle and the token bucket carries over, because
+        /// the server still counts them. A new connection cancels them and starts with a full burst.
+        /// </summary>
+        public void Reset(bool newConnection = false)
         {
             if (disposed) return;
-            Clear();
-            cancellation = new CancellationTokenSource();
+            Clear(newConnection);
+            if (newConnection) cancellation = new CancellationTokenSource();
         }
 
-        void Clear()
+        void Clear(bool newConnection)
         {
             generation++;
+            entries.Clear();
+            stale += current;
+            current = 0;
+            priorityStarts = 0;
+            order = 0;
+            if (!newConnection) return;
+            connection++;
+            stale = 0;
             cancellation.Cancel();
             cancellation.Dispose();
-            entries.Clear();
-            InFlight = priorityStarts = 0;
-            order = 0;
             tokens = Burst;
             last = clock();
         }
@@ -161,8 +211,8 @@ namespace Tinyverse.Bootstrap
         public void Dispose()
         {
             if (disposed) return;
+            Clear(true);
             disposed = true;
-            Clear();
         }
     }
 }
