@@ -389,12 +389,16 @@ namespace Tinyverse.Building
             return false;
         }
 
+        /// <summary>Raised by <see cref="Clear"/>, so what the owner keeps about the history can go too.</summary>
+        public event Action Cleared;
+
         public void Clear()
         {
             undo.Clear();
             redo.Clear();
             pending.Clear();
             Changed?.Invoke();
+            Cleared?.Invoke();
         }
     }
 }

@@ -361,7 +361,7 @@ namespace Tinyverse.Bootstrap
 
     /// <summary>
     /// The build tools' input, minus what the UI owns: digits come through the panel (UIRoot reads them
-    /// and raises ToolSelected, so the tool changes exactly once), Escape is handled by the session (deselect, else the menu), and
+    /// and raises ToolSelected, so the tool changes exactly once), Escape is handled by the session (deselect, else close build mode, else open the menu; R7.6), and
     /// nothing reaches the tools while a modal or text field is active.
     /// </summary>
     public sealed class GatedBuildInput : IBuildInput, IDisposable
