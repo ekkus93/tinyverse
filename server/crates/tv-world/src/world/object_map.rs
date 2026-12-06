@@ -9,7 +9,7 @@ use crate::types::{EntityId, Object};
 /// The objects by id. Reads go through `Deref` to the map; the only ways to
 /// change it are [`ObjectMap::insert`], [`ObjectMap::remove`] and
 /// [`ObjectMap::get_mut`], and each counts as a change.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct ObjectMap {
     map: BTreeMap<EntityId, Object>,
     changes: u64,

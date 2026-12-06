@@ -38,7 +38,7 @@ const CELL_M: f32 = 4.0;
 /// The blocking objects by the square cells of the ground (x and z) that
 /// their bounds cover, so a move looks only at the objects near it, not at
 /// every object in the world. Rebuilt when the objects have changed since.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Grid {
     /// The change count of the objects it was built from.
     built: Option<u64>,
