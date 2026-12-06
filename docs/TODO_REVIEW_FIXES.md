@@ -2,8 +2,7 @@
 
 Status: in progress, 2026-12-06. V, P, A, E, B, T, R and D merged on branch
 `review-fixes-wave1`; checks there: Rust 891 passed, 0 failed, 2 ignored; EditMode 854
-passed; PlayMode 412 passed, 0 failed, 11 skipped (picture tests). Open: E1 (one case to
-decide) and Z1 (the regression gaps it records). Requirements are in
+passed; PlayMode 412 passed, 0 failed, 11 skipped (picture tests). Open: Z1 (the regression gaps it records). Requirements are in
 [SPEC_REVIEW_FIXES.md](SPEC_REVIEW_FIXES.md). This follows the review of
 [TODO_REPAIRS.md](TODO_REPAIRS.md) at revision `7f9367c`; its permission bypass
 was fixed in `487fced` (R3.2) and is not repeated here.
@@ -182,14 +181,15 @@ commands and results beside it.
 
 ## E — Evidence for ticked repair tasks
 
-- [ ] **E1 R4.2 session evidence**
+- [x] **E1 R4.2 session evidence**
   - Depends on: A1.
   - Owns: `Bootstrap/Tests/PlayMode/` (asset and terrain session tests), the
     fake server fixture.
   - [x] Timeout once, then load.
   - [x] Corrupt image keeps its fallback; later events still arrive.
   - [x] Images in the hundred-asset scene are drawn with their textures.
-  - [ ] Terrain requested after many queued names is still sent first.
+  - [x] Terrain requested after many queued names is still sent first. Covered at the
+    scheduler, since a session cannot queue terrain after other names (see evidence).
   - [x] A stale reply reaching the scheduler across a Welcome is ignored.
   - [x] A decorative failure on a terrain world: fallback kept, avatar
     released, session Ready.
@@ -197,18 +197,24 @@ commands and results beside it.
     second join succeeds.
   - Done when: each test fails with its behaviour removed (record how) and
     passes; PlayMode passes. Add a dated note to R4.2 in TODO_REPAIRS.
-  - Evidence (2026-12-06, commit `cb10629`; not ticked): `AssetEvidenceSessionTests`
+  - Evidence (2026-12-06, commit `cb10629`): `AssetEvidenceSessionTests`
     `ARequestThatTimesOutIsAskedAgainAndThenLoads`, `AnImageThatCannotBeReadKeepsTheFallbackAndLaterEventsStillArrive`,
     `ARequestOfAnEarlierWelcomeNeverCountsAgainstTheNewOnesLimit`, `ADecorativeFailureLeavesItsFallbackAndTheJoinGoesOn`,
     `AfterExhaustedTerrainRetriesASecondJoinCanSucceed`, `TerrainRetryAppTests` (through `App`, with
     a real-server second join), and images drawn in `AStationarySceneOfHundredAssetsLoadsWithoutAnyEdit`;
-    each failed under a stated mutation. Open: "terrain requested after many queued names" cannot
+    each failed under a stated mutation. Note: "terrain requested after many queued names" cannot
     happen in a session, because every Welcome queues terrain first; the ordering is tested in
     EditMode (`TerrainGoesFirstAndOrdinaryAssetsAreNotStarved`), and
     `TerrainIsSentFirstAndTheAvatarIsFreedWhileManyNamesWait` shows it with 120 names. The stale-reply
     case uses a reconnect, since the fake link cannot deliver a late reply to an old sequence
-    number; the scheduler side is in EditMode. Decide whether this child is satisfied. The R4.2
-    note in TODO_REPAIRS is still to add (D1).
+    number; the scheduler side is in EditMode. Decided 2026-12-06: satisfied. The terrain name arrives only in the Welcome, and
+    each Welcome resets the queue (`WorldSession.cs:196`) and queues terrain (`:208`) before
+    any object name, so a session cannot queue it later. The scheduler picks priority before
+    queue order (`AssetFetchScheduler.cs:108-117`). EditMode `TerrainGoesFirstAndOrdinaryAssetsAreNotStarved`
+    queues 200 names, then terrain, and expects terrain first; with the selector changed to
+    queue order only, it alone failed (853 of 854 passed). The change was reverted (`git status`
+    clean); that code passed 854 of 854 in Z1. The
+    R4.2 note in TODO_REPAIRS was added in D1.
 
 ## T — Terrain fixture
 
