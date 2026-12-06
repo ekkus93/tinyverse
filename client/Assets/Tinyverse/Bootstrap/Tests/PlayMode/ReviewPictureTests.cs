@@ -96,6 +96,63 @@ namespace Tinyverse.Bootstrap.Tests
         static RemoteAvatar Find(SessionHarness v, string name) =>
             v.Session.RemoteAvatars.Values.FirstOrDefault(a => a.DisplayName == name);
 
+        /// <summary>A water object (SPEC 18) at the origin, an avatar walking into it: standing in the water and swimming
+        /// across it, one picture each from close up and from the side (R7.5).</summary>
+        [UnityTest]
+        public IEnumerator SwimmingAvatarInAPondFromClose()
+        {
+            string dir = ReviewDir();
+            server = new ServerFixture("Pond Review", template: "empty");
+            yield return server.Start();
+            viewer = new SessionHarness();
+            yield return viewer.Join(server.Url, "Viewer", "");
+            pat = new Observer();
+            yield return pat.Join(server.Url, "Pat", server.OwnerToken);
+
+            var pond = pat.Conn.RequestAsync(new P.ClientMessage
+            {
+                ObjectCreate = new P.ObjectCreate
+                {
+                    Spec = new P.ObjectSpec
+                    {
+                        Name = "pond", Shape = P.Shape.Cylinder, Position = new P.Vec3 { X = 0, Y = 0.25f, Z = 0 },
+                        Scale = new P.Vec3 { X = 7f, Y = 0.5f, Z = 7f }, Rotation = new P.Quat { X = 0, Y = 0, Z = 0, W = 1 },
+                        Color = Rgb(0.25f, 0.5f, 0.61f), Material = P.Material.Glass, Water = true,
+                    },
+                },
+            });
+            yield return Wait.For(() => pond.IsCompleted, 15f, "the server to answer the pond");
+            Assert.That(pond.Result.BodyCase, Is.EqualTo(P.ServerMessage.BodyOneofCase.ObjectCreated), pond.Result.ToString());
+
+            // Walk in from the edge, to the middle, then across the pond.
+            pat.Conn.MoveTo(new P.Vec3 { X = -4f, Y = 0f, Z = 0f });
+            yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && a.transform.position.x < -3.5f, 30f, "Pat to reach the pond's edge");
+            pat.Conn.MoveTo(new P.Vec3 { X = 0f, Y = 0f, Z = 0f });
+            yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && HorizontalDistance(a.transform.position, Vector3.zero) < 0.5f, 30f, "Pat to reach the middle");
+            yield return Wait.Seconds(2f);
+
+            Shoot("pond-standing", dir);
+            pat.Conn.MoveTo(new P.Vec3 { X = 3f, Y = 0f, Z = 0f });
+            yield return Wait.Seconds(0.8f);
+            Shoot("pond-swimming", dir);
+            yield return Wait.For(() => Find(viewer, "Pat") is RemoteAvatar a && HorizontalDistance(a.transform.position, new Vector3(3f, 0f, 0f)) < 0.5f, 30f, "Pat to cross the pond");
+        }
+
+        /// <summary>Distance on the ground, ignoring height (Pat floats at the surface).</summary>
+        static float HorizontalDistance(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
+
+        /// <summary>Close and side pictures of Pat in the pond (her figure alone, as in <see cref="HideOtherFigures"/>).</summary>
+        void Shoot(string name, string dir)
+        {
+            var pose = Find(viewer, "Pat").transform;
+            HideOtherFigures(pose);
+            Vector3 head = pose.position + Vector3.up * 0.9f;
+            Camera front = MakeCamera(name + " front", head + pose.forward * 2.4f + Vector3.up * 0.3f, pose.position + Vector3.up * 0.2f);
+            Save(front, Path.Combine(dir, "avatar-" + name + ".png"));
+            Camera side = MakeCamera(name + " side", head + pose.right * 2.4f + Vector3.up * 0.3f, pose.position + Vector3.up * 0.2f);
+            Save(side, Path.Combine(dir, "avatar-" + name + "-side.png"));
+        }
+
         /// <summary>Hides every figure but the one under <paramref name="keep"/>: the viewer's own avatar stands on the
         /// same spot as a seated test avatar and would otherwise block the picture of it.</summary>
         static void HideOtherFigures(Transform keep)

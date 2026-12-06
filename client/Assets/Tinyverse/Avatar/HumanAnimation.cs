@@ -7,9 +7,10 @@ using UnityEngine.Playables;
 namespace Tinyverse.Avatars
 {
     /// <summary>
-    /// The clips a human figure plays, in mixer order. <see cref="SwimIdle"/> and <see cref="SwimForward"/> play
-    /// the same clip assets as <see cref="Hover"/> and <see cref="FlyForward"/> (the animation library's swimming
-    /// clips), drawn at the depth they were authored at instead of lifted clear of the avatar's position.
+    /// The clips a human figure plays, in mixer order. <see cref="SwimIdle"/> and <see cref="SwimForward"/> are the
+    /// animation library's swimming clips, drawn at the depth they were authored at (their level is zero).
+    /// <see cref="Hover"/> and <see cref="FlyForward"/> are the same library clips for flying, lifted clear of the
+    /// avatar's position (see <see cref="HumanAnimationPlayer.HoverClipLevel"/>).
     /// </summary>
     public enum HumanClip
     {
@@ -281,7 +282,7 @@ namespace Tinyverse.Avatars
     /// Plays the human clips on a humanoid <see cref="Animator"/> through a manually evaluated playable graph:
     /// weights ease toward the targets, the stride clips share one phase so blended feet stay in step. Going into
     /// and out of the water is blended more slowly and evenly (<see cref="SwimBlendRate"/>), since the swimming
-    /// body is drawn much lower (<see cref="SwimDrop"/>). Flying forward is drawn low, skimming the avatar's
+    /// body is drawn lower than standing. Flying forward is drawn low, skimming the avatar's
     /// position, so the change between it and the upright clips is blended evenly too (<see cref="FlyBlendRate"/>):
     /// the body glides down and up instead of dropping half a metre at once.
     /// </summary>
@@ -327,12 +328,6 @@ namespace Tinyverse.Avatars
         /// <summary>The weight of the sitting clip last frame, 0..1.</summary>
         public float SitShare => weights[(int)HumanClip.Sit];
 
-        /// <summary>
-        /// How far the figure must be moved up (negative: down) so the swimming clips are drawn at the depth they
-        /// were authored at, in human scales: undoes the lift of the flying clips they share assets with.
-        /// </summary>
-        public float SwimDrop => weights[(int)HumanClip.SwimIdle] * HoverClipLevel + weights[(int)HumanClip.SwimForward] * FlyForwardClipLevel;
-
         /// <summary>The targets of the last update.</summary>
         public HumanAnimationTargets Targets { get; private set; }
 
@@ -342,8 +337,7 @@ namespace Tinyverse.Avatars
         public static bool ClipsAvailable => LoadClips() != null;
 
         /// <summary>The clip asset a mixer input plays.</summary>
-        public static string AssetName(HumanClip clip) =>
-            clip == HumanClip.SwimIdle ? nameof(HumanClip.Hover) : clip == HumanClip.SwimForward ? nameof(HumanClip.FlyForward) : clip.ToString();
+        public static string AssetName(HumanClip clip) => clip.ToString();
 
         private static AnimationClip[] LoadClips()
         {

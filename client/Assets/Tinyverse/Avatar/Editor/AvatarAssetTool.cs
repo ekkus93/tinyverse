@@ -38,6 +38,10 @@ namespace Tinyverse.Avatars.Editor
             ("Sprint_Loop", "Sprint"),
             ("Swim_Idle_Loop", "Hover"),
             ("Swim_Fwd_Loop", "FlyForward"),
+            // The same library clips again, as swimming in its own right (water, not flight): the avatar in water
+            // plays these, and the flying clips above stay as they are.
+            ("Swim_Idle_Loop", "SwimIdle"),
+            ("Swim_Fwd_Loop", "SwimForward"),
             ("Jump_Loop", "Fall"),
         };
 
@@ -119,11 +123,11 @@ namespace Tinyverse.Avatars.Editor
             importer.animationType = ModelImporterAnimationType.Human;
             importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             importer.importAnimation = true;
-            var defaults = importer.defaultClipAnimations;
             var chosen = new List<ModelImporterClipAnimation>();
             foreach (var (source, target) in Clips)
             {
-                var clip = defaults.FirstOrDefault(c => c.takeName.EndsWith("|" + source) || c.takeName == source);
+                // Read the defaults again for each entry: one library take can be saved under two names.
+                var clip = importer.defaultClipAnimations.FirstOrDefault(c => c.takeName.EndsWith("|" + source) || c.takeName == source);
                 if (clip == null)
                 {
                     Debug.LogError($"[AvatarAssetTool] clip {source} not found");
