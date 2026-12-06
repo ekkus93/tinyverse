@@ -290,8 +290,9 @@ namespace Tinyverse.Avatars
     {
         /// <summary>
         /// The root height offsets of the Hover and FlyForward clip assets (<see cref="AnimationClipSettings"/>
-        /// level, written by Editor/FlightClipLevels.cs, checked against the clips by FlightClipTests), in the
-        /// humanoid's normalised units: a negative offset raises the body by that many human scales.
+        /// level, in the humanoid's normalised units: a negative offset raises the body by that many human scales).
+        /// Used by the editor tool (Editor/FlightClipLevels.cs, which warns when they differ from the clips) and by
+        /// FlightClipTests, which checks them against the clips; not used at run time, where the offset is in the clips.
         /// </summary>
         public const float HoverClipLevel = -1.4423474f, FlyForwardClipLevel = -0.5854251f;
 
