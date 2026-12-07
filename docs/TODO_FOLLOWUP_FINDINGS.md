@@ -246,6 +246,16 @@ evidence is recorded beside it.
       `scripts/check.sh`: 939 passed, 0 failed, 4 ignored. `perf.rs` (release, 3 runs):
       10,000 creates 19 → 30 ms (about 1 µs more per create for the draft and commit),
       observe 1.08 → 1.08 ms, tick 4.9 → 4.9 µs (neither ported).
+    - Step 3a + 3e done (2026-12-07, `findings-l1a-3a`): `ObjectLink`, `ObjectUnlink`,
+      `ObjectDuplicate`, `ChatHistory`, `Observe`, `Kick`, `Ban`, `Unban`, `SetRole` run through
+      preview + commit. Retained chat is not a recorded read (`Draft::retained_chat`): a
+      `ChatHistory` writes nothing, so a newer entry only makes its answer slightly old.
+      Equivalence: case tallies for these commands (leftover unlinked, group duplicated, limit,
+      absent targets, taken seats seen) and a fixed legacy-vs-new check of kicking and banning a
+      seated wearer of running scripts; 50 × 500 and 200 × 500 found no differences. 9 new stale
+      tests. tv-world: 319 passed, 1 ignored. `scripts/check.sh`: 944 passed, 0 failed,
+      4 ignored. `perf.rs` (release, 3 runs): creates 29 → 29 ms, observe 1.15 → 1.08 ms,
+      tick 5.4 → 4.8 µs (noise).
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
