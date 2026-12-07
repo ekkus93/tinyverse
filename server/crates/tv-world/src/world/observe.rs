@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 use glam::Vec3;
 
 use super::World;
+use super::draft::Draft;
 use super::movement::heading_of;
 use super::validate::{self, invalid};
 use crate::error::WorldError;
@@ -99,6 +100,77 @@ impl World {
                 })
                 .collect(),
             names: |seat: EntityId| self.objects.get(&seat).map(|o| o.spec.name.clone()),
+        };
+        let summary = summarize(&observer, &avatars, &objects, truncated, radius, &seats);
+        Ok(vec![Event::new(
+            Audience::Only(actor),
+            EventKind::Observation(Box::new(Observation {
+                observer,
+                avatars,
+                objects,
+                summary,
+                truncated,
+                radius,
+            })),
+        )])
+    }
+}
+
+/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4): a read of the actor,
+/// all avatars and all objects.
+impl Draft<'_> {
+    pub(super) fn observe(&self, actor: EntityId, radius: f32) -> Result<Vec<Event>, WorldError> {
+        validate::finite(radius, "radius")?;
+        if radius < 0.0 {
+            return Err(invalid("the radius must not be negative"));
+        }
+        let limits = &self.config().limits;
+        let radius = if radius == 0.0 { limits.default_observe_radius } else { radius }
+            .min(limits.max_observe_radius);
+
+        let observer = self.actor(actor)?.clone();
+        let origin = observer.transform.position;
+        let yaw = observer.transform.yaw;
+        let seen = |position: Vec3| {
+            let distance = position.distance(origin);
+            (distance <= radius).then(|| (distance, bearing(origin, yaw, position)))
+        };
+
+        let avatars = self
+            .presences()
+            .map(|p| &p.avatar)
+            .filter(|a| a.id != actor)
+            .filter_map(|a| {
+                seen(a.transform.position)
+                    .map(|(distance, bearing)| (a.id, Seen { item: a.clone(), distance, bearing }))
+            })
+            .collect();
+        // Measure everything first and clone only what will be listed.
+        let mut object_refs: Vec<(EntityId, f32, f32, &Object)> = self
+            .objects()
+            .filter_map(|o| seen(o.spec.position).map(|(d, b)| (o.id, d, b, o)))
+            .collect();
+        object_refs.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        let objects_truncated = object_refs.len() > limits.max_observed;
+        object_refs.truncate(limits.max_observed);
+        let objects: Vec<Seen<Object>> = object_refs
+            .into_iter()
+            .map(|(_, distance, bearing, o)| Seen { item: o.clone(), distance, bearing })
+            .collect();
+
+        let (avatars, avatars_truncated) = nearest(avatars, limits.max_observed);
+        let truncated = avatars_truncated || objects_truncated;
+        let seats = Seats {
+            occupants: self
+                .presences()
+                .filter_map(|p| p.avatar.transform.seated_on.map(|seat| (seat, &p.avatar)))
+                .map(|(seat, avatar)| {
+                    let name =
+                        if avatar.id == actor { "you".to_owned() } else { avatar.name.clone() };
+                    (seat, name)
+                })
+                .collect(),
+            names: |seat: EntityId| self.object(seat).map(|o| o.spec.name.clone()),
         };
         let summary = summarize(&observer, &avatars, &objects, truncated, radius, &seats);
         Ok(vec![Event::new(
