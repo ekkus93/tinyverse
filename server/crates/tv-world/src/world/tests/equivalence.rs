@@ -284,7 +284,24 @@ fn random_command(rng: &mut Rng, w: &World, actor: EntityId) -> Command {
             item_id: item_id(rng, w),
             run_while_worn: rng.flag(),
         },
-        26 => Command::ObjectTouch { id: any_id(rng, w), member: rng.below(3) as u32 },
+        26 => {
+            // Often something someone wears: a member whose script reacts to
+            // touch, any member, or one past them.
+            let worn: Vec<EntityId> =
+                w.inventories.values().filter(|i| i.worn_at.is_some()).map(|i| i.id).collect();
+            match rng.pick(&worn) {
+                Some(item) if rng.flag() => {
+                    let item = &w.inventories[&item];
+                    let members = item.objects.len() as u64;
+                    let member = match rng.pick(&item.touchable_members) {
+                        Some(member) if rng.flag() => member,
+                        _ => rng.below(members + 1) as u32,
+                    };
+                    Command::ObjectTouch { id: item.id, member }
+                }
+                _ => Command::ObjectTouch { id: any_id(rng, w), member: rng.below(3) as u32 },
+            }
+        }
         27 | 28 => {
             let seats: Vec<EntityId> =
                 w.objects.values().filter(|o| o.spec.seat).map(|o| o.id).collect();
@@ -336,6 +353,9 @@ fn random_world(rng: &mut Rng) -> World {
             config.chat_retention_ms = 0;
         }
         config.worn_scripts = !rng.chance(8);
+        // Scripts off now and then. Read without drawing, so that the
+        // sequences of the other choices stay as they were.
+        config.scripts_enabled = !rng.0.is_multiple_of(10);
     });
     let mut ids = BTreeMap::new();
     for user in USERS.iter().take(5) {
@@ -388,6 +408,31 @@ fn random_world(rng: &mut Rng) -> World {
                         T0,
                     );
                     let _ = w.set_script_flags(item, true, true);
+                    // Its second member's script reacts to touch too.
+                    if let Some(key) = w.item_script_key(item, 1) {
+                        let _ = w.set_script_flags(key, true, true);
+                    }
+                }
+            }
+        }
+    }
+    // And a pair b1 made itself, linked, worn on the chest, both members'
+    // scripts running and reacting to touch.
+    let at = w.avatar(b1).map_or(Vec3::ZERO, |a| a.transform.position);
+    let pair =
+        [create(&mut w, b1, spec_at(at + Vec3::Z)), create(&mut w, b1, spec_at(at - Vec3::Z))];
+    let _ = w.apply(b1, Command::ObjectLink { ids: pair.to_vec() }, T0);
+    if let Ok(events) = w.apply(b1, Command::InventoryTake { object_id: pair[0] }, T0) {
+        let item = events.iter().find_map(|e| match &e.kind {
+            EventKind::InventoryUpdated(item) => Some(item.id),
+            _ => None,
+        });
+        if let Some(item) = item {
+            let wear = Command::InventoryWear { item_id: item, point: AttachPoint::Chest };
+            let _ = w.apply(b1, wear, T0);
+            for member in 0..2 {
+                if let Some(key) = w.item_script_key(item, member) {
+                    let _ = w.set_script_flags(key, true, true);
                 }
             }
         }
@@ -632,7 +677,11 @@ fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
                             .collect()
                     };
                     let before = sitters(&new);
+                    let situation = situation_of(&new, actor, &command);
                     let got = new.apply(actor, command.clone(), now);
+                    for key in details(&kind, situation, &got) {
+                        *coverage.entry(key).or_default() += 1;
+                    }
                     assert_eq!(previewed, got, "{at}: {what}: preview");
                     for case in got.as_ref().map(|e| cases_3a_3e(&command, e)).unwrap_or_default() {
                         *coverage.entry(case.to_owned()).or_default() += 1;
@@ -753,6 +802,48 @@ fn preview_and_commit_do_what_the_old_code_did() {
         assert!(count(key) > 0, "never: {key}");
     }
     assert!(count("ObjectDelete -> ObjectDeleted") > count("ObjectDelete ok"), "no group deleted");
+    // Scripting, touch and sitting (step 3c): each situation and refusal.
+    let containing = |prefix: &str, text: &str| -> usize {
+        coverage
+            .iter()
+            .filter(|(k, _)| k.starts_with(prefix) && k.contains(text))
+            .map(|(_, n)| n)
+            .sum()
+    };
+    for key in [
+        "Sit [free seat] ok",
+        "Sit [linked seat] ok",
+        "Sit [own seat] ok",
+        "Sit [seated elsewhere] ok",
+        "Sit [taken seat] InvalidArgument",
+        "Sit -> AvatarStood",
+        "Stand [seated] ok",
+        "Stand [not seated] ok",
+        "ObjectTouch [worn item] ok",
+        "ObjectTouch [worn item member] ok",
+        "ObjectTouch [worn item member] InvalidArgument",
+        "ObjectTouch [unworn item] NotFound",
+        "ScriptSet [new script] ok",
+        "ScriptSet [new script] LimitExceeded",
+        "ScriptSet ScriptsDisabled",
+        "InventoryScriptGet [worn item] ok",
+        "InventoryScriptSet [worn item] PermissionDenied",
+        "InventoryScriptSet ScriptsDisabled",
+    ] {
+        assert!(count(key) > 0, "never: {key}");
+    }
+    for (prefix, text) in [
+        ("Sit: ", "is taken by"),
+        ("Sit: ", "too far away"),
+        ("Sit: ", "is not a seat"),
+        ("ObjectTouch: ", "argument: item"),
+        ("ObjectTouch: ", "argument: object"),
+        ("ObjectTouch: ", "too far away"),
+        ("InventoryScriptGet: ", "has no member"),
+        ("ScriptGet: ", "permission denied"),
+    ] {
+        assert!(containing(prefix, text) > 0, "never: {prefix}{text}");
+    }
 }
 
 /// The full run of the design note (200 seeds × 500 steps); about 25 s
@@ -822,4 +913,71 @@ fn kick_and_ban_of_a_seated_wearer_do_what_the_old_code_did() {
         assert_same(&legacy, &new, &format!("{command:?}"));
         assert!(new.avatar(b1).is_none() && new.inventories[&item].worn_at.is_none());
     }
+}
+/// The situation a scripting, touch or sitting command meets, for the
+/// coverage: the cases where their rules differ.
+fn situation_of(w: &World, actor: EntityId, command: &Command) -> Option<&'static str> {
+    let seated_on = w.avatar(actor).and_then(|a| a.transform.seated_on);
+    let worn = |item: &EntityId| w.inventories.get(item).is_some_and(|i| i.worn_at.is_some());
+    match command {
+        Command::Sit { id } => Some(match w.objects.get(id) {
+            _ if seated_on == Some(*id) => "own seat",
+            _ if w.occupant(*id).is_some() => "taken seat",
+            Some(seat) if seat.spec.link_group != 0 => "linked seat",
+            _ if seated_on.is_some() => "seated elsewhere",
+            _ => "free seat",
+        }),
+        Command::Stand => Some(if seated_on.is_some() { "seated" } else { "not seated" }),
+        Command::ObjectTouch { id, member } if !w.objects.contains_key(id) => {
+            match w.inventories.get(id) {
+                Some(_) if worn(id) && *member > 0 => Some("worn item member"),
+                Some(_) if worn(id) => Some("worn item"),
+                Some(_) => Some("unworn item"),
+                None => None,
+            }
+        }
+        Command::ObjectTouch { id, .. } => {
+            w.objects.get(id).filter(|o| o.spec.link_group != 0).map(|_| "linked object")
+        }
+        Command::InventoryScriptGet { item_id, .. }
+        | Command::InventoryScriptSet { item_id, .. }
+            if worn(item_id) =>
+        {
+            Some("worn item")
+        }
+        Command::ScriptSet { id, source } => {
+            w.objects.get(id).filter(|o| !o.scripted && !source.is_empty()).map(|_| "new script")
+        }
+        _ => None,
+    }
+}
+
+/// Coverage keys for a scripting, touch or sitting command: its situation
+/// and outcome, and the text of a refusal with the numbers taken out.
+fn details(
+    kind: &str,
+    situation: Option<&str>,
+    got: &Result<Vec<Event>, crate::error::WorldError>,
+) -> Vec<String> {
+    let mine = [
+        "ScriptGet",
+        "ScriptSet",
+        "InventoryScriptGet",
+        "InventoryScriptSet",
+        "ObjectTouch",
+        "Sit",
+        "Stand",
+    ];
+    if !mine.contains(&kind) {
+        return Vec::new();
+    }
+    let outcome = got.as_ref().map_or_else(name_of, |_| "ok".to_owned());
+    let mut keys: Vec<String> =
+        situation.map(|s| format!("{kind} [{s}] {outcome}")).into_iter().collect();
+    if let Err(error) = got {
+        let text: String =
+            error.to_string().chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect();
+        keys.push(format!("{kind}: {text}"));
+    }
+    keys
 }

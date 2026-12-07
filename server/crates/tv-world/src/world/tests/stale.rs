@@ -517,3 +517,145 @@ fn unban_reads_only_the_actor() {
     w.apply(other, Command::SetRole { user_id: "own".into(), role: Role::Builder }, T0).unwrap();
     assert_stale(&mut w, preview, &format!("avatar {own}"));
 }
+
+/// The scene with both objects made seats, and two visitors.
+fn seats() -> (World, EntityId, EntityId, EntityId, EntityId, EntityId) {
+    let (mut w, a, x, y) = scene();
+    for id in [x, y] {
+        let seat = ObjectPatch { seat: Some(true), ..ObjectPatch::default() };
+        w.apply(a, Command::ObjectUpdate { id, patch: seat }, T0).unwrap();
+    }
+    let b = join(&mut w, "b", Role::Visitor);
+    let c = join(&mut w, "c", Role::Visitor);
+    (w, a, x, y, b, c)
+}
+
+#[test]
+fn another_avatar_sitting_first_makes_a_sit_stale() {
+    let (mut w, _, x, _, b, c) = seats();
+    let preview = w.preview(b, Command::Sit { id: x }, T0).unwrap();
+    // The seat, the sitter, and all avatars (whether someone sits there).
+    for read in [
+        Read::Object(x, w.objects.rev(x)),
+        Read::Avatar(b, w.avatars.rev(b)),
+        Read::Avatars(w.avatars.changes()),
+    ] {
+        assert!(preview.reads().contains(&read), "{read:?} in {:?}", preview.reads());
+    }
+    w.apply(c, Command::Sit { id: x }, T0).unwrap();
+    assert_stale(&mut w, preview, "the avatars");
+    assert_eq!(w.occupant(x).map(|o| o.id), Some(c));
+    assert_eq!(w.avatar(b).unwrap().transform.seated_on, None);
+    // Now the seat is taken, and the command says so.
+    assert!(matches!(
+        w.apply(b, Command::Sit { id: x }, T0),
+        Err(crate::error::WorldError::InvalidArgument(_))
+    ));
+}
+
+#[test]
+fn a_seat_moved_since_makes_a_sit_stale_but_not_another_object() {
+    let (mut w, a, x, y, b, _) = seats();
+    let preview = w.preview(b, Command::Sit { id: x }, T0).unwrap();
+    let moved = Command::ObjectUpdate {
+        id: x,
+        patch: ObjectPatch { position: Some(Vec3::new(3.0, 0.5, 1.0)), ..ObjectPatch::default() },
+    };
+    w.apply(a, moved, T0).unwrap();
+    assert_stale(&mut w, preview, &format!("object {x}"));
+    assert_eq!(w.avatar(b).unwrap().transform.seated_on, None);
+
+    // A change to the other seat commits fine, and the sitter is on the
+    // moved seat's point.
+    let preview = w.preview(b, Command::Sit { id: x }, T0).unwrap();
+    w.apply(a, update_of(y, "the other seat"), T0).unwrap();
+    w.commit(preview).expect("only the other seat changed");
+    let sitter = w.avatar(b).unwrap();
+    assert_eq!(sitter.transform.seated_on, Some(x));
+    assert_eq!(sitter.transform.position, Vec3::new(3.0, 1.0, 1.0));
+}
+
+#[test]
+fn stand_reads_only_the_actor() {
+    let (mut w, a, x, y, b, c) = seats();
+    w.apply(b, Command::Sit { id: x }, T0).unwrap();
+    let preview = w.preview(b, Command::Stand, T0).unwrap();
+    assert_eq!(preview.reads(), [Read::Avatar(b, w.avatars.rev(b))]);
+    // Someone else sitting down does not matter to it.
+    w.apply(c, Command::Sit { id: y }, T0).unwrap();
+    let events = w.commit(preview).expect("only c changed");
+    assert!(events.iter().any(|e| matches!(e.kind, EventKind::AvatarStood { .. })));
+    assert_eq!(w.avatar(b).unwrap().transform.seated_on, None);
+
+    // The sitter carried along by its seat makes a pending stand stale.
+    let preview = w.preview(c, Command::Stand, T0).unwrap();
+    let moved = Command::ObjectUpdate {
+        id: y,
+        patch: ObjectPatch { position: Some(Vec3::new(-3.0, 0.5, 1.0)), ..ObjectPatch::default() },
+    };
+    w.apply(a, moved, T0).unwrap();
+    assert_stale(&mut w, preview, &format!("avatar {c}"));
+    assert_eq!(w.avatar(c).unwrap().transform.seated_on, Some(y));
+
+    // Standing when not seated writes nothing, but sitting down since makes
+    // it stale too.
+    let preview = w.preview(b, Command::Stand, T0).unwrap();
+    assert_eq!(preview.events().len(), 1);
+    assert_eq!(preview.objects_written().count() + preview.items_written().count(), 0);
+    w.apply(b, Command::Sit { id: x }, T0).unwrap();
+    assert_stale(&mut w, preview, &format!("avatar {b}"));
+    assert_eq!(w.avatar(b).unwrap().transform.seated_on, Some(x));
+}
+
+#[test]
+fn a_new_script_counts_all_scripts_so_any_change_makes_it_stale() {
+    let (mut w, a, x, y) = scene();
+    let set = |source: &str| Command::ScriptSet { id: x, source: source.to_owned() };
+    let preview = w.preview(a, set("say hi"), T0).unwrap();
+    assert!(preview.reads().contains(&Read::Objects(w.objects.changes())));
+    assert!(preview.reads().contains(&Read::Items(w.inventories.changes())));
+    w.apply(a, update_of(y, "elsewhere"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+
+    // Clearing a script counts nothing: only the object and the writer.
+    let preview = w.preview(a, set(""), T0).unwrap();
+    assert_eq!(
+        preview.reads(),
+        [Read::Object(x, w.objects.rev(x)), Read::Avatar(a, w.avatars.rev(a))]
+    );
+    w.apply(a, update_of(y, "again"), T0).unwrap();
+    let events = w.commit(preview).expect("another object changed");
+    assert!(matches!(events[0].kind, EventKind::ScriptSubmitted { .. }));
+    // Getting it likewise.
+    let preview = w.preview(a, Command::ScriptGet { id: x }, T0).unwrap();
+    w.apply(a, update_of(x, "renamed"), T0).unwrap();
+    assert_stale(&mut w, preview, &format!("object {x}"));
+}
+
+#[test]
+fn a_touch_goes_stale_when_the_object_or_the_wearer_changes() {
+    let (mut w, a, x, y) = scene();
+    w.set_script_flags(x, true, true).unwrap();
+    let b = join(&mut w, "b", Role::Visitor);
+    let touch = |id| Command::ObjectTouch { id, member: 0 };
+    let preview = w.preview(b, touch(x), T0).unwrap();
+    assert_eq!(
+        preview.reads(),
+        [Read::Object(x, w.objects.rev(x)), Read::Avatar(b, w.avatars.rev(b))]
+    );
+    w.set_script_flags(x, true, false).unwrap();
+    assert_stale(&mut w, preview, &format!("object {x}"));
+
+    // A worn item: whose it is depends on all avatars.
+    w.set_script_flags(y, true, true).unwrap();
+    let item = item_of(&w.apply(a, Command::InventoryTake { object_id: y }, T0).unwrap());
+    w.apply(a, Command::InventoryWear { item_id: item, point: AttachPoint::Head }, T0).unwrap();
+    w.set_script_flags(item, true, true).unwrap();
+    let preview = w.preview(b, touch(item), T0).unwrap();
+    assert!(preview.reads().contains(&Read::Item(item, w.inventories.rev(item))));
+    assert!(preview.reads().contains(&Read::Avatars(w.avatars.changes())));
+    join(&mut w, "c", Role::Visitor);
+    assert_stale(&mut w, preview, "the avatars");
+    let preview = w.preview(b, touch(item), T0).unwrap();
+    w.commit(preview).expect("current");
+}
