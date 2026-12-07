@@ -206,13 +206,13 @@ evidence is recorded beside it.
       command) and `commit` refuses a preview whose reads have changed. A design note comes
       first, for approval, before any code: task L1a below.
 
-- [ ] **L1a Preview and commit in `tv-world` (K3, approved contract change)**
+- [x] **L1a Preview and commit in `tv-world` (K3, approved contract change)**
   - Depends on L1. Owns `server/crates/tv-world/`, the hub's transition path,
     the scripts' and the store's transition handling. Approved by the user on
     2026-12-07 as a `tv-world` contract change.
   - [x] Write a design note (`docs/DESIGN_PREVIEW_COMMIT.md`) and get it approved.
     - Approved by the user on 2026-12-07, with the decisions in its section 12.
-  - [ ] Implement it: `World::apply` becomes preview then commit for every
+  - [x] Implement it: `World::apply` becomes preview then commit for every
     command; the hub keeps a `Preview` instead of a world copy; the store saves
     from the `Preview`; `commit` refuses a stale preview.
     - Step 1 of the note's migration plan done (2026-12-07, `findings-l1a-step1`): `ItemMap`
@@ -333,9 +333,80 @@ evidence is recorded beside it.
       was done by L1b. `scripts/check.sh`: 972 passed, 0 failed, 4 ignored. One informal release
       run of the measurement (load about 5): pause mean 0.75 ms, p95 1.13, max 1.65; preview mean
       0.25 ms, p95 0.45, max 0.50.
-  - [ ] Re-run L1's measurement and record the pause and the preview cost.
+  - [x] Re-run L1's measurement and record the pause and the preview cost.
+    - Step 6 done (2026-12-07, `findings-l1a-step6`): L1's measurement (`cargo test --release
+      -p tv-server --test transition_pause -- --ignored --nocapture`, same world and 75
+      transitions), on master after step 5. Same machine; the 1-minute load fell from about 9
+      to 4.9 before run 1 and was 4.9, 4.3 and 3.8 at the start of runs 1–3 (other projects;
+      higher than L1's 1.0–1.6):
+      | run | load | pause mean / p95 / max ms | preview mean / p95 / max ms |
+      |-----|------|---------------------------|-----------------------------|
+      | 1 | 4.9 | 0.74 / 1.10 / 1.61 | 0.23 / 0.41 / 0.51 |
+      | 2 | 4.3 | 0.75 / 1.22 / 1.65 | 0.25 / 0.52 / 0.62 |
+      | 3 | 3.8 | 0.73 / 1.21 / 1.63 | 0.25 / 0.49 / 0.66 |
+      No warnings. Against L1 (pause 3.9–4.1 / 4.8–5.1 / 8.3–8.8 ms, clone 3.4–3.5 ms mean):
+      the pause is about 5× shorter (mean 0.74 ms, matching the design's "about 0.6 ms" plus
+      the preview) and its max 5× lower; the preview replaces a 3.4 ms clone at 0.24 ms
+      (14× cheaper), but is not "well under 0.1 ms" as the design expected.
+    - Why the preview costs 0.24 ms: two of the three transitions scan every object. A
+      temporary release-mode bench in tv-world (removed before commit) ran the same scripted
+      pair take / place / give, 200 cycles, on worlds of 1k, 10k and 50k objects built like
+      L1's (linked groups of four, 150 scripted, 2 users), timing each preview and each draft
+      helper on its own:
+      | objects | take | place | give | `group_of` | `scripted_count` | raw `BTreeMap` scan |
+      |---------|------|-------|------|------------|------------------|---------------------|
+      | 1,000 | 16 µs | 15 µs | 1.7 µs | 12 µs | 12 µs | 3 µs |
+      | 10,000 | 135 µs | 137 µs | 1.8 µs | 129 µs | 134 µs | 62 µs |
+      | 50,000 | 950 µs | 840 µs | 3.6 µs | 930 µs | 880 µs | 390 µs |
+      (means, caches warm; with a 64 MB cache flush before each preview, as the hub's are
+      after socket work and 200 ms sleeps, take and place are 250 and 210 µs at 10k, which is
+      the server's 0.24 ms mean: about 0.35 ms for take and place, 3 µs for give.)
+      - `InventoryTake` of a linked object: `Draft::group_of` (`world/objects.rs`) walks
+        `Draft::objects()`, the merged `Layer` iterator over all 10,000 objects, to find the
+        two members with the same `link_group`. 95% of the take.
+      - `InventoryPlace` of an item with scripts: `Draft::scripted_count` (`world.rs`) walks
+        all objects (`filter(scripted)`) for the `max_scripted_objects` limit. 97% of the
+        place. `object_count` is O(layer) and the items scans (50 items) are under 0.2 µs.
+      - `InventoryGive` scans nothing big: 2–4 µs at any size.
+      Linear in the object count (about 13 ns an object warm, 25 ns cold; the merged
+      iterator's peeks double a raw scan of the base map). The same scans run in every
+      `ObjectDelete`/`ObjectUpdate`/link/duplicate of a linked object and in every scripted
+      place or `ScriptSet` through `apply`, so they cost the same outside transitions.
+    - Follow-up: L1c below proposes keeping both answers in `ObjectMap` instead of scanning.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
+
+- [ ] **L1c Group members and the scripted count without a scan (from L1a step 6)**
+  - Owns `server/crates/tv-world/` (`world/object_map.rs`, `world/draft.rs`,
+    `world/objects.rs`, `world.rs`), its tests. Needs the user's go-ahead first
+    (it is a performance change only, no contract change).
+  - Found by L1a step 6: a scripted take or place previews in 0.24 ms mean in a
+    10,000-object world because `Draft::group_of` and `Draft::scripted_count` scan
+    every object (about 0.13 ms warm, 0.35 ms cold at 10k, 0.9–1.5 ms at 50k,
+    linear). A give, which scans nothing, takes 2–4 µs.
+  - Proposed fix: `ObjectMap` keeps, beside the grid it already maintains on each
+    write, an index `link_group → members` (`BTreeMap<EntityId, BTreeSet<EntityId>>`)
+    and a count of scripted objects, both updated in the write guard and `insert`/
+    `remove`. In the draft, `group_of` takes the base members of the group, then
+    corrects them by the draft's object `Layer` (drop removed or regrouped ids, add
+    written ones now in the group; the layer holds a handful of entries), and
+    `scripted_count` takes the base count plus the layer's difference
+    (written-scripted minus base-scripted for each layer entry) plus the worn items'
+    members as today. Expected gain: take and place previews down to a few µs
+    (like give), so the preview is well under 0.1 ms and the pause about 0.5 ms at
+    any object count; every `apply` of a linked-object edit or scripted place gets
+    the same saving. Cost: a set insert/remove per object write whose group
+    changes, a counter bump when `scripted` changes; `perf.rs` creates should stay
+    within noise.
+  - Reads and staleness: unchanged if both helpers keep recording
+    `Read::Objects` (Q2's whole-collection read), which is the proposal; a group or
+    count read could later be narrowed (e.g. a per-group change count) by a
+    narrower-pause design, not here.
+  - Tests: the index and the count equal a rebuild after random writes (beside the
+    grid-vs-rebuild test); draft `group_of`/`scripted_count` with removed, created and
+    regrouped entries equal a scan; the random-sequence test and L1's measurement
+    re-run (preview mean expected well under 0.1 ms).
+  - Done when the tests pass and the measurement is recorded.
 
 - [x] **L1b Nothing writes the world while a transition is pending (Q3 of L1a)**
   - Found while designing L1a: during a pending transition the hub still applies
