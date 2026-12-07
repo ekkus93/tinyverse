@@ -3,7 +3,8 @@
 #
 # Usage: scripts/bench.sh [--runs N] [--force] [--no-build] [--out DIR]
 #   --runs N     number of runs (default 1); with more than one, the spread of the means is printed
-#   --force      go ahead although other Unity or cargo processes are running (the result is marked)
+#   --force      go ahead although other Unity or cargo processes are running, or the 1-minute load average is
+#                above BENCH_MAX_LOAD (default 2.0); the result is marked
 #   --no-build   reuse the player built by an earlier run (tmp/bench/player)
 #   --out DIR    results folder (default tmp/bench/<date>-<git revision>)
 # Environment: DISPLAY and XAUTHORITY default to the RDP display :10; GRAPHICS_API_FLAG defaults to -force-vulkan.
@@ -25,7 +26,7 @@ while [ $# -gt 0 ]; do
     --force) force=1; shift ;;
     --no-build) build=0; shift ;;
     --out) out="${2:?--out DIR}"; shift 2 ;;
-    *) sed -n '2,15p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+    *) sed -n '2,16p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
   esac
 done
 
@@ -52,6 +53,16 @@ fi
 # and the run's load.txt records the load average.
 hot="$(ps -eo pid=,pcpu=,args= --sort=-pcpu | awk '$2 > 50 {print}' | cut -c1-110 | head -5)"
 if [ -n "$hot" ]; then echo "warning: processes using more than half a core right now (results will be biased):" >&2; echo "$hot" | sed 's/^/  /' >&2; fi
+
+# Any other load counts too (a browser or compiler build from another project biases the numbers as much as
+# cargo does): refuse when the 1-minute load average is above BENCH_MAX_LOAD (default 2.0).
+max_load="${BENCH_MAX_LOAD:-2.0}"
+load_now="$(cut -d' ' -f1 /proc/loadavg)"
+if awk -v l="$load_now" -v m="$max_load" 'BEGIN { exit !(l > m) }'; then
+  echo "The 1-minute load average is $load_now (limit $max_load, set BENCH_MAX_LOAD to change it)." >&2
+  [ "$force" = 1 ] || { echo "refusing to measure on a busy machine (use --force to override)" >&2; exit 3; }
+  quiet="NO (forced; load $load_now)"
+fi
 
 player="$root/tmp/bench/player/tvbench.x86_64"
 if [ "$build" = 1 ] || [ ! -x "$player" ]; then

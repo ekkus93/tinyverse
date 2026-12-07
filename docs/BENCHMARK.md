@@ -40,10 +40,10 @@ One documented command measures how fast the client draws the 10,000-object scen
 
 `bench.sh` refuses to start (exit 3) when another Unity editor or player or a cargo/rustc process is running
 (it lists them; its own process tree is excluded) unless `--force` is given, which marks the result
-"quiet: NO (forced)". It also prints processes using more than half a core (a Chromium build or a test suite
-bias the numbers; they are not refused) and writes the load average before and after each run to `load.txt`.
-Do not judge a result taken while the load average is above the number of cores you expect the game to have to
-itself; repeat on a quiet machine.
+"quiet: NO (forced)". It also refuses when the 1-minute load average is above `BENCH_MAX_LOAD` (default 2.0),
+whatever causes it: a Chromium build or another project's test suite biases the numbers as much as cargo does.
+It prints processes using more than half a core and writes the load average before and after each run to
+`load.txt`. A forced or loaded run is not a verdict; repeat it on a quiet machine.
 
 ## Software renderers
 

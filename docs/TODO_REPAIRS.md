@@ -443,6 +443,10 @@ owning test suites. No task here authorises changing a user's existing world.
     criterion is **not met** on this GPU. CPU (Tick + Render, main thread) mean 228.44 ms,
     max 983.09 ms, so the CPU cost is also high. Raw data: `tmp/perf/summary.txt` and
     `tmp/perf/frames.csv` (scratch; not committed).
+    Note (2026-12-06, review follow-up G1 and findings H1): this harness rendered every frame
+    twice (its enabled camera rendered at the end of the frame and the test also called
+    `Render`), so these times count two renders. See `docs/BENCHMARK.md` for the corrected
+    benchmark.
   - [ ] On a fresh Linux machine, unpack the package and host a new world; join
     from a second machine and exercise edits, reconnection and persistence.
   - Done when: measured results and the two-machine procedure are recorded.
