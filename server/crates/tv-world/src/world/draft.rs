@@ -455,6 +455,16 @@ impl<'w> Draft<'w> {
             self.chat.push(entry);
         }
     }
+
+    /// `World::retained_chat` of the world under the draft. Not a recorded
+    /// read: retained chat has no revision, and the command that reads it
+    /// (`ChatHistory`) writes nothing, so an entry added since only makes its
+    /// answer slightly old. The draft's own entries are not included; no
+    /// command both retains chat and reads it.
+    pub(super) fn retained_chat(&self, since_ms: i64, limit: usize, now_ms: i64) -> Vec<ChatEntry> {
+        debug_assert!(self.chat.is_empty(), "a draft that retains chat does not read it");
+        self.world.retained_chat(since_ms, limit, now_ms)
+    }
 }
 
 #[cfg(test)]
