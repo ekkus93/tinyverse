@@ -14,7 +14,7 @@ fn two_scripted_item(w: &mut World, actor: EntityId) -> InventoryItem {
     w.set_script_flags(x, true, false).unwrap();
     w.set_script_flags(y, true, true).unwrap();
     w.apply(actor, Command::InventoryTake { object_id: x }, T0).unwrap();
-    w.inventory(&w.actor(actor).unwrap().user_id.clone())[0].clone()
+    w.inventory(&w.avatar(actor).unwrap().user_id.clone())[0].clone()
 }
 
 fn created(events: &[Event]) -> Vec<EntityId> {

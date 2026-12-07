@@ -45,15 +45,17 @@ pub(crate) enum Read {
     Chat(u64),
 }
 
-/// `commit` refused: something the preview read has changed since.
+/// [`World::commit`] refused: something the preview read has changed since.
+/// The text names the first stale read, for the log.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("the world changed since the preview: {0}")]
-pub(crate) struct StaleError(pub String);
+pub struct StaleError(pub String);
 
 /// What one command would change, computed from `&World` without changing
-/// it. Owns its data: it does not borrow the world.
+/// it ([`World::preview`]). Owns its data: it does not borrow the world.
+/// [`World::commit`] writes it if nothing it read has changed since.
 #[derive(Clone, Debug)]
-pub(crate) struct Preview {
+pub struct Preview {
     objects: BTreeMap<EntityId, Option<Object>>,
     items: BTreeMap<EntityId, Option<InventoryItem>>,
     avatars: BTreeMap<EntityId, Option<Presence>>,
@@ -66,30 +68,28 @@ pub(crate) struct Preview {
     events: Vec<Event>,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "used by the hub once public (L1a step 4)"))]
 impl Preview {
     /// The events `commit` will return, in order (identical to what `apply`
     /// returns).
-    pub(crate) fn events(&self) -> &[Event] {
+    pub fn events(&self) -> &[Event] {
         &self.events
     }
 
     /// Objects the command writes: `Some` = new state (created or changed),
     /// `None` = deleted. Ascending id order.
-    pub(crate) fn objects_written(&self) -> impl Iterator<Item = (EntityId, Option<&Object>)> + '_ {
+    pub fn objects_written(&self) -> impl Iterator<Item = (EntityId, Option<&Object>)> + '_ {
         self.objects.iter().map(|(id, object)| (*id, object.as_ref()))
     }
 
     /// Inventory items, likewise.
-    pub(crate) fn items_written(
-        &self,
-    ) -> impl Iterator<Item = (EntityId, Option<&InventoryItem>)> + '_ {
+    pub fn items_written(&self) -> impl Iterator<Item = (EntityId, Option<&InventoryItem>)> + '_ {
         self.items.iter().map(|(id, item)| (*id, item.as_ref()))
     }
 
-    /// The id counter after the commit (unchanged if the command allocates
-    /// none).
-    pub(crate) fn next_entity_id(&self) -> EntityId {
+    /// The id counter after the commit if the command allocates ids;
+    /// otherwise the counter as the preview saw it, and the commit leaves the
+    /// world's counter as it is.
+    pub fn next_entity_id(&self) -> EntityId {
         self.next_id
     }
 
@@ -103,7 +103,11 @@ impl Preview {
 impl World {
     /// Writes a preview if nothing it read has changed; returns its events.
     /// On `StaleError` the world is unchanged and the preview is dropped.
-    pub(crate) fn commit(&mut self, preview: Preview) -> Result<Vec<Event>, StaleError> {
+    ///
+    /// Every write of the world (commands, host calls, ticks) bumps the
+    /// revisions a preview records, so a preview made before any of them
+    /// that read what they wrote is refused.
+    pub fn commit(&mut self, preview: Preview) -> Result<Vec<Event>, StaleError> {
         if let Some(stale) = preview.reads.iter().find_map(|read| self.stale(*read)) {
             return Err(StaleError(stale));
         }
@@ -126,7 +130,10 @@ impl World {
                 None => self.avatars.remove(&id),
             };
         }
-        self.next_id = next_id;
+        // Moved only by a preview that allocated ids, whose `NextId` read
+        // has just been checked. One that allocated none holds the counter it
+        // saw, which ids handed out since have passed: never go back to it.
+        self.next_id = self.next_id.max(next_id);
         if !chat.is_empty() {
             for entry in chat {
                 self.chat.push(entry);
@@ -416,10 +423,6 @@ impl<'w> Draft<'w> {
         self.avatars.get_mut(&self.world.avatars, id)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by join through the draft (L1a step 4)")
-    )]
     pub(super) fn insert_presence(&mut self, id: EntityId, presence: Presence) {
         self.touch_presence(id);
         self.avatars.insert(id, presence);
