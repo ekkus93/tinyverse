@@ -1,0 +1,16 @@
+{
+    "name": "Tinyverse.World.Benchmark.Editor",
+    "rootNamespace": "Tinyverse.World.BenchmarkEditor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -17,7 +17,7 @@ namespace Tinyverse.World.Tests
 {
     /// <summary>
     /// Profiling of the 10,000-object scene (G1), measurement only. Builds the scene of <see cref="ScenePerformanceTests"/>
-    /// once and runs a list of variants of how it is drawn (one render or two per frame, MSAA, shadows, resolution,
+    /// once and runs a list of variants of how it is drawn (one render per frame as the baseline, plus a double-render control, MSAA, shadows, resolution,
     /// renderers on or off), recording per frame the frame time, CPU time of the manual render, render statistics and
     /// <see cref="FrameTimingManager"/> timings. Enabled by <c>TINYVERSE_PERF_DIR</c>; <c>TINYVERSE_PROF_VARIANTS</c>
     /// (comma-separated names, default all) selects variants; <c>TINYVERSE_PROF_MARKERS</c> lists profiler marker names
@@ -32,7 +32,7 @@ namespace Tinyverse.World.Tests
         {
             public string Name;
             public bool AutoRender = true;      // the camera renders itself at the end of the frame (what a player does)
-            public bool ManualRender;           // plus an explicit Camera.Render call from Update (what the R7.3 harness does)
+            public bool ManualRender;           // plus an explicit Camera.Render call from Update (the double-render control)
             public int Msaa = 4;
             public bool Shadows = true;
             public bool RenderersOn = true;
@@ -50,9 +50,11 @@ namespace Tinyverse.World.Tests
 
         static readonly Variant[] All =
         {
-            new Variant { Name = "baseline-double", AutoRender = true, ManualRender = true, Warm = 120, Frames = 900 },
+            // The baseline is one render per frame, as the player does and as ScenePerformanceTests measures (H1).
+            new Variant { Name = "baseline", Warm = 120, Frames = 900 },
             new Variant { Name = "single-manual", AutoRender = false, ManualRender = true },
-            new Variant { Name = "single-auto" },
+            // Control only: the harness of R7.3 rendered twice per frame (the camera's own render plus Camera.Render).
+            new Variant { Name = "control-double-render", AutoRender = true, ManualRender = true, Warm = 120, Frames = 900 },
             new Variant { Name = "auto-msaa1", Msaa = 1 },
             new Variant { Name = "auto-noshadows", Shadows = false },
             new Variant { Name = "auto-nocast", CastShadows = false },
@@ -214,6 +216,7 @@ namespace Tinyverse.World.Tests
             int savedVSync = QualitySettings.vSyncCount, savedTarget = Application.targetFrameRate;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
+            var failures = new List<string>();
             var summary = new StringBuilder("variant,frames,renders_per_frame,mean_ms,median_ms,p95_ms,p99_ms,max_ms,fps,slow_16.7,cpu_manual_mean_ms,draw_calls,batches,setpass,triangles,vertices,shadow_casters,main_thread_ms,render_thread_ms,ft_cpu_ms,ft_cpu_main_ms,ft_cpu_render_ms,ft_gpu_ms");
             foreach (var m in markerNames) summary.Append(',').Append(m.Replace(',', ';'));
             summary.Append('\n');
@@ -336,7 +339,7 @@ namespace Tinyverse.World.Tests
                                 mk[k, m] = Math.Max(rMarkers[m].Valid ? rMarkers[m].LastValue : 0, Math.Max(rMarkersR[m].Valid ? rMarkersR[m].LastValue : 0, rMarkersS[m].Valid ? rMarkersS[m].LastValue : 0)) / 1e6;
                         }
                     }
-                    double rpf = (cameraRenders - rendersAtStart) / (double)v.Frames;
+                    double rpf = (cameraRenders - rendersAtStart) / (double)(v.Frames - 1); // the last frame's render is not counted yet
                     foreach (var pr in rec.Values) pr.Dispose();
                     foreach (var pr in rMarkers) pr.Dispose();
                     foreach (var pr in rMarkersR) pr.Dispose();
@@ -366,6 +369,8 @@ namespace Tinyverse.World.Tests
                         csv.Append('\n');
                     }
                     File.WriteAllText(Path.Combine(dir, "profile_frames_" + v.Name + ".csv"), csv.ToString());
+                    int expected = (v.AutoRender ? 1 : 0) + (v.ManualRender ? 1 : 0);
+                    if (Math.Abs(rpf - expected) > 0.01) failures.Add(v.Name + ": " + F(rpf) + " camera renders per frame, expected " + expected);
                     Debug.Log("[Profile] " + v.Name + " mean " + F(mean) + " ms, renders/frame " + F(rpf));
                 }
             }
@@ -374,7 +379,7 @@ namespace Tinyverse.World.Tests
                 QualitySettings.vSyncCount = savedVSync;
                 Application.targetFrameRate = savedTarget;
             }
-            Assert.Pass();
+            Assert.That(failures, Is.Empty, "camera renders per frame");
         }
     }
 }
