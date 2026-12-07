@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -7,7 +8,8 @@ namespace Tinyverse.World
     /// Shared material for each surface preset. The materials are real assets under
     /// <c>Resources/Tinyverse/World/Materials/</c> so their shader variants survive
     /// build-time stripping. Per-object colour never touches them: it is a GPU-instanced
-    /// property set through a MaterialPropertyBlock (see <see cref="ObjectRegistry"/>).
+    /// property set through a MaterialPropertyBlock (see <see cref="ObjectRegistry"/>). An object with a picture
+    /// draws with a shared copy that holds the picture (<see cref="AcquirePicture"/>).
     /// </summary>
     public static class PrimMaterials
     {
@@ -78,6 +80,63 @@ namespace Tinyverse.World
             copy.SetFloat("_Cull", 0f); // Cull Off
             twoSided[i] = copy;
             return copy;
+        }
+
+        // ---------------------------------------------------------------- picture materials
+
+        /// <summary>The shader's texture and texturing switch. They live in the material, never in a per-object block.</summary>
+        public static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        public static readonly int UseTexId = Shader.PropertyToID("_UseTex");
+
+        struct PictureKey : System.IEquatable<PictureKey>
+        {
+            public EntityId Image; public int Kind; public bool Both;
+            public bool Equals(PictureKey o) => Image == o.Image && Kind == o.Kind && Both == o.Both;
+            public override bool Equals(object o) => o is PictureKey k && Equals(k);
+            public override int GetHashCode() => (Image.GetHashCode() * 397 ^ Kind) * 31 + (Both ? 1 : 0);
+        }
+
+        sealed class Picture { public PictureKey Key; public Material Material; public int Users; }
+
+        static readonly Dictionary<PictureKey, Picture> pictures = new Dictionary<PictureKey, Picture>();
+        static readonly Dictionary<Material, Picture> pictureOf = new Dictionary<Material, Picture>();
+
+        /// <summary>How many picture materials are alive: one per picture, material kind and sidedness in use.</summary>
+        public static int PictureMaterialCount => pictures.Count;
+
+        /// <summary>
+        /// The material that draws <paramref name="image"/> on a preset (SPEC 21): a copy of the preset's asset material
+        /// (the two-sided one for a mesh) with the image set and texturing on, shared by every object that draws that
+        /// image on that preset. Counts a user: give it back with <see cref="ReleasePicture"/>. Keeping the image in the
+        /// material rather than in each object's property block is what lets plain objects draw instanced together.
+        /// </summary>
+        public static Material AcquirePicture(Texture image, PrimMaterial material, bool bothSides)
+        {
+            var key = new PictureKey { Image = image.GetEntityId(), Kind = (int)material, Both = bothSides };
+            if (!pictures.TryGetValue(key, out var p))
+            {
+                var m = new Material(bothSides ? TwoSided(material) : Get(material))
+                {
+                    name = "Prim" + material + (bothSides ? " two-sided " : " ") + image.name,
+                };
+                m.SetTexture(MainTexId, image);
+                m.SetFloat(UseTexId, 1f);
+                p = new Picture { Key = key, Material = m };
+                pictures.Add(key, p);
+                pictureOf.Add(m, p);
+            }
+            p.Users++;
+            return p.Material;
+        }
+
+        /// <summary>Gives back a material from <see cref="AcquirePicture"/>; the last user destroys it.</summary>
+        public static void ReleasePicture(Material m)
+        {
+            if (m == null || !pictureOf.TryGetValue(m, out var p)) return;
+            if (--p.Users > 0) return;
+            pictures.Remove(p.Key);
+            pictureOf.Remove(m);
+            ObjectRegistry.DestroyObject(m);
         }
 
         // ------------------------------------------------------------ selection outline

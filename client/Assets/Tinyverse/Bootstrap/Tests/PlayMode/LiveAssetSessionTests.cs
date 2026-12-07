@@ -156,10 +156,10 @@ namespace Tinyverse.Bootstrap.Tests
             }
             for (int i = 0; i < Images; i++)
             {
-                var block = new MaterialPropertyBlock();
-                visitor.Session.Objects.GetGameObject(imageObjects[i]).GetComponent<Renderer>().GetPropertyBlock(block);
-                Assert.AreEqual(1f, block.GetFloat("_UseTex"), $"image-{i} is drawn textured");
-                Assert.AreSame(TextureAssets.Get($"image-{i}"), block.GetTexture("_MainTex"), $"image-{i}");
+                // The picture lives in the object's shared picture material, not in its property block (B1).
+                var drawn = visitor.Session.Objects.GetGameObject(imageObjects[i]).GetComponent<Renderer>().sharedMaterial;
+                Assert.AreEqual(1f, drawn.GetFloat("_UseTex"), $"image-{i} is drawn textured");
+                Assert.AreSame(TextureAssets.Get($"image-{i}"), drawn.GetTexture("_MainTex"), $"image-{i}");
             }
             // The objects are stationary and unedited: the server sent no update, and the client sent none.
             Assert.AreEqual(Meshes + Images, visitor.Session.Objects.Count, "no object appeared or vanished");

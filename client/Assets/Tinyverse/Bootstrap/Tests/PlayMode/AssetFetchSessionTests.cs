@@ -107,10 +107,10 @@ namespace Tinyverse.Bootstrap.Tests
             // Every image object is drawn with its own texture, not only cached.
             for (int i = 0; i < Images; i++)
             {
-                var block = new MaterialPropertyBlock();
-                h.Session.Objects.GetGameObject(FirstObject + (ulong)(Meshes + i)).GetComponent<Renderer>().GetPropertyBlock(block);
-                Assert.AreEqual(1f, block.GetFloat("_UseTex"), $"image-{i} is drawn textured");
-                Assert.AreSame(TextureAssets.Get($"image-{i}"), block.GetTexture("_MainTex"), $"image-{i}");
+                // The picture lives in the object's shared picture material, not in its property block (B1).
+                var drawn = h.Session.Objects.GetGameObject(FirstObject + (ulong)(Meshes + i)).GetComponent<Renderer>().sharedMaterial;
+                Assert.AreEqual(1f, drawn.GetFloat("_UseTex"), $"image-{i} is drawn textured");
+                Assert.AreSame(TextureAssets.Get($"image-{i}"), drawn.GetTexture("_MainTex"), $"image-{i}");
             }
             Assert.AreEqual(0, h.Server.Of(Kind.ObjectUpdate).Count, "no object was edited");
             Assert.AreEqual(0, h.Server.Of(Kind.ObjectCreate).Count, "no object was created");

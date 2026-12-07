@@ -36,6 +36,7 @@ namespace Tinyverse.World
             public bool Local;
             public bool Highlighted;
             public bool Hovered;
+            public Material Picture; // shared picture material in use (PrimMaterials.AcquirePicture), or null
             public MeshFilter Outline; // child renderer of the selection or hover outline, only while shown
 
             // Smoothing state; SmoothIndex is the position in the smoothing list, or -1.
@@ -142,7 +143,7 @@ namespace Tinyverse.World
                 if (data.Water) water.Add(data.Id);
                 else water.Remove(data.Id);
             }
-            if (old.Material != data.Material)
+            if (old.Material != data.Material || old.Texture != data.Texture || old.Mesh != data.Mesh)
                 ApplyMaterial(e);
             if (old.Color != data.Color)
                 ApplyProperties(e);
@@ -167,6 +168,8 @@ namespace Tinyverse.World
             if (e.Collider != null) byCollider.Remove(e.Collider);
             water.Remove(id);
             if (texts != null) texts.Remove(id);
+            PrimMaterials.ReleasePicture(e.Picture);
+            e.Picture = null;
             DestroyObject(e.Go);
             Removed?.Invoke(id);
             return true;
@@ -377,25 +380,33 @@ namespace Tinyverse.World
             if (e.Hovered) texts.SetHovered(e.Data.Id, true);
         }
 
+        // The image of the object's asset, when it is loaded (SPEC 21, 22), else null.
+        static Texture ImageFor(PrimData d) => TextureAssets.Get(d.Texture) ?? MeshAssets.ImageOf(d.Mesh);
+
         void ApplyMaterial(Entry e)
         {
             // A mesh is drawn from both sides (SPEC 22); a primitive keeps its single-sided material.
-            e.Renderer.sharedMaterial = string.IsNullOrEmpty(e.Data.Mesh)
-                ? PrimMaterials.Get(e.Data.Material)
-                : PrimMaterials.TwoSided(e.Data.Material);
+            bool mesh = !string.IsNullOrEmpty(e.Data.Mesh);
+            // An object with a picture draws with the material that holds it, shared by every object with that picture;
+            // the new one is taken before the old is given back so a reload to the same picture keeps its material.
+            var image = ImageFor(e.Data);
+            var picture = image != null ? PrimMaterials.AcquirePicture(image, e.Data.Material, mesh) : null;
+            e.Renderer.sharedMaterial = picture != null ? picture
+                : mesh ? PrimMaterials.TwoSided(e.Data.Material) : PrimMaterials.Get(e.Data.Material);
+            PrimMaterials.ReleasePicture(e.Picture);
+            e.Picture = picture;
             e.Renderer.shadowCastingMode = e.Data.Material == PrimMaterial.Glass ? ShadowCastingMode.Off : ShadowCastingMode.On;
         }
 
-        // Every renderer carries both instanced properties so they all batch together.
+        // The block holds only the two instanced properties (colour and highlight), whatever the object shows. Any
+        // other property in a block, such as the picture or the texturing switch, makes Unity draw the renderer on
+        // its own instead of batching it with the others that share its material and mesh. The picture is in the
+        // material instead (see ApplyMaterial).
         void ApplyProperties(Entry e)
         {
             block.Clear();
             block.SetVector(PrimMaterials.ColorId, PrimMaterials.ToShaderColor(e.Data.Color));
             block.SetFloat(PrimMaterials.HighlightId, e.Highlighted ? 1f : 0f);
-            // The image of the object's asset, when it is loaded (SPEC 21); the colour tints it.
-            var image = TextureAssets.Get(e.Data.Texture) ?? MeshAssets.ImageOf(e.Data.Mesh);
-            if (image != null) block.SetTexture("_MainTex", image);
-            block.SetFloat("_UseTex", image != null ? 1f : 0f);
             e.Renderer.SetPropertyBlock(block);
         }
 
@@ -409,7 +420,7 @@ namespace Tinyverse.World
                 if (e.Data.Mesh == name)
                 {
                     e.Filter.sharedMesh = MeshFor(e.Data);
-                    ApplyProperties(e);
+                    ApplyMaterial(e);
                 }
         }
 
@@ -417,7 +428,7 @@ namespace Tinyverse.World
         public void RefreshTexture(string name)
         {
             foreach (var e in entries.Values)
-                if (e.Data.Texture == name) ApplyProperties(e);
+                if (e.Data.Texture == name) ApplyMaterial(e);
         }
 
         static ColliderKind KindFor(in PrimData d)
