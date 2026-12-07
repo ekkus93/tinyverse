@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::error::WorldError;
 use crate::types::{AttachPoint, ChatChannel, Color, ObjectPatch, Shape, UserId};
 use crate::world::Presence;
 use crate::world::draft::Draft;
@@ -390,7 +391,146 @@ fn random_world(rng: &mut Rng) -> World {
     }
     let _ =
         w.apply(ids["b2"], Command::Chat { channel: ChatChannel::World, text: "hi".into() }, T0);
+    inventory_setup(rng, &mut w, &ids);
     w
+}
+
+/// Items for the inventory commands to work on: b1 takes a linked group of
+/// three whose members 1 and 2 are scripted (so the item has script keys of
+/// its own), forbids copies, and gives it to b2, whose copy is then one of
+/// a kind (place and give move it).
+fn inventory_setup(rng: &mut Rng, w: &mut World, ids: &BTreeMap<&str, EntityId>) {
+    let b1 = ids["b1"];
+    // Two such groups: the second stays in the world with the visitor on
+    // its seat, for a take that stands a sitter up and allocates script keys.
+    let mut group = |w: &mut World| -> Vec<EntityId> {
+        let at = Vec3::new(rng.range(-5.0, 5.0), 0.5, rng.range(-5.0, 5.0));
+        let members: Vec<EntityId> = (0..3)
+            .filter_map(|i| {
+                let spec = ObjectSpec { seat: i == 0, ..spec_at(at + Vec3::X * i as f32) };
+                let events = w.apply(b1, Command::ObjectCreate(spec), T0).ok()?;
+                match &events[0].kind {
+                    EventKind::ObjectCreated { object, .. } => Some(object.id),
+                    _ => None,
+                }
+            })
+            .collect();
+        let _ = w.apply(b1, Command::ObjectLink { ids: members.clone() }, T0);
+        for (i, id) in members.iter().enumerate().skip(1) {
+            let _ = w.set_script_flags(*id, true, i == 2);
+        }
+        members
+    };
+    let members = group(w);
+    if let Some(&seat) = group(w).first() {
+        let at = w.objects[&seat].spec.position;
+        place(w, ids["vis"], at + Vec3::Z, 0.0);
+        let _ = w.apply(ids["vis"], Command::Sit { id: seat }, T0);
+    }
+    let Some(&first) = members.first() else { return };
+    let Ok(events) = w.apply(b1, Command::InventoryTake { object_id: first }, T0) else { return };
+    let Some(item) = events.iter().find_map(|e| match &e.kind {
+        EventKind::InventoryUpdated(item) => Some(item.id),
+        _ => None,
+    }) else {
+        return;
+    };
+    let flags =
+        Command::InventorySetFlags { item_id: item, copy: false, transfer: true, modify: true };
+    let _ = w.apply(b1, flags, T0);
+    let _ = w.apply(b1, Command::InventoryGive { item_id: item, avatar_id: ids["b2"] }, T0);
+}
+
+/// Inventory commands mostly name an item of the actor's, or else they are
+/// refused before they do anything interesting. A take often aims at a seat
+/// someone sits on, a give now and then at an avatar who is not there.
+fn aim_at_own_item(rng: &mut Rng, w: &World, actor: EntityId, command: Command) -> Command {
+    let command = match command {
+        Command::InventoryTake { .. } if rng.flag() => {
+            let taken: Vec<EntityId> =
+                w.avatars.values().filter_map(|p| p.avatar.transform.seated_on).collect();
+            Command::InventoryTake { object_id: rng.pick(&taken).unwrap_or(0) }
+        }
+        Command::InventoryGive { item_id, .. } if rng.chance(6) => {
+            Command::InventoryGive { item_id, avatar_id: w.next_id + 7 }
+        }
+        other => other,
+    };
+    let Some(user) = w.avatar(actor).map(|a| a.user_id.clone()) else { return command };
+    let own: Vec<EntityId> = w.inventory(&user).iter().map(|item| item.id).collect();
+    let worn: Vec<EntityId> = w
+        .inventory(&user)
+        .iter()
+        .filter(|item| item.worn_at.is_some())
+        .map(|item| item.id)
+        .collect();
+    let Some(mut own) = rng.pick(&own) else { return command };
+    if rng.chance(3) {
+        return command;
+    }
+    // What works on worn items mostly names one.
+    if matches!(
+        command,
+        Command::InventoryRunWhileWornSet { .. }
+            | Command::InventoryTakeOff { .. }
+            | Command::InventoryFit { .. }
+    ) && rng.flag()
+    {
+        own = rng.pick(&worn).unwrap_or(own);
+    }
+    match command {
+        Command::InventoryPlace { position, .. } => {
+            Command::InventoryPlace { item_id: own, position }
+        }
+        Command::InventoryRename { name, .. } => Command::InventoryRename { item_id: own, name },
+        Command::InventoryDelete { .. } if rng.flag() => Command::InventoryDelete { item_id: own },
+        Command::InventoryGive { avatar_id, .. } => {
+            Command::InventoryGive { item_id: own, avatar_id }
+        }
+        Command::InventorySetFlags { copy, transfer, modify, .. } => {
+            Command::InventorySetFlags { item_id: own, copy, transfer, modify }
+        }
+        Command::InventoryWear { point, .. } => Command::InventoryWear { item_id: own, point },
+        Command::InventoryTakeOff { .. } => Command::InventoryTakeOff { item_id: own },
+        Command::InventoryFit { position, rotation, scale, .. } => {
+            Command::InventoryFit { item_id: own, position, rotation, scale }
+        }
+        Command::InventoryRunWhileWornSet { run_while_worn, .. } => {
+            Command::InventoryRunWhileWornSet { item_id: own, run_while_worn }
+        }
+        other => other,
+    }
+}
+
+/// The inventory cases that are easy to miss, as extra coverage keys.
+fn inventory_coverage(kind: &str, got: &Result<Vec<Event>, WorldError>, coverage: &mut Coverage) {
+    let mut note = |key: &str| *coverage.entry(format!("{kind}: {key}")).or_default() += 1;
+    match got {
+        Err(WorldError::LimitExceeded(message)) if message.contains("script") => {
+            note("refused by the script limit")
+        }
+        Err(WorldError::LimitExceeded(message)) if message.contains("objects") => {
+            note("refused by the object limit")
+        }
+        Err(WorldError::NotFound(message)) if message.starts_with("avatar") => {
+            note("to an absent avatar")
+        }
+        Err(_) => {}
+        Ok(events) => {
+            let count = |name: &str| events.iter().filter(|e| name_of(&e.kind) == name).count();
+            if count("ObjectDeleted") > 1 && count("AvatarStood") > 0 {
+                note("a linked group with a sitter");
+            }
+            if events.iter().any(|e| {
+                matches!(&e.kind, EventKind::InventoryUpdated(item) if !item.script_keys.is_empty())
+            }) {
+                note("an item with script keys");
+            }
+            if count("ScriptCopied") > 1 {
+                note("several scripts copied");
+            }
+        }
+    }
 }
 
 /// Everything two worlds hold, except the numeric values of the change
@@ -543,6 +683,7 @@ fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
                     rng.pick(&avatar_ids(&new)).unwrap_or(0)
                 };
                 let command = random_command(&mut rng, &new, actor);
+                let command = aim_at_own_item(&mut rng, &new, actor, command);
                 what = format!("{actor}: {command:?}");
                 let kind = name_of(&command);
                 if super::super::ported(&command) {
@@ -577,6 +718,7 @@ fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
                     }
                     let outcome = got.as_ref().map_or_else(name_of, |_| "ok".to_owned());
                     *coverage.entry(format!("{kind} {outcome}")).or_default() += 1;
+                    inventory_coverage(&kind, &got, coverage);
                 } else {
                     let got = new.apply(actor, command.clone(), now);
                     assert_eq!(legacy.legacy_apply(actor, command, now), got, "{at}: {what}");
@@ -661,6 +803,89 @@ fn preview_and_commit_do_what_the_old_code_did() {
         assert!(count(key) > 0, "never: {key}");
     }
     assert!(count("ObjectDelete -> ObjectDeleted") > count("ObjectDelete ok"), "no group deleted");
+    // The inventory (L1a step 3b): take, place and give with their scripts
+    // and limits, and the worn items.
+    for key in [
+        "InventoryTake: a linked group with a sitter",
+        "InventoryTake: an item with script keys",
+        "InventoryPlace -> ScriptCopied",
+        "InventoryPlace -> InventoryRemoved",
+        "InventoryPlace: refused by the object limit",
+        "InventoryPlace: refused by the script limit",
+        "InventoryGive -> InventoryRemoved",
+        "InventoryGive: several scripts copied",
+        "InventoryGive: to an absent avatar",
+        "InventoryWear -> WornScriptStarted",
+        "InventoryWear: refused by the script limit",
+        "InventoryTakeOff -> WornScriptStopped",
+        "InventoryDelete -> AvatarWorn",
+        "InventoryDelete -> WornScriptStopped",
+        "InventoryRename -> AvatarWorn",
+        "InventorySetFlags -> AvatarWorn",
+        "InventoryFit -> AvatarWorn",
+        "InventoryRunWhileWornSet -> WornScriptStarted",
+        "InventoryRunWhileWornSet -> WornScriptStopped",
+    ] {
+        assert!(count(key) > 0, "never: {key}");
+    }
+}
+
+/// Runs `command` on two copies of `w`, one through the old code and one
+/// through `apply`, and checks they agree; keeps the new copy.
+fn both(w: &mut World, actor: EntityId, command: Command) -> Result<Vec<Event>, WorldError> {
+    let mut legacy = w.clone();
+    let expected = legacy.legacy_apply(actor, command.clone(), T0);
+    let got = w.apply(actor, command, T0);
+    assert_eq!(expected, got);
+    assert_same(&legacy, w, "inventory case");
+    got
+}
+
+/// Inventory refusals that random sequences reach too rarely to rely on.
+#[test]
+fn inventory_edge_cases_do_what_the_old_code_did() {
+    let mut w = world_with(|config| config.limits.max_scripted_objects = 2);
+    let a = join(&mut w, "a", Role::Builder);
+    let b = join(&mut w, "b", Role::Builder);
+    let item = |w: &mut World| -> EntityId {
+        let id = create(w, a, spec_at(Vec3::new(1.0, 0.5, 1.0)));
+        w.set_script_flags(id, true, false).unwrap();
+        item_of_take(&both(w, a, Command::InventoryTake { object_id: id }).unwrap())
+    };
+    let (hat, cap) = (item(&mut w), item(&mut w));
+    // A worn script that is switched off, then on again over the limit.
+    both(&mut w, a, Command::InventoryWear { item_id: hat, point: AttachPoint::Head }).unwrap();
+    let off = Command::InventoryRunWhileWornSet { item_id: hat, run_while_worn: false };
+    both(&mut w, a, off).unwrap();
+    for _ in 0..2 {
+        let id = create(&mut w, a, spec_at(Vec3::new(-1.0, 0.5, 1.0)));
+        w.set_script_flags(id, true, false).unwrap();
+    }
+    let on = Command::InventoryRunWhileWornSet { item_id: hat, run_while_worn: true };
+    assert!(matches!(both(&mut w, a, on), Err(WorldError::LimitExceeded(_))));
+    assert!(!w.inventories[&hat].run_while_worn, "the refusal kept the old value");
+    // Wearing a scripted item over the limit.
+    let wear = Command::InventoryWear { item_id: cap, point: AttachPoint::Chest };
+    assert!(matches!(both(&mut w, a, wear), Err(WorldError::LimitExceeded(_))));
+    assert_eq!(w.inventories[&cap].worn_at, None, "the refusal kept it unworn");
+    // Placing a scripted item over the limit.
+    let place = Command::InventoryPlace { item_id: cap, position: Vec3::new(3.0, 0.5, 3.0) };
+    assert!(matches!(both(&mut w, a, place), Err(WorldError::LimitExceeded(_))));
+    // Giving to someone who has left.
+    w.leave(b, T0);
+    let give = Command::InventoryGive { item_id: cap, avatar_id: b };
+    assert!(matches!(both(&mut w, a, give), Err(WorldError::NotFound(_))));
+}
+
+/// The id of the item a take put into the inventory.
+fn item_of_take(events: &[Event]) -> EntityId {
+    events
+        .iter()
+        .find_map(|e| match &e.kind {
+            EventKind::InventoryUpdated(item) => Some(item.id),
+            _ => None,
+        })
+        .expect("InventoryUpdated")
 }
 
 /// The full run of the design note (200 seeds × 500 steps); about 25 s
