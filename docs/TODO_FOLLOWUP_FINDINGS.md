@@ -281,6 +281,19 @@ evidence is recorded beside it.
       `ChatHistory` records a `Read::Chat` (user's decision, 2026-12-07), so a history preview
       goes stale when an entry is added or expires; run-while-worn uses 3c's `script_item`.
       Left for step 3: movement (`AvatarState`, `MoveTo`, `Stop`).
+    - Step 3d done (2026-12-07, `findings-l1a-3d`): `AvatarState`, `MoveTo` and `Stop` run through
+      preview + commit (`impl Draft` in `movement.rs`, `Draft::seated_report` in `sitting.rs`); every
+      command now does. They write only the actor's presence. A report that keeps a sitter seated
+      and `Stop` read only the actor; any other report and `MoveTo` also read the objects as a whole
+      (`Draft::objects_and_grid`: the world's grid, with a debug check that the draft wrote no
+      objects), since collision and pathfinding look at whatever the grid holds and the report keeps
+      the change count as `seen_changes`. Equivalence: reports refused for each reason, into objects,
+      while seated, changing what is passable, `MoveTo` round things and from a seat, `Stop` after
+      ticks, plus a fixed case (boxed in, through a wall, a wall moved onto the avatar); 50 × 500 and
+      200 × 500 equal. 6 new stale tests. tv-world 337 passed, 1 ignored; `scripts/check.sh` 967
+      passed, 0 failed, 4 ignored. `perf.rs` (release, load
+      about 2): an avatar report 6.5 → 7.3 µs (the draft adds about 0.8 µs: one presence copy, two
+      reads, the commit), creates 29 ms, observe 1.12 ms, tick 4.9 µs.
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.

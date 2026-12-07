@@ -784,3 +784,148 @@ fn a_refused_wear_changes_nothing() {
     assert!(matches!(w.apply(a, wear, T0), Err(crate::error::WorldError::LimitExceeded(_))));
     assert_eq!(snapshot(&w), before, "not even a revision moved");
 }
+
+// --- movement (L1a step 3d) ---
+
+fn report(at: Vec3) -> Command {
+    Command::AvatarState(transform(at, MoveMode::Walk))
+}
+
+#[test]
+fn a_report_reads_the_actor_and_all_objects_and_writes_only_the_actor() {
+    let (mut w, a, x, _) = scene();
+    let b = join(&mut w, "b", Role::Visitor);
+    let preview = w.preview(a, report(Vec3::new(0.5, 0.0, 0.0)), T0 + 1_000).unwrap();
+    assert_eq!(
+        preview.reads(),
+        [Read::Avatar(a, w.avatars.rev(a)), Read::Objects(w.objects.changes())]
+    );
+    assert_eq!(preview.objects_written().count() + preview.items_written().count(), 0);
+    // Another avatar's report or move does not matter to it.
+    w.apply(b, report(Vec3::new(0.0, 0.0, 0.5)), T0 + 1_000).unwrap();
+    w.apply(b, Command::MoveTo { target: Vec3::new(0.0, 0.0, 4.0), mode: MoveMode::Walk }, T0)
+        .unwrap();
+    w.tick(0.1, T0 + 1_100);
+    assert!(w.commit(preview).expect("only b changed").is_empty());
+    assert_eq!(w.avatar(a).unwrap().transform.position, Vec3::new(0.5, 0.0, 0.0));
+
+    // An object made a thin wall in its way since: the report would pass
+    // through it.
+    let preview = w.preview(a, report(Vec3::new(1.2, 0.0, 0.0)), T0 + 2_000).unwrap();
+    assert!(preview.events().is_empty(), "accepted when previewed");
+    let into_the_way = Command::ObjectUpdate {
+        id: x,
+        patch: ObjectPatch {
+            position: Some(Vec3::new(1.0, 1.5, 0.0)),
+            scale: Some(Vec3::new(0.1, 3.0, 1.0)),
+            ..ObjectPatch::default()
+        },
+    };
+    w.apply(a, into_the_way, T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    assert_eq!(w.avatar(a).unwrap().transform.position, Vec3::new(0.5, 0.0, 0.0));
+    // Through `apply`, the same report is refused now.
+    let events = w.apply(a, report(Vec3::new(1.2, 0.0, 0.0)), T0 + 2_000).unwrap();
+    assert!(matches!(
+        &events[0].kind,
+        EventKind::AvatarCorrection { reason, .. } if reason == "through an object"
+    ));
+}
+
+#[test]
+fn any_object_change_makes_a_report_stale() {
+    // The read of the objects is coarse (Q2): an object far away counts too,
+    // and must, since the report keeps their change count (`seen_changes`).
+    let (mut w, a, _, y) = scene();
+    let preview = w.preview(a, report(Vec3::new(0.5, 0.0, 0.0)), T0 + 1_000).unwrap();
+    w.apply(a, update_of(y, "far away"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    // A refused report (too fast) reads the same and goes stale the same.
+    let preview = w.preview(a, report(Vec3::new(0.0, 0.0, 9.0)), T0 + 1_000).unwrap();
+    assert!(matches!(preview.events()[0].kind, EventKind::AvatarCorrection { .. }));
+    create(&mut w, a, spec_at(Vec3::new(9.0, 0.5, 9.0)));
+    assert_stale(&mut w, preview, "the objects");
+}
+
+#[test]
+fn a_report_from_the_seat_reads_only_the_sitter() {
+    let (mut w, a, x, _, b, _) = seats();
+    w.apply(b, Command::Sit { id: x }, T0).unwrap();
+    let at = w.avatar(b).unwrap().transform.position;
+    let preview = w.preview(b, report(at), T0 + 1_000).unwrap();
+    assert_eq!(preview.reads(), [Read::Avatar(b, w.avatars.rev(b))]);
+    // An object change does not matter to it.
+    create(&mut w, a, spec_at(Vec3::new(9.0, 0.5, 9.0)));
+    assert!(w.commit(preview).expect("only the objects changed").is_empty());
+    assert_eq!(w.avatar(b).unwrap().transform.seated_on, Some(x));
+
+    // A report elsewhere stands the sitter up, and reads the objects then.
+    let preview = w.preview(b, report(at + Vec3::new(0.0, 0.0, 1.0)), T0 + 2_000).unwrap();
+    assert!(preview.reads().iter().any(|r| matches!(r, Read::Objects(_))));
+    // Its seat moved since, carrying it along.
+    let moved = Command::ObjectUpdate {
+        id: x,
+        patch: ObjectPatch { position: Some(Vec3::new(2.5, 0.5, 0.0)), ..ObjectPatch::default() },
+    };
+    w.apply(a, moved, T0).unwrap();
+    assert_stale(&mut w, preview, &format!("avatar {b}"));
+    assert_eq!(w.avatar(b).unwrap().transform.seated_on, Some(x));
+}
+
+#[test]
+fn a_move_to_goes_stale_when_a_tick_advanced_the_actor_or_an_object_changed() {
+    let (mut w, a, _, y) = scene();
+    let walk = |x: f32| Command::MoveTo { target: Vec3::new(x, 0.0, 4.0), mode: MoveMode::Walk };
+    let preview = w.preview(a, walk(-4.0), T0).unwrap();
+    assert_eq!(
+        preview.reads(),
+        [Read::Avatar(a, w.avatars.rev(a)), Read::Objects(w.objects.changes())]
+    );
+    // The actor already walking somewhere, advanced by a tick.
+    w.apply(a, walk(4.0), T0).unwrap();
+    w.tick(0.1, T0 + 100);
+    assert_stale(&mut w, preview, &format!("avatar {a}"));
+    // An object changed since: the way was planned round the old ones.
+    let preview = w.preview(a, walk(-4.0), T0 + 100).unwrap();
+    w.apply(a, update_of(y, "renamed"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    // Nothing changed: it commits, and the next ticks follow it.
+    let preview = w.preview(a, walk(-4.0), T0 + 100).unwrap();
+    w.commit(preview).expect("current");
+    let x = w.avatar(a).unwrap().transform.position.x;
+    w.tick(0.1, T0 + 200);
+    assert!(w.avatar(a).unwrap().transform.position.x < x, "heads for x = -4");
+}
+
+#[test]
+fn stop_reads_only_the_actor() {
+    let (mut w, a, _, y) = scene();
+    w.apply(a, Command::MoveTo { target: Vec3::new(0.0, 0.0, 6.0), mode: MoveMode::Run }, T0)
+        .unwrap();
+    w.tick(0.1, T0 + 100);
+    let preview = w.preview(a, Command::Stop, T0 + 100).unwrap();
+    assert_eq!(preview.reads(), [Read::Avatar(a, w.avatars.rev(a))]);
+    // A tick that moves the actor makes it stale.
+    w.tick(0.1, T0 + 200);
+    assert_stale(&mut w, preview, &format!("avatar {a}"));
+    // An object change does not matter to it.
+    let preview = w.preview(a, Command::Stop, T0 + 200).unwrap();
+    w.apply(a, update_of(y, "renamed"), T0).unwrap();
+    w.commit(preview).expect("only an object changed");
+    assert!(w.avatars[&a].move_to.is_none());
+    // Stopping when not moving writes nothing.
+    let preview = w.preview(a, Command::Stop, T0 + 300).unwrap();
+    let before = snapshot(&w);
+    w.commit(preview).expect("current");
+    assert_eq!(snapshot(&w), before);
+}
+
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "never asks for the grid")]
+fn a_draft_with_object_writes_never_asks_for_the_grid() {
+    let (w, _, x, _) = scene();
+    let mut d = Draft::new(&w);
+    d.object_mut(x).unwrap().spec.name = "renamed".to_owned();
+    let _ = d.objects_and_grid();
+}
