@@ -17,21 +17,29 @@ evidence is recorded beside it.
 
 ## H — Measurement
 
-- [ ] **H1 Render once per frame in the benchmark**
+- [x] **H1 Render once per frame in the benchmark**
   - Owns `World/Tests/PlayMode/ScenePerformanceTests.cs` and
     `ScenePerformanceProfileTests.cs`.
   - [x] Render the scene once per frame, as the player does; record camera
     renders per frame and fail the run if it is not 1.
   - [x] Record mean, median, p95, p99, max, frames over 16.7 ms, draw calls,
     SetPass calls, renderer and device name.
-  - [ ] Re-measure the current code under H2's setup as the new baseline; note
+  - [x] Re-measure the current code under H2's setup as the new baseline; note
     in TODO_REPAIRS R7.3 that its figure counted two renders per frame.
   - Done when the benchmark reports one render per frame and a new baseline is
     recorded.
   - Interim baseline (not qualifying: another project's Chromium build kept the load at 6-11):
     three player runs at `d512857` gave means 219.0, 209.5 and 202.9 ms (p95 286.1, 255.6,
     251.8 ms), 8,099 draw calls, 8,003 SetPass calls, 1.000 renders/frame, 900 of 900 frames over
-    16.7 ms. Re-take it on a quiet machine before ticking.
+    16.7 ms.
+  - Baseline (2026-12-06 20:48, `64b88a6`, `scripts/bench.sh --no-build --runs 3` after a separate
+    build run; load 1.75 at the start, 2.6-3.2 during the runs, which is mostly the benchmark itself;
+    no other Unity or cargo): means 196.31, 196.25 and 195.91 ms (spread 0.2%); medians 192.78,
+    191.76, 190.58 ms; p95 210.62, 210.12, 210.50 ms; p99 226.80, 230.13, 227.86 ms; max 259.68,
+    255.63, 257.53 ms; 900 of 900 frames over 16.7 ms in each; 8,099 draw calls, 8,003 SetPass
+    calls, 1.000 renders/frame; AMD Radeon Graphics (RADV RENOIR), Vulkan. Raw data:
+    `tmp/bench/baseline-quiet/run1..3` (scratch, not committed). This is the figure B1 is
+    compared against.
 
 - [x] **H2 Choose a qualifying measurement setup**
   - Owns `scripts/` (a benchmark runner if useful) and the docs' description of
