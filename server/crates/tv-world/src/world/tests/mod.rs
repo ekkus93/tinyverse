@@ -2,6 +2,7 @@
 
 mod admin;
 mod chat;
+mod equivalence;
 mod inventory;
 mod linking;
 mod member_scripts;
@@ -13,6 +14,7 @@ mod presence;
 mod revisions;
 mod scripting;
 mod sitting;
+mod stale;
 mod terrain;
 mod wearing;
 mod worn_scripts;

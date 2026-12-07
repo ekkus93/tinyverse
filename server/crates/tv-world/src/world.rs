@@ -587,7 +587,10 @@ fn ported(command: &Command) -> bool {
 
 impl Draft<'_> {
     /// `World::remove_avatar` in a draft.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by kick, ban and leave (L1a steps 3e, 4)"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by kick, ban and leave (L1a steps 3e, 4)")
+    )]
     pub(super) fn remove_avatar(&mut self, id: EntityId, kicked: Option<String>) -> Vec<Event> {
         let stood = self.unseat(id);
         let unworn = self.clear_worn(id);
@@ -605,7 +608,10 @@ impl Draft<'_> {
     }
 
     /// `World::scripted_count` in a draft: a read of all objects and items.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by inventory and script commands (L1a step 3)"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by inventory and script commands (L1a step 3)")
+    )]
     pub(super) fn scripted_count(&self) -> usize {
         self.objects().filter(|object| object.scripted).count()
             + self
