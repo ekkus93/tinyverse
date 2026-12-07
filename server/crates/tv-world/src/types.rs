@@ -305,9 +305,9 @@ impl InventoryItem {
 }
 
 /// An item in a user's inventory (SPEC 19.2): one object or a linked group
-/// saved together, with at most one script (SPEC 19.6), which belongs to the
-/// first spec of `objects`. The world holds no script source: the host does,
-/// keyed by the item's id.
+/// saved together, with a script for each scripted member (SPEC 19.6.1). The
+/// world holds no script source or stored values: the host does, keyed by the
+/// item's id for member 0 and by [`InventoryItem::script_keys`] for the others.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InventoryItem {
     /// Allocated from the world's id counter, like object ids.

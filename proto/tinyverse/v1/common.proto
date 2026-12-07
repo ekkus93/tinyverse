@@ -234,18 +234,22 @@ message ObjectInfo {
   // Entity id; unique for the lifetime of the world, never reused.
   uint64 id = 1;
   // User id of the permission owner: the user who may edit, take or delete the object. The
-  // creator is origin.creator; the two differ once someone else places or receives the object.
+  // creator is origin.creator_id; the two differ once someone else places or receives the object.
   string owner_id = 2;
   ObjectSpec spec = 3;
   // The object has a script (running or failed). Set by the server only.
   bool scripted = 4;
   // Its script is running and reacts to ObjectTouch. Set by the server only.
   bool touchable = 5;
-  // Server-owned creator and permission snapshot. Absent on legacy servers.
+  // Server-owned creator and permission snapshot. Always sent in binary frames. JSON clients
+  // receive it only after opting in with Hello.object_origin; it is absent from legacy servers'
+  // replies and from JSON replies to clients that did not opt in. When present, its flags are
+  // real values (false means false); when absent, a client cannot tell the creator or flags.
   ObjectOrigin origin = 6;
 }
 
-// Survives inventory placement and taking. No client request may set it.
+// Survives inventory placement and taking. No client request may set it: ObjectCreate and
+// ObjectUpdate have no origin field, and a JSON request that names one is refused as unknown.
 message ObjectOrigin {
   string creator_id = 1;
   bool copy = 2;

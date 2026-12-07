@@ -2954,8 +2954,10 @@ namespace Tinyverse.Proto {
     private bool objectOrigin_;
     /// <summary>
     /// Opt into ObjectInfo.origin on JSON replies. Absence keeps legacy JSON
-    /// clients (which may reject unknown fields) working. New JSON clients may
-    /// retry once without this optional field if an old server rejects it.
+    /// clients (which may reject unknown fields) working. Binary clients always
+    /// receive origin. A server older than this field refuses a JSON Hello that
+    /// names it and closes the connection; a new JSON client may reconnect once
+    /// and send Hello without it.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7614,14 +7616,16 @@ namespace Tinyverse.Proto {
 
   /// <summary>
   /// Move an object, with its whole linked group, into the own inventory (SPEC
-  /// 19.3). Allowed for the creator of every member of the group and for world
-  /// owners; editing rights alone are not enough. A scripted object takes its
-  /// script, with what the script stored, into the item (InventoryItem.has_script);
-  /// a group may hold at most one scripted object. The members leave the world
-  /// (ObjectDeleted to everyone). Answered by Ack, and InventoryUpdated to this
-  /// client only. Errors: NOT_FOUND, PERMISSION_DENIED, INVALID_ARGUMENT (two or
-  /// more scripted objects), LIMIT_EXCEEDED (inventory full or too many objects in
-  /// the group).
+  /// 19.3). Allowed for world owners, and for a builder who is the permission
+  /// owner (ObjectInfo.owner_id) of every member of the group; editing rights
+  /// alone are not enough. Each scripted member takes its own script, with what
+  /// that script stored, into the item (InventoryItem.scripted_members, SPEC
+  /// 19.6.1). The members leave the world (ObjectDeleted to everyone). Answered
+  /// by Ack, and InventoryUpdated to this client only. Errors: NOT_FOUND,
+  /// PERMISSION_DENIED, INVALID_ARGUMENT (the members have different origins:
+  /// creator or flags), LIMIT_EXCEEDED (inventory full or too many objects in
+  /// the group), INTERNAL (the server could not store the change; nothing was
+  /// changed).
   /// </summary>
   public sealed partial class InventoryTake : pb::IMessage<InventoryTake>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -7820,11 +7824,12 @@ namespace Tinyverse.Proto {
   /// The item stays in the inventory, unless its copy flag is off and the placer
   /// is not the creator: then it leaves the inventory (InventoryRemoved to this
   /// client only). Answered by Ack; everyone gets ObjectCreated for each object.
-  /// An item with a script gives the first new object the same script and a copy
-  /// of what the script stored (the values move with the item when it leaves the
-  /// inventory). Errors: NOT_FOUND (no such item of the user), PERMISSION_DENIED,
-  /// OUT_OF_BOUNDS, LIMIT_EXCEEDED (object limit, or Limits.max_scripted_objects
-  /// for an item with a script).
+  /// Each scripted member gives its new object its own script and a copy of what
+  /// that script stored (moved, not copied, when the item leaves the inventory;
+  /// SPEC 19.6.1). Errors: NOT_FOUND (no such item of the user),
+  /// PERMISSION_DENIED, OUT_OF_BOUNDS, LIMIT_EXCEEDED (object limit, or
+  /// Limits.max_scripted_objects, which each scripted member counts towards),
+  /// INTERNAL (the server could not store the change; nothing was changed).
   /// </summary>
   public sealed partial class InventoryPlace : pb::IMessage<InventoryPlace>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -8492,11 +8497,13 @@ namespace Tinyverse.Proto {
   /// flag must be on. If the copy flag is on (or the giver is the creator), the
   /// giver keeps the item and the recipient gets a new item (new id, same
   /// creator, objects, name and flags). Otherwise the item moves: same id, the
-  /// recipient owns it, and the giver gets InventoryRemoved. Answered by Ack to
-  /// the giver; the recipient gets InventoryUpdated (to that avatar only). Errors:
-  /// NOT_FOUND (no such item of the user, or no such avatar in the world),
+  /// recipient owns it, and the giver gets InventoryRemoved. A new item gets a
+  /// copy of each scripted member's script and stored values (SPEC 19.6.1). Answered
+  /// by Ack to the giver; the recipient gets InventoryUpdated (to that avatar only).
+  /// Errors: NOT_FOUND (no such item of the user, or no such avatar in the world),
   /// INVALID_ARGUMENT (giving to oneself), PERMISSION_DENIED (transfer off),
-  /// LIMIT_EXCEEDED (the recipient's inventory is full).
+  /// LIMIT_EXCEEDED (the recipient's inventory is full), INTERNAL (the server could
+  /// not store the change; nothing was changed).
   /// </summary>
   public sealed partial class InventoryGive : pb::IMessage<InventoryGive>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
