@@ -32,10 +32,11 @@ namespace Tinyverse.World
         [Serializable]
         public class Result
         {
-            public string date, unity_version, git_revision, setup, render_mode;
+            public string variant, date, unity_version, git_revision, setup, render_mode;
             public string device_name, device_type, device_version, graphics_api;
             public bool software_renderer, graphics_multithreaded;
             public string processor; public int processor_threads, system_memory_mb;
+            public int pictured_objects, model_objects;
             public int objects = N, resolution_width = Width, resolution_height = Height, msaa_render_texture = Msaa, msaa_pipeline_asset;
             public int warmup_frames = WarmUpFrames, measured_frames = MeasuredFrames;
             public double mean_ms, median_ms, p95_ms, p99_ms, max_ms;
@@ -51,6 +52,21 @@ namespace Tinyverse.World
         {
             string n = (deviceName ?? "").ToLowerInvariant();
             return n.Contains("llvmpipe") || n.Contains("softpipe") || n.Contains("swiftshader") || n.Contains("software") || n.Contains("lavapipe");
+        }
+
+        /// <summary>Environment variable choosing the variant: <c>plain</c> (default) or <c>mixed</c>.</summary>
+        public const string VariantVariable = "TINYVERSE_BENCH_VARIANT";
+
+        // Mixed variant: 10% of the objects carry a picture (one of six), 5% a model with its own embedded image (one of four).
+        static bool HasPicture(ulong id) => id % 10 == 0;
+        static bool HasModel(ulong id) => id % 20 == 7;
+
+        static PrimData Prim(ulong id, Vector3 pos, PrimShape shape, bool mixed = false)
+        {
+            var d = Prim(id, pos, shape);
+            if (mixed && HasPicture(id)) d.Texture = BenchmarkAssets.PictureName((int)(id / 10));
+            if (mixed && HasModel(id)) d.Mesh = BenchmarkAssets.ModelName((int)(id / 20));
+            return d;
         }
 
         static PrimData Prim(ulong id, Vector3 pos, PrimShape shape) => new PrimData
@@ -74,6 +90,15 @@ namespace Tinyverse.World
         public static IEnumerator Run(string dir, string setup, Action<Result> done, int extraRendersPerFrame = 0)
         {
             Directory.CreateDirectory(dir);
+            string variant = Environment.GetEnvironmentVariable(VariantVariable) ?? "plain";
+            if (variant != "plain" && variant != "mixed") throw new ArgumentException(VariantVariable + " must be plain or mixed, not " + variant);
+            bool mixed = variant == "mixed";
+            if (mixed)
+            {
+                TextureAssets.Clear();
+                MeshAssets.Clear();
+                if (!BenchmarkAssets.Install()) throw new InvalidOperationException("the mixed benchmark's pictures or models were refused");
+            }
             var root = new GameObject("PerfWorld");
             var reg = new ObjectRegistry(root.transform);
             var env = new WorldEnvironment(root.transform);
@@ -81,7 +106,7 @@ namespace Tinyverse.World
             for (int i = 0; i < N; i++)
             {
                 var pos = new Vector3((i % 100) * 2.5f - 125f, 1f + (i / 5000), (i / 100 % 50) * 2.5f - 62f);
-                reg.Upsert(Prim((ulong)i + 1, pos, (PrimShape)(i % 6)));
+                reg.Upsert(Prim((ulong)i + 1, pos, (PrimShape)(i % 6), mixed));
             }
 
             var camGo = new GameObject("PerfCamera");
@@ -147,6 +172,21 @@ namespace Tinyverse.World
                 Application.targetFrameRate = savedTarget;
             }
 
+            // A picture of the benchmark view (picture.png), so a change to the rendering can be compared by eye and by pixels.
+            try
+            {
+                cam.enabled = false;
+                cam.Render();
+                var prev = RenderTexture.active;
+                RenderTexture.active = target;
+                var shot = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+                shot.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+                RenderTexture.active = prev;
+                File.WriteAllBytes(Path.Combine(dir, "picture.png"), shot.EncodeToPNG());
+                UnityEngine.Object.Destroy(shot);
+            }
+            catch (Exception e) { Debug.LogWarning("[ScenePerformance] no picture: " + e.Message); }
+
             var sorted = frameMs.OrderBy(v => v).ToArray();
             double Pct(double p) => sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(p * sorted.Length) - 1)];
             var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
@@ -156,6 +196,9 @@ namespace Tinyverse.World
                 unity_version = Application.unityVersion,
                 git_revision = Environment.GetEnvironmentVariable(GitRevisionVariable) ?? "unknown",
                 setup = setup,
+                variant = variant,
+                pictured_objects = mixed ? Enumerable.Range(1, N).Count(i => HasPicture((ulong)i)) : 0,
+                model_objects = mixed ? Enumerable.Range(1, N).Count(i => HasModel((ulong)i)) : 0,
                 render_mode = manual ? "manual (one Camera.Render per frame)" : "automatic (engine, end of frame)",
                 device_name = SystemInfo.graphicsDeviceName,
                 device_type = SystemInfo.graphicsDeviceType.ToString(),
@@ -191,7 +234,8 @@ namespace Tinyverse.World
             s.AppendLine("Hardware: " + r.processor + " (" + r.processor_threads + " threads, " + r.system_memory_mb + " MB RAM)");
             s.AppendLine("Graphics: " + r.device_name + " / " + r.device_version + " (" + r.graphics_api + ", software renderer: " + r.software_renderer + ")");
             s.AppendLine("Unity: " + r.unity_version + ", vsync off, targetFrameRate uncapped");
-            s.AppendLine("Scene: " + N + " objects (all six shapes, five materials), ground 512 m, time of day 14");
+            s.AppendLine("Scene: " + N + " objects (all six shapes, five materials), ground 512 m, time of day 14; variant " + r.variant
+                + (mixed ? " (" + r.pictured_objects + " with one of " + BenchmarkAssets.Pictures + " pictures, " + r.model_objects + " models with one of " + BenchmarkAssets.Models + " embedded images)" : ""));
             s.AppendLine("Camera: 70 deg, " + Width + "x" + Height + ", " + Msaa + "x MSAA (pipeline asset " + r.msaa_pipeline_asset + "x), at (0, 12, -90) looking at (0, 1, 10), rendered once per frame (" + r.render_mode + ") to a texture");
             s.AppendLine("Measured: " + MeasuredFrames + " frames after " + WarmUpFrames + " warm-up frames");
             s.AppendLine("Frame time ms: mean " + F(r.mean_ms) + ", median " + F(r.median_ms) + ", p95 " + F(r.p95_ms) + ", p99 " + F(r.p99_ms) + ", max " + F(r.max_ms));
@@ -211,6 +255,7 @@ namespace Tinyverse.World
 
             reg.Clear();
             env.Clear();
+            if (mixed) { TextureAssets.Clear(); MeshAssets.Clear(); }
             UnityEngine.Object.Destroy(camGo);
             target.Release();
             UnityEngine.Object.Destroy(target);
