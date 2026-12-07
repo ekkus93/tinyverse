@@ -1173,17 +1173,7 @@ impl Draft<'_> {
         item_id: EntityId,
         run_while_worn: bool,
     ) -> Result<Vec<Event>, WorldError> {
-        // As `World::script_item`: the actor's item, if the actor may change
-        // its script.
-        let user = self.actor(actor)?.user_id.clone();
-        let item =
-            self.item(item_id).filter(|item| item.owner == user).ok_or_else(|| no_item(item_id))?;
-        if item.creator != user && !item.modify {
-            return Err(WorldError::PermissionDenied(
-                "the creator of the item does not allow changes".to_owned(),
-            ));
-        }
-        let owner = item.owner.clone();
+        let owner = self.script_item(actor, item_id)?.owner.clone();
         let was_running = self.worn_script_runs(item_id);
         self.item_mut(item_id).expect("checked above").run_while_worn = run_while_worn;
         let running = self.worn_script_runs(item_id);
