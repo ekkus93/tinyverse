@@ -269,6 +269,17 @@ impl World {
                 d.object_delete_guarded(actor, id, expected)
             }
             Command::SetAppearance(appearance) => d.set_appearance(actor, appearance),
+            Command::ScriptGet { id } => d.script_get(actor, id),
+            Command::ScriptSet { id, source } => d.script_set(actor, id, source),
+            Command::InventoryScriptGet { item_id, member } => {
+                d.item_script_get(actor, item_id, member)
+            }
+            Command::InventoryScriptSet { item_id, member, source } => {
+                d.item_script_set(actor, item_id, member, source)
+            }
+            Command::ObjectTouch { id, member } => d.object_touch(actor, id, member),
+            Command::Sit { id } => d.sit(actor, id),
+            Command::Stand => Ok(d.stand(actor)),
             other => panic!("not ported to preview and commit yet: {other:?}"),
         }?;
         Ok(d.finish(events, now_ms))
@@ -582,6 +593,13 @@ fn ported(command: &Command) -> bool {
             | Command::ObjectDelete { .. }
             | Command::ObjectDeleteGuarded { .. }
             | Command::SetAppearance(_)
+            | Command::ScriptGet { .. }
+            | Command::ScriptSet { .. }
+            | Command::InventoryScriptGet { .. }
+            | Command::InventoryScriptSet { .. }
+            | Command::ObjectTouch { .. }
+            | Command::Sit { .. }
+            | Command::Stand
     )
 }
 
@@ -608,10 +626,6 @@ impl Draft<'_> {
     }
 
     /// `World::scripted_count` in a draft: a read of all objects and items.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by inventory and script commands (L1a step 3)")
-    )]
     pub(super) fn scripted_count(&self) -> usize {
         self.objects().filter(|object| object.scripted).count()
             + self

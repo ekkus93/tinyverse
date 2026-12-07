@@ -227,4 +227,58 @@ impl Draft<'_> {
         }
         None
     }
+
+    /// `World::sit` in a draft: a read of the seat, the sitter and all
+    /// avatars (who else sits there); writes the sitter.
+    pub(super) fn sit(&mut self, actor: EntityId, id: EntityId) -> Result<Vec<Event>, WorldError> {
+        let sitter = self.actor(actor)?;
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        if !object.spec.seat {
+            return Err(invalid(format!("object {id} is not a seat")));
+        }
+        if sitter.transform.seated_on == Some(id) {
+            return Ok(vec![ack(actor)]);
+        }
+        if let Some(other) = self.occupant(id) {
+            return Err(invalid(format!("seat {id} is taken by {}", other.name)));
+        }
+        let config = self.config();
+        let radius = config.limits.touch_radius;
+        let distance = touch_distance(object, sitter.transform.position);
+        if distance.is_nan() || distance > radius {
+            return Err(invalid(format!(
+                "object {id} is too far away to sit on (more than {radius} m)"
+            )));
+        }
+        let point = seat_point(&object.spec);
+        validate::check_bounds(config, point, "the seat point")?;
+        let yaw = seat_yaw(object.spec.rotation);
+
+        let mut events = vec![ack(actor)];
+        events.extend(self.unseat(actor));
+        let presence = self.presence_mut(actor).ok_or(WorldError::NotJoined)?;
+        let transform = &mut presence.avatar.transform;
+        presence.seat_previous = Some(transform.position);
+        presence.move_to = None;
+        transform.position = point;
+        transform.yaw = yaw;
+        transform.velocity = Vec3::ZERO;
+        transform.move_mode = MoveMode::Walk;
+        transform.animation = SIT_ANIMATION.to_owned();
+        transform.seated_on = Some(id);
+        presence.changed = Some(true);
+        presence.placed = true;
+        events.push(Event::new(
+            Audience::Host,
+            EventKind::AvatarSat { seat: id, by: Box::new(presence.avatar.clone()) },
+        ));
+        Ok(events)
+    }
+
+    /// `World::stand` in a draft: writes the actor only if it is seated.
+    pub(super) fn stand(&mut self, actor: EntityId) -> Vec<Event> {
+        let mut events = vec![ack(actor)];
+        events.extend(self.unseat(actor));
+        events
+    }
 }

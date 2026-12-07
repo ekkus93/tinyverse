@@ -246,6 +246,15 @@ evidence is recorded beside it.
       `scripts/check.sh`: 939 passed, 0 failed, 4 ignored. `perf.rs` (release, 3 runs):
       10,000 creates 19 → 30 ms (about 1 µs more per create for the draft and commit),
       observe 1.08 → 1.08 ms, tick 4.9 → 4.9 µs (neither ported).
+    - Step 3c done (2026-12-07, `findings-l1a-3c`): `ScriptGet`, `ScriptSet`,
+      `InventoryScriptGet`, `InventoryScriptSet`, `ObjectTouch` (worn items too), `Sit` and
+      `Stand` run through preview + commit (draft code in `scripting.rs`, `sitting.rs`).
+      `InventoryRunWhileWornSet` is left to the inventory family. The equivalence generator
+      touches worn items' members, the random worlds have a two-member worn item and scripts
+      off now and then, and the coverage checks each sitting, touch and script situation; 50 ×
+      500 and 200 × 500 found no differences. 5 new stale tests (sit, stand, script set, touch).
+      tv-world: 314 passed, 1 ignored. `scripts/check.sh`: 944 passed, 0 failed, 4 ignored.
+      `perf.rs` unchanged (creates 30 → 29 ms, observe 1.14 → 1.06 ms, tick 4.9 → 4.8 µs).
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.

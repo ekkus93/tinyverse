@@ -501,3 +501,180 @@ fn set_member(members: &mut Vec<u32>, member: u32, present: bool) {
         members.sort_unstable();
     }
 }
+
+/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4). None of these
+/// commands writes: they read, and hand the host its event.
+impl super::draft::Draft<'_> {
+    pub(super) fn object_touch(
+        &self,
+        actor: EntityId,
+        id: EntityId,
+        member: u32,
+    ) -> Result<Vec<Event>, WorldError> {
+        let toucher = self.actor(actor)?;
+        if self.object(id).is_none() && self.item(id).is_some() {
+            return self.worn_touch(actor, id, member);
+        }
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        let config = self.config();
+        if !(object.touchable && config.scripts_enabled) {
+            return Err(invalid(format!("object {id} does not react to touch")));
+        }
+        let radius = config.limits.touch_radius;
+        let distance = touch_distance(object, toucher.transform.position);
+        if distance.is_nan() || distance > radius {
+            return Err(invalid(format!(
+                "object {id} is too far away to touch (more than {radius} m)"
+            )));
+        }
+        Ok(vec![
+            ack(actor),
+            Event::new(
+                Audience::Host,
+                EventKind::ObjectTouched { object: id, by: Box::new(toucher.clone()) },
+            ),
+        ])
+    }
+
+    /// `World::worn_touch` in a draft: a read of all avatars (the wearer).
+    fn worn_touch(
+        &self,
+        actor: EntityId,
+        id: EntityId,
+        member: u32,
+    ) -> Result<Vec<Event>, WorldError> {
+        let toucher = self.actor(actor)?;
+        let item = self.item(id).expect("checked by the caller");
+        let wearer = self.avatar_of_user(&item.owner).filter(|_| item.worn_at.is_some());
+        let Some(wearer) = wearer else { return Err(not_found(id)) };
+        if !(item.touchable_members.contains(&member) && self.worn_script_runs(id)) {
+            return Err(invalid(format!("item {id} does not react to touch")));
+        }
+        let key = item.script_keys.iter().find(|(m, _)| *m == member).map(|(_, k)| *k);
+        let key = match (member, key) {
+            (0, _) => id,
+            (_, Some(key)) => key,
+            (_, None) => return Err(invalid(format!("item {id} does not react to touch"))),
+        };
+        let radius = self.config().limits.touch_radius;
+        let distance = toucher.transform.position.distance(wearer.transform.position);
+        if distance.is_nan() || distance > radius {
+            return Err(invalid(format!(
+                "item {id} is too far away to touch (more than {radius} m)"
+            )));
+        }
+        Ok(vec![
+            ack(actor),
+            Event::new(
+                Audience::Host,
+                EventKind::ObjectTouched { object: key, by: Box::new(toucher.clone()) },
+            ),
+        ])
+    }
+
+    /// `World::script_item` in a draft: the actor's item `item_id`, if the
+    /// actor may read and write its script.
+    pub(super) fn script_item(
+        &self,
+        actor: EntityId,
+        item_id: EntityId,
+    ) -> Result<&InventoryItem, WorldError> {
+        let user = &self.actor(actor)?.user_id;
+        let item = self
+            .item(item_id)
+            .filter(|item| &item.owner == user)
+            .ok_or_else(|| WorldError::NotFound(format!("inventory item {item_id}")))?;
+        if &item.creator != user && !item.modify {
+            return Err(WorldError::PermissionDenied(
+                "the creator of the item does not allow changes".to_owned(),
+            ));
+        }
+        Ok(item)
+    }
+
+    pub(super) fn item_script_get(
+        &self,
+        actor: EntityId,
+        item_id: EntityId,
+        member: u32,
+    ) -> Result<Vec<Event>, WorldError> {
+        let item = self.script_item(actor, item_id)?;
+        World::item_member(item, member)?;
+        Ok(vec![Event::new(
+            Audience::Host,
+            EventKind::ItemScriptRequested { item: item_id, member, by: actor },
+        )])
+    }
+
+    pub(super) fn item_script_set(
+        &self,
+        actor: EntityId,
+        item_id: EntityId,
+        member: u32,
+        source: String,
+    ) -> Result<Vec<Event>, WorldError> {
+        let item = self.script_item(actor, item_id)?;
+        World::item_member(item, member)?;
+        if item.worn_at.is_some() {
+            return Err(WorldError::PermissionDenied("take it off first".to_owned()));
+        }
+        let config = self.config();
+        if !config.scripts_enabled {
+            return Err(WorldError::ScriptsDisabled);
+        }
+        let max = config.limits.max_script_bytes;
+        if source.len() > max {
+            return Err(invalid(format!("the script is longer than {max} bytes")));
+        }
+        Ok(vec![Event::new(
+            Audience::Host,
+            EventKind::ItemScriptSubmitted { item: item_id, member, by: actor, source },
+        )])
+    }
+
+    pub(super) fn script_get(
+        &self,
+        actor: EntityId,
+        id: EntityId,
+    ) -> Result<Vec<Event>, WorldError> {
+        let reader = self.actor(actor)?;
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        may_edit(reader, object)?;
+        Ok(vec![Event::new(Audience::Host, EventKind::ScriptRequested { object: id, by: actor })])
+    }
+
+    /// A read of all objects and items when it counts the scripts.
+    pub(super) fn script_set(
+        &self,
+        actor: EntityId,
+        id: EntityId,
+        source: String,
+    ) -> Result<Vec<Event>, WorldError> {
+        let writer = self.actor(actor)?;
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        may_edit(writer, object)?;
+        let config = self.config();
+        if !config.scripts_enabled {
+            return Err(WorldError::ScriptsDisabled);
+        }
+        let limits = &config.limits;
+        if source.len() > limits.max_script_bytes {
+            return Err(invalid(format!(
+                "the script is longer than {} bytes",
+                limits.max_script_bytes
+            )));
+        }
+        if !source.is_empty() && !object.scripted {
+            let max = limits.max_scripted_objects;
+            if self.scripted_count() >= max {
+                return Err(WorldError::LimitExceeded(format!(
+                    "the world already holds {max} scripted objects"
+                )));
+            }
+        }
+        Ok(vec![Event::new(
+            Audience::Host,
+            EventKind::ScriptSubmitted { object: id, by: actor, source },
+        )])
+    }
+}
