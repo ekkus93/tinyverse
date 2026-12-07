@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Runs the 10,000-object frame-time benchmark (docs/BENCHMARK.md) in a development Linux player on the GPU.
 #
-# Usage: scripts/bench.sh [--runs N] [--force] [--no-build] [--out DIR]
+# Usage: scripts/bench.sh [--runs N] [--variant plain|mixed] [--force] [--no-build] [--out DIR]
 #   --runs N     number of runs (default 1); with more than one, the spread of the means is printed
+#   --variant V  plain (default): 10,000 plain objects; mixed: 10% carry one of six pictures, 5% a model with an
+#                embedded image (docs/BENCHMARK.md)
 #   --force      go ahead although other Unity or cargo processes are running, or the 1-minute load average is
 #                above BENCH_MAX_LOAD (default 2.0); the result is marked
 #   --no-build   reuse the player built by an earlier run (tmp/bench/player)
@@ -19,17 +21,19 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export TMPDIR="$root/tmp"
 mkdir -p "$TMPDIR/bench"
-runs=1; force=0; build=1; out=""
+runs=1; force=0; build=1; out=""; variant=plain
 while [ $# -gt 0 ]; do
   case "$1" in
     --runs) runs="${2:?--runs N}"; shift 2 ;;
+    --variant) variant="${2:?--variant plain|mixed}"; shift 2 ;;
     --force) force=1; shift ;;
     --no-build) build=0; shift ;;
     --out) out="${2:?--out DIR}"; shift 2 ;;
-    *) sed -n '2,16p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+    *) sed -n '2,19p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
   esac
 done
 
+case "$variant" in plain|mixed) ;; *) echo "--variant must be plain or mixed" >&2; exit 2 ;; esac
 rev="$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 git -C "$root" diff --quiet HEAD -- client 2>/dev/null || rev="$rev-dirty"
 [ -n "$out" ] || out="$root/tmp/bench/$(date +%Y%m%d-%H%M%S)-$rev"
@@ -65,10 +69,10 @@ if awk -v l="$load_now" -v m="$max_load" 'BEGIN { exit !(l > m) }'; then
 fi
 
 player="$root/tmp/bench/player/tvbench.x86_64"
+version="$(sed -n 's/^m_EditorVersion: //p' "$root/client/ProjectSettings/ProjectVersion.txt")"
+unity="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/$version/Editor/Unity}"
+[ -x "$unity" ] || { echo "Unity editor $version not found at $unity (set UNITY_EDITOR)" >&2; exit 1; }
 if [ "$build" = 1 ] || [ ! -x "$player" ]; then
-  version="$(sed -n 's/^m_EditorVersion: //p' "$root/client/ProjectSettings/ProjectVersion.txt")"
-  unity="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/$version/Editor/Unity}"
-  [ -x "$unity" ] || { echo "Unity editor $version not found at $unity (set UNITY_EDITOR)" >&2; exit 1; }
   echo "building the benchmark player (log: $out/build.log)"
   TINYVERSE_BENCH_PLAYER="$player" "$unity" -batchmode -nographics -projectPath "$root/client" -buildTarget Linux64 \
     -executeMethod Tinyverse.World.BenchmarkEditor.BenchmarkBuild.Build -logFile "$out/build.log" \
@@ -84,7 +88,7 @@ means=()
 for k in $(seq 1 "$runs"); do
   dir="$out/run$k"; rm -rf "$dir"; mkdir -p "$dir"
   load_before="$(cut -d' ' -f1-3 /proc/loadavg)"
-  TINYVERSE_GIT_REV="$rev" "$player" -batchmode $api -logFile "$dir/player.log" -tv-bench "$dir" >/dev/null 2>&1
+  TINYVERSE_GIT_REV="$rev" TINYVERSE_BENCH_VARIANT="$variant" "$player" -batchmode $api -logFile "$dir/player.log" -tv-bench "$dir" >/dev/null 2>&1
   code=$?
   load_after="$(cut -d' ' -f1-3 /proc/loadavg)"
   echo "quiet: $quiet; load before: $load_before; load after: $load_after" > "$dir/load.txt"
@@ -99,7 +103,7 @@ head = "run %s: " % sys.argv[2]
 if soft:
     print("NOVERDICT " + head + "device %r is a software renderer; no verdict" % r["device_name"]); sys.exit(0)
 tag = "OK " if r["passed"] else "FAILED "
-print(tag + head + "mean %.2f median %.2f p95 %.2f p99 %.2f max %.2f ms, %d of %d frames over 16.7 ms, draw calls %.0f, SetPass %.0f, "
+print(tag + head + "[" + r.get("variant", "plain") + "] mean %.2f median %.2f p95 %.2f p99 %.2f max %.2f ms, %d of %d frames over 16.7 ms, draw calls %.0f, SetPass %.0f, "
       "renders/frame %.3f, %s (%s), %s, git %s, quiet %s, load %s -> %s%s" % (
       r["mean_ms"], r["median_ms"], r["p95_ms"], r["p99_ms"], r["max_ms"], r["frames_over_16_7ms"], r["measured_frames"],
       r["draw_calls"], r["setpass_calls"], r["camera_renders_per_frame"], r["device_name"], r["device_version"].split(" ")[0],

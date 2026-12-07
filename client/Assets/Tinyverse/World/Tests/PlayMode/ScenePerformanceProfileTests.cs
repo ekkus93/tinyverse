@@ -143,8 +143,8 @@ namespace Tinyverse.World.Tests
                             foreach (var c in kids)
                             {
                                 string name = view.GetItemName(c);
-                                string cp = d < 4 ? p + "/" + name : p;
-                                string key = d < 4 ? cp : "(deep) " + name;
+                                string cp = d < 11 ? p + "/" + name : p;
+                                string key = d < 11 ? cp : "(deep) " + name;
                                 if (!acc.TryGetValue(key, out var a)) acc[key] = a = new double[3];
                                 a[0] += view.GetItemColumnDataAsFloat(c, UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime);
                                 a[1] += view.GetItemColumnDataAsFloat(c, UnityEditor.Profiling.HierarchyFrameDataView.columnSelfTime);
@@ -159,8 +159,8 @@ namespace Tinyverse.World.Tests
                 foreach (var kv in acc.OrderByDescending(x => x.Value[1]).Take(25))
                     sb.AppendLine("  self " + (kv.Value[1] / frames).ToString("F2", CultureInfo.InvariantCulture) + "  total " + (kv.Value[0] / frames).ToString("F2", CultureInfo.InvariantCulture)
                         + "  calls " + (kv.Value[2] / frames).ToString("F0", CultureInfo.InvariantCulture) + "  " + kv.Key);
-                sb.AppendLine("  -- by total, depth <= 3");
-                foreach (var kv in acc.Where(x => !x.Key.StartsWith("(deep)") && x.Key.Count(ch => ch == '/') <= 3).OrderByDescending(x => x.Value[0]).Take(30))
+                sb.AppendLine("  -- tree, depth <= 10, total > 0.15 ms");
+                foreach (var kv in acc.Where(x => !x.Key.StartsWith("(deep)") && x.Key.Count(ch => ch == '/') <= 10 && x.Value[0] / frames > 0.15).OrderBy(x => x.Key, StringComparer.Ordinal))
                     sb.AppendLine("  total " + (kv.Value[0] / frames).ToString("F2", CultureInfo.InvariantCulture) + "  self " + (kv.Value[1] / frames).ToString("F2", CultureInfo.InvariantCulture)
                         + "  calls " + (kv.Value[2] / frames).ToString("F0", CultureInfo.InvariantCulture) + "  " + kv.Key);
             }
