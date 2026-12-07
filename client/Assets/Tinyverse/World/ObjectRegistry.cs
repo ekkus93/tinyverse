@@ -37,6 +37,7 @@ namespace Tinyverse.World
             public bool Highlighted;
             public bool Hovered;
             public Material Picture; // shared picture material in use (PrimMaterials.AcquirePicture), or null
+            public int GlassIndex = -1; // position in the glass list, or -1 when the prim is not glass
             public MeshFilter Outline; // child renderer of the selection or hover outline, only while shown
 
             // Smoothing state; SmoothIndex is the position in the smoothing list, or -1.
@@ -54,6 +55,30 @@ namespace Tinyverse.World
         readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         readonly FloatingTextSettings textSettings = new FloatingTextSettings();
         FloatingTextLayer texts;
+
+        // Glass is transparent, so URP draws it back to front, and objects of different shapes that interleave in that
+        // order cannot be instanced together: 2,000 glass objects were about as many draws. The glass is therefore
+        // sorted in bands of distance from the camera (narrow near it, wide far away), and within a band by mesh and
+        // material, through Renderer.sortingOrder (URP's transparent sort honours it before the distance). Glass of one
+        // band and one mesh draws as a few instanced batches; the order between differently shaped glass objects in
+        // the same band is not by distance, a difference of a few percent of the distance at most (see GlassBand).
+        readonly List<Entry> glass = new List<Entry>();
+        readonly Dictionary<(Mesh, Material), int> glassSlots = new Dictionary<(Mesh, Material), int>();
+        bool glassDirty = true, glassSubscribed;
+        Vector3 glassCameraPosition;
+        Camera glassCamera;
+        float glassSortedAt;
+
+        /// <summary>Bands per unit of ln(1 + distance / <see cref="GlassBandNear"/>): the band edges are about 5% of the distance apart.</summary>
+        public const float GlassBandsPerLogUnit = 20f;
+        /// <summary>The distance in metres below which glass bands are about <c>GlassBandNear / GlassBandsPerLogUnit</c> wide.</summary>
+        public const float GlassBandNear = 2f;
+        const int GlassMaxBand = 127, GlassSlots = 128;
+        const float GlassResortSeconds = 0.5f, GlassCameraMoved = 0.5f;
+
+        /// <summary>The distance band of glass at <paramref name="distance"/> metres from the camera (0 is the nearest).</summary>
+        public static int GlassBand(float distance) =>
+            Mathf.Min(GlassMaxBand, (int)(Mathf.Log(1f + Mathf.Max(0f, distance) / GlassBandNear) * GlassBandsPerLogUnit));
 
         public ObjectRegistry(Transform parent)
         {
@@ -170,6 +195,7 @@ namespace Tinyverse.World
             if (texts != null) texts.Remove(id);
             PrimMaterials.ReleasePicture(e.Picture);
             e.Picture = null;
+            SetGlass(e, false);
             DestroyObject(e.Go);
             Removed?.Invoke(id);
             return true;
@@ -305,6 +331,7 @@ namespace Tinyverse.World
             for (int i = smoothing.Count - 1; i >= 0; i--)
             {
                 var e = smoothing[i];
+                if (e.GlassIndex >= 0) glassDirty = true;
                 e.Elapsed += deltaTime;
                 float t = e.Elapsed >= SmoothDuration ? 1f : e.Elapsed / SmoothDuration;
                 if (t >= 1f)
@@ -396,6 +423,70 @@ namespace Tinyverse.World
             PrimMaterials.ReleasePicture(e.Picture);
             e.Picture = picture;
             e.Renderer.shadowCastingMode = e.Data.Material == PrimMaterial.Glass ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            SetGlass(e, e.Data.Material == PrimMaterial.Glass);
+            glassDirty = true; // its mesh or material may have changed
+        }
+
+        void SetGlass(Entry e, bool on)
+        {
+            if (on == (e.GlassIndex >= 0)) return;
+            if (on)
+            {
+                e.GlassIndex = glass.Count;
+                glass.Add(e);
+                if (!glassSubscribed)
+                {
+                    RenderPipelineManager.beginCameraRendering += SortGlass;
+                    glassSubscribed = true;
+                }
+            }
+            else
+            {
+                int last = glass.Count - 1;
+                var moved = glass[last];
+                glass[e.GlassIndex] = moved;
+                moved.GlassIndex = e.GlassIndex;
+                glass.RemoveAt(last);
+                e.GlassIndex = -1;
+                e.Renderer.sortingOrder = 0;
+                if (glass.Count == 0 && glassSubscribed)
+                {
+                    RenderPipelineManager.beginCameraRendering -= SortGlass;
+                    glassSubscribed = false;
+                }
+            }
+            glassDirty = true;
+        }
+
+        // Runs before each camera renders, so before URP culls and sorts. Re-sorts when the camera has moved, the glass
+        // has changed, or half a second has passed (objects that moved without the registry's knowledge).
+        void SortGlass(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera.cameraType != CameraType.Game || glass.Count == 0) return;
+            var position = camera.transform.position;
+            if (!glassDirty && camera == glassCamera && Time.unscaledTime - glassSortedAt < GlassResortSeconds
+                && (position - glassCameraPosition).sqrMagnitude < GlassCameraMoved * GlassCameraMoved) return;
+            glassDirty = false;
+            glassCamera = camera;
+            glassCameraPosition = position;
+            glassSortedAt = Time.unscaledTime;
+
+            glassSlots.Clear();
+            for (int i = 0; i < glass.Count; i++)
+            {
+                var e = glass[i];
+                int band = GlassBand(Vector3.Distance(position, e.Tf.position));
+                var key = (e.Filter.sharedMesh, e.Renderer.sharedMaterial);
+                if (!glassSlots.TryGetValue(key, out int slot))
+                {
+                    slot = Mathf.Min(glassSlots.Count, GlassSlots - 1);
+                    glassSlots.Add(key, slot);
+                }
+                // The farthest band first (it has the lowest order), and all glass before the other transparent things
+                // (order 0): water, outlines and text then show over the glass behind them.
+                int order = -(band + 1) * GlassSlots + slot;
+                if (e.Renderer.sortingOrder != order) e.Renderer.sortingOrder = order;
+            }
         }
 
         // The block holds only the two instanced properties (colour and highlight), whatever the object shows. Any
@@ -495,6 +586,7 @@ namespace Tinyverse.World
 
         void Snap(Entry e)
         {
+            if (e.GlassIndex >= 0) glassDirty = true;
             StopSmoothing(e);
             e.Tf.SetLocalPositionAndRotation(e.Data.Position, e.Data.Rotation);
             e.Tf.localScale = VisibleScale(e.Data);
@@ -502,6 +594,7 @@ namespace Tinyverse.World
 
         void BeginSmoothing(Entry e)
         {
+            if (e.GlassIndex >= 0) glassDirty = true;
             e.Tf.GetLocalPositionAndRotation(out e.FromPos, out e.FromRot);
             e.FromScale = e.Tf.localScale;
             e.ToPos = e.Data.Position;
