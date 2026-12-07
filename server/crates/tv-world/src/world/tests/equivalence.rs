@@ -845,6 +845,7 @@ fn commit_pending(
             assert_eq!(Ok(events), expected, "{what}: committed late");
             assert_eq!(snapshot(&late), snapshot(&now_world), "{what}: committed late");
             assert!(late.objects.grid_is_current(), "{what}: grid");
+            assert!(late.objects.index_is_current(), "{what}: groups and scripted count");
             if wrote {
                 let key = if reads_objects {
                     "stale: committed after a write, having read the objects"
@@ -1027,10 +1028,18 @@ fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
         }
         let at = format!("{at}: {what}");
         assert!(w.objects.grid_is_current(), "{at}: grid");
+        assert!(w.objects.index_is_current(), "{at}: groups and scripted count");
         assert_forward(&before, &w, &at);
         assert_worn_lists(&w, &at);
         // The draft's count of scripts is the world's.
         assert_eq!(Draft::new(&w).scripted_count(), w.scripted_count(), "{at}");
+        let scanned = w.objects.values().filter(|o| o.scripted).count()
+            + w.inventories
+                .values()
+                .filter(|item| w.worn_script_runs(item.id))
+                .map(|item| item.scripted_members.len())
+                .sum::<usize>();
+        assert_eq!(w.scripted_count(), scanned, "{at}: scripted count by a scan");
         if let Some(earlier) = earlier {
             let wrote = wrote(&before, &snapshot(&w));
             commit_pending(&w, earlier, wrote, now, &at, coverage);
@@ -1262,6 +1271,7 @@ fn checked(
     assert_eq!(got, by_hand, "{command:?}");
     assert_eq!(snapshot(w), snapshot(&copy), "{command:?}");
     assert!(w.objects.grid_is_current(), "{command:?}");
+    assert!(w.objects.index_is_current(), "{command:?}");
     got
 }
 

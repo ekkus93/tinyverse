@@ -376,7 +376,7 @@ evidence is recorded beside it.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
 
-- [ ] **L1c Group members and the scripted count without a scan (from L1a step 6)**
+- [x] **L1c Group members and the scripted count without a scan (from L1a step 6)**
   - Owns `server/crates/tv-world/` (`world/object_map.rs`, `world/draft.rs`,
     `world/objects.rs`, `world.rs`), its tests. Needs the user's go-ahead first
     (it is a performance change only, no contract change).
@@ -407,6 +407,63 @@ evidence is recorded beside it.
     regrouped entries equal a scan; the random-sequence test and L1's measurement
     re-run (preview mean expected well under 0.1 ms).
   - Done when the tests pass and the measurement is recorded.
+  - Evidence (2026-12-07, `findings-l1c`): `ObjectMap` keeps, beside the grid, in one
+    private `Derived` (grid, `groups: BTreeMap<EntityId, BTreeSet<EntityId>>` for
+    `link_group` ≠ 0, an empty group dropped, and `scripted: usize`), updated by the same
+    `add`/`remove` pair on `insert`, `remove` and the test-only `get_mut` guard (out on
+    taking the guard, back on drop). Read methods `group_members(group)` (ascending) and
+    `scripted_count()`. `Draft::group_members(group)` takes the base members not in the
+    object layer, adds the layer's written objects now in the group, and sorts only if it
+    added any; `Draft::scripted_objects()` is the base count plus, for each layer entry,
+    written-scripted minus base-scripted. Both record `Read::Objects` exactly as the scans
+    did (a test checks the reads of a linked and a lone `group_of`), so staleness is
+    unchanged. `Draft::group_of` and `object_link`'s "rest of the old group" use
+    `group_members`; `Draft::scripted_count` and `World::scripted_count` use the count (the
+    worn items' members are still added from the items, as before). No public API change;
+    `tv-server` and `tv-store` untouched.
+    - Not switched: `Hub::moves_scripts` (`tv-server/src/hub.rs`) still scans
+      `World::objects()` for a scripted member of a taken object's group, once per take of a
+      linked object, outside the preview. Using the index there needs a public `World`
+      accessor (a contract change), so it is left; it scans the base map (at least the
+      62 µs of a raw scan at 10k objects, linear), before `Hub::transition` starts its clock,
+      so it is in neither `pause_ms` nor `preview_ms`.
+    - Tests: `object_map` random writes (50 seeds × 300 steps: creates, whole replacements
+      into another group or (un)scripted, removes, in-place regroup / scripted toggle through
+      the guard, empty guards) check the index and count against a rebuild after every write,
+      and `group_members`/`scripted_count` against a scan at the end; a draft test (100
+      worlds × 40 random draft writes: create, remove, regroup, (un)script) checks
+      `group_members`, `group_of` of every id and `scripted_objects` against a scan of the
+      draft's objects after each write (it fails if the layer's removed/regrouped ids are not
+      dropped, or if an unscripted entry is not subtracted); the random-sequence test checks
+      the index and count against a rebuild after every step and after each late commit and
+      each `apply`-vs-`preview`+`commit` comparison, and `World::scripted_count` against a scan.
+    - `perf.rs` (release, 3 runs, before → after): creates 28.7 / 29.3 / 29.5 → 28.9 / 29.8 /
+      29.4 ms, observe 1.14 → 1.13 ms, tick 4.85 → 4.85 µs, avatar report 7.2–8.8 → 7.2–7.3 µs.
+      Within noise.
+    - Previews (a temporary release bench in `tv-world`, removed before commit: L1's layout of
+      linked groups of four and 150 scripted objects, a linked scripted pair taken, placed and
+      given 200 times through `preview` + `commit`; means of 3 runs, load about 0.5–1.4):
+      | objects | take before → after | place before → after | give before → after |
+      |---------|---------------------|----------------------|---------------------|
+      | 1,000 | 15.3 → 3.6 µs | 13.4 → 2.3 µs | 1.9 → 1.6 µs |
+      | 10,000 | 132 → 3.8 µs | 125 → 2.6 µs | 2.0 → 1.6 µs |
+      | 50,000 | 886 → 4.1 µs | 878 → 2.5 µs | 3.1 → 1.6 µs |
+      Flat in the object count now. No perf guard kept: a bound that separates a scan from the
+      index in an unoptimised build on a slow machine would not be stable.
+    - L1's measurement (`cargo test --release -p tv-server --test transition_pause --
+      --ignored --nocapture`, same world, 75 transitions, 0 warnings):
+      | run | load | pause mean / p95 / max ms | preview mean / p95 / max ms |
+      |-----|------|---------------------------|-----------------------------|
+      | before (master) | 4.2 | 0.81 / 1.38 / 2.21 | 0.28 / 0.67 / 0.69 |
+      | 1 | 4.2 | 0.55 / 0.84 / 1.24 | 0.033 / 0.056 / 0.149 |
+      | 2 | 3.6 | 0.59 / 1.00 / 1.43 | 0.032 / 0.053 / 0.090 |
+      | 3 | 3.4 | 0.56 / 0.89 / 1.26 | 0.033 / 0.052 / 0.059 |
+      Against step 6 (pause 0.74 ms, preview 0.24 ms mean, load 3.8–4.9): preview 0.033 ms
+      mean (7× cheaper, well under 0.1 ms), pause 0.57 ms mean (the design's "about 0.6 ms"),
+      p95 and max about 25% lower. The preview's remaining 33 µs in the server against 2–4 µs
+      in the bench is cold caches after socket work and sleeps.
+    - tv-world 342 passed (2 new), 1 ignored; the ignored long random-sequence run (200 × 500) passed
+      in 90 s; `scripts/check.sh`: 974 passed, 0 failed, 4 ignored.
 
 - [x] **L1b Nothing writes the world while a transition is pending (Q3 of L1a)**
   - Found while designing L1a: during a pending transition the hub still applies

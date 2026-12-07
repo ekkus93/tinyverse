@@ -218,10 +218,7 @@ impl Draft<'_> {
         if group == 0 {
             return vec![id];
         }
-        self.objects()
-            .filter(|other| other.spec.link_group == group)
-            .map(|other| other.id)
-            .collect()
+        self.group_members(group)
     }
 
     pub(super) fn object_link(
@@ -254,11 +251,8 @@ impl Draft<'_> {
         // The member left alone changes too, so the actor must be able to edit it.
         let mut leftovers: Vec<EntityId> = Vec::new();
         for old in left {
-            let rest: Vec<EntityId> = self
-                .objects()
-                .filter(|o| o.spec.link_group == old && !ids.contains(&o.id))
-                .map(|o| o.id)
-                .collect();
+            let rest: Vec<EntityId> =
+                self.group_members(old).into_iter().filter(|id| !ids.contains(id)).collect();
             if rest.len() == 1 {
                 may_edit(&editor, self.object(rest[0]).expect("listed above"))?;
                 leftovers.push(rest[0]);
