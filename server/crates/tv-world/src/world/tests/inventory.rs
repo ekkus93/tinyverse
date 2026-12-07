@@ -608,9 +608,10 @@ fn all_origin_flags_survive_creator_and_recipient_group_lifecycles() {
             let c = join(&mut w, "c", Role::Builder);
             let (x, y) = linked_pair(&mut w, a);
             for id in [x, y] {
-                let o = w.objects.get_mut(&id).unwrap();
+                let mut o = w.objects.get_mut(&id).unwrap();
                 o.spec.texture = "picture".into();
                 o.spec.mesh = "model".into();
+                drop(o);
                 w.set_script_flags(id, true, true).unwrap();
             }
             let original = the_item(&take(&mut w, a, x).unwrap());

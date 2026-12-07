@@ -313,7 +313,7 @@ impl World {
             return Ok(self.item_script_flags(item, member, scripted, touchable));
         }
         let touchable = touchable && scripted && self.config.scripts_enabled;
-        let stored = self.objects.get_mut(&object).ok_or_else(|| not_found(object))?;
+        let mut stored = self.objects.get_mut(&object).ok_or_else(|| not_found(object))?;
         if stored.scripted == scripted && stored.touchable == touchable {
             return Ok(Vec::new());
         }

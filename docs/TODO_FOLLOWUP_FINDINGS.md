@@ -215,6 +215,17 @@ evidence is recorded beside it.
   - [ ] Implement it: `World::apply` becomes preview then commit for every
     command; the hub keeps a `Preview` instead of a world copy; the store saves
     from the `Preview`; `commit` refuses a stale preview.
+    - Step 1 of the note's migration plan done (2026-12-07, `findings-l1a-step1`): `ItemMap`
+      and `AvatarMap` (`world/entries.rs`) and `ObjectMap` count every write and keep each
+      entry's revision; the collision grid lives in `ObjectMap` and is updated on each object
+      write (`Grid::refresh` and its call sites are gone; object write access is a guard that
+      puts the object back into the grid when dropped). No behaviour change: the 284 existing
+      tv-world tests pass (one test line and one grid unit test adapted to the new grid API).
+      New tests: incremental grid equals a rebuild (50 seeds × 300 random writes), revision
+      bumping per container and per world write path. `scripts/check.sh`: 922 passed,
+      0 failed, 3 ignored. `perf.rs` (release): 10,000 creates 12.6 → 17.8 ms (they now
+      maintain the grid and revisions; the later full rebuild is gone), observe 1.04 →
+      1.06 ms, tick 4.5 → 4.8 µs.
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.

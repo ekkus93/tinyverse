@@ -20,7 +20,9 @@ fn ten_thousand_objects_observe_and_tick_stay_fast() {
         let z = (i / 100) as f32 * 2.0 - 99.0;
         w.apply(builder, Command::ObjectCreate(spec_at(Vec3::new(x, 0.5, z))), T0).unwrap();
     }
-    assert!(started.elapsed() < Duration::from_secs(10));
+    let creates = started.elapsed();
+    eprintln!("perf: {max} creates took {creates:?}");
+    assert!(creates < Duration::from_secs(10));
     assert_eq!(w.object_count(), max);
     assert!(matches!(
         w.apply(builder, Command::ObjectCreate(ObjectSpec::default()), T0),
@@ -51,6 +53,7 @@ fn ten_thousand_objects_observe_and_tick_stay_fast() {
         assert_eq!(o.objects.len(), w.config().limits.max_observed);
     }
     let per_observe = started.elapsed() / runs;
+    eprintln!("perf: observe took {per_observe:?}");
     assert!(per_observe < Duration::from_millis(50), "observe took {per_observe:?}");
 
     let ticks = 1000;
@@ -59,5 +62,6 @@ fn ten_thousand_objects_observe_and_tick_stay_fast() {
         w.tick(0.05, T0 + i * 50);
     }
     let per_tick = started.elapsed() / ticks as u32;
+    eprintln!("perf: tick took {per_tick:?}");
     assert!(per_tick < Duration::from_millis(1), "tick took {per_tick:?}");
 }
