@@ -1,6 +1,7 @@
 //! Creating, editing and deleting objects, and who may do so.
 
 use super::World;
+use super::draft::Draft;
 use super::validate;
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
@@ -54,6 +55,39 @@ pub(super) fn not_found(id: EntityId) -> WorldError {
     WorldError::NotFound(format!("object {id}"))
 }
 
+/// `old` with the changes of `patch`. A patch cannot set the mesh (SPEC 22)
+/// or the link group: they are kept. The picture can be set (SPEC 21.2).
+fn merge_patch(old: &ObjectSpec, patch: ObjectPatch) -> ObjectSpec {
+    ObjectSpec {
+        mesh: old.mesh.clone(),
+        texture: patch.texture.unwrap_or_else(|| old.texture.clone()),
+        name: patch.name.unwrap_or_else(|| old.name.clone()),
+        shape: patch.shape.unwrap_or(old.shape),
+        position: patch.position.unwrap_or(old.position),
+        rotation: patch.rotation.unwrap_or(old.rotation),
+        scale: patch.scale.unwrap_or(old.scale),
+        color: patch.color.unwrap_or(old.color),
+        material: patch.material.unwrap_or(old.material),
+        solid: patch.solid.unwrap_or(old.solid),
+        locked: patch.locked.unwrap_or(old.locked),
+        text: patch.text.unwrap_or_else(|| old.text.clone()),
+        seat: patch.seat.unwrap_or(old.seat),
+        water: patch.water.unwrap_or(old.water),
+        link_group: old.link_group,
+    }
+}
+
+/// The refusal of a guarded delete whose group is no longer `expected`.
+fn group_changed(id: EntityId, members: usize, expected: usize) -> WorldError {
+    WorldError::InvalidArgument(format!(
+        "object {id} is now in a group of {members} (expected {expected}); it was changed since, so nothing was deleted"
+    ))
+}
+
+fn object_limit(max: usize) -> WorldError {
+    WorldError::LimitExceeded(format!("the world already holds {max} objects"))
+}
+
 impl World {
     pub(super) fn object_create(
         &mut self,
@@ -69,9 +103,7 @@ impl World {
         let spec = validate::object_spec(&self.config, ObjectSpec { link_group: 0, ..spec })?;
         let max = self.config.limits.max_objects;
         if self.objects.len() >= max {
-            return Err(WorldError::LimitExceeded(format!(
-                "the world already holds {max} objects"
-            )));
+            return Err(object_limit(max));
         }
         let id = self.allocate_id();
         let mut object = Object::new(id, owner.clone(), spec);
@@ -106,26 +138,7 @@ impl World {
         by: EntityId,
     ) -> Result<Vec<Event>, WorldError> {
         let object = self.objects.get(&id).ok_or_else(|| not_found(id))?;
-        let old = &object.spec;
-        // A patch cannot set the mesh (SPEC 22): it is kept. The picture can be set (SPEC 21.2).
-        let merged = ObjectSpec {
-            mesh: old.mesh.clone(),
-            texture: patch.texture.unwrap_or_else(|| old.texture.clone()),
-            name: patch.name.unwrap_or_else(|| old.name.clone()),
-            shape: patch.shape.unwrap_or(old.shape),
-            position: patch.position.unwrap_or(old.position),
-            rotation: patch.rotation.unwrap_or(old.rotation),
-            scale: patch.scale.unwrap_or(old.scale),
-            color: patch.color.unwrap_or(old.color),
-            material: patch.material.unwrap_or(old.material),
-            solid: patch.solid.unwrap_or(old.solid),
-            locked: patch.locked.unwrap_or(old.locked),
-            text: patch.text.unwrap_or_else(|| old.text.clone()),
-            seat: patch.seat.unwrap_or(old.seat),
-            water: patch.water.unwrap_or(old.water),
-            link_group: old.link_group,
-        };
-        let spec = validate::object_spec(&self.config, merged)?;
+        let spec = validate::object_spec(&self.config, merge_patch(&object.spec, patch))?;
 
         let mut object = self.objects.get_mut(&id).ok_or_else(|| not_found(id))?;
         object.spec = spec;
@@ -178,11 +191,7 @@ impl World {
         let mut members = self.group_of(id);
         members.sort_unstable();
         if members != expected {
-            return Err(WorldError::InvalidArgument(format!(
-                "object {id} is now in a group of {} (expected {}); it was changed since, so nothing was deleted",
-                members.len(),
-                expected.len()
-            )));
+            return Err(group_changed(id, members.len(), expected.len()));
         }
         for member in &members {
             may_edit(editor, &self.objects[member])?;
@@ -378,5 +387,140 @@ impl World {
             events.push(Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor }));
         }
         Ok(events)
+    }
+}
+
+/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4).
+impl Draft<'_> {
+    pub(super) fn object_create(
+        &mut self,
+        actor: EntityId,
+        spec: ObjectSpec,
+    ) -> Result<Vec<Event>, WorldError> {
+        let creator = self.actor(actor)?;
+        if creator.role < Role::Builder {
+            return Err(denied("visitors cannot build"));
+        }
+        let owner = creator.user_id.clone();
+        // Groups are made with ObjectLink only.
+        let spec = validate::object_spec(self.config(), ObjectSpec { link_group: 0, ..spec })?;
+        let max = self.config().limits.max_objects;
+        if self.object_count() >= max {
+            return Err(object_limit(max));
+        }
+        let id = self.alloc_id();
+        let mut object = Object::new(id, owner.clone(), spec);
+        object.origin = Some(ObjectOrigin::unrestricted(owner));
+        self.insert_object(id, object.clone());
+        Ok(vec![Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor })])
+    }
+
+    pub(super) fn object_update(
+        &mut self,
+        actor: EntityId,
+        id: EntityId,
+        patch: ObjectPatch,
+    ) -> Result<Vec<Event>, WorldError> {
+        let editor = self.actor(actor)?;
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        may_edit(editor, object)?;
+        if patch.locked.is_some_and(|locked| locked != object.spec.locked) {
+            may_lock(editor, object)?;
+        }
+        self.apply_patch(id, patch, actor)
+    }
+
+    /// `World::apply_patch` in a draft.
+    pub(super) fn apply_patch(
+        &mut self,
+        id: EntityId,
+        patch: ObjectPatch,
+        by: EntityId,
+    ) -> Result<Vec<Event>, WorldError> {
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        let spec = validate::object_spec(self.config(), merge_patch(&object.spec, patch))?;
+        let object = self.object_mut(id).ok_or_else(|| not_found(id))?;
+        object.spec = spec;
+        let mut events = vec![Event::new(
+            Audience::All,
+            EventKind::ObjectUpdated { object: object.clone(), by },
+        )];
+        // Whoever sits on it moves with it, or stands up.
+        events.extend(self.seat_changed(id));
+        Ok(events)
+    }
+
+    pub(super) fn object_delete(
+        &mut self,
+        actor: EntityId,
+        id: EntityId,
+    ) -> Result<Vec<Event>, WorldError> {
+        let editor = self.actor(actor)?;
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        may_edit(editor, object)?;
+        let members = self.group_of(id);
+        for member in &members {
+            may_edit(editor, self.object(*member).expect("a member of the group"))?;
+        }
+        Ok(self.remove_members(actor, members))
+    }
+
+    pub(super) fn object_delete_guarded(
+        &mut self,
+        actor: EntityId,
+        id: EntityId,
+        expected: Vec<EntityId>,
+    ) -> Result<Vec<Event>, WorldError> {
+        let editor = self.actor(actor)?;
+        let mut expected = expected;
+        expected.sort_unstable();
+        expected.dedup();
+        if !expected.contains(&id) {
+            return Err(WorldError::InvalidArgument(format!(
+                "the expected members must include object {id}"
+            )));
+        }
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        may_edit(editor, object)?;
+        let mut members = self.group_of(id);
+        members.sort_unstable();
+        if members != expected {
+            return Err(group_changed(id, members.len(), expected.len()));
+        }
+        for member in &members {
+            may_edit(editor, self.object(*member).expect("a member of the group"))?;
+        }
+        Ok(self.remove_members(actor, members))
+    }
+
+    /// `World::remove_members` in a draft.
+    fn remove_members(&mut self, actor: EntityId, members: Vec<EntityId>) -> Vec<Event> {
+        let mut events = Vec::new();
+        for member in members {
+            self.remove_object(member);
+            events.push(Event::new(
+                Audience::All,
+                EventKind::ObjectDeleted { id: member, by: actor },
+            ));
+            // Whoever sat on it stands up where it was.
+            events.extend(self.seat_changed(member));
+        }
+        events
+    }
+
+    /// `World::group_of` in a draft: a read of the object, and of all
+    /// objects if it is linked.
+    pub(super) fn group_of(&self, id: EntityId) -> Vec<EntityId> {
+        let Some(object) = self.object(id) else {
+            return Vec::new();
+        };
+        let group = object.spec.link_group;
+        if group == 0 {
+            return vec![id];
+        }
+        self.objects()
+            .filter(|other| other.spec.link_group == group)
+            .map(|other| other.id)
+            .collect()
     }
 }
