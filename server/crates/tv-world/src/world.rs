@@ -349,7 +349,7 @@ impl World {
     /// [`crate::Limits::max_scripted_objects`]: objects that have a script,
     /// and worn items whose script runs (SPEC 19.6).
     pub fn scripted_count(&self) -> usize {
-        self.objects.values().filter(|object| object.scripted).count()
+        self.objects.scripted_count()
             + self
                 .inventories
                 .values()
@@ -557,7 +557,7 @@ impl Draft<'_> {
 
     /// `World::scripted_count` in a draft: a read of all objects and items.
     pub(super) fn scripted_count(&self) -> usize {
-        self.objects().filter(|object| object.scripted).count()
+        self.scripted_objects()
             + self
                 .items()
                 .filter(|item| self.worn_script_runs(item.id))
