@@ -6,7 +6,9 @@
 //! write, so it always matches the objects.
 
 use std::collections::BTreeMap;
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
+#[cfg(test)]
+use std::ops::DerefMut;
 
 use super::collision::Grid;
 use super::entries::Entries;
@@ -67,9 +69,12 @@ impl ObjectMap {
         old
     }
 
-    /// Write access to one object. Counts as a change whether or not the
-    /// caller then changes the object (and even if it is absent). The grid
-    /// follows the object when the returned guard is dropped.
+    /// Write access to one object, for tests that set up a world directly
+    /// (a commit writes whole objects through `insert` and `remove`). Counts
+    /// as a change whether or not the caller then changes the object (and
+    /// even if it is absent). The grid follows the object when the returned
+    /// guard is dropped.
+    #[cfg(test)]
     pub(super) fn get_mut(&mut self, id: &EntityId) -> Option<ObjectMut<'_>> {
         let object = self.entries.get_mut(id)?;
         self.grid.remove(*id, object);
@@ -93,12 +98,14 @@ impl Deref for ObjectMap {
 
 /// Write access to one object of an [`ObjectMap`]. Its cells are out of the
 /// grid while it lives and go back, for its new place, when it is dropped.
+#[cfg(test)]
 pub(super) struct ObjectMut<'a> {
     id: EntityId,
     object: &'a mut Object,
     grid: &'a mut Grid,
 }
 
+#[cfg(test)]
 impl Deref for ObjectMut<'_> {
     type Target = Object;
 
@@ -107,12 +114,14 @@ impl Deref for ObjectMut<'_> {
     }
 }
 
+#[cfg(test)]
 impl DerefMut for ObjectMut<'_> {
     fn deref_mut(&mut self) -> &mut Object {
         self.object
     }
 }
 
+#[cfg(test)]
 impl Drop for ObjectMut<'_> {
     fn drop(&mut self) {
         self.grid.add(self.id, self.object);
