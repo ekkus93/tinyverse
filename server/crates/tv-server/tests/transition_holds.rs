@@ -1,6 +1,6 @@
 //! Nothing writes the world while a scripted inventory move waits for its transaction (L1b, Q3 of
-//! `docs/DESIGN_PREVIEW_COMMIT.md`). Committing the move replaces the world with the copy it was tried on, so
-//! a write to the live world in the meantime would be undone. Admin results (`Ban`, `Unban`, `SetRole`, which
+//! `docs/DESIGN_PREVIEW_COMMIT.md`). Committing the move writes a preview computed before the transaction, so
+//! a write to the live world in the meantime would make it stale. Admin results (`Ban`, `Unban`, `SetRole`, which
 //! wait for a user lookup on the store thread) and upload replies (which drop a session they find gone) come
 //! back on their own channels; the hub holds them until the move is stored.
 //!
