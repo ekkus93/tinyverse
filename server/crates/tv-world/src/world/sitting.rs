@@ -275,6 +275,31 @@ impl Draft<'_> {
         Ok(events)
     }
 
+    /// `World::seated_report` in a draft: a read of the actor; writes it only
+    /// if the report changes it (the client caught up with the seat point, or
+    /// it stands up).
+    pub(super) fn seated_report(
+        &mut self,
+        actor: EntityId,
+        position: Vec3,
+        stood: &mut Vec<Event>,
+    ) -> Option<Vec<Event>> {
+        let presence = self.presence(actor)?;
+        presence.avatar.transform.seated_on?;
+        if position.distance(presence.avatar.transform.position) <= SEAT_TOLERANCE_M {
+            // The client has caught up with the seat point.
+            if presence.seat_previous.is_some() {
+                self.presence_mut(actor)?.seat_previous = None;
+            }
+            return Some(Vec::new());
+        }
+        if presence.seat_previous.is_some_and(|p| position.distance(p) <= SEAT_TOLERANCE_M) {
+            return Some(Vec::new());
+        }
+        stood.extend(self.unseat(actor));
+        None
+    }
+
     /// `World::stand` in a draft: writes the actor only if it is seated.
     pub(super) fn stand(&mut self, actor: EntityId) -> Vec<Event> {
         let mut events = vec![ack(actor)];
