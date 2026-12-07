@@ -4,9 +4,9 @@
 //! (`legacy_apply`) and one through `apply`, and after every step the results
 //! and the whole state must be equal.
 //!
-//! The helpers ported to the draft that no ported command uses yet
-//! (`remove_avatar`, `clear_worn`, `worn_changed`, `scripted_count`) are
-//! compared the same way, as extra kinds of step.
+//! Some draft helpers (`remove_avatar`, `clear_worn`, `worn_changed`,
+//! `scripted_count`) are also compared on their own, as extra kinds of step,
+//! so the cases the random commands rarely reach still run through both.
 
 use std::collections::BTreeMap;
 
