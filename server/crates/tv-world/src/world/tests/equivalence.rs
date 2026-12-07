@@ -173,6 +173,21 @@ fn user(rng: &mut Rng) -> UserId {
     rng.pick(&USERS).unwrap().into()
 }
 
+/// Often a user who sits or wears something, if there is one: kicking and
+/// banning those is where the avatar stands up and its worn scripts stop.
+fn admin_target(rng: &mut Rng, w: &World) -> UserId {
+    let busy: Vec<UserId> = w
+        .avatars
+        .values()
+        .filter(|p| p.avatar.transform.seated_on.is_some() || !p.avatar.worn.is_empty())
+        .map(|p| p.avatar.user_id.clone())
+        .collect();
+    match rng.pick(&busy) {
+        Some(busy) if rng.flag() => busy,
+        _ => user(rng),
+    }
+}
+
 /// A command of any kind, mostly plausible for the world as it is.
 fn random_command(rng: &mut Rng, w: &World, actor: EntityId) -> Command {
     let here = w.avatar(actor).map_or(Vec3::ZERO, |a| a.transform.position);
@@ -292,8 +307,8 @@ fn random_command(rng: &mut Rng, w: &World, actor: EntityId) -> Command {
             ..Appearance::default()
         }),
         _ => match rng.below(4) {
-            0 => Command::Kick { user_id: user(rng), reason: String::new() },
-            1 => Command::Ban { user_id: user(rng), reason: "go".to_owned() },
+            0 => Command::Kick { user_id: admin_target(rng, w), reason: String::new() },
+            1 => Command::Ban { user_id: admin_target(rng, w), reason: "go".to_owned() },
             2 => Command::Unban { user_id: user(rng) },
             _ => Command::SetRole {
                 user_id: user(rng),
@@ -423,6 +438,66 @@ fn name_of(debug: impl std::fmt::Debug) -> String {
 /// What a run exercised: for each command kind, its outcomes ("ok" or the
 /// error's name), and the events the ported commands produced.
 type Coverage = BTreeMap<String, usize>;
+
+/// The cases of the linking, chat history and admin commands that the event
+/// counts alone do not show, for a command that succeeded with `events`.
+fn cases_3a_3e(command: &Command, events: &[Event]) -> Vec<&'static str> {
+    let has = |f: fn(&EventKind) -> bool| events.iter().any(|e| f(&e.kind));
+    let mut cases = Vec::new();
+    match command {
+        Command::ObjectLink { .. } => {
+            if has(
+                |k| matches!(k, EventKind::ObjectUpdated { object, .. } if object.spec.link_group == 0),
+            ) {
+                cases.push("ObjectLink unlinked a leftover member");
+            }
+            if has(|k| matches!(k, EventKind::ObjectUpdated { object, .. } if object.scripted)) {
+                cases.push("ObjectLink linked a scripted object");
+            }
+        }
+        Command::ObjectUnlink { .. } if events.is_empty() => {
+            cases.push("ObjectUnlink of an unlinked object");
+        }
+        Command::ObjectDuplicate { .. } if events.len() > 1 => {
+            cases.push("ObjectDuplicate copied a group");
+        }
+        Command::ChatHistory { .. }
+            if has(|k| matches!(k, EventKind::ChatHistory(entries) if !entries.is_empty())) =>
+        {
+            cases.push("ChatHistory returned entries");
+        }
+        Command::Observe { .. } => {
+            if has(|k| matches!(k, EventKind::Observation(o) if o.summary.contains("a seat taken")))
+            {
+                cases.push("Observe saw a taken seat");
+            }
+        }
+        Command::Kick { .. } | Command::Ban { .. } => {
+            let stood = has(|k| matches!(k, EventKind::AvatarStood { .. }));
+            let stopped = has(|k| matches!(k, EventKind::WornScriptStopped { .. }));
+            if !has(|k| matches!(k, EventKind::AvatarLeft { .. })) {
+                cases.push("Ban of an absent user");
+            }
+            if has(|k| matches!(k, EventKind::AvatarWorn { .. })) {
+                cases.push("Kick or Ban of a wearer");
+            }
+            if stopped {
+                cases.push("Kick or Ban of a wearer of running scripts");
+            }
+            if stood {
+                cases.push("Kick or Ban of a seated avatar");
+            }
+            if stood && stopped {
+                cases.push("Kick or Ban of a seated wearer of running scripts");
+            }
+        }
+        Command::SetRole { .. } if !has(|k| matches!(k, EventKind::AvatarUpdated(_))) => {
+            cases.push("SetRole of an absent user");
+        }
+        _ => {}
+    }
+    cases
+}
 
 /// Runs `steps` random steps from a random world on two copies, comparing
 /// after each, and adds what it exercised to `coverage`.
@@ -559,6 +634,9 @@ fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
                     let before = sitters(&new);
                     let got = new.apply(actor, command.clone(), now);
                     assert_eq!(previewed, got, "{at}: {what}: preview");
+                    for case in got.as_ref().map(|e| cases_3a_3e(&command, e)).unwrap_or_default() {
+                        *coverage.entry(case.to_owned()).or_default() += 1;
+                    }
                     if got.is_ok()
                         && before.iter().any(|(id, at)| {
                             new.avatars.get(id).is_some_and(|p| {
@@ -657,6 +735,20 @@ fn preview_and_commit_do_what_the_old_code_did() {
         "ObjectCreate LimitExceeded",
         "ObjectUpdate OutOfBounds",
         "ObjectDeleteGuarded InvalidArgument",
+        // Linking, chat history, observe and admin (L1a step 3a, 3e).
+        "ObjectLink unlinked a leftover member",
+        "ObjectLink PermissionDenied",
+        "ObjectUnlink of an unlinked object",
+        "ObjectDuplicate copied a group",
+        "ObjectDuplicate LimitExceeded",
+        "ObjectDuplicate PermissionDenied",
+        "ChatHistory returned entries",
+        "Observe saw a taken seat",
+        "Kick NotFound",
+        "Ban of an absent user",
+        "Kick or Ban of a seated avatar",
+        "SetRole of an absent user",
+        "SetRole -> AvatarUpdated",
     ] {
         assert!(count(key) > 0, "never: {key}");
     }
@@ -690,4 +782,44 @@ fn the_random_worlds_have_what_the_test_needs() {
         linked > 20 && seated > 5 && scripted > 20 && worn_running > 3,
         "linked {linked}, seated {seated}, scripted {scripted}, worn running {worn_running}"
     );
+}
+
+/// Kicking or banning a seated avatar whose worn item runs a script: it is
+/// told, its scripts stop, its items come off and it stands up, the same
+/// through the old code and through the draft. Too rare for the random runs.
+#[test]
+fn kick_and_ban_of_a_seated_wearer_do_what_the_old_code_did() {
+    let mut w = world();
+    let own = join(&mut w, "own", Role::Owner);
+    let b1 = join(&mut w, "b1", Role::Builder);
+    let x = create(&mut w, b1, spec_at(Vec3::new(2.0, 0.5, 0.0)));
+    w.set_script_flags(x, true, true).unwrap();
+    let events = w.apply(b1, Command::InventoryTake { object_id: x }, T0).unwrap();
+    let item = events
+        .iter()
+        .find_map(|e| match &e.kind {
+            EventKind::InventoryUpdated(item) => Some(item.id),
+            _ => None,
+        })
+        .expect("taken");
+    w.apply(b1, Command::InventoryWear { item_id: item, point: AttachPoint::Head }, T0).unwrap();
+    w.set_script_flags(item, true, true).unwrap();
+    let seat = create(&mut w, own, ObjectSpec { seat: true, ..spec_at(Vec3::new(-2.0, 0.5, 0.0)) });
+    place(&mut w, b1, Vec3::new(-1.0, 0.0, 0.0), 0.0);
+    w.apply(b1, Command::Sit { id: seat }, T0).unwrap();
+    assert!(w.worn_script_runs(item));
+
+    for command in [
+        Command::Kick { user_id: "b1".into(), reason: String::new() },
+        Command::Ban { user_id: "b1".into(), reason: "go".to_owned() },
+    ] {
+        let (mut legacy, mut new) = (w.clone(), w.clone());
+        let expected = legacy.legacy_apply(own, command.clone(), T0);
+        let got = new.apply(own, command.clone(), T0);
+        assert_eq!(expected, got, "{command:?}");
+        let cases = cases_3a_3e(&command, &got.unwrap());
+        assert!(cases.contains(&"Kick or Ban of a seated wearer of running scripts"), "{cases:?}");
+        assert_same(&legacy, &new, &format!("{command:?}"));
+        assert!(new.avatar(b1).is_none() && new.inventories[&item].worn_at.is_none());
+    }
 }

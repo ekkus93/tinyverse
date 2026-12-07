@@ -523,4 +523,158 @@ impl Draft<'_> {
             .map(|other| other.id)
             .collect()
     }
+
+    pub(super) fn object_link(
+        &mut self,
+        actor: EntityId,
+        ids: Vec<EntityId>,
+    ) -> Result<Vec<Event>, WorldError> {
+        let editor = self.actor(actor)?.clone();
+        let mut ids = ids;
+        ids.sort_unstable();
+        ids.dedup();
+        if ids.len() < 2 {
+            return Err(WorldError::InvalidArgument(
+                "linking needs at least two objects".to_owned(),
+            ));
+        }
+        for &id in &ids {
+            let object = self.object(id).ok_or_else(|| not_found(id))?;
+            may_edit(&editor, object)?;
+        }
+        // Groups that lose members here: a group left with one object is
+        // unlinked, so the last object does not keep a group of its own.
+        let mut left: Vec<EntityId> = Vec::new();
+        for &id in &ids {
+            let old = self.object(id).expect("checked above").spec.link_group;
+            if old != 0 && !left.contains(&old) {
+                left.push(old);
+            }
+        }
+        // The member left alone changes too, so the actor must be able to edit it.
+        let mut leftovers: Vec<EntityId> = Vec::new();
+        for old in left {
+            let rest: Vec<EntityId> = self
+                .objects()
+                .filter(|o| o.spec.link_group == old && !ids.contains(&o.id))
+                .map(|o| o.id)
+                .collect();
+            if rest.len() == 1 {
+                may_edit(&editor, self.object(rest[0]).expect("listed above"))?;
+                leftovers.push(rest[0]);
+            }
+        }
+        let group = self.alloc_id();
+        let mut changed: Vec<EntityId> = ids.clone();
+        for id in leftovers {
+            changed.push(id);
+            self.object_mut(id).expect("listed above").spec.link_group = 0;
+        }
+        for &id in &ids {
+            self.object_mut(id).expect("checked above").spec.link_group = group;
+        }
+        changed.sort_unstable();
+        changed.dedup();
+        Ok(changed
+            .into_iter()
+            .map(|id| {
+                let object = self.object(id).expect("written above").clone();
+                Event::new(Audience::All, EventKind::ObjectUpdated { object, by: actor })
+            })
+            .collect())
+    }
+
+    pub(super) fn object_unlink(
+        &mut self,
+        actor: EntityId,
+        id: EntityId,
+    ) -> Result<Vec<Event>, WorldError> {
+        let editor = self.actor(actor)?.clone();
+        let object = self.object(id).ok_or_else(|| not_found(id))?;
+        may_edit(&editor, object)?;
+        if object.spec.link_group == 0 {
+            return Ok(Vec::new());
+        }
+        let members = self.group_of(id);
+        for member in &members {
+            may_edit(&editor, self.object(*member).expect("a member of the group"))?;
+        }
+        let mut events = Vec::new();
+        for member in members {
+            let object = self.object_mut(member).expect("listed above");
+            object.spec.link_group = 0;
+            events.push(Event::new(
+                Audience::All,
+                EventKind::ObjectUpdated { object: object.clone(), by: actor },
+            ));
+        }
+        Ok(events)
+    }
+
+    pub(super) fn object_duplicate(
+        &mut self,
+        actor: EntityId,
+        id: EntityId,
+        offset: Vec3,
+    ) -> Result<Vec<Event>, WorldError> {
+        let creator = self.actor(actor)?;
+        if creator.role < Role::Builder {
+            return Err(denied("visitors cannot build"));
+        }
+        let owner = creator.user_id.clone();
+        let members = self.group_of(id);
+        if members.is_empty() {
+            return Err(not_found(id));
+        }
+        let config = self.config();
+        let specs: Vec<_> = members
+            .iter()
+            .map(|member| {
+                let object = self.object(*member).expect("a member of the group");
+                let origin = object.effective_origin();
+                let bound = origin.creator != owner;
+                if bound && !origin.copy {
+                    return Err(denied("the creator of an item does not allow copying it"));
+                }
+                let unmodifiable = bound && !origin.modify;
+                let source = object.spec.clone();
+                let spec = validate::object_spec(
+                    config,
+                    ObjectSpec {
+                        position: source.position + offset,
+                        link_group: 0,
+                        locked: source.locked || unmodifiable,
+                        ..source
+                    },
+                )?;
+                // Who owns the copy: see `World::object_duplicate`.
+                let copy_owner = if unmodifiable {
+                    origin.creator.clone()
+                } else if bound && !origin.transfer {
+                    object.owner.clone()
+                } else {
+                    owner.clone()
+                };
+                Ok((spec, origin, copy_owner))
+            })
+            .collect::<Result<_, _>>()?;
+        let max = config.limits.max_objects;
+        if self.object_count() + members.len() > max {
+            return Err(WorldError::LimitExceeded(format!(
+                "the world already holds {max} objects"
+            )));
+        }
+        let linked = specs.len() > 1;
+        let group = if linked { self.alloc_id() } else { 0 };
+        let mut events = Vec::new();
+        for (spec, origin, copy_owner) in specs {
+            let spec = ObjectSpec { link_group: group, ..spec };
+            let copy_id = self.alloc_id();
+            let mut object = Object::new(copy_id, copy_owner, spec);
+            object.origin = Some(origin);
+            self.insert_object(copy_id, object.clone());
+            events.push(Event::new(Audience::All, EventKind::ObjectCreated { object, by: actor }));
+        }
+        Ok(events)
+    }
 }

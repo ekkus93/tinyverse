@@ -123,6 +123,20 @@ impl Draft<'_> {
         Ok(vec![Event::new(audience, EventKind::Chat(entry))])
     }
 
+    pub(super) fn chat_history(
+        &self,
+        actor: EntityId,
+        since_ms: i64,
+        limit: usize,
+        now_ms: i64,
+    ) -> Result<Vec<Event>, WorldError> {
+        self.actor(actor)?;
+        Ok(vec![Event::new(
+            Audience::Only(actor),
+            EventKind::ChatHistory(self.retained_chat(since_ms, limit, now_ms)),
+        )])
+    }
+
     /// `World::within_hearing` in a draft: a read of all avatars.
     pub(super) fn within_hearing(&self, origin: Vec3) -> Audience {
         let radius = self.config().limits.local_chat_radius;

@@ -335,3 +335,185 @@ fn commit_writes_every_kind_of_entry_through_the_containers() {
     assert_eq!(w.next_id, made + 1);
     assert!(w.objects.grid_is_current());
 }
+
+// --- linking and duplicating (L1a step 3a) ---
+
+fn has_objects_read(preview: &Preview) -> bool {
+    preview.reads().iter().any(|r| matches!(r, Read::Objects(_)))
+}
+
+#[test]
+fn linking_loose_objects_reads_them_and_the_id_counter() {
+    let (mut w, a, x, y) = scene();
+    let z = create(&mut w, a, spec_at(Vec3::new(0.0, 0.5, 4.0)));
+    let link = Command::ObjectLink { ids: vec![x, y] };
+    let preview = w.preview(a, link.clone(), T0).unwrap();
+    assert!(!has_objects_read(&preview), "no old group to scan");
+    assert!(preview.reads().contains(&Read::NextId(w.next_id)));
+    // Another object changing does not matter.
+    w.apply(a, update_of(z, "z"), T0).unwrap();
+    w.commit(preview).expect("only z changed");
+    assert_eq!(w.objects[&x].spec.link_group, w.objects[&y].spec.link_group);
+
+    // A member changing does; so does another allocation.
+    let preview = w.preview(a, Command::ObjectLink { ids: vec![x, z] }, T0).unwrap();
+    let preview_too = w.preview(a, Command::ObjectLink { ids: vec![y, z] }, T0).unwrap();
+    w.apply(a, update_of(z, "zz"), T0).unwrap();
+    assert_stale(&mut w, preview, "object");
+    // Two loose objects: only they and the counter are read, so a create
+    // elsewhere is noticed through the counter alone.
+    let q = create(&mut w, a, spec_at(Vec3::new(4.0, 0.5, 4.0)));
+    let preview = w.preview(a, Command::ObjectLink { ids: vec![z, q] }, T0).unwrap();
+    assert!(!has_objects_read(&preview));
+    w.apply(a, Command::ObjectCreate(ObjectSpec::default()), T0).unwrap();
+    assert_stale(&mut w, preview, "the id counter");
+    assert_stale(&mut w, preview_too, &format!("object {z}"));
+}
+
+#[test]
+fn linking_out_of_a_group_scans_it_and_writes_the_leftover() {
+    let (mut w, a, x, y) = scene();
+    let z = create(&mut w, a, spec_at(Vec3::new(0.0, 0.5, 4.0)));
+    let far = create(&mut w, a, spec_at(Vec3::new(0.0, 0.5, -4.0)));
+    w.apply(a, Command::ObjectLink { ids: vec![x, y] }, T0).unwrap();
+    // x leaves its group for one with z: y is left alone and unlinked.
+    let preview = w.preview(a, Command::ObjectLink { ids: vec![x, z] }, T0).unwrap();
+    assert!(has_objects_read(&preview));
+    let written: Vec<_> = preview.objects_written().map(|(id, _)| id).collect();
+    assert_eq!(written, [x, y, z]);
+    w.apply(a, update_of(far, "far"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    assert_ne!(w.objects[&y].spec.link_group, 0, "y is still linked");
+}
+
+#[test]
+fn unlinking_scans_the_group_but_a_loose_object_only_itself() {
+    let (mut w, a, x, y) = scene();
+    let z = create(&mut w, a, spec_at(Vec3::new(0.0, 0.5, 4.0)));
+    // Not linked: nothing to do, one object read.
+    let preview = w.preview(a, Command::ObjectUnlink { id: x }, T0).unwrap();
+    assert!(preview.events().is_empty() && !has_objects_read(&preview));
+    w.apply(a, update_of(z, "z"), T0).unwrap();
+    w.commit(preview).expect("only z changed");
+
+    w.apply(a, Command::ObjectLink { ids: vec![x, y] }, T0).unwrap();
+    let preview = w.preview(a, Command::ObjectUnlink { id: x }, T0).unwrap();
+    assert!(has_objects_read(&preview));
+    w.apply(a, update_of(z, "zz"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    assert_ne!(w.objects[&x].spec.link_group, 0);
+}
+
+#[test]
+fn duplicating_counts_the_objects_and_allocates() {
+    let (mut w, a, x, y) = scene();
+    let preview =
+        w.preview(a, Command::ObjectDuplicate { id: x, offset: Vec3::new(0.0, 0.0, 2.0) }, T0);
+    let preview = preview.unwrap();
+    assert!(has_objects_read(&preview), "the object limit");
+    assert!(preview.reads().contains(&Read::NextId(w.next_id)));
+    assert_eq!(preview.next_entity_id(), w.next_id + 1);
+    w.apply(a, update_of(y, "y"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    assert_eq!(w.object_count(), 2);
+}
+
+// --- chat history, observe and admin (L1a step 3e) ---
+
+#[test]
+fn chat_history_reads_only_the_actor() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Visitor);
+    let b = join(&mut w, "b", Role::Visitor);
+    let history = Command::ChatHistory { since_ms: 0, limit: 0 };
+    let preview = w.preview(a, history.clone(), T0).unwrap();
+    assert_eq!(preview.reads(), [Read::Avatar(a, w.avatars.rev(a))]);
+    // Retained chat has no revision: an entry added since does not make the
+    // preview stale; its answer is the history as previewed (it writes nothing).
+    w.apply(b, Command::Chat { channel: ChatChannel::World, text: "hi".to_owned() }, T0).unwrap();
+    let events = w.commit(preview).expect("chat is not a recorded read");
+    assert_eq!(events[0].kind, EventKind::ChatHistory(Vec::new()));
+    // The actor changing does make it stale.
+    let preview = w.preview(a, history, T0).unwrap();
+    w.apply(a, Command::SetAppearance(Appearance::default()), T0).unwrap();
+    assert_stale(&mut w, preview, &format!("avatar {a}"));
+}
+
+#[test]
+fn observe_reads_all_avatars_and_objects() {
+    let (mut w, a, x, _) = scene();
+    let b = join(&mut w, "b", Role::Visitor);
+    let observe = Command::Observe { radius: 20.0 };
+    let preview = w.preview(a, observe.clone(), T0).unwrap();
+    assert!(has_objects_read(&preview));
+    assert!(preview.reads().contains(&Read::Avatars(w.avatars.changes())));
+    assert_eq!(preview.objects_written().count(), 0);
+    w.apply(a, update_of(x, "renamed"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+
+    let preview = w.preview(a, observe.clone(), T0).unwrap();
+    w.apply(b, Command::SetAppearance(Appearance::default()), T0).unwrap();
+    assert_stale(&mut w, preview, "the avatars");
+
+    // Nothing changed: it commits and writes nothing.
+    let preview = w.preview(a, observe, T0).unwrap();
+    let before = snapshot(&w);
+    w.commit(preview).expect("current");
+    assert_eq!(snapshot(&w), before);
+}
+
+#[test]
+fn kick_and_ban_scan_the_avatars_for_their_target() {
+    let mut w = world();
+    let own = join(&mut w, "own", Role::Owner);
+    let v = join(&mut w, "v", Role::Visitor);
+    let c = join(&mut w, "c", Role::Visitor);
+    let kick = Command::Kick { user_id: "v".into(), reason: String::new() };
+    let preview = w.preview(own, kick.clone(), T0).unwrap();
+    assert!(preview.reads().contains(&Read::Avatars(w.avatars.changes())));
+    // Any avatar changing (Q2: whole-collection reads are coarse).
+    w.apply(c, Command::SetAppearance(Appearance::default()), T0).unwrap();
+    assert_stale(&mut w, preview, "the avatars");
+    assert!(w.avatar(v).is_some());
+
+    // A ban of someone absent goes stale when they arrive: the preview did
+    // not remove them.
+    let ban = Command::Ban { user_id: "ghost".into(), reason: String::new() };
+    let preview = w.preview(own, ban.clone(), T0).unwrap();
+    assert_eq!(preview.events().len(), 2, "UserBanned and the ack only");
+    let ghost = join(&mut w, "ghost", Role::Visitor);
+    assert_stale(&mut w, preview, "the avatars");
+    let events = w.apply(own, ban, T0).unwrap();
+    assert!(events.iter().any(|e| matches!(e.kind, EventKind::Kicked { .. })));
+    assert!(w.avatar(ghost).is_none());
+}
+
+#[test]
+fn set_role_of_someone_absent_goes_stale_when_they_arrive() {
+    let mut w = world();
+    let own = join(&mut w, "own", Role::Owner);
+    let promote = Command::SetRole { user_id: "late".into(), role: Role::Builder };
+    let preview = w.preview(own, promote.clone(), T0).unwrap();
+    assert_eq!(preview.events().len(), 2, "UserRoleChanged and the ack only");
+    let late = join(&mut w, "late", Role::Visitor);
+    assert_stale(&mut w, preview, "the avatars");
+    assert_eq!(w.avatar(late).unwrap().role, Role::Visitor);
+    w.apply(own, promote, T0).unwrap();
+    assert_eq!(w.avatar(late).unwrap().role, Role::Builder);
+}
+
+#[test]
+fn unban_reads_only_the_actor() {
+    let mut w = world();
+    let own = join(&mut w, "own", Role::Owner);
+    let other = join(&mut w, "other", Role::Owner);
+    let unban = Command::Unban { user_id: "someone".into() };
+    let preview = w.preview(own, unban.clone(), T0).unwrap();
+    assert_eq!(preview.reads(), [Read::Avatar(own, w.avatars.rev(own))]);
+    join(&mut w, "someone", Role::Visitor);
+    w.commit(preview).expect("only the actor was read");
+    // The actor demoted since: stale.
+    let preview = w.preview(own, unban, T0).unwrap();
+    w.apply(other, Command::SetRole { user_id: "own".into(), role: Role::Builder }, T0).unwrap();
+    assert_stale(&mut w, preview, &format!("avatar {own}"));
+}

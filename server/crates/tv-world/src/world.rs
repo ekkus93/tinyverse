@@ -269,6 +269,17 @@ impl World {
                 d.object_delete_guarded(actor, id, expected)
             }
             Command::SetAppearance(appearance) => d.set_appearance(actor, appearance),
+            Command::ObjectLink { ids } => d.object_link(actor, ids),
+            Command::ObjectUnlink { id } => d.object_unlink(actor, id),
+            Command::ObjectDuplicate { id, offset } => d.object_duplicate(actor, id, offset),
+            Command::ChatHistory { since_ms, limit } => {
+                d.chat_history(actor, since_ms, limit, now_ms)
+            }
+            Command::Observe { radius } => d.observe(actor, radius),
+            Command::Kick { user_id, reason } => d.kick(actor, &user_id, reason),
+            Command::Ban { user_id, reason } => d.ban(actor, user_id, reason),
+            Command::Unban { user_id } => d.unban(actor, user_id),
+            Command::SetRole { user_id, role } => d.set_role(actor, user_id, role),
             other => panic!("not ported to preview and commit yet: {other:?}"),
         }?;
         Ok(d.finish(events, now_ms))
@@ -582,15 +593,20 @@ fn ported(command: &Command) -> bool {
             | Command::ObjectDelete { .. }
             | Command::ObjectDeleteGuarded { .. }
             | Command::SetAppearance(_)
+            | Command::ObjectLink { .. }
+            | Command::ObjectUnlink { .. }
+            | Command::ObjectDuplicate { .. }
+            | Command::ChatHistory { .. }
+            | Command::Observe { .. }
+            | Command::Kick { .. }
+            | Command::Ban { .. }
+            | Command::Unban { .. }
+            | Command::SetRole { .. }
     )
 }
 
 impl Draft<'_> {
     /// `World::remove_avatar` in a draft.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by kick, ban and leave (L1a steps 3e, 4)")
-    )]
     pub(super) fn remove_avatar(&mut self, id: EntityId, kicked: Option<String>) -> Vec<Event> {
         let stood = self.unseat(id);
         let unworn = self.clear_worn(id);
