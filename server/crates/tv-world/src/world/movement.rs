@@ -7,6 +7,7 @@ use glam::{Vec2, Vec3};
 
 use super::allowance::Allowance;
 use super::collision::{self, Grid};
+use super::draft::Draft;
 use super::ground::Ground;
 use super::pathfind;
 use super::validate::{self, MAX_TAG_CHARS};
@@ -477,5 +478,166 @@ impl World {
                 }
             })
             .collect()
+    }
+}
+
+/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4, 6). They write only
+/// the actor's presence. `AvatarState` and `MoveTo` read the objects as a
+/// whole, through the world's own collision grid: they write no objects, so
+/// it is the right one for them.
+impl Draft<'_> {
+    /// `World::avatar_state` in a draft. A report that keeps a seated avatar
+    /// seated reads only the actor; any other reads the objects too (what the
+    /// avatar touches, what lies on its way, and their change count, which it
+    /// keeps as `seen_changes`).
+    pub(super) fn avatar_state(
+        &mut self,
+        actor: EntityId,
+        transform: AvatarTransform,
+        now_ms: i64,
+    ) -> Result<Vec<Event>, WorldError> {
+        validate::finite_vec(transform.position, "position")?;
+        validate::finite(transform.yaw, "yaw")?;
+        validate::finite_vec(transform.velocity, "velocity")?;
+
+        let mut stood = Vec::new();
+        if let Some(events) = self.seated_report(actor, transform.position, &mut stood) {
+            return Ok(events);
+        }
+
+        let config = self.config();
+        let in_bounds = validate::in_bounds(config, transform.position);
+        let (objects, grid, changes) = self.objects_and_grid();
+        let limits = &config.limits;
+        let presence = self.presence_mut(actor).ok_or(WorldError::NotJoined)?;
+
+        let previous = presence.avatar.transform.position;
+        let touching = collision::touching(objects, grid, previous);
+        if presence.placed || presence.seen_changes != changes {
+            for id in &touching {
+                if !presence.passable.contains(id) {
+                    presence.passable.push(*id);
+                }
+            }
+        }
+        presence.passable.retain(|id| touching.contains(id));
+        presence.placed = false;
+        presence.seen_changes = changes;
+        let through = (in_bounds && stood.is_empty())
+            .then(|| {
+                collision::passes_through(
+                    objects,
+                    grid,
+                    previous,
+                    transform.position,
+                    &presence.passable,
+                )
+            })
+            .flatten();
+
+        let delta = transform.position - presence.avatar.transform.position;
+        let violation = if !in_bounds {
+            Some("out of bounds")
+        } else if !presence.allowance.try_spend(limits, transform.move_mode, delta, now_ms) {
+            Some("too fast")
+        } else if through.is_some() {
+            Some("through an object")
+        } else {
+            None
+        };
+        if let Some(reason) = violation {
+            presence.allowance.after_correction(
+                limits,
+                transform.move_mode,
+                presence.avatar.transform.move_mode,
+                now_ms,
+            );
+            let mut events = vec![Event::new(
+                Audience::Only(actor),
+                EventKind::AvatarCorrection {
+                    transform: presence.avatar.transform.clone(),
+                    reason: reason.to_owned(),
+                },
+            )];
+            events.extend(stood);
+            return Ok(events);
+        }
+
+        let transform = AvatarTransform {
+            animation: validate::truncate_chars(&transform.animation, MAX_TAG_CHARS),
+            seated_on: None,
+            ..transform
+        };
+        presence.move_to = None;
+        if presence.avatar.transform != transform {
+            presence.avatar.transform = transform;
+            presence.changed = Some(false);
+        }
+        Ok(stood)
+    }
+
+    /// `World::move_to` in a draft: plans the way over the world's objects
+    /// and grid (a read of the objects as a whole) and writes the actor.
+    pub(super) fn move_to(
+        &mut self,
+        actor: EntityId,
+        target: Vec3,
+        mode: MoveMode,
+    ) -> Result<Vec<Event>, WorldError> {
+        validate::finite_vec(target, "target")?;
+        self.actor(actor)?;
+        let config = self.config();
+        let ground = Ground::of(config);
+        let target = match mode {
+            MoveMode::Walk | MoveMode::Run => {
+                Vec3::new(target.x, ground.at(target.x, target.z), target.z)
+            }
+            MoveMode::Fly => {
+                Vec3::new(target.x, target.y.max(ground.at(target.x, target.z)), target.z)
+            }
+        };
+        validate::check_bounds(config, target, "the target")?;
+        let stood = self.unseat(actor);
+        let from = self.presence(actor).ok_or(WorldError::NotJoined)?.avatar.transform.position;
+        let area = pathfind::Area { min: config.bounds_min, max: config.bounds_max, ground };
+        let (objects, grid, _) = self.objects_and_grid();
+        let legs = match mode {
+            MoveMode::Fly => pathfind::plan_flight(objects, grid, from, target, &area),
+            MoveMode::Walk | MoveMode::Run => {
+                let to = Vec2::new(target.x, target.z);
+                pathfind::plan(objects, grid, from, to, &area)
+            }
+        }
+        .into();
+        let presence = self.presence_mut(actor).ok_or(WorldError::NotJoined)?;
+        presence.move_to = Some(MoveTarget { target, mode, legs });
+        let mut events = vec![ack(actor)];
+        events.extend(stood);
+        Ok(events)
+    }
+
+    /// `World::stop` in a draft: a read of the actor; writes it only if it
+    /// was following a `MoveTo`.
+    pub(super) fn stop(&mut self, actor: EntityId, now_ms: i64) -> Vec<Event> {
+        let config = self.config();
+        let ground = Ground::of(config);
+        let limits = &config.limits;
+        if self.presence(actor).is_some_and(|p| p.move_to.is_some())
+            && let Some(presence) = self.presence_mut(actor)
+            && presence.move_to.take().is_some()
+        {
+            let transform = &mut presence.avatar.transform;
+            let before = transform.clone();
+            transform.velocity = Vec3::ZERO;
+            let p = transform.position;
+            transform.animation =
+                resting_animation(transform.move_mode, p.y, ground.at(p.x, p.z)).to_owned();
+            presence.allowance = Allowance::fresh(limits, transform.move_mode, now_ms);
+            if *transform != before {
+                presence.changed = Some(true);
+                presence.placed = true;
+            }
+        }
+        vec![ack(actor)]
     }
 }

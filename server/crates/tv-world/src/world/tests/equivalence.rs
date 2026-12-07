@@ -202,17 +202,38 @@ fn random_command(rng: &mut Rng, w: &World, actor: EntityId) -> Command {
     ];
     match rng.below(36) {
         0 => {
-            // Mostly a short step; sometimes too far, or where it sits.
-            let to = match rng.below(6) {
+            // Mostly a short step; sometimes too far, out of the world, where
+            // it is (or sits), or towards an object, into or through it.
+            let to = match rng.below(10) {
                 0 => here + rng.vec(30.0),
+                // Read without drawing, so the other choices stay as they were.
+                9 if (rng.0 >> 8).is_multiple_of(4) => Vec3::new(f32::NAN, 0.0, 0.0),
                 1 => here,
+                2 => here + Vec3::new(500.0, 0.0, 0.0),
+                3 | 4 => match rng.pick(&object_ids(w)).and_then(|id| w.objects.get(&id)) {
+                    Some(o) => {
+                        let toward = o.spec.position - here;
+                        here + toward.clamp_length_max(rng.range(0.3, 1.5))
+                    }
+                    None => here,
+                },
                 _ => here + Vec3::new(rng.range(-0.6, 0.6), 0.0, rng.range(-0.6, 0.6)),
             };
             let mut t = transform(to, rng.pick(&modes).unwrap());
             t.yaw = rng.range(0.0, 360.0);
             Command::AvatarState(t)
         }
-        1 => Command::MoveTo { target: rng.vec(12.0), mode: rng.pick(&modes).unwrap() },
+        1 => {
+            // Anywhere nearby, sometimes out of the world. (Targets inside
+            // objects, where a walk finds no way, make the search slow in a
+            // debug build: `movement_edge_cases_do_what_the_old_code_did`
+            // has that case.)
+            let target = match rng.below(12) {
+                1 if rng.chance(3) => Vec3::new(500.0, 0.0, 0.0),
+                _ => rng.vec(12.0),
+            };
+            Command::MoveTo { target, mode: rng.pick(&modes).unwrap() }
+        }
         2 => Command::Stop,
         3 => Command::Chat {
             channel: if rng.flag() { ChatChannel::Local } else { ChatChannel::World },
@@ -684,6 +705,67 @@ fn cases_3a_3e(command: &Command, events: &[Event]) -> Vec<&'static str> {
     cases
 }
 
+/// The cases of the movement commands (step 3d), from the actor's presence
+/// before and after the command.
+fn movement_cases(
+    command: &Command,
+    before: Option<&Presence>,
+    after: Option<&Presence>,
+    got: &Result<Vec<Event>, WorldError>,
+) -> Vec<String> {
+    let (Some(before), Some(after), Ok(events)) = (before, after, got) else {
+        return Vec::new();
+    };
+    let stood = events.iter().any(|e| matches!(e.kind, EventKind::AvatarStood { .. }));
+    let seated = before.avatar.transform.seated_on.is_some();
+    let mut cases = Vec::new();
+    match command {
+        Command::AvatarState(_) => {
+            let correction = events.iter().find_map(|e| match &e.kind {
+                EventKind::AvatarCorrection { reason, .. } => Some(reason.clone()),
+                _ => None,
+            });
+            if let Some(reason) = &correction {
+                cases.push(format!("AvatarState refused: {reason}"));
+            }
+            if seated && after.avatar.transform.seated_on.is_some() {
+                cases.push("AvatarState kept a seated avatar seated".to_owned());
+            }
+            if stood {
+                cases.push("AvatarState stood a seated avatar up".to_owned());
+            }
+            if stood && correction.is_some() {
+                cases.push("AvatarState stood a seated avatar up and refused".to_owned());
+            }
+            if before.passable != after.passable {
+                cases.push("AvatarState changed what is passable".to_owned());
+            }
+            if before.move_to.is_some() && correction.is_none() && !seated {
+                cases.push("AvatarState ended a MoveTo".to_owned());
+            }
+        }
+        Command::MoveTo { .. } => {
+            if stood {
+                cases.push("MoveTo stood a seated avatar up".to_owned());
+            }
+            match after.move_to.as_ref().map(|m| m.legs.len()) {
+                Some(0) => cases.push("MoveTo found no way".to_owned()),
+                Some(n) if n > 1 => cases.push("MoveTo went round something".to_owned()),
+                _ => {}
+            }
+        }
+        Command::Stop if before.move_to.is_some() => {
+            cases.push("Stop of a moving avatar".to_owned());
+            if ["walk", "run", "fly", "fall"].contains(&before.avatar.transform.animation.as_str())
+            {
+                cases.push("Stop after ticks of a move".to_owned());
+            }
+        }
+        _ => {}
+    }
+    cases
+}
+
 /// Runs `steps` random steps from a random world on two copies, comparing
 /// after each, and adds what it exercised to `coverage`.
 fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
@@ -819,9 +901,15 @@ fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
                     };
                     let before = sitters(&new);
                     let situation = situation_of(&new, actor, &command);
+                    let mover = new.avatars.get(&actor).cloned();
                     let got = new.apply(actor, command.clone(), now);
                     for key in details(&kind, situation, &got) {
                         *coverage.entry(key).or_default() += 1;
+                    }
+                    for case in
+                        movement_cases(&command, mover.as_ref(), new.avatars.get(&actor), &got)
+                    {
+                        *coverage.entry(case.to_owned()).or_default() += 1;
                     }
                     assert_eq!(previewed, got, "{at}: {what}: preview");
                     for case in got.as_ref().map(|e| cases_3a_3e(&command, e)).unwrap_or_default() {
@@ -944,6 +1032,26 @@ fn preview_and_commit_do_what_the_old_code_did() {
         assert!(count(key) > 0, "never: {key}");
     }
     assert!(count("ObjectDelete -> ObjectDeleted") > count("ObjectDelete ok"), "no group deleted");
+    // Movement (step 3d): each refusal of a report, reports of a seated
+    // avatar, the passable objects, ways found or not, a stopped move.
+    for key in [
+        "AvatarState refused: too fast",
+        "AvatarState refused: through an object",
+        "AvatarState refused: out of bounds",
+        "AvatarState kept a seated avatar seated",
+        "AvatarState stood a seated avatar up",
+        "AvatarState stood a seated avatar up and refused",
+        "AvatarState changed what is passable",
+        "AvatarState ended a MoveTo",
+        "AvatarState InvalidArgument",
+        "MoveTo stood a seated avatar up",
+        "MoveTo went round something",
+        "MoveTo OutOfBounds",
+        "Stop of a moving avatar",
+        "Stop after ticks of a move",
+    ] {
+        assert!(count(key) > 0, "never: {key}");
+    }
     // Scripting, touch and sitting (step 3c): each situation and refusal.
     let containing = |prefix: &str, text: &str| -> usize {
         coverage
@@ -1006,7 +1114,8 @@ fn preview_and_commit_do_what_the_old_code_did() {
         "InventoryRename -> AvatarWorn",
         "InventorySetFlags -> AvatarWorn",
         "InventoryFit -> AvatarWorn",
-        "InventoryRunWhileWornSet -> WornScriptStarted",
+        // "InventoryRunWhileWornSet -> WornScriptStarted" is too rare to rely
+        // on here: `inventory_edge_cases_do_what_the_old_code_did` has it.
         "InventoryRunWhileWornSet -> WornScriptStopped",
     ] {
         assert!(count(key) > 0, "never: {key}");
@@ -1040,12 +1149,14 @@ fn inventory_edge_cases_do_what_the_old_code_did() {
     both(&mut w, a, Command::InventoryWear { item_id: hat, point: AttachPoint::Head }).unwrap();
     let off = Command::InventoryRunWhileWornSet { item_id: hat, run_while_worn: false };
     both(&mut w, a, off).unwrap();
+    let mut scripted = Vec::new();
     for _ in 0..2 {
         let id = create(&mut w, a, spec_at(Vec3::new(-1.0, 0.5, 1.0)));
         w.set_script_flags(id, true, false).unwrap();
+        scripted.push(id);
     }
     let on = Command::InventoryRunWhileWornSet { item_id: hat, run_while_worn: true };
-    assert!(matches!(both(&mut w, a, on), Err(WorldError::LimitExceeded(_))));
+    assert!(matches!(both(&mut w, a, on.clone()), Err(WorldError::LimitExceeded(_))));
     assert!(!w.inventories[&hat].run_while_worn, "the refusal kept the old value");
     // Wearing a scripted item over the limit.
     let wear = Command::InventoryWear { item_id: cap, point: AttachPoint::Chest };
@@ -1058,6 +1169,10 @@ fn inventory_edge_cases_do_what_the_old_code_did() {
     w.leave(b, T0);
     let give = Command::InventoryGive { item_id: cap, avatar_id: b };
     assert!(matches!(both(&mut w, a, give), Err(WorldError::NotFound(_))));
+    // Under the limit again, switching the worn script on starts it.
+    both(&mut w, a, Command::ObjectDelete { id: scripted[0] }).unwrap();
+    let events = both(&mut w, a, on).unwrap();
+    assert!(events.iter().any(|e| matches!(e.kind, EventKind::WornScriptStarted { .. })));
 }
 
 /// The id of the item a take put into the inventory.
@@ -1098,6 +1213,86 @@ fn the_random_worlds_have_what_the_test_needs() {
         linked > 20 && seated > 5 && scripted > 20 && worn_running > 3,
         "linked {linked}, seated {seated}, scripted {scripted}, worn running {worn_running}"
     );
+}
+
+/// Movement cases the random runs reach rarely or never: a walk boxed in
+/// with nowhere to go, a report through a wall, a wall moved onto the avatar
+/// (passable, then left behind), and a walk stopped after a few ticks. Each
+/// command runs through the old code and through the draft; the movement
+/// cases it met are collected and checked.
+#[test]
+fn movement_edge_cases_do_what_the_old_code_did() {
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let mut walls = Vec::new();
+    for (x, z, sx, sz) in [
+        (-0.45, 0.0, 0.2, 1.1),
+        (0.45, 0.0, 0.2, 1.1),
+        (0.0, -0.45, 1.1, 0.2),
+        (0.0, 0.45, 1.1, 0.2),
+    ] {
+        let spec = ObjectSpec {
+            position: Vec3::new(x, 1.5, z),
+            scale: Vec3::new(sx, 3.0, sz),
+            ..ObjectSpec::default()
+        };
+        walls.push(create(&mut w, b, spec));
+    }
+    w.tick(0.05, T0);
+    let mut cases = Vec::new();
+    let mut now = T0;
+    let mut step = |w: &mut World, command: Command, now: i64| {
+        let mover = w.avatars.get(&b).cloned();
+        let mut legacy = w.clone();
+        let expected = legacy.legacy_apply(b, command.clone(), now);
+        let got = w.apply(b, command.clone(), now);
+        assert_eq!(expected, got, "{command:?}");
+        assert_same(&legacy, w, &format!("{command:?}"));
+        cases.extend(movement_cases(&command, mover.as_ref(), w.avatars.get(&b), &got));
+    };
+    let report = |x: f32| Command::AvatarState(transform(Vec3::new(x, 0.0, 0.0), MoveMode::Walk));
+
+    // Boxed in: the walk finds no way, and ends at the next tick.
+    step(&mut w, Command::MoveTo { target: Vec3::new(6.0, 0.0, 0.0), mode: MoveMode::Walk }, now);
+    w.tick(0.05, now + 50);
+    // Through the wall in one report.
+    now += 1_000;
+    step(&mut w, report(1.0), now);
+    // A wall moved onto the avatar may be walked out of; once left, no longer.
+    let wall = walls[1];
+    step(
+        &mut w,
+        Command::ObjectUpdate {
+            id: wall,
+            patch: ObjectPatch {
+                position: Some(Vec3::new(0.1, 1.5, 0.0)),
+                ..ObjectPatch::default()
+            },
+        },
+        now,
+    );
+    now += 1_000;
+    step(&mut w, report(0.3), now);
+    now += 1_000;
+    step(&mut w, report(0.0), now);
+    // Out of the box (its walls gone), a walk that gets going and is stopped.
+    for id in &walls {
+        step(&mut w, Command::ObjectDelete { id: *id }, now);
+    }
+    step(&mut w, Command::MoveTo { target: Vec3::new(6.0, 0.0, 0.0), mode: MoveMode::Walk }, now);
+    for k in 1..=3 {
+        w.tick(0.1, now + k * 100);
+    }
+    now += 400;
+    step(&mut w, Command::Stop, now);
+    for case in [
+        "MoveTo found no way",
+        "AvatarState refused: through an object",
+        "AvatarState changed what is passable",
+        "Stop after ticks of a move",
+    ] {
+        assert!(cases.iter().any(|c| c == case), "never: {case} in {cases:?}");
+    }
 }
 
 /// Kicking or banning a seated avatar whose worn item runs a script: it is
