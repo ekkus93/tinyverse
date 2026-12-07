@@ -1,6 +1,7 @@
 # Design: preview and commit in `tv-world` (L1a)
 
-Status: **proposed, awaiting approval.** No code has changed.
+Status: **approved by the user on 2026-12-07**, with the answers in section 12.
+Q3's fix lands first, as its own change (task L1b).
 Task: L1a in `docs/TODO_FOLLOWUP_FINDINGS.md` (K3 in `docs/SPEC_FOLLOWUP_FINDINGS.md` 5.1).
 Approved direction: option (a) of L1, with two requirements from the user:
 `World::apply` itself becomes preview then commit for every command (one
@@ -381,23 +382,26 @@ Each step leaves `scripts/check.sh` green.
   under the global pause; a narrower pause would need finer keys.
 - **Script state** is outside the check (section 8).
 
-## 12. Open questions for the user
+## 12. Decisions (approved 2026-12-07)
 
-- **Q1.** `preview` takes the `Command` by value (as `apply` does), not
-  `&Command`. Agree?
-- **Q2.** Whole-collection reads (any object change makes a take stale) for
-  now, finer keys only when a narrower pause is designed. Agree?
-- **Q3.** Hold `Ban`/`Unban`/`SetRole` results and upload-reply leaves while a
-  transition is pending (fixes today's lost update). Recommended. Agree?
-- **Q4.** On a stale commit after the store succeeded: repair the database
-  from memory and refuse the sender (recommended), or treat it as fatal (stop
-  the world so it restarts from the database)?
-- **Q5.** Host methods that write the world also go through the draft (one
-  copy of each rule), while `tick` keeps writing directly. Agree?
-- **Q6.** After step 4, drop the equivalence test (nothing left to compare
-  with), or first freeze its event traces as golden files that later changes
-  are checked against? Golden files catch drift but must be regenerated on
-  every intended rule change.
+- **Q1.** `preview` takes the `Command` by value, as `apply` does.
+- **Q2.** Whole-collection reads for now (any object change makes a pending
+  take stale). Finer keys belong to a future narrower-pause design.
+- **Q3.** The hub holds `Ban`/`Unban`/`SetRole` results and the leaves of
+  sessions dropped by an upload reply while a transition is pending, and runs
+  them after `transition_stored`. This fixes a lost update in today's code, so
+  it lands first, on its own (task L1b), before step 1.
+- **Q4.** A stale commit after the store succeeded repairs the database from
+  memory and refuses the sender with INTERNAL, so the server keeps running.
+  In debug builds and tests it also panics (`debug_assert!`), so a real bug
+  cannot hide behind the repair.
+- **Q5.** Host methods that write the world go through the draft; `tick`
+  keeps writing directly.
+- **Q6.** After step 4 the legacy comparison goes, but the seeded
+  random-sequence test stays, checking lasting properties after every step:
+  `apply`'s result equals `preview` then `commit`, the incremental grid equals
+  a full rebuild, revisions only move forward, and a preview made stale by
+  any other write is refused with the world unchanged. No golden trace files.
 
 ## 13. Alternatives considered
 

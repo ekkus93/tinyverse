@@ -210,14 +210,27 @@ evidence is recorded beside it.
   - Depends on L1. Owns `server/crates/tv-world/`, the hub's transition path,
     the scripts' and the store's transition handling. Approved by the user on
     2026-12-07 as a `tv-world` contract change.
-  - [ ] Write a design note (`docs/DESIGN_PREVIEW_COMMIT.md`) and get it approved.
-    - Draft written 2026-12-07 (`findings-l1a`): `docs/DESIGN_PREVIEW_COMMIT.md`, awaiting approval (open questions in its section 12).
+  - [x] Write a design note (`docs/DESIGN_PREVIEW_COMMIT.md`) and get it approved.
+    - Approved by the user on 2026-12-07, with the decisions in its section 12.
   - [ ] Implement it: `World::apply` becomes preview then commit for every
     command; the hub keeps a `Preview` instead of a world copy; the store saves
     from the `Preview`; `commit` refuses a stale preview.
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
+
+- [ ] **L1b Nothing writes the world while a transition is pending (Q3 of L1a)**
+  - Found while designing L1a: during a pending transition the hub still applies
+    `checked_admin` results (`Ban`, `Unban`, `SetRole`) and, through
+    `upload_stored`, `drop_avatar`'s `World::leave`; swapping in the trial world
+    then loses them (a departed avatar returns to the world without a session;
+    a role change is undone in memory but kept in the store).
+  - Owns `tv-server/src/hub.rs` and its tests.
+  - [ ] Hold those results and leaves while a transition is pending; run them,
+    in arrival order, after `transition_stored` (and before shutdown's final flush).
+  - [ ] Tests: a ban, a role change and an upload-reply drop arriving during a
+    held-up transition are all applied after it, and none is lost.
+  - Done when the tests pass, failing without the fix.
 
 - [ ] **L2 Never wait forever for the store (K2)**
   - Owns `tv-server/src/hub.rs` (upload and transition waits), `tv-store` if
