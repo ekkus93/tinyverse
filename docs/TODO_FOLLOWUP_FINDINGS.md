@@ -201,6 +201,22 @@ evidence is recorded beside it.
       map) so `World::clone` copies pointers, not strings; owned by a `tv-world` task.
       (b) keeps the frozen contract and helps every clone; (a) is the narrower snapshot K3 asks
       for. At today's 3–4 ms neither is needed for the frame budget.
+    - User decision (2026-12-07): option (a), approved as a change to the frozen `tv-world`
+      contract, built so that `World::apply` is itself preview then commit (one path for every
+      command) and `commit` refuses a preview whose reads have changed. A design note comes
+      first, for approval, before any code: task L1a below.
+
+- [ ] **L1a Preview and commit in `tv-world` (K3, approved contract change)**
+  - Depends on L1. Owns `server/crates/tv-world/`, the hub's transition path,
+    the scripts' and the store's transition handling. Approved by the user on
+    2026-12-07 as a `tv-world` contract change.
+  - [ ] Write a design note (`docs/DESIGN_PREVIEW_COMMIT.md`) and get it approved.
+  - [ ] Implement it: `World::apply` becomes preview then commit for every
+    command; the hub keeps a `Preview` instead of a world copy; the store saves
+    from the `Preview`; `commit` refuses a stale preview.
+  - [ ] Re-run L1's measurement and record the pause and the preview cost.
+  - Done when the note is approved, the code and its tests pass, and the
+    measurement is recorded.
 
 - [ ] **L2 Never wait forever for the store (K2)**
   - Owns `tv-server/src/hub.rs` (upload and transition waits), `tv-store` if
