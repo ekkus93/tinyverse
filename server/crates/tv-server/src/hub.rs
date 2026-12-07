@@ -367,8 +367,9 @@ pub struct Hub {
     stored_tx: mpsc::UnboundedSender<StoredUpload>,
     stored_rx: mpsc::UnboundedReceiver<StoredUpload>,
     /// An inventory move of scripted things that waits for its transaction
-    /// (see [`Hub::transition`]). While it does, the world neither ticks nor
-    /// takes commands.
+    /// (see [`Hub::transition`]). While it does, nothing writes the world: it
+    /// neither ticks nor takes commands, and admin results and upload replies
+    /// wait in their channels.
     transition: Option<PendingTransition>,
     transition_tx: mpsc::UnboundedSender<Result<(), String>>,
     transition_rx: mpsc::UnboundedReceiver<Result<(), String>>,
@@ -527,8 +528,16 @@ impl Hub {
                 }
                 _ = flush.tick() => self.flush(),
                 Some(batch) = self.failed_rx.recv() => self.dirty.restore(&batch, 0),
-                Some(checked) = self.checked_rx.recv() => self.checked_admin(checked),
-                Some(stored) = self.stored_rx.recv() => self.upload_stored(stored),
+                // These two write the world (an admin command; the leave of a
+                // session an upload reply finds gone), so they wait in their
+                // channels, in arrival order, while a transition is pending:
+                // committing it replaces the world and would undo them.
+                Some(checked) = self.checked_rx.recv(), if self.transition.is_none() => {
+                    self.checked_admin(checked)
+                }
+                Some(stored) = self.stored_rx.recv(), if self.transition.is_none() => {
+                    self.upload_stored(stored)
+                }
                 Some(result) = self.transition_rx.recv() => self.transition_stored(result),
                 msg = rx.recv(), if self.transition.is_none() => match msg {
                     Some(msg) => self.handle(msg),
