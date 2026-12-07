@@ -421,19 +421,28 @@ fn duplicating_counts_the_objects_and_allocates() {
 // --- chat history, observe and admin (L1a step 3e) ---
 
 #[test]
-fn chat_history_reads_only_the_actor() {
+fn chat_history_goes_stale_when_the_retained_chat_changes() {
     let mut w = world();
     let a = join(&mut w, "a", Role::Visitor);
     let b = join(&mut w, "b", Role::Visitor);
     let history = Command::ChatHistory { since_ms: 0, limit: 0 };
+    let say = Command::Chat { channel: ChatChannel::World, text: "hi".to_owned() };
     let preview = w.preview(a, history.clone(), T0).unwrap();
-    assert_eq!(preview.reads(), [Read::Avatar(a, w.avatars.rev(a))]);
-    // Retained chat has no revision: an entry added since does not make the
-    // preview stale; its answer is the history as previewed (it writes nothing).
-    w.apply(b, Command::Chat { channel: ChatChannel::World, text: "hi".to_owned() }, T0).unwrap();
-    let events = w.commit(preview).expect("chat is not a recorded read");
-    assert_eq!(events[0].kind, EventKind::ChatHistory(Vec::new()));
-    // The actor changing does make it stale.
+    assert_eq!(preview.reads(), [Read::Avatar(a, w.avatars.rev(a)), Read::Chat(w.chat.changes())]);
+    // An entry added since: stale, and a fresh preview sees it.
+    w.apply(b, say, T0).unwrap();
+    assert_stale(&mut w, preview, "the retained chat");
+    let events = w.commit(w.preview(a, history.clone(), T0).unwrap()).expect("current");
+    let EventKind::ChatHistory(entries) = &events[0].kind else { panic!("{events:?}") };
+    assert_eq!(entries.len(), 1);
+    // A tick that drops nothing is not a change; one that expires the entry is.
+    let preview = w.preview(a, history.clone(), T0).unwrap();
+    w.tick(0.05, T0 + 1);
+    w.commit(preview).expect("nothing was dropped");
+    let preview = w.preview(a, history.clone(), T0).unwrap();
+    w.tick(0.05, T0 + w.config().chat_retention_ms + 1);
+    assert_stale(&mut w, preview, "the retained chat");
+    // The actor changing makes it stale too.
     let preview = w.preview(a, history, T0).unwrap();
     w.apply(a, Command::SetAppearance(Appearance::default()), T0).unwrap();
     assert_stale(&mut w, preview, &format!("avatar {a}"));

@@ -1,5 +1,8 @@
 //! Local and world chat, and the in-memory history of world chat.
 
+use std::collections::VecDeque;
+use std::ops::Deref;
+
 use glam::Vec3;
 
 use super::World;
@@ -8,6 +11,48 @@ use super::validate;
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
 use crate::types::{ChatChannel, ChatEntry, EntityId};
+
+/// Retained world chat, oldest first. Reads go through `Deref`; the only
+/// writes are [`ChatLog::push`] and [`ChatLog::prune`], and each one that
+/// changes the log counts, so a preview that read it can tell it changed
+/// (DESIGN_PREVIEW_COMMIT 5).
+#[derive(Clone, Debug, Default)]
+pub(super) struct ChatLog {
+    entries: VecDeque<ChatEntry>,
+    changes: u64,
+}
+
+impl ChatLog {
+    /// How many times the log has changed. Only ever compared for equality.
+    pub(super) fn changes(&self) -> u64 {
+        self.changes
+    }
+
+    pub(super) fn push(&mut self, entry: ChatEntry) {
+        self.entries.push_back(entry);
+        self.changes += 1;
+    }
+
+    /// Keeps the entries `keep` accepts, then at most the newest `max`.
+    /// Counts as a change only if an entry was dropped.
+    pub(super) fn prune(&mut self, keep: impl Fn(&ChatEntry) -> bool, max: usize) {
+        let before = self.entries.len();
+        self.entries.retain(|entry| keep(entry));
+        let excess = self.entries.len().saturating_sub(max);
+        self.entries.drain(..excess);
+        if self.entries.len() != before {
+            self.changes += 1;
+        }
+    }
+}
+
+impl Deref for ChatLog {
+    type Target = VecDeque<ChatEntry>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.entries
+    }
+}
 
 impl World {
     pub(super) fn chat(
@@ -57,7 +102,7 @@ impl World {
         if self.config.chat_retention_ms <= 0 {
             return;
         }
-        self.chat.push_back(entry);
+        self.chat.push(entry);
         self.prune_chat(now_ms);
     }
 
@@ -66,12 +111,11 @@ impl World {
     pub(super) fn prune_chat(&mut self, now_ms: i64) {
         let retention = self.config.chat_retention_ms;
         if retention <= 0 {
-            self.chat.clear();
+            self.chat.prune(|_| false, 0);
             return;
         }
-        self.chat.retain(|entry| !expired(entry, retention, now_ms));
-        let excess = self.chat.len().saturating_sub(self.config.chat_history_max);
-        self.chat.drain(..excess);
+        let max = self.config.chat_history_max;
+        self.chat.prune(|entry| !expired(entry, retention, now_ms), max);
     }
 
     pub(super) fn retained_chat(&self, since_ms: i64, limit: usize, now_ms: i64) -> Vec<ChatEntry> {

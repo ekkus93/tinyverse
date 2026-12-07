@@ -173,6 +173,7 @@ Proposal, inside `tv-world`:
 | `Object(id, rev)` / `Item(id, rev)` / `Avatar(id, rev)` | one entry is looked up (rev 0 = absent) | the entry's revision differs, or it appeared or vanished |
 | `Objects(changes)` / `Items(changes)` / `Avatars(changes)` | a scan or count (group members, limits, `scripted_count`, `occupant`, `avatar_of_user`, local-chat hearers) | the container changed at all |
 | `NextId(n)` | the draft allocated an id | `world.next_id != n` |
+| `Chat(changes)` | the retained world chat is read (`ChatHistory`) | an entry was added or dropped (added 2026-12-07; retained chat is a `ChatLog` that counts its changes) |
 
 Because revisions live in the containers, **every** write path bumps them:
 commits, `tick`, `join`, `leave`, the host methods, start-up loading. Nothing

@@ -55,7 +55,7 @@ pub struct World {
     inventories: ItemMap,
     next_id: EntityId,
     /// Retained world chat, oldest first.
-    chat: VecDeque<ChatEntry>,
+    chat: chat::ChatLog,
 }
 
 /// An avatar plus the bookkeeping the rules need about it.
@@ -131,7 +131,7 @@ impl World {
             objects,
             inventories: ItemMap::default(),
             next_id: next_entity_id.max(above_objects).max(1),
-            chat: VecDeque::new(),
+            chat: chat::ChatLog::default(),
         }
     }
 

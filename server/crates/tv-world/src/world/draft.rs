@@ -40,6 +40,8 @@ pub(crate) enum Read {
     Avatars(u64),
     /// The id counter, at this value (the draft allocated ids from it).
     NextId(EntityId),
+    /// The retained world chat, at this change count.
+    Chat(u64),
 }
 
 /// `commit` refused: something the preview read has changed since.
@@ -125,7 +127,9 @@ impl World {
         }
         self.next_id = next_id;
         if !chat.is_empty() {
-            self.chat.extend(chat);
+            for entry in chat {
+                self.chat.push(entry);
+            }
             self.prune_chat(now_ms);
         }
         Ok(events)
@@ -143,6 +147,7 @@ impl World {
             }
             Read::Avatars(changes) => ("the avatars".to_owned(), changes, self.avatars.changes()),
             Read::NextId(id) => ("the id counter".to_owned(), id, self.next_id),
+            Read::Chat(changes) => ("the retained chat".to_owned(), changes, self.chat.changes()),
         };
         (then != now).then(|| format!("{what} (read at {then}, now {now})"))
     }
@@ -454,13 +459,13 @@ impl<'w> Draft<'w> {
         }
     }
 
-    /// `World::retained_chat` of the world under the draft. Not a recorded
-    /// read: retained chat has no revision, and the command that reads it
-    /// (`ChatHistory`) writes nothing, so an entry added since only makes its
-    /// answer slightly old. The draft's own entries are not included; no
-    /// command both retains chat and reads it.
+    /// `World::retained_chat` of the world under the draft, recorded as a
+    /// read of the whole log: an entry added or dropped since makes the
+    /// preview stale. The draft's own entries are not included; no command
+    /// both retains chat and reads it.
     pub(super) fn retained_chat(&self, since_ms: i64, limit: usize, now_ms: i64) -> Vec<ChatEntry> {
         debug_assert!(self.chat.is_empty(), "a draft that retains chat does not read it");
+        self.read(Read::Chat(self.world.chat.changes()));
         self.world.retained_chat(since_ms, limit, now_ms)
     }
 }
