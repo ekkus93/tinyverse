@@ -1,5 +1,6 @@
 //! Appearance changes and the owner-only moderation commands.
 
+use super::draft::Draft;
 use super::validate::{self, invalid};
 use super::{BAN_REASON, KICK_REASON, World, ack};
 use crate::error::WorldError;
@@ -104,5 +105,19 @@ impl World {
         }
         events.push(ack(actor));
         Ok(events)
+    }
+}
+
+/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4).
+impl Draft<'_> {
+    pub(super) fn set_appearance(
+        &mut self,
+        actor: EntityId,
+        appearance: Appearance,
+    ) -> Result<Vec<Event>, WorldError> {
+        let appearance = validate::appearance(appearance)?;
+        let presence = self.presence_mut(actor).ok_or(WorldError::NotJoined)?;
+        presence.avatar.appearance = appearance;
+        Ok(vec![Event::new(Audience::All, EventKind::AvatarUpdated(presence.avatar.clone()))])
     }
 }

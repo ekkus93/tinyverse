@@ -6,6 +6,7 @@ mod admin;
 mod allowance;
 mod chat;
 mod collision;
+mod draft;
 mod entries;
 mod ground;
 mod inventory;
@@ -24,6 +25,7 @@ mod tests;
 use std::collections::VecDeque;
 
 use self::allowance::Allowance;
+use self::draft::{Draft, Preview};
 use self::entries::{AvatarMap, ItemMap};
 use self::object_map::ObjectMap;
 use crate::command::{Command, JoinRequest};
@@ -57,7 +59,7 @@ pub struct World {
 }
 
 /// An avatar plus the bookkeeping the rules need about it.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 struct Presence {
     /// `avatar.transform` is always the last accepted transform.
     avatar: Avatar,
@@ -232,6 +234,49 @@ impl World {
     /// Errors: [`WorldError::NotJoined`] if `actor` is not present; otherwise
     /// as documented on each [`Command`] variant.
     pub fn apply(
+        &mut self,
+        actor: EntityId,
+        command: Command,
+        now_ms: i64,
+    ) -> Result<Vec<Event>, WorldError> {
+        // During the migration to preview and commit (DESIGN_PREVIEW_COMMIT
+        // 10), commands not yet ported keep their old code.
+        if !ported(&command) {
+            return self.legacy_apply(actor, command, now_ms);
+        }
+        let preview = self.preview(actor, command, now_ms)?;
+        Ok(self.commit(preview).expect("a preview made just now is current"))
+    }
+
+    /// Computes `command` from `actor` without changing the world. Errors
+    /// exactly as `apply`.
+    ///
+    /// Only for the commands ported so far (`ported`); panics on any other.
+    pub(crate) fn preview(
+        &self,
+        actor: EntityId,
+        command: Command,
+        now_ms: i64,
+    ) -> Result<Preview, WorldError> {
+        let mut d = Draft::new(self);
+        d.actor(actor)?;
+        let events = match command {
+            Command::Chat { channel, text } => d.chat(actor, channel, &text, now_ms),
+            Command::ObjectCreate(spec) => d.object_create(actor, spec),
+            Command::ObjectUpdate { id, patch } => d.object_update(actor, id, patch),
+            Command::ObjectDelete { id } => d.object_delete(actor, id),
+            Command::ObjectDeleteGuarded { id, expected } => {
+                d.object_delete_guarded(actor, id, expected)
+            }
+            Command::SetAppearance(appearance) => d.set_appearance(actor, appearance),
+            other => panic!("not ported to preview and commit yet: {other:?}"),
+        }?;
+        Ok(d.finish(events, now_ms))
+    }
+
+    /// `apply` as it was before preview and commit, for the commands not
+    /// ported yet, and for the equivalence test of the ported ones.
+    fn legacy_apply(
         &mut self,
         actor: EntityId,
         command: Command,
@@ -524,6 +569,62 @@ impl World {
         events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarLeft { id }));
         events.extend(stood);
         events
+    }
+}
+
+/// Whether `apply` runs `command` through preview and commit yet.
+fn ported(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Chat { .. }
+            | Command::ObjectCreate(_)
+            | Command::ObjectUpdate { .. }
+            | Command::ObjectDelete { .. }
+            | Command::ObjectDeleteGuarded { .. }
+            | Command::SetAppearance(_)
+    )
+}
+
+impl Draft<'_> {
+    /// `World::remove_avatar` in a draft.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by kick, ban and leave (L1a steps 3e, 4)"))]
+    pub(super) fn remove_avatar(&mut self, id: EntityId, kicked: Option<String>) -> Vec<Event> {
+        let stood = self.unseat(id);
+        let unworn = self.clear_worn(id);
+        if self.remove_presence(id).is_none() {
+            return Vec::new();
+        }
+        let mut events = Vec::new();
+        if let Some(reason) = kicked {
+            events.push(Event::new(Audience::Only(id), EventKind::Kicked { reason }));
+        }
+        events.extend(unworn);
+        events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarLeft { id }));
+        events.extend(stood);
+        events
+    }
+
+    /// `World::scripted_count` in a draft: a read of all objects and items.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by inventory and script commands (L1a step 3)"))]
+    pub(super) fn scripted_count(&self) -> usize {
+        self.objects().filter(|object| object.scripted).count()
+            + self
+                .items()
+                .filter(|item| self.worn_script_runs(item.id))
+                .map(|item| item.scripted_members.len())
+                .sum::<usize>()
+    }
+
+    /// `World::worn_script_runs` in a draft.
+    pub(super) fn worn_script_runs(&self, item: EntityId) -> bool {
+        let config = self.config();
+        self.item(item).is_some_and(|item| {
+            item.scripted
+                && item.worn_at.is_some()
+                && item.run_while_worn
+                && config.scripts_enabled
+                && config.worn_scripts
+        })
     }
 }
 

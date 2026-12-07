@@ -8,6 +8,7 @@
 
 use glam::{Quat, Vec3};
 
+use super::draft::Draft;
 use super::movement::heading_of;
 use super::objects::not_found;
 use super::scripting::touch_distance;
@@ -168,6 +169,52 @@ impl World {
         }
         let yaw = seat_yaw(object.spec.rotation);
         let presence = self.avatars.get_mut(&occupant)?;
+        let transform = &mut presence.avatar.transform;
+        if transform.position != point || transform.yaw != yaw {
+            if transform.position != point {
+                presence.seat_previous = Some(transform.position);
+            }
+            transform.position = point;
+            transform.yaw = yaw;
+            presence.changed = Some(true);
+            presence.placed = true;
+        }
+        None
+    }
+}
+
+/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4).
+impl Draft<'_> {
+    /// `World::unseat` in a draft. Writes the avatar only if it is seated.
+    pub(super) fn unseat(&mut self, avatar: EntityId) -> Option<Event> {
+        self.presence(avatar)?.avatar.transform.seated_on?;
+        let presence = self.presence_mut(avatar)?;
+        let seat = presence.avatar.transform.seated_on.take()?;
+        presence.seat_previous = None;
+        let transform = &mut presence.avatar.transform;
+        transform.velocity = Vec3::ZERO;
+        transform.animation = "idle".to_owned();
+        presence.changed = Some(true);
+        presence.placed = true;
+        Some(Event::new(
+            Audience::Host,
+            EventKind::AvatarStood { seat, by: Box::new(presence.avatar.clone()) },
+        ))
+    }
+
+    /// `World::seat_changed` in a draft: sees the command's own writes (a
+    /// moved or removed seat).
+    pub(super) fn seat_changed(&mut self, seat: EntityId) -> Option<Event> {
+        let occupant = self.occupant(seat)?.id;
+        let Some(object) = self.object(seat) else {
+            return self.unseat(occupant);
+        };
+        let point = seat_point(&object.spec);
+        if !object.spec.seat || !validate::in_bounds(self.config(), point) {
+            return self.unseat(occupant);
+        }
+        let yaw = seat_yaw(object.spec.rotation);
+        let presence = self.presence_mut(occupant)?;
         let transform = &mut presence.avatar.transform;
         if transform.position != point || transform.yaw != yaw {
             if transform.position != point {

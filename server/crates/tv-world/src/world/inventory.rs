@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use glam::{Quat, Vec3};
 
 use super::World;
+use super::draft::Draft;
 use super::objects::{may_take, not_found};
 use super::validate;
 use crate::error::WorldError;
@@ -607,6 +608,66 @@ impl World {
             events.extend(self.worn_changed(&owner));
         }
         Ok(events)
+    }
+}
+
+/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4).
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "used by inventory and admin commands (L1a step 3)")
+)]
+impl Draft<'_> {
+    /// `World::worn_by` in a draft: a read of all items.
+    fn worn_by(&self, user: &UserId) -> Vec<InventoryItem> {
+        self.items().filter(|item| &item.owner == user && item.worn_at.is_some()).cloned().collect()
+    }
+
+    /// `World::worn_changed` in a draft: sees the command's own item writes.
+    #[must_use]
+    pub(super) fn worn_changed(&mut self, user: &UserId) -> Option<Event> {
+        let worn = self.worn_by(user);
+        let id = self.avatar_of_user(user)?.id;
+        let presence = self.presence_mut(id).expect("found above");
+        presence.avatar.worn = worn.clone();
+        Some(Event::new(
+            Audience::All,
+            EventKind::AvatarWorn { avatar: presence.avatar.id, items: worn },
+        ))
+    }
+
+    /// `World::clear_worn` in a draft.
+    pub(super) fn clear_worn(&mut self, avatar: EntityId) -> Vec<Event> {
+        let Some(wearer) = self.avatar(avatar).cloned() else { return Vec::new() };
+        let user = wearer.user_id.clone();
+        let running: Vec<EntityId> = self
+            .items()
+            .filter(|item| item.owner == user && self.worn_script_runs(item.id))
+            .map(|item| item.id)
+            .collect();
+        let worn: Vec<EntityId> = self
+            .items()
+            .filter(|item| item.owner == user && item.worn_at.is_some())
+            .map(|item| item.id)
+            .collect();
+        if worn.is_empty() {
+            return Vec::new();
+        }
+        for id in worn {
+            let item = self.item_mut(id).expect("listed above");
+            item.worn_at = None;
+            item.touchable = false;
+        }
+        let mut events: Vec<Event> = running
+            .into_iter()
+            .map(|item| {
+                Event::new(
+                    Audience::Host,
+                    EventKind::WornScriptStopped { item, wearer: Box::new(wearer.clone()) },
+                )
+            })
+            .collect();
+        events.push(Event::new(Audience::All, EventKind::AvatarWorn { avatar, items: Vec::new() }));
+        events
     }
 }
 
