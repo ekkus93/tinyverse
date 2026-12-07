@@ -1054,10 +1054,12 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
   the id counter in one SQLite transaction before anyone hears of the change;
   if the write fails, nothing changes and the sender gets INTERNAL. While such
   a change is being saved the world does not tick or read client messages
-  (normally milliseconds). The server tries the change on a copy of the world
-  and swaps the copy in once it is saved. `tv-world` can instead compute it as
-  a `Preview` and commit that once saved (section 7; 2026-12-07); the server
-  does not use it yet.
+  (normally milliseconds). The server computes the change as a `Preview`
+  (section 7), saves the rows it writes, and commits it to the world once they
+  are saved (2026-12-07). Should the commit find the preview stale (a bug:
+  nothing writes the world meanwhile), the server logs an error, refuses the
+  sender with INTERNAL, and saves the affected rows and scripts again as
+  memory has them.
 - **Flags.** The creator is never bound by the flags. Placing or giving an
   item without the copy flag moves it. The objects placed from an item
   without the modify flag are owned by the item's creator and locked, so only

@@ -1,6 +1,6 @@
 //! How long a scripted inventory move stops the world (SPEC FOLLOWUP FINDINGS K1, K3). The hub logs each
-//! transition's pause (from the start of the move, the `World` clone included, to the store's answer) and the
-//! clone's share of it, with a warning above 100 ms. These tests read that log line from a capturing
+//! transition's pause (from the start of the move, the preview included, to the store's answer) and the
+//! preview's share of it, with a warning above 100 ms. These tests read that log line from a capturing
 //! `tracing` layer.
 //!
 //! The measurement in a 10,000-object world with terrain is ignored by default (it takes a while to seed and
@@ -29,14 +29,14 @@ use tv_world::{ClientKind, Color, Material, Object, ObjectSpec, Quat, Role, Shap
 struct Logged {
     warning: bool,
     pause_ms: f64,
-    clone_ms: f64,
+    preview_ms: f64,
     stored: bool,
 }
 
 #[derive(Default)]
 struct Fields {
     pause_ms: Option<f64>,
-    clone_ms: Option<f64>,
+    preview_ms: Option<f64>,
     stored: Option<bool>,
 }
 
@@ -44,7 +44,7 @@ impl Visit for Fields {
     fn record_f64(&mut self, field: &Field, value: f64) {
         match field.name() {
             "pause_ms" => self.pause_ms = Some(value),
-            "clone_ms" => self.clone_ms = Some(value),
+            "preview_ms" => self.preview_ms = Some(value),
             _ => {}
         }
     }
@@ -69,9 +69,11 @@ impl<S: tracing::Subscriber> Layer<S> for Capture {
         }
         let mut f = Fields::default();
         event.record(&mut f);
-        if let (Some(pause_ms), Some(clone_ms), Some(stored)) = (f.pause_ms, f.clone_ms, f.stored) {
+        if let (Some(pause_ms), Some(preview_ms), Some(stored)) =
+            (f.pause_ms, f.preview_ms, f.stored)
+        {
             let warning = *event.metadata().level() == tracing::Level::WARN;
-            self.0.lock().unwrap().push(Logged { warning, pause_ms, clone_ms, stored });
+            self.0.lock().unwrap().push(Logged { warning, pause_ms, preview_ms, stored });
         }
     }
 }
@@ -172,7 +174,7 @@ fn store_scripts(world: &TestWorld, ids: &[u64]) {
     }
 }
 
-/// The plumbing: every scripted take, place and give logs its pause and clone time, and a move whose store
+/// The plumbing: every scripted take, place and give logs its pause and preview time, and a move whose store
 /// is held up past 100 ms (a second SQLite connection holds the write lock meanwhile) logs a warning.
 #[tokio::test]
 async fn each_transition_logs_its_pause_and_a_slow_store_warns() {
@@ -206,7 +208,7 @@ async fn each_transition_logs_its_pause_and_a_slow_store_warns() {
     assert_eq!(logged.len(), 3, "{logged:?}");
     for line in &logged {
         assert!(line.stored, "{line:?}");
-        assert!(line.pause_ms >= line.clone_ms && line.clone_ms > 0.0, "{line:?}");
+        assert!(line.pause_ms >= line.preview_ms && line.preview_ms > 0.0, "{line:?}");
         assert_eq!(line.warning, line.pause_ms > 100.0, "{line:?}");
     }
 
@@ -247,7 +249,7 @@ const CYCLES: usize = 25;
 /// (512 m, 513 × 513 heights), filled to 10,000 objects (linked groups of four every tenth place, 150 single
 /// scripted objects with stored values, and a linked pair of scripted boxes to move), plus 50 inventory
 /// items. Then 25 cycles of take, place and give of the scripted pair (75 transitions), with the giver and
-/// the receiver deleting their items between cycles. Prints mean, p95 and max of the pause and the clone.
+/// the receiver deleting their items between cycles. Prints mean, p95 and max of the pause and the preview.
 #[tokio::test]
 #[ignore = "a measurement: run with --release -- --ignored --nocapture"]
 async fn measure_the_pause_in_a_ten_thousand_object_world_with_terrain() {
@@ -360,9 +362,9 @@ async fn measure_the_pause_in_a_ten_thousand_object_world_with_terrain() {
     assert_eq!(logged.len(), 3 * CYCLES, "{logged:?}");
     assert!(logged.iter().all(|l| l.stored), "{logged:?}");
     let pauses: Vec<f64> = logged.iter().map(|l| l.pause_ms).collect();
-    let clones: Vec<f64> = logged.iter().map(|l| l.clone_ms).collect();
+    let previews: Vec<f64> = logged.iter().map(|l| l.preview_ms).collect();
     let (pm, pp, px) = stats(&pauses);
-    let (cm, cp, cx) = stats(&clones);
+    let (cm, cp, cx) = stats(&previews);
     let warnings = logged.iter().filter(|l| l.warning).count();
     println!(
         "world: {OBJECTS} objects ({SCRIPTED} + 2 scripted, linked groups of 4), {ITEMS} items, \
@@ -371,5 +373,5 @@ async fn measure_the_pause_in_a_ten_thousand_object_world_with_terrain() {
         if cfg!(debug_assertions) { "debug" } else { "release" },
     );
     println!("pause ms: mean {pm:.3}  p95 {pp:.3}  max {px:.3}  ({warnings} warnings)");
-    println!("clone ms: mean {cm:.3}  p95 {cp:.3}  max {cx:.3}");
+    println!("preview ms: mean {cm:.3}  p95 {cp:.3}  max {cx:.3}");
 }

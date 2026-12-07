@@ -5,10 +5,13 @@
 //! [`tv_store::Store::save_world`] batch: the current state of the objects
 //! and inventory items that still exist, the ids of those that are gone, and
 //! the id counter.
+//!
+//! A scripted take, place or give is saved apart from that, in one
+//! transaction, from its [`Preview`] ([`SaveBatch::from_preview`]).
 
 use std::collections::BTreeSet;
 
-use tv_world::{EntityId, Event, EventKind, InventoryItem, Object};
+use tv_world::{EntityId, Event, EventKind, InventoryItem, Object, Preview};
 
 /// One `save_world` call.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +21,35 @@ pub struct SaveBatch {
     pub item_upserts: Vec<InventoryItem>,
     pub item_deletes: Vec<EntityId>,
     pub next_entity_id: EntityId,
+}
+
+impl SaveBatch {
+    /// The rows a previewed command writes, straight from the preview: the
+    /// objects and items it creates or changes, those it deletes, and the id
+    /// counter. Every entry the command wrote is in it, announced by an
+    /// event or not.
+    pub fn from_preview(preview: &Preview) -> Self {
+        let mut batch = SaveBatch {
+            upserts: Vec::new(),
+            deletes: Vec::new(),
+            item_upserts: Vec::new(),
+            item_deletes: Vec::new(),
+            next_entity_id: preview.next_entity_id(),
+        };
+        for (id, object) in preview.objects_written() {
+            match object {
+                Some(object) => batch.upserts.push(object.clone()),
+                None => batch.deletes.push(id),
+            }
+        }
+        for (id, item) in preview.items_written() {
+            match item {
+                Some(item) => batch.item_upserts.push(item.clone()),
+                None => batch.item_deletes.push(id),
+            }
+        }
+        batch
+    }
 }
 
 /// Which objects and inventory items changed since the last flush.
@@ -97,10 +129,24 @@ impl Dirty {
 
     /// Puts a batch that could not be saved back, so the next flush retries it.
     pub fn restore(&mut self, batch: &SaveBatch, saved_next_id: EntityId) {
-        self.ids.extend(batch.upserts.iter().map(|o| o.id));
-        self.ids.extend(batch.deletes.iter().copied());
-        self.item_ids.extend(batch.item_upserts.iter().map(|i| i.id));
-        self.item_ids.extend(batch.item_deletes.iter().copied());
+        self.mark(
+            batch.upserts.iter().map(|o| o.id).chain(batch.deletes.iter().copied()),
+            batch.item_upserts.iter().map(|i| i.id).chain(batch.item_deletes.iter().copied()),
+            saved_next_id,
+        );
+    }
+
+    /// Marks objects and items as changed, so the next batch saves them as
+    /// the world then has them (or deletes them). `saved_next_id` is the
+    /// counter as the store now has it.
+    pub fn mark(
+        &mut self,
+        ids: impl IntoIterator<Item = EntityId>,
+        item_ids: impl IntoIterator<Item = EntityId>,
+        saved_next_id: EntityId,
+    ) {
+        self.ids.extend(ids);
+        self.item_ids.extend(item_ids);
         self.saved_next_id = saved_next_id;
     }
 
@@ -242,6 +288,45 @@ mod tests {
         let batch = d.take(5, |_| None, |_| Some(moved.clone())).unwrap();
         assert_eq!(batch.item_upserts, vec![moved]);
         assert!(batch.item_deletes.is_empty());
+    }
+
+    #[test]
+    fn a_preview_gives_its_rows_without_lookups() {
+        use tv_world::{Appearance, ClientKind, Command, JoinRequest, Role, World, WorldConfig};
+        let owner = UserId("maker".into());
+        let mut world = World::new(
+            WorldConfig::default(),
+            vec![Object::new(1, owner.clone(), ObjectSpec::default())],
+            2,
+        );
+        let request = JoinRequest {
+            user_id: owner,
+            name: "maker".into(),
+            kind: ClientKind::Human,
+            role: Role::Builder,
+            appearance: Appearance::default(),
+        };
+        let (me, _) = world.join(request, 0).unwrap();
+        let next = world.next_entity_id();
+
+        let create = world.preview(me, Command::ObjectCreate(ObjectSpec::default()), 0).unwrap();
+        let batch = SaveBatch::from_preview(&create);
+        assert_eq!(batch.upserts.len(), 1);
+        assert_eq!(batch.upserts[0].id, next);
+        assert!(batch.deletes.is_empty() && batch.item_upserts.is_empty());
+        assert_eq!(batch.next_entity_id, next + 1);
+
+        let take = world.preview(me, Command::InventoryTake { object_id: 1 }, 0).unwrap();
+        let batch = SaveBatch::from_preview(&take);
+        assert!(batch.upserts.is_empty());
+        assert_eq!(batch.deletes, vec![1]);
+        assert_eq!(batch.item_upserts.len(), 1);
+        assert_eq!(batch.item_upserts[0].id, next);
+        assert!(batch.item_deletes.is_empty());
+        // The same rows the committed world has.
+        world.commit(take).unwrap();
+        assert!(world.object(1).is_none());
+        assert_eq!(world.inventory_item(next), Some(&batch.item_upserts[0]));
     }
 
     #[test]

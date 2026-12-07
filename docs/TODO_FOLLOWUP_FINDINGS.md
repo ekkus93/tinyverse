@@ -315,6 +315,24 @@ evidence is recorded beside it.
       `scripts/check.sh` 970 passed, 0 failed, 4 ignored. `perf.rs` (release, 3 runs, before →
       after): creates 29.3 → 29.3 ms, observe 1.13 → 1.14 ms, tick 4.8 → 4.8 µs, avatar report
       7.25 → 7.27 µs (the old code measured 6.49 µs; that comparison is gone).
+    - Step 5 done (2026-12-07, `findings-l1a-step5`): the hub keeps a `Preview` instead of a
+      cloned world. `Hub::transition` calls `World::preview` (refusing on error as before), saves
+      `SaveBatch::from_preview` (rows straight from `objects_written`, `items_written`,
+      `next_entity_id`; the event-driven batch building in `transition` is gone, `Dirty::take`
+      stays for flushes) with `copy_records(preview.events())`; `transition_stored(Ok)` runs
+      `World::commit` instead of the swap. A stale commit after the store succeeded (Q4) logs the
+      stale read, refuses the sender with INTERNAL, marks the preview's objects and items dirty and
+      flushes at once, then re-saves or deletes from `Scripts`' memory the scripts of the `from` and
+      `to` keys of its `ScriptCopied` events (`Scripts::resave`), and then `debug_assert!`s. Test
+      `hub/stale_tests.rs` injects one by calling the hub's handlers directly (a take, then a
+      rename of the box while it is pending): the debug build panics (caught), the take is refused
+      with INTERNAL, and objects, items, scripts and data on disk equal memory after; it fails
+      without the repair or without the script re-save. A temporary check over the transition,
+      inventory and script tests (67 moves) found `from_preview` gives the same rows as the old
+      batch. `log_transition` reports `preview_ms`; `transition_pause.rs` follows the name. Q3
+      was done by L1b. `scripts/check.sh`: 972 passed, 0 failed, 4 ignored. One informal release
+      run of the measurement (load about 5): pause mean 0.75 ms, p95 1.13, max 1.65; preview mean
+      0.25 ms, p95 0.45, max 0.50.
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
