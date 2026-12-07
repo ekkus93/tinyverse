@@ -6,6 +6,7 @@ mod admin;
 mod allowance;
 mod chat;
 mod collision;
+mod entries;
 mod ground;
 mod inventory;
 mod movement;
@@ -20,16 +21,17 @@ mod validate;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use self::allowance::Allowance;
+use self::entries::{AvatarMap, ItemMap};
 use self::object_map::ObjectMap;
 use crate::command::{Command, JoinRequest};
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
 use crate::types::{
-    Avatar, AvatarTransform, ChatEntry, EntityId, InventoryItem, MoveMode, Object, ObjectPatch,
-    UserId, WorldConfig,
+    Avatar, AvatarTransform, ChatEntry, EntityId, MoveMode, Object, ObjectPatch, UserId,
+    WorldConfig,
 };
 
 /// The complete state of one world: who is present, what has been built, and
@@ -37,16 +39,18 @@ use crate::types::{
 ///
 /// `Clone` lets the host try a command on a copy and keep the copy only if
 /// it could store the outcome.
+///
+/// Avatars, objects and items live in containers that count every write and
+/// the revision of each entry (`entries`, `object_map`); the objects' one
+/// also keeps the collision grid current.
 #[derive(Clone)]
 pub struct World {
     config: WorldConfig,
-    avatars: BTreeMap<EntityId, Presence>,
+    avatars: AvatarMap,
+    /// The objects, and the collision grid built from them.
     objects: ObjectMap,
-    /// The blocking objects by place, for the moves the world makes itself;
-    /// refreshed from `objects` when they have changed.
-    grid: collision::Grid,
     /// Inventory items of all users, by id.
-    inventories: BTreeMap<EntityId, InventoryItem>,
+    inventories: ItemMap,
     next_id: EntityId,
     /// Retained world chat, oldest first.
     chat: VecDeque<ChatEntry>,
@@ -105,7 +109,7 @@ impl World {
     /// greater than every id in `objects`; a fresh world passes 1.
     pub fn new(config: WorldConfig, objects: Vec<Object>, next_entity_id: EntityId) -> Self {
         let scripts_enabled = config.scripts_enabled;
-        let objects: BTreeMap<EntityId, Object> = objects
+        let objects: std::collections::BTreeMap<EntityId, Object> = objects
             .into_iter()
             .map(|mut object| {
                 // The same rule as `set_script_flags`: only a scripted object
@@ -114,15 +118,16 @@ impl World {
                 (object.id, object)
             })
             .collect();
+        // Loaded in id order, each object one write.
+        let objects = ObjectMap::new(objects);
         // Defensive: never hand out 0 or an id that is already taken, even if
         // the caller broke the precondition.
         let above_objects = objects.keys().next_back().map_or(1, |id| id + 1);
         World {
             config,
-            avatars: BTreeMap::new(),
-            objects: ObjectMap::new(objects),
-            grid: collision::Grid::default(),
-            inventories: BTreeMap::new(),
+            avatars: AvatarMap::default(),
+            objects,
+            inventories: ItemMap::default(),
             next_id: next_entity_id.max(above_objects).max(1),
             chat: VecDeque::new(),
         }

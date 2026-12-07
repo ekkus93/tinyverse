@@ -229,8 +229,7 @@ impl World {
 
         let in_bounds = validate::in_bounds(&self.config, transform.position);
         let changes = self.objects.changes();
-        self.grid.refresh(&self.objects, changes);
-        let (objects, grid) = (&self.objects, &self.grid);
+        let (objects, grid) = (&*self.objects, self.objects.grid());
         let limits = &self.config.limits;
         let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
 
@@ -327,17 +326,18 @@ impl World {
         // A seated avatar stands up where it sits and walks off from there.
         let stood = self.unseat(actor);
         let from = self.avatars.get(&actor).ok_or(WorldError::NotJoined)?.avatar.transform.position;
-        self.grid.refresh(&self.objects, self.objects.changes());
         let area = pathfind::Area {
             min: self.config.bounds_min,
             max: self.config.bounds_max,
             ground: self.ground(),
         };
         let legs = match mode {
-            MoveMode::Fly => pathfind::plan_flight(&self.objects, &self.grid, from, target, &area),
+            MoveMode::Fly => {
+                pathfind::plan_flight(&self.objects, self.objects.grid(), from, target, &area)
+            }
             MoveMode::Walk | MoveMode::Run => {
                 let to = Vec2::new(target.x, target.z);
-                pathfind::plan(&self.objects, &self.grid, from, to, &area)
+                pathfind::plan(&self.objects, self.objects.grid(), from, to, &area)
             }
         }
         .into();
@@ -384,12 +384,12 @@ impl World {
     pub(super) fn advance_moves(&mut self, dt: f32, now_ms: i64) {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         let ground = Ground::of(&self.config);
-        if self.avatars.values().any(|p| p.move_to.is_some()) {
-            self.grid.refresh(&self.objects, self.objects.changes());
-        }
         let limits = &self.config.limits;
-        let (objects, grid) = (&self.objects, &self.grid);
-        for presence in self.avatars.values_mut() {
+        let (objects, grid) = (&*self.objects, self.objects.grid());
+        let moving: Vec<EntityId> =
+            self.avatars.values().filter(|p| p.move_to.is_some()).map(|p| p.avatar.id).collect();
+        for id in moving {
+            let presence = self.avatars.get_mut(&id).expect("listed above");
             let Some(mv) = presence.move_to.as_mut() else {
                 continue;
             };
@@ -464,14 +464,17 @@ impl World {
     /// Every avatar whose transform changed since the last call, once, in
     /// ascending id order.
     pub(super) fn take_changed_states(&mut self) -> Vec<AvatarStateUpdate> {
-        self.avatars
-            .values_mut()
-            .filter_map(|presence| {
-                presence.changed.take().map(|server_driven| AvatarStateUpdate {
-                    id: presence.avatar.id,
+        let changed: Vec<EntityId> =
+            self.avatars.values().filter(|p| p.changed.is_some()).map(|p| p.avatar.id).collect();
+        changed
+            .into_iter()
+            .map(|id| {
+                let presence = self.avatars.get_mut(&id).expect("listed above");
+                AvatarStateUpdate {
+                    id,
                     transform: presence.avatar.transform.clone(),
-                    server_driven,
-                })
+                    server_driven: presence.changed.take().expect("listed above"),
+                }
             })
             .collect()
     }

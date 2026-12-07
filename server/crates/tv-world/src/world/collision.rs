@@ -37,11 +37,11 @@ const CELL_M: f32 = 4.0;
 
 /// The blocking objects by the square cells of the ground (x and z) that
 /// their bounds cover, so a move looks only at the objects near it, not at
-/// every object in the world. Rebuilt when the objects have changed since.
+/// every object in the world. Owned by `ObjectMap`, which keeps it current:
+/// each write takes the old object out and puts the new one in.
 #[derive(Clone, Default)]
 pub(super) struct Grid {
-    /// The change count of the objects it was built from.
-    built: Option<u64>,
+    /// Only cells that hold an object; each id at most once per cell.
     cells: HashMap<(i32, i32), Vec<EntityId>>,
 }
 
@@ -50,22 +50,56 @@ fn cell(v: f32) -> i32 {
 }
 
 impl Grid {
-    /// Rebuilds the grid unless it was built from this version of the
-    /// objects (`changes`, see `ObjectMap::changes`).
-    pub(super) fn refresh(&mut self, objects: &BTreeMap<EntityId, Object>, changes: u64) {
-        if self.built == Some(changes) {
-            return;
+    /// A grid holding `objects`, built from scratch.
+    #[cfg(test)]
+    pub(super) fn build(objects: &BTreeMap<EntityId, Object>) -> Self {
+        let mut grid = Grid::default();
+        for (id, o) in objects {
+            grid.add(*id, o);
         }
-        self.cells.clear();
-        for o in objects.values().filter(|o| blocks(o)) {
-            let (min, max) = bounds(o);
-            for x in cell(min.x)..=cell(max.x) {
-                for z in cell(min.z)..=cell(max.z) {
-                    self.cells.entry((x, z)).or_default().push(o.id);
+        grid
+    }
+
+    /// The cells `o` covers, if it blocks.
+    fn cells_of(o: &Object) -> impl Iterator<Item = (i32, i32)> {
+        blocks(o).then(|| bounds(o)).into_iter().flat_map(|(min, max)| {
+            (cell(min.x)..=cell(max.x))
+                .flat_map(move |x| (cell(min.z)..=cell(max.z)).map(move |z| (x, z)))
+        })
+    }
+
+    /// Puts object `id`, as `o`, into the cells it covers.
+    pub(super) fn add(&mut self, id: EntityId, o: &Object) {
+        for c in Self::cells_of(o) {
+            self.cells.entry(c).or_default().push(id);
+        }
+    }
+
+    /// Takes object `id` out of the cells `o` (as it was added) covers.
+    pub(super) fn remove(&mut self, id: EntityId, o: &Object) {
+        for c in Self::cells_of(o) {
+            if let Some(ids) = self.cells.get_mut(&c) {
+                if let Some(i) = ids.iter().position(|&other| other == id) {
+                    ids.swap_remove(i);
+                }
+                if ids.is_empty() {
+                    self.cells.remove(&c);
                 }
             }
         }
-        self.built = Some(changes);
+    }
+
+    /// The cells and their ids in a fixed order, to compare grids.
+    #[cfg(test)]
+    pub(super) fn cells(&self) -> BTreeMap<(i32, i32), Vec<EntityId>> {
+        self.cells
+            .iter()
+            .map(|(c, ids)| {
+                let mut ids = ids.clone();
+                ids.sort_unstable();
+                (*c, ids)
+            })
+            .collect()
     }
 
     /// The ids of the blocking objects in the cells that the box from `low`
@@ -214,7 +248,7 @@ fn overlaps(o: &Object, feet: Vec3) -> bool {
 /// around it), and those whose top is within a step above or below its feet
 /// at `from` (one it stands on, such as a chair it stood up from, while a walk
 /// brings it down to the ground). Something further below still stops it on
-/// the way down, a roof under a flying avatar for instance. `grid` must have been refreshed from `objects`.
+/// the way down, a roof under a flying avatar for instance. `grid` must be the grid of `objects`.
 pub(super) fn sweep(
     objects: &BTreeMap<EntityId, Object>,
     grid: &Grid,
@@ -545,9 +579,7 @@ mod tests {
 
     /// [`super::sweep`] with a grid built for `objects`.
     fn sweep(objects: &BTreeMap<EntityId, Object>, from: Vec3, to: Vec3) -> Option<Vec3> {
-        let mut grid = Grid::default();
-        grid.refresh(objects, 1);
-        super::sweep(objects, &grid, from, to)
+        super::sweep(objects, &Grid::build(objects), from, to)
     }
 
     /// A wall 4 m wide, 3 m high and 0.2 m thick across the x axis at `x`.
@@ -683,9 +715,8 @@ mod tests {
             Vec3::new(0.2, 3.0, 30.0),
             Quat::IDENTITY,
         );
-        let mut objects = world(vec![long]);
-        let mut grid = Grid::default();
-        grid.refresh(&objects, 1);
+        let objects = world(vec![long]);
+        let grid = Grid::build(&objects);
         let walk = |grid: &Grid, objects: &BTreeMap<EntityId, Object>, z: f32| {
             super::sweep(objects, grid, Vec3::new(38.0, 0.0, z), Vec3::new(44.0, 0.0, z))
         };
@@ -693,10 +724,11 @@ mod tests {
         assert!(walk(&grid, &objects, 12.0).is_some(), "the other end");
         assert!(walk(&grid, &objects, 20.0).is_none(), "past its end");
 
-        // Removed: the same grid is stale until refreshed with the new change count.
-        objects.clear();
-        grid.refresh(&objects, 1);
-        assert!(walk(&grid, &objects, 0.0).is_none(), "stale ids are skipped");
+        // Removed from the objects but not from the grid: stale ids are skipped.
+        assert!(walk(&grid, &BTreeMap::new(), 0.0).is_none(), "stale ids are skipped");
+        // Moved: out of the cells it left, into those it reached.
+        let mut grid = grid;
+        grid.remove(1, &objects[&1]);
         let moved = object(
             2,
             Shape::Box,
@@ -704,11 +736,11 @@ mod tests {
             Vec3::new(0.2, 3.0, 4.0),
             Quat::IDENTITY,
         );
-        objects.insert(2, moved);
-        grid.refresh(&objects, 1);
-        assert!(walk(&grid, &objects, 20.0).is_none(), "not rebuilt for the same count");
-        grid.refresh(&objects, 2);
-        assert!(walk(&grid, &objects, 20.0).is_some(), "rebuilt");
+        grid.add(2, &moved);
+        let objects = world(vec![moved]);
+        assert!(walk(&grid, &objects, 0.0).is_none(), "left");
+        assert!(walk(&grid, &objects, 20.0).is_some(), "reached");
+        assert_eq!(grid.cells(), Grid::build(&objects).cells());
     }
 
     #[test]
@@ -736,9 +768,7 @@ mod tests {
     // ------------------------------------------------- reports from clients
 
     fn through(objects: &BTreeMap<EntityId, Object>, from: Vec3, to: Vec3) -> Option<EntityId> {
-        let mut grid = Grid::default();
-        grid.refresh(objects, 1);
-        passes_through(objects, &grid, from, to, &[])
+        passes_through(objects, &Grid::build(objects), from, to, &[])
     }
 
     #[test]
