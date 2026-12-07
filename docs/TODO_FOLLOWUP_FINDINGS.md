@@ -265,6 +265,13 @@ evidence is recorded beside it.
       500 and 200 × 500 found no differences. 5 new stale tests (sit, stand, script set, touch).
       tv-world: 314 passed, 1 ignored. `scripts/check.sh`: 944 passed, 0 failed, 4 ignored.
       `perf.rs` unchanged (creates 30 → 29 ms, observe 1.14 → 1.06 ms, tick 4.9 → 4.8 µs).
+    - Step 3b done (2026-12-07, `findings-l1a-3b`): the eleven inventory commands (all but
+      `InventoryScriptGet`/`Set`) run through preview + commit (`impl Draft` in `inventory.rs`);
+      wear and run-while-worn refuse by dropping the draft instead of writing back. The
+      equivalence test aims inventory commands at the actor's own items and covers take of a
+      linked group with a sitter and script keys, place and give moving or copying scripts,
+      both place limits, give to an absent avatar, the worn-script limit, worn deletes; plus
+      a fixed case test and 5 stale tests. 50 × 500 and 200 × 500 equal; tv-world 315 passed.
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
