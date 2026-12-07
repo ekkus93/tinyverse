@@ -41,7 +41,6 @@ impl ObjectMap {
 
     /// The value of [`ObjectMap::changes`] at the object's last write; 0 if
     /// it is absent.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the stale check (L1a step 2)"))]
     pub(super) fn rev(&self, id: EntityId) -> u64 {
         self.entries.rev(id)
     }

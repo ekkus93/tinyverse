@@ -226,6 +226,26 @@ evidence is recorded beside it.
       0 failed, 3 ignored. `perf.rs` (release): 10,000 creates 12.6 → 17.8 ms (they now
       maintain the grid and revisions; the later full rebuild is gone), observe 1.04 →
       1.06 ms, tick 4.5 → 4.8 µs.
+    - Step 2 done (2026-12-07, `findings-l1a-step2`): `world/draft.rs` has the crate-private
+      `Draft` (copy-on-write overlay over `&World`; the first touch of an entity records its
+      revision, a scan or count records the collection's change count, an id allocation the
+      counter), `Read`, `Preview`, `StaleError`, `World::preview` (command by value) and
+      `World::commit` (checks every read, then writes through the containers, then chat
+      append + prune). The old `apply` is kept whole as `legacy_apply`; `apply` sends
+      `SetAppearance`, `Chat`, `ObjectCreate`, `ObjectUpdate`, `ObjectDelete` and
+      `ObjectDeleteGuarded` through preview + commit, the rest to `legacy_apply`. Helpers
+      ported to the draft: `group_of`, `apply_patch`, `seat_changed`, `unseat`,
+      `within_hearing`, `worn_changed`, `clear_worn`, `remove_avatar`, `scripted_count`,
+      `worn_script_runs`. Tests: `tests/equivalence.rs` (seeded xorshift; all 36 command kinds,
+      ticks, `set_script_flags`, `script_update`, `script_say`, `item_script_key`, `join`, and the
+      unported draft helpers; compares results, objects, items, presences, id counter, chat,
+      grid vs rebuild, and whether the objects changed; 50 seeds × 500 steps by default,
+      about 5 s debug; 200 × 500 `#[ignore]`d, about 25 s; no differences found),
+      `tests/stale.rs` (12 tests, one per kind of read, plus unrelated changes committing),
+      merge-iterator unit tests in `draft.rs`. tv-world: 309 passed, 1 ignored.
+      `scripts/check.sh`: 939 passed, 0 failed, 4 ignored. `perf.rs` (release, 3 runs):
+      10,000 creates 19 → 30 ms (about 1 µs more per create for the draft and commit),
+      observe 1.08 → 1.08 ms, tick 4.9 → 4.9 µs (neither ported).
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
