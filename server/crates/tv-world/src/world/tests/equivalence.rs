@@ -1,20 +1,28 @@
-//! Preview and commit change nothing about what the world does
-//! (DESIGN_PREVIEW_COMMIT 9): random sequences of every command, ticks and
-//! host calls run on two copies of a world, one through the old code
-//! (`legacy_apply`) and one through `apply`, and after every step the results
-//! and the whole state must be equal.
+//! Random sequences keep the lasting properties of preview and commit
+//! (DESIGN_PREVIEW_COMMIT 9, Q6). Random worlds run random sequences of every
+//! command, ticks and host calls; after every step:
 //!
-//! Some draft helpers (`remove_avatar`, `clear_worn`, `worn_changed`,
-//! `scripted_count`) are also compared on their own, as extra kinds of step,
-//! so the cases the random commands rarely reach still run through both.
+//! - a command's `apply` returns what `preview` then `commit` returns on a
+//!   copy, and leaves the same world, revisions and change counts included;
+//! - the incremental collision grid equals a full rebuild;
+//! - revisions only move forward: no change count goes down, every entry
+//!   that changed has a newer revision, and a container whose count did not
+//!   move did not change;
+//! - a preview made before the step is refused, with the world unchanged, if
+//!   the step wrote something it read, and otherwise commits to exactly what
+//!   the same command would do now.
+//!
+//! The fixed tests at the end check outcomes the random runs reach too
+//! rarely, with the values the code before preview and commit produced.
 
 use std::collections::BTreeMap;
 
+use super::stale::{Snapshot, snapshot};
 use super::*;
 use crate::error::WorldError;
 use crate::types::{AttachPoint, ChatChannel, Color, ObjectPatch, Shape, UserId};
 use crate::world::Presence;
-use crate::world::draft::Draft;
+use crate::world::draft::{Draft, Read, StaleError};
 
 /// A few lines of xorshift: deterministic, no dependency.
 struct Rng(u64);
@@ -226,7 +234,7 @@ fn random_command(rng: &mut Rng, w: &World, actor: EntityId) -> Command {
         1 => {
             // Anywhere nearby, sometimes out of the world. (Targets inside
             // objects, where a walk finds no way, make the search slow in a
-            // debug build: `movement_edge_cases_do_what_the_old_code_did`
+            // debug build: `movement_edge_cases_have_the_expected_outcomes`
             // has that case.)
             let target = match rng.below(12) {
                 1 if rng.chance(3) => Vec3::new(500.0, 0.0, 0.0),
@@ -252,7 +260,7 @@ fn random_command(rng: &mut Rng, w: &World, actor: EntityId) -> Command {
         7 => Command::ObjectDelete { id: seat_or_object(rng, w) },
         8 => {
             let id = seat_or_object(rng, w);
-            let mut expected = w.group_of(id);
+            let mut expected = Draft::new(w).group_of(id);
             match rng.below(5) {
                 0 => expected.push(any_id(rng, w)),
                 1 => {
@@ -614,35 +622,13 @@ fn inventory_coverage(kind: &str, got: &Result<Vec<Event>, WorldError>, coverage
     }
 }
 
-/// Everything two worlds hold, except the numeric values of the change
-/// counters and revisions: only whether each avatar has seen the objects'
-/// current change count is compared (DESIGN_PREVIEW_COMMIT 5).
-fn assert_same(legacy: &World, new: &World, at: &str) {
-    assert_eq!(*legacy.objects, *new.objects, "{at}: objects");
-    assert_eq!(*legacy.inventories, *new.inventories, "{at}: items");
-    let presences = |w: &World| -> Vec<(Presence, bool)> {
-        w.avatars
-            .values()
-            .map(|p| {
-                let seen = p.seen_changes == w.objects.changes();
-                (Presence { seen_changes: 0, ..p.clone() }, seen)
-            })
-            .collect()
-    };
-    assert_eq!(presences(legacy), presences(new), "{at}: avatars");
-    assert_eq!(legacy.next_id, new.next_id, "{at}: id counter");
-    assert_eq!(*legacy.chat, *new.chat, "{at}: chat");
-    assert!(new.objects.grid_is_current(), "{at}: grid");
-    assert!(legacy.objects.grid_is_current(), "{at}: legacy grid");
-}
-
 /// The leading name of a `Debug` text: a variant's name.
 fn name_of(debug: impl std::fmt::Debug) -> String {
     format!("{debug:?}").chars().take_while(|c| c.is_alphanumeric()).collect()
 }
 
 /// What a run exercised: for each command kind, its outcomes ("ok" or the
-/// error's name), and the events the ported commands produced.
+/// error's name), and the events the commands produced.
 type Coverage = BTreeMap<String, usize>;
 
 /// The cases of the linking, chat history and admin commands that the event
@@ -766,202 +752,305 @@ fn movement_cases(
     cases
 }
 
-/// Runs `steps` random steps from a random world on two copies, comparing
-/// after each, and adds what it exercised to `coverage`.
+/// Checks that revisions only moved forward from `before` to `w`: no change
+/// count went down, an entry that changed (or appeared, or vanished) has a
+/// newer revision and its container a newer count, and an entry that is
+/// still there never has an older revision.
+fn assert_forward(before: &Snapshot, w: &World, at: &str) {
+    let after = snapshot(w);
+    fn entries<V: PartialEq>(
+        what: &str,
+        before: &BTreeMap<EntityId, (V, u64)>,
+        after: &BTreeMap<EntityId, (V, u64)>,
+        moved: bool,
+        at: &str,
+    ) {
+        let ids: std::collections::BTreeSet<_> = before.keys().chain(after.keys()).collect();
+        for id in ids {
+            let (old, new) = (before.get(id), after.get(id));
+            let (old_rev, new_rev) = (old.map_or(0, |e| e.1), new.map_or(0, |e| e.1));
+            if new.is_some() {
+                assert!(new_rev >= old_rev, "{at}: {what} {id} went back to revision {new_rev}");
+            }
+            let changed = match (old, new) {
+                (Some(old), Some(new)) => old.0 != new.0,
+                (None, None) => false,
+                _ => true,
+            };
+            if changed {
+                assert!(moved, "{at}: {what} {id} changed, but not the count");
+                if new.is_some() {
+                    assert!(new_rev > old_rev, "{at}: {what} {id} changed at the same revision");
+                }
+            }
+        }
+    }
+    let (b, a) = (before.changes, after.changes);
+    assert!(a.0 >= b.0 && a.1 >= b.1 && a.2 >= b.2 && a.3 >= b.3, "{at}: a count went down");
+    entries("object", &before.objects, &after.objects, a.0 > b.0, at);
+    entries("item", &before.items, &after.items, a.1 > b.1, at);
+    entries("avatar", &before.avatars, &after.avatars, a.2 > b.2, at);
+    if before.chat != after.chat {
+        assert!(a.3 > b.3, "{at}: the chat changed, but not its count");
+    }
+    assert!(after.next_id >= before.next_id, "{at}: the id counter went down");
+}
+
+/// Whether anything at all was written between `before` and `after`.
+fn wrote(before: &Snapshot, after: &Snapshot) -> bool {
+    before.changes != after.changes || before.next_id != after.next_id
+}
+
+/// A preview made before a step, of a random command, to commit after it.
+struct Pending {
+    actor: EntityId,
+    command: Command,
+    preview: crate::world::Preview,
+}
+
+/// A random command from a random avatar, previewed; `None` if refused. Draws
+/// from its own generator so the steps stay as they would be without it.
+fn pending(rng: &mut Rng, w: &World, now: i64) -> Option<Pending> {
+    let actor = rng.pick(&avatar_ids(w))?;
+    let command = random_command(rng, w, actor);
+    let command = aim_at_own_item(rng, w, actor, command);
+    let preview = w.preview(actor, command.clone(), now).ok()?;
+    Some(Pending { actor, command, preview })
+}
+
+/// Commits a preview made before the last step: refused with the world
+/// unchanged, or else exactly what the same command does now. Notes which.
+fn commit_pending(
+    w: &World,
+    pending: Pending,
+    wrote: bool,
+    now: i64,
+    at: &str,
+    coverage: &mut Coverage,
+) {
+    let Pending { actor, command, preview } = pending;
+    let what = format!("{at}: earlier preview of {actor}: {command:?}");
+    let reads_objects = preview.reads().iter().any(|r| matches!(r, Read::Objects(_)));
+    let mut late = w.clone();
+    let before = snapshot(&late);
+    match late.commit(preview) {
+        Err(StaleError(_)) => {
+            assert!(wrote, "{what}: refused, but nothing was written");
+            assert_eq!(snapshot(&late), before, "{what}: a refused commit changes nothing");
+            *coverage.entry("stale: refused".to_owned()).or_default() += 1;
+        }
+        Ok(events) => {
+            let mut now_world = w.clone();
+            let expected = now_world.apply(actor, command, now);
+            assert_eq!(Ok(events), expected, "{what}: committed late");
+            assert_eq!(snapshot(&late), snapshot(&now_world), "{what}: committed late");
+            assert!(late.objects.grid_is_current(), "{what}: grid");
+            if wrote {
+                let key = if reads_objects {
+                    "stale: committed after a write, having read the objects"
+                } else {
+                    "stale: committed after a write"
+                };
+                *coverage.entry(key.to_owned()).or_default() += 1;
+            }
+        }
+    }
+}
+
+/// Every avatar's worn list names exactly the items it has on, where it has
+/// them. (Not always their latest copies: `item_script_key` adds a key to a
+/// worn item without announcing it.)
+fn assert_worn_lists(w: &World, at: &str) {
+    for presence in w.avatars.values() {
+        let user = &presence.avatar.user_id;
+        let wearing: Vec<_> = w
+            .inventories
+            .values()
+            .filter(|item| &item.owner == user && item.worn_at.is_some())
+            .map(|item| (item.id, item.worn_at))
+            .collect();
+        let listed: Vec<_> = presence.avatar.worn.iter().map(|i| (i.id, i.worn_at)).collect();
+        assert_eq!(listed, wearing, "{at}: worn list of {user:?}");
+    }
+}
+
+/// Runs `steps` random steps from a random world, checking the properties
+/// of the module documentation after each, and adds what it exercised to
+/// `coverage`.
 fn run(seed: u64, steps: usize, coverage: &mut Coverage) {
     let mut rng = Rng::new(seed);
-    let base = random_world(&mut rng);
-    let (mut legacy, mut new) = (base.clone(), base);
+    let mut w = random_world(&mut rng);
+    // The earlier previews come from their own generator.
+    let mut side = Rng::new(seed ^ 0x05EE_D0F5_7A1E);
     let mut now = T0;
     for step in 0..steps {
         let at = format!("seed {seed}, step {step}");
         now += rng.below(1500) as i64;
-        let changes = (legacy.objects.changes(), new.objects.changes());
+        let before = snapshot(&w);
+        // An earlier preview every third step: each costs about as much as
+        // two more commands.
+        let earlier = if side.chance(3) { pending(&mut side, &w, now) } else { None };
         let what;
         match rng.below(40) {
             0..=2 => {
                 let dt = rng.range(0.02, 0.5);
                 what = format!("tick {dt}");
-                assert_eq!(legacy.tick(dt, now), new.tick(dt, now), "{at}: {what}");
+                w.tick(dt, now);
             }
             3 => {
-                let (id, scripted, touchable) = (any_id(&mut rng, &new), rng.flag(), rng.flag());
+                let (id, scripted, touchable) = (any_id(&mut rng, &w), rng.flag(), rng.flag());
                 what = format!("set_script_flags({id}, {scripted}, {touchable})");
-                assert_eq!(
-                    legacy.set_script_flags(id, scripted, touchable),
-                    new.set_script_flags(id, scripted, touchable),
-                    "{at}: {what}"
-                );
+                let got = w.set_script_flags(id, scripted, touchable);
+                *coverage.entry(format!("set_script_flags {}", outcome(&got))).or_default() += 1;
             }
             4 | 5 => {
-                let id = if rng.flag() {
-                    seat_or_object(&mut rng, &new)
-                } else {
-                    any_id(&mut rng, &new)
-                };
+                let id =
+                    if rng.flag() { seat_or_object(&mut rng, &w) } else { any_id(&mut rng, &w) };
                 let patch = random_patch(&mut rng);
                 what = format!("script_update({id}, {patch:?})");
-                let expected = legacy.script_update(id, patch.clone());
-                // An object's own script, through the draft's `apply_patch`.
-                let got = if new.objects.contains_key(&id)
-                    && patch.shape.is_none()
-                    && patch.locked.is_none()
-                {
-                    let mut d = Draft::new(&new);
-                    match d.apply_patch(id, patch, 0) {
-                        Ok(events) => {
-                            let preview = d.finish(events, now);
-                            Ok(new.commit(preview).expect("current"))
-                        }
-                        Err(e) => Err(e),
-                    }
-                } else {
-                    new.script_update(id, patch)
-                };
-                assert_eq!(expected, got, "{at}: {what}");
+                let got = w.script_update(id, patch);
+                *coverage.entry(format!("script_update {}", outcome(&got))).or_default() += 1;
+                if got.iter().flatten().any(|e| matches!(e.kind, EventKind::AvatarStood { .. })) {
+                    *coverage.entry("script_update -> AvatarStood".to_owned()).or_default() += 1;
+                }
             }
             6 => {
-                let id = any_id(&mut rng, &new);
+                let id = any_id(&mut rng, &w);
                 what = format!("script_say({id})");
-                assert_eq!(
-                    legacy.script_say(id, "beep", now),
-                    new.script_say(id, "beep", now),
-                    "{at}: {what}"
-                );
+                let got = w.script_say(id, "beep", now);
+                *coverage.entry(format!("script_say {}", outcome(&got))).or_default() += 1;
             }
             7 => {
-                let (item, member) = (item_id(&mut rng, &new), rng.below(3) as u32);
+                let (item, member) = (item_id(&mut rng, &w), rng.below(3) as u32);
                 what = format!("item_script_key({item}, {member})");
-                assert_eq!(
-                    legacy.item_script_key(item, member),
-                    new.item_script_key(item, member),
-                    "{at}: {what}"
-                );
+                let next = w.next_id;
+                let got = w.item_script_key(item, member);
+                let key = if w.next_id != next { "allocated" } else { "found or none" };
+                *coverage.entry(format!("item_script_key {key}")).or_default() += 1;
+                // Asking again finds the same key and allocates nothing.
+                let next = w.next_id;
+                assert_eq!(w.item_script_key(item, member), got, "{at}: {what} again");
+                assert_eq!(w.next_id, next, "{at}: {what} again");
             }
             8 => {
                 let name = rng.pick(&USERS).unwrap();
                 what = format!("join({name})");
-                assert_eq!(
-                    legacy.join(join_request(name), now),
-                    new.join(join_request(name), now),
-                    "{at}: {what}"
-                );
-                if let Some(id) = new.avatar_of_user(&name.into()).map(|a| a.id) {
+                let got = w.join(join_request(name), now);
+                *coverage.entry(format!("join {}", outcome(&got.map(|j| j.1)))).or_default() += 1;
+                if let Some(id) = w.avatar_of_user(&name.into()).map(|a| a.id) {
                     let spot = Vec3::new(rng.range(-6.0, 6.0), 0.0, rng.range(-6.0, 6.0));
-                    place(&mut legacy, id, spot, 0.0);
-                    place(&mut new, id, spot, 0.0);
+                    place(&mut w, id, spot, 0.0);
                 }
             }
             9 => {
-                // Leaving or being kicked, through the draft's `remove_avatar`.
+                // Leaving, or being kicked through the draft's `remove_avatar`.
                 let id = if rng.chance(5) {
-                    any_id(&mut rng, &new)
+                    any_id(&mut rng, &w)
                 } else {
-                    rng.pick(&avatar_ids(&new)).unwrap_or(0)
+                    rng.pick(&avatar_ids(&w)).unwrap_or(0)
                 };
                 let kicked = rng.flag().then(|| "out".to_owned());
                 what = format!("remove_avatar({id}, {kicked:?})");
-                let expected = legacy.remove_avatar(id, kicked.clone());
-                let mut d = Draft::new(&new);
-                let events = d.remove_avatar(id, kicked);
-                let preview = d.finish(events, now);
-                assert_eq!(expected, new.commit(preview).expect("current"), "{at}: {what}");
+                match kicked {
+                    None => {
+                        w.leave(id, now);
+                    }
+                    Some(reason) => {
+                        let mut d = Draft::new(&w);
+                        let events = d.remove_avatar(id, Some(reason));
+                        let preview = d.finish(events, now);
+                        w.commit(preview).expect("current");
+                    }
+                }
             }
             10 => {
-                // A user's worn list, through the draft's `worn_changed`.
+                // A user's worn list, through the draft's `worn_changed`: it
+                // names the same items afterwards (`assert_worn_lists`).
                 let user = user(&mut rng);
                 what = format!("worn_changed({user})");
-                let expected = legacy.worn_changed(&user);
-                let mut d = Draft::new(&new);
+                let mut d = Draft::new(&w);
                 let event = d.worn_changed(&user);
-                let preview = d.finish(event.clone().into_iter().collect(), now);
-                new.commit(preview).expect("current");
-                assert_eq!(expected, event, "{at}: {what}");
+                let preview = d.finish(event.into_iter().collect(), now);
+                w.commit(preview).expect("current");
             }
             _ => {
                 let actor = if rng.chance(30) {
-                    any_id(&mut rng, &new)
+                    any_id(&mut rng, &w)
                 } else {
-                    rng.pick(&avatar_ids(&new)).unwrap_or(0)
+                    rng.pick(&avatar_ids(&w)).unwrap_or(0)
                 };
-                let command = random_command(&mut rng, &new, actor);
-                let command = aim_at_own_item(&mut rng, &new, actor, command);
+                let command = random_command(&mut rng, &w, actor);
+                let command = aim_at_own_item(&mut rng, &w, actor, command);
                 what = format!("{actor}: {command:?}");
                 let kind = name_of(&command);
-                if super::super::ported(&command) {
-                    // A preview's events are what `apply` returns.
-                    let previewed = new
-                        .preview(actor, command.clone(), now)
-                        .map(|preview| preview.events().to_vec());
-                    let sitters = |w: &World| -> Vec<(EntityId, Vec3)> {
-                        w.avatars
-                            .values()
-                            .map(|p| (p.avatar.id, p.avatar.transform.position))
-                            .collect()
-                    };
-                    let before = sitters(&new);
-                    let situation = situation_of(&new, actor, &command);
-                    let mover = new.avatars.get(&actor).cloned();
-                    let got = new.apply(actor, command.clone(), now);
-                    for key in details(&kind, situation, &got) {
-                        *coverage.entry(key).or_default() += 1;
-                    }
-                    for case in
-                        movement_cases(&command, mover.as_ref(), new.avatars.get(&actor), &got)
-                    {
-                        *coverage.entry(case.to_owned()).or_default() += 1;
-                    }
-                    assert_eq!(previewed, got, "{at}: {what}: preview");
-                    for case in got.as_ref().map(|e| cases_3a_3e(&command, e)).unwrap_or_default() {
-                        *coverage.entry(case.to_owned()).or_default() += 1;
-                    }
-                    if got.is_ok()
-                        && before.iter().any(|(id, at)| {
-                            new.avatars.get(id).is_some_and(|p| {
-                                p.avatar.transform.seated_on.is_some()
-                                    && p.avatar.transform.position != *at
-                            })
-                        })
-                    {
-                        *coverage.entry(format!("{kind} moved a sitter")).or_default() += 1;
-                    }
-                    assert_eq!(legacy.legacy_apply(actor, command, now), got, "{at}: {what}");
-                    for event in got.iter().flatten() {
-                        *coverage
-                            .entry(format!("{kind} -> {}", name_of(&event.kind)))
-                            .or_default() += 1;
-                    }
-                    let outcome = got.as_ref().map_or_else(name_of, |_| "ok".to_owned());
-                    *coverage.entry(format!("{kind} {outcome}")).or_default() += 1;
-                    inventory_coverage(&kind, &got, coverage);
-                } else {
-                    let got = new.apply(actor, command.clone(), now);
-                    assert_eq!(legacy.legacy_apply(actor, command, now), got, "{at}: {what}");
-                    let outcome = got.as_ref().map_or_else(name_of, |_| "ok".to_owned());
-                    *coverage.entry(format!("{kind} {outcome}")).or_default() += 1;
+                let sitters = |w: &World| -> Vec<(EntityId, Vec3)> {
+                    w.avatars.values().map(|p| (p.avatar.id, p.avatar.transform.position)).collect()
+                };
+                let seated_before = sitters(&w);
+                let situation = situation_of(&w, actor, &command);
+                let mover = w.avatars.get(&actor).cloned();
+                // `apply` is `preview` then `commit`: on a copy, the two
+                // steps by hand give the same result and the same world.
+                let mut copy = w.clone();
+                let got = w.apply(actor, command.clone(), now);
+                let by_hand = copy
+                    .preview(actor, command.clone(), now)
+                    .map(|preview| copy.commit(preview).expect("a preview made just now"));
+                assert_eq!(got, by_hand, "{at}: {what}: preview then commit");
+                assert_eq!(snapshot(&w), snapshot(&copy), "{at}: {what}: preview then commit");
+                for key in details(&kind, situation, &got) {
+                    *coverage.entry(key).or_default() += 1;
                 }
+                for case in movement_cases(&command, mover.as_ref(), w.avatars.get(&actor), &got) {
+                    *coverage.entry(case.to_owned()).or_default() += 1;
+                }
+                for case in got.as_ref().map(|e| cases_3a_3e(&command, e)).unwrap_or_default() {
+                    *coverage.entry(case.to_owned()).or_default() += 1;
+                }
+                if got.is_ok()
+                    && seated_before.iter().any(|(id, at)| {
+                        w.avatars.get(id).is_some_and(|p| {
+                            p.avatar.transform.seated_on.is_some()
+                                && p.avatar.transform.position != *at
+                        })
+                    })
+                {
+                    *coverage.entry(format!("{kind} moved a sitter")).or_default() += 1;
+                }
+                for event in got.iter().flatten() {
+                    *coverage.entry(format!("{kind} -> {}", name_of(&event.kind))).or_default() +=
+                        1;
+                }
+                *coverage.entry(format!("{kind} {}", outcome(&got))).or_default() += 1;
+                inventory_coverage(&kind, &got, coverage);
             }
         }
-        // Whether the objects changed at all (what `seen_changes` notices).
-        assert_eq!(
-            legacy.objects.changes() != changes.0,
-            new.objects.changes() != changes.1,
-            "{at}: {what}: objects changed or not"
-        );
+        let at = format!("{at}: {what}");
+        assert!(w.objects.grid_is_current(), "{at}: grid");
+        assert_forward(&before, &w, &at);
+        assert_worn_lists(&w, &at);
         // The draft's count of scripts is the world's.
-        assert_eq!(Draft::new(&new).scripted_count(), new.scripted_count(), "{at}");
-        assert_same(&legacy, &new, &format!("{at}: {what}"));
+        assert_eq!(Draft::new(&w).scripted_count(), w.scripted_count(), "{at}");
+        if let Some(earlier) = earlier {
+            let wrote = wrote(&before, &snapshot(&w));
+            commit_pending(&w, earlier, wrote, now, &at, coverage);
+        }
     }
 }
 
+/// "ok", or the name of the error.
+fn outcome<T>(got: &Result<T, WorldError>) -> String {
+    got.as_ref().map_or_else(name_of, |_| "ok".to_owned())
+}
+
 #[test]
-fn preview_and_commit_do_what_the_old_code_did() {
+fn random_sequences_keep_the_properties_of_preview_and_commit() {
     let mut coverage = Coverage::new();
     for seed in 1..=50 {
         run(seed, 500, &mut coverage);
     }
     eprintln!("{coverage:#?}");
-    // Every command kind succeeded and was refused, and the ported ones did
+    // Every command kind succeeded and was refused, and the commands did
     // what is hard to get right: moved and stood up a seated avatar, deleted
     // a linked group, hit the object limit, retained world chat.
     let count = |key: &str| coverage.get(key).copied().unwrap_or(0);
@@ -1014,7 +1103,7 @@ fn preview_and_commit_do_what_the_old_code_did() {
         "ObjectCreate LimitExceeded",
         "ObjectUpdate OutOfBounds",
         "ObjectDeleteGuarded InvalidArgument",
-        // Linking, chat history, observe and admin (L1a step 3a, 3e).
+        // Linking, chat history, observe and admin.
         "ObjectLink unlinked a leftover member",
         "ObjectLink PermissionDenied",
         "ObjectUnlink of an unlinked object",
@@ -1032,8 +1121,8 @@ fn preview_and_commit_do_what_the_old_code_did() {
         assert!(count(key) > 0, "never: {key}");
     }
     assert!(count("ObjectDelete -> ObjectDeleted") > count("ObjectDelete ok"), "no group deleted");
-    // Movement (step 3d): each refusal of a report, reports of a seated
-    // avatar, the passable objects, ways found or not, a stopped move.
+    // Movement: each refusal of a report, reports of a seated avatar, the
+    // passable objects, ways found or not, a stopped move.
     for key in [
         "AvatarState refused: too fast",
         "AvatarState refused: through an object",
@@ -1052,7 +1141,7 @@ fn preview_and_commit_do_what_the_old_code_did() {
     ] {
         assert!(count(key) > 0, "never: {key}");
     }
-    // Scripting, touch and sitting (step 3c): each situation and refusal.
+    // Scripting, touch and sitting: each situation and refusal.
     let containing = |prefix: &str, text: &str| -> usize {
         coverage
             .iter()
@@ -1094,8 +1183,8 @@ fn preview_and_commit_do_what_the_old_code_did() {
     ] {
         assert!(containing(prefix, text) > 0, "never: {prefix}{text}");
     }
-    // The inventory (L1a step 3b): take, place and give with their scripts
-    // and limits, and the worn items.
+    // The inventory: take, place and give with their scripts and limits,
+    // and the worn items.
     for key in [
         "InventoryTake: a linked group with a sitter",
         "InventoryTake: an item with script keys",
@@ -1115,64 +1204,128 @@ fn preview_and_commit_do_what_the_old_code_did() {
         "InventorySetFlags -> AvatarWorn",
         "InventoryFit -> AvatarWorn",
         // "InventoryRunWhileWornSet -> WornScriptStarted" is too rare to rely
-        // on here: `inventory_edge_cases_do_what_the_old_code_did` has it.
+        // on here: `inventory_edge_cases_have_the_expected_outcomes` has it.
         "InventoryRunWhileWornSet -> WornScriptStopped",
+    ] {
+        assert!(count(key) > 0, "never: {key}");
+    }
+    // The host calls, through the draft: each succeeded and was refused.
+    for key in [
+        "set_script_flags ok",
+        "set_script_flags NotFound",
+        "script_update ok",
+        "script_update -> AvatarStood",
+        "script_update InvalidArgument",
+        "script_update NotFound",
+        "script_say ok",
+        "script_say NotFound",
+        "item_script_key allocated",
+        "item_script_key found or none",
+        "join ok",
+    ] {
+        assert!(count(key) > 0, "never: {key}");
+    }
+    // Earlier previews: refused after a write they read, and committed after
+    // one they did not read, also when they read some objects but not all.
+    for key in [
+        "stale: refused",
+        "stale: committed after a write",
+        "stale: committed after a write, having read the objects",
     ] {
         assert!(count(key) > 0, "never: {key}");
     }
 }
 
-/// Runs `command` on two copies of `w`, one through the old code and one
-/// through `apply`, and checks they agree; keeps the new copy.
-fn both(w: &mut World, actor: EntityId, command: Command) -> Result<Vec<Event>, WorldError> {
-    let mut legacy = w.clone();
-    let expected = legacy.legacy_apply(actor, command.clone(), T0);
-    let got = w.apply(actor, command, T0);
-    assert_eq!(expected, got);
-    assert_same(&legacy, w, "inventory case");
+/// The full run (200 seeds × 500 steps); about 90 s in a debug
+/// build: `cargo test -p tv-world -- --ignored equivalence`.
+#[test]
+#[ignore]
+fn random_sequences_keep_the_properties_of_preview_and_commit_long() {
+    let mut coverage = Coverage::new();
+    for seed in 1..=200 {
+        run(seed, 500, &mut coverage);
+    }
+}
+
+/// Runs `command` through `apply`, and through `preview` then `commit` on a
+/// copy, checks the two agree, and returns the result.
+fn checked(
+    w: &mut World,
+    actor: EntityId,
+    command: Command,
+    now: i64,
+) -> Result<Vec<Event>, WorldError> {
+    let mut copy = w.clone();
+    let got = w.apply(actor, command.clone(), now);
+    let by_hand =
+        copy.preview(actor, command.clone(), now).map(|p| copy.commit(p).expect("current"));
+    assert_eq!(got, by_hand, "{command:?}");
+    assert_eq!(snapshot(w), snapshot(&copy), "{command:?}");
+    assert!(w.objects.grid_is_current(), "{command:?}");
     got
 }
 
+/// Each event as its audience and kind, as in "Only(1) Ack".
+fn kinds(got: &Result<Vec<Event>, WorldError>) -> Vec<String> {
+    let events = got.as_ref().expect("succeeded");
+    events.iter().map(|e| format!("{:?} {}", e.audience, name_of(&e.kind))).collect()
+}
+
 /// Inventory refusals that random sequences reach too rarely to rely on.
+/// The events are those the code before preview and commit produced.
 #[test]
-fn inventory_edge_cases_do_what_the_old_code_did() {
+fn inventory_edge_cases_have_the_expected_outcomes() {
     let mut w = world_with(|config| config.limits.max_scripted_objects = 2);
     let a = join(&mut w, "a", Role::Builder);
     let b = join(&mut w, "b", Role::Builder);
+    let take =
+        ["Host ScriptCopied", "All ObjectDeleted", "Only(1) Ack", "Only(1) InventoryUpdated"];
     let item = |w: &mut World| -> EntityId {
         let id = create(w, a, spec_at(Vec3::new(1.0, 0.5, 1.0)));
         w.set_script_flags(id, true, false).unwrap();
-        item_of_take(&both(w, a, Command::InventoryTake { object_id: id }).unwrap())
+        let got = checked(w, a, Command::InventoryTake { object_id: id }, T0);
+        assert_eq!(kinds(&got), take);
+        item_of_take(&got.unwrap())
     };
     let (hat, cap) = (item(&mut w), item(&mut w));
     // A worn script that is switched off, then on again over the limit.
-    both(&mut w, a, Command::InventoryWear { item_id: hat, point: AttachPoint::Head }).unwrap();
+    let wear = Command::InventoryWear { item_id: hat, point: AttachPoint::Head };
+    let started =
+        ["Only(1) Ack", "Only(1) InventoryUpdated", "All AvatarWorn", "Host WornScriptStarted"];
+    assert_eq!(kinds(&checked(&mut w, a, wear, T0)), started);
     let off = Command::InventoryRunWhileWornSet { item_id: hat, run_while_worn: false };
-    both(&mut w, a, off).unwrap();
+    assert_eq!(
+        kinds(&checked(&mut w, a, off, T0)),
+        ["Host WornScriptStopped", "Only(1) Ack", "Only(1) InventoryUpdated", "All AvatarWorn"]
+    );
     let mut scripted = Vec::new();
     for _ in 0..2 {
         let id = create(&mut w, a, spec_at(Vec3::new(-1.0, 0.5, 1.0)));
         w.set_script_flags(id, true, false).unwrap();
         scripted.push(id);
     }
+    let runs = |n| Err(WorldError::LimitExceeded(format!("the world already runs {n} scripts")));
     let on = Command::InventoryRunWhileWornSet { item_id: hat, run_while_worn: true };
-    assert!(matches!(both(&mut w, a, on.clone()), Err(WorldError::LimitExceeded(_))));
+    assert_eq!(checked(&mut w, a, on.clone(), T0), runs(2));
     assert!(!w.inventories[&hat].run_while_worn, "the refusal kept the old value");
     // Wearing a scripted item over the limit.
     let wear = Command::InventoryWear { item_id: cap, point: AttachPoint::Chest };
-    assert!(matches!(both(&mut w, a, wear), Err(WorldError::LimitExceeded(_))));
+    assert_eq!(checked(&mut w, a, wear, T0), runs(2));
     assert_eq!(w.inventories[&cap].worn_at, None, "the refusal kept it unworn");
     // Placing a scripted item over the limit.
     let place = Command::InventoryPlace { item_id: cap, position: Vec3::new(3.0, 0.5, 3.0) };
-    assert!(matches!(both(&mut w, a, place), Err(WorldError::LimitExceeded(_))));
+    assert_eq!(
+        checked(&mut w, a, place, T0),
+        Err(WorldError::LimitExceeded("the world already holds 2 scripted objects".to_owned()))
+    );
     // Giving to someone who has left.
     w.leave(b, T0);
     let give = Command::InventoryGive { item_id: cap, avatar_id: b };
-    assert!(matches!(both(&mut w, a, give), Err(WorldError::NotFound(_))));
+    assert_eq!(checked(&mut w, a, give, T0), Err(WorldError::NotFound(format!("avatar {b}"))));
     // Under the limit again, switching the worn script on starts it.
-    both(&mut w, a, Command::ObjectDelete { id: scripted[0] }).unwrap();
-    let events = both(&mut w, a, on).unwrap();
-    assert!(events.iter().any(|e| matches!(e.kind, EventKind::WornScriptStarted { .. })));
+    let delete = checked(&mut w, a, Command::ObjectDelete { id: scripted[0] }, T0);
+    assert_eq!(kinds(&delete), ["All ObjectDeleted"]);
+    assert_eq!(kinds(&checked(&mut w, a, on, T0)), started);
 }
 
 /// The id of the item a take put into the inventory.
@@ -1184,17 +1337,6 @@ fn item_of_take(events: &[Event]) -> EntityId {
             _ => None,
         })
         .expect("InventoryUpdated")
-}
-
-/// The full run of the design note (200 seeds × 500 steps); about 25 s
-/// in a debug build: `cargo test -p tv-world -- --ignored equivalence`.
-#[test]
-#[ignore]
-fn preview_and_commit_do_what_the_old_code_did_long() {
-    let mut coverage = Coverage::new();
-    for seed in 1..=200 {
-        run(seed, 500, &mut coverage);
-    }
 }
 
 #[test]
@@ -1217,11 +1359,11 @@ fn the_random_worlds_have_what_the_test_needs() {
 
 /// Movement cases the random runs reach rarely or never: a walk boxed in
 /// with nowhere to go, a report through a wall, a wall moved onto the avatar
-/// (passable, then left behind), and a walk stopped after a few ticks. Each
-/// command runs through the old code and through the draft; the movement
-/// cases it met are collected and checked.
+/// (passable, then left behind), and a walk stopped after a few ticks. The
+/// outcomes (events, the avatar's place, its move, what it may pass) are
+/// those the code before preview and commit produced.
 #[test]
-fn movement_edge_cases_do_what_the_old_code_did() {
+fn movement_edge_cases_have_the_expected_outcomes() {
     let mut w = world();
     let b = join(&mut w, "b", Role::Builder);
     let mut walls = Vec::new();
@@ -1241,50 +1383,50 @@ fn movement_edge_cases_do_what_the_old_code_did() {
     w.tick(0.05, T0);
     let mut cases = Vec::new();
     let mut now = T0;
-    let mut step = |w: &mut World, command: Command, now: i64| {
+    // Runs `command`, checks its events, and returns where the avatar is,
+    // how many legs its move has (if it moves) and what it may pass.
+    let mut step = |w: &mut World, command: Command, now: i64, events: &[&str]| {
         let mover = w.avatars.get(&b).cloned();
-        let mut legacy = w.clone();
-        let expected = legacy.legacy_apply(b, command.clone(), now);
-        let got = w.apply(b, command.clone(), now);
-        assert_eq!(expected, got, "{command:?}");
-        assert_same(&legacy, w, &format!("{command:?}"));
+        let got = checked(w, b, command.clone(), now);
+        assert_eq!(kinds(&got), events, "{command:?}");
         cases.extend(movement_cases(&command, mover.as_ref(), w.avatars.get(&b), &got));
+        let after = &w.avatars[&b];
+        let legs = after.move_to.as_ref().map(|m| m.legs.len());
+        (after.avatar.transform.position, legs, after.passable.clone())
     };
     let report = |x: f32| Command::AvatarState(transform(Vec3::new(x, 0.0, 0.0), MoveMode::Walk));
+    let walk = Command::MoveTo { target: Vec3::new(6.0, 0.0, 0.0), mode: MoveMode::Walk };
+    let ack = ["Only(1) Ack"];
 
     // Boxed in: the walk finds no way, and ends at the next tick.
-    step(&mut w, Command::MoveTo { target: Vec3::new(6.0, 0.0, 0.0), mode: MoveMode::Walk }, now);
+    assert_eq!(step(&mut w, walk.clone(), now, &ack), (Vec3::ZERO, Some(0), vec![]));
     w.tick(0.05, now + 50);
-    // Through the wall in one report.
+    // Out through the walls in one report: it overlaps all four.
     now += 1_000;
-    step(&mut w, report(1.0), now);
+    assert_eq!(step(&mut w, report(1.0), now, &[]), (Vec3::X, None, walls.clone()));
     // A wall moved onto the avatar may be walked out of; once left, no longer.
     let wall = walls[1];
-    step(
-        &mut w,
-        Command::ObjectUpdate {
-            id: wall,
-            patch: ObjectPatch {
-                position: Some(Vec3::new(0.1, 1.5, 0.0)),
-                ..ObjectPatch::default()
-            },
-        },
-        now,
-    );
+    let moved = Command::ObjectUpdate {
+        id: wall,
+        patch: ObjectPatch { position: Some(Vec3::new(0.1, 1.5, 0.0)), ..ObjectPatch::default() },
+    };
+    assert_eq!(step(&mut w, moved, now, &["All ObjectUpdated"]).2, walls);
     now += 1_000;
-    step(&mut w, report(0.3), now);
+    let at = Vec3::new(0.3, 0.0, 0.0);
+    assert_eq!(step(&mut w, report(0.3), now, &[]), (at, None, vec![]));
     now += 1_000;
-    step(&mut w, report(0.0), now);
+    assert_eq!(step(&mut w, report(0.0), now, &["Only(1) AvatarCorrection"]), (at, None, vec![]));
     // Out of the box (its walls gone), a walk that gets going and is stopped.
     for id in &walls {
-        step(&mut w, Command::ObjectDelete { id: *id }, now);
+        step(&mut w, Command::ObjectDelete { id: *id }, now, &["All ObjectDeleted"]);
     }
-    step(&mut w, Command::MoveTo { target: Vec3::new(6.0, 0.0, 0.0), mode: MoveMode::Walk }, now);
+    assert_eq!(step(&mut w, walk, now, &ack), (at, Some(1), vec![]));
     for k in 1..=3 {
         w.tick(0.1, now + k * 100);
     }
     now += 400;
-    step(&mut w, Command::Stop, now);
+    let (stopped, legs, _) = step(&mut w, Command::Stop, now, &ack);
+    assert!(approx_vec(stopped, Vec3::new(0.9, 0.0, 0.0)) && legs.is_none(), "{stopped}");
     for case in [
         "MoveTo found no way",
         "AvatarState refused: through an object",
@@ -1296,23 +1438,18 @@ fn movement_edge_cases_do_what_the_old_code_did() {
 }
 
 /// Kicking or banning a seated avatar whose worn item runs a script: it is
-/// told, its scripts stop, its items come off and it stands up, the same
-/// through the old code and through the draft. Too rare for the random runs.
+/// told, its scripts stop, its items come off and it stands up, with the
+/// events the code before preview and commit produced. Too rare for the
+/// random runs.
 #[test]
-fn kick_and_ban_of_a_seated_wearer_do_what_the_old_code_did() {
+fn kick_and_ban_of_a_seated_wearer_stop_its_scripts_and_stand_it_up() {
     let mut w = world();
     let own = join(&mut w, "own", Role::Owner);
     let b1 = join(&mut w, "b1", Role::Builder);
     let x = create(&mut w, b1, spec_at(Vec3::new(2.0, 0.5, 0.0)));
     w.set_script_flags(x, true, true).unwrap();
     let events = w.apply(b1, Command::InventoryTake { object_id: x }, T0).unwrap();
-    let item = events
-        .iter()
-        .find_map(|e| match &e.kind {
-            EventKind::InventoryUpdated(item) => Some(item.id),
-            _ => None,
-        })
-        .expect("taken");
+    let item = item_of_take(&events);
     w.apply(b1, Command::InventoryWear { item_id: item, point: AttachPoint::Head }, T0).unwrap();
     w.set_script_flags(item, true, true).unwrap();
     let seat = create(&mut w, own, ObjectSpec { seat: true, ..spec_at(Vec3::new(-2.0, 0.5, 0.0)) });
@@ -1320,20 +1457,32 @@ fn kick_and_ban_of_a_seated_wearer_do_what_the_old_code_did() {
     w.apply(b1, Command::Sit { id: seat }, T0).unwrap();
     assert!(w.worn_script_runs(item));
 
-    for command in [
-        Command::Kick { user_id: "b1".into(), reason: String::new() },
-        Command::Ban { user_id: "b1".into(), reason: "go".to_owned() },
+    let removed = [
+        "Only(2) Kicked",
+        "Host WornScriptStopped",
+        "All AvatarWorn",
+        "AllExcept(2) AvatarLeft",
+        "Host AvatarStood",
+        "Only(1) Ack",
+    ];
+    for (command, banned) in [
+        (Command::Kick { user_id: "b1".into(), reason: String::new() }, false),
+        (Command::Ban { user_id: "b1".into(), reason: "go".to_owned() }, true),
     ] {
-        let (mut legacy, mut new) = (w.clone(), w.clone());
-        let expected = legacy.legacy_apply(own, command.clone(), T0);
-        let got = new.apply(own, command.clone(), T0);
-        assert_eq!(expected, got, "{command:?}");
+        let mut new = w.clone();
+        let got = checked(&mut new, own, command.clone(), T0);
+        let mut expected: Vec<&str> = removed.to_vec();
+        if banned {
+            expected.insert(0, "Host UserBanned");
+        }
+        assert_eq!(kinds(&got), expected, "{command:?}");
         let cases = cases_3a_3e(&command, &got.unwrap());
         assert!(cases.contains(&"Kick or Ban of a seated wearer of running scripts"), "{cases:?}");
-        assert_same(&legacy, &new, &format!("{command:?}"));
         assert!(new.avatar(b1).is_none() && new.inventories[&item].worn_at.is_none());
+        assert!(new.occupant(seat).is_none());
     }
 }
+
 /// The situation a scripting, touch or sitting command meets, for the
 /// coverage: the cases where their rules differ.
 fn situation_of(w: &World, actor: EntityId, command: &Command) -> Option<&'static str> {

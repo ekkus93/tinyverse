@@ -70,8 +70,7 @@ fn ten_thousand_objects_observe_and_tick_stay_fast() {
 
 /// The most frequent command: every client reports its avatar many times a
 /// second. Each visitor steps to and fro between the objects, through
-/// `apply` and through the old code (L1a: the cost the draft adds), best of
-/// three runs each on a fresh copy.
+/// `apply` (preview then commit), best of three runs, each on a fresh copy.
 fn avatar_reports_stay_cheap(w: &World, now: i64) {
     let mut base = w.clone();
     let visitors: Vec<EntityId> =
@@ -81,8 +80,7 @@ fn avatar_reports_stay_cheap(w: &World, now: i64) {
         place(&mut base, *id, Vec3::new(i as f32 * 2.0 - 14.0, 0.0, 0.0), 0.0);
     }
     let rounds = 200;
-    let reports = |w: &mut World, legacy: bool| -> (Duration, Vec<usize>) {
-        let mut results = Vec::new();
+    let reports = |w: &mut World| -> Duration {
         let started = Instant::now();
         for r in 0..rounds {
             let now = now + 1_000 + r * 100;
@@ -90,24 +88,12 @@ fn avatar_reports_stay_cheap(w: &World, now: i64) {
                 let x = i as f32 * 2.0 - 14.0 + (r % 2) as f32 * 0.1;
                 let command =
                     Command::AvatarState(transform(Vec3::new(x, 0.0, 0.0), MoveMode::Walk));
-                let got = if legacy {
-                    w.legacy_apply(*id, command, now)
-                } else {
-                    w.apply(*id, command, now)
-                };
-                results.push(got.expect("a report").len());
+                w.apply(*id, command, now).expect("a report");
             }
         }
-        (started.elapsed() / (rounds as u32 * visitors.len() as u32), results)
+        started.elapsed() / (rounds as u32 * visitors.len() as u32)
     };
-    let (mut legacy, mut new) = (Duration::MAX, Duration::MAX);
-    for _ in 0..3 {
-        let (took, expected) = reports(&mut base.clone(), true);
-        legacy = legacy.min(took);
-        let (took, got) = reports(&mut base.clone(), false);
-        new = new.min(took);
-        assert_eq!(got, expected);
-    }
-    eprintln!("perf: avatar report took {new:?} (old code {legacy:?})");
-    assert!(new < Duration::from_millis(1), "avatar report took {new:?}");
+    let took = (0..3).map(|_| reports(&mut base.clone())).min().expect("three runs");
+    eprintln!("perf: avatar report took {took:?}");
+    assert!(took < Duration::from_millis(1), "avatar report took {took:?}");
 }

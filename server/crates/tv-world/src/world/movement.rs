@@ -210,169 +210,10 @@ pub(super) fn heading_of(direction: Vec3) -> Option<f32> {
 }
 
 impl World {
-    pub(super) fn avatar_state(
-        &mut self,
-        actor: EntityId,
-        transform: AvatarTransform,
-        now_ms: i64,
-    ) -> Result<Vec<Event>, WorldError> {
-        validate::finite_vec(transform.position, "position")?;
-        validate::finite(transform.yaw, "yaw")?;
-        validate::finite_vec(transform.velocity, "velocity")?;
-
-        // A seated avatar stays put while the client reports the seat point;
-        // a report elsewhere stands it up and is then checked from the seat
-        // point like any other.
-        let mut stood = Vec::new();
-        if let Some(events) = self.seated_report(actor, transform.position, &mut stood) {
-            return Ok(events);
-        }
-
-        let in_bounds = validate::in_bounds(&self.config, transform.position);
-        let changes = self.objects.changes();
-        let (objects, grid) = (&*self.objects, self.objects.grid());
-        let limits = &self.config.limits;
-        let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
-
-        // What the client may move the avatar through: the objects it overlapped where the world put
-        // it, or that changed (and so may have moved onto it) since its last report, while it still
-        // overlaps them. Its own reported moves never add to them.
-        let previous = presence.avatar.transform.position;
-        let touching = collision::touching(objects, grid, previous);
-        if presence.placed || presence.seen_changes != changes {
-            for id in &touching {
-                if !presence.passable.contains(id) {
-                    presence.passable.push(*id);
-                }
-            }
-        }
-        presence.passable.retain(|id| touching.contains(id));
-        presence.placed = false;
-        presence.seen_changes = changes;
-        // Through a solid object, or well into one (`collision::passes_through`). Not checked for the
-        // report that stands the avatar up from a seat: the client puts it beside the seat, wherever
-        // there is room.
-        let through = (in_bounds && stood.is_empty())
-            .then(|| {
-                collision::passes_through(
-                    objects,
-                    grid,
-                    previous,
-                    transform.position,
-                    &presence.passable,
-                )
-            })
-            .flatten();
-
-        let delta = transform.position - presence.avatar.transform.position;
-        let violation = if !in_bounds {
-            Some("out of bounds")
-        } else if !presence.allowance.try_spend(limits, transform.move_mode, delta, now_ms) {
-            Some("too fast")
-        } else if through.is_some() {
-            Some("through an object")
-        } else {
-            None
-        };
-        if let Some(reason) = violation {
-            presence.allowance.after_correction(
-                limits,
-                transform.move_mode,
-                presence.avatar.transform.move_mode,
-                now_ms,
-            );
-            let mut events = vec![Event::new(
-                Audience::Only(actor),
-                EventKind::AvatarCorrection {
-                    transform: presence.avatar.transform.clone(),
-                    reason: reason.to_owned(),
-                },
-            )];
-            events.extend(stood);
-            return Ok(events);
-        }
-
-        let transform = AvatarTransform {
-            animation: validate::truncate_chars(&transform.animation, MAX_TAG_CHARS),
-            // Only the world seats an avatar.
-            seated_on: None,
-            ..transform
-        };
-        presence.move_to = None;
-        if presence.avatar.transform != transform {
-            presence.avatar.transform = transform;
-            presence.changed = Some(false);
-        }
-        Ok(stood)
-    }
-
-    pub(super) fn move_to(
-        &mut self,
-        actor: EntityId,
-        target: Vec3,
-        mode: MoveMode,
-    ) -> Result<Vec<Event>, WorldError> {
-        validate::finite_vec(target, "target")?;
-        self.actor(actor)?;
-        let target = match mode {
-            MoveMode::Walk | MoveMode::Run => {
-                Vec3::new(target.x, self.ground().at(target.x, target.z), target.z)
-            }
-            // A flight does not end under the ground.
-            MoveMode::Fly => {
-                Vec3::new(target.x, target.y.max(self.ground().at(target.x, target.z)), target.z)
-            }
-        };
-        validate::check_bounds(&self.config, target, "the target")?;
-        // A seated avatar stands up where it sits and walks off from there.
-        let stood = self.unseat(actor);
-        let from = self.avatars.get(&actor).ok_or(WorldError::NotJoined)?.avatar.transform.position;
-        let area = pathfind::Area {
-            min: self.config.bounds_min,
-            max: self.config.bounds_max,
-            ground: self.ground(),
-        };
-        let legs = match mode {
-            MoveMode::Fly => {
-                pathfind::plan_flight(&self.objects, self.objects.grid(), from, target, &area)
-            }
-            MoveMode::Walk | MoveMode::Run => {
-                let to = Vec2::new(target.x, target.z);
-                pathfind::plan(&self.objects, self.objects.grid(), from, to, &area)
-            }
-        }
-        .into();
-        let presence = self.avatars.get_mut(&actor).ok_or(WorldError::NotJoined)?;
-        presence.move_to = Some(MoveTarget { target, mode, legs });
-        let mut events = vec![ack(actor)];
-        events.extend(stood);
-        Ok(events)
-    }
-
-    pub(super) fn stop(&mut self, actor: EntityId, now_ms: i64) -> Vec<Event> {
-        let ground = Ground::of(&self.config);
-        let limits = &self.config.limits;
-        if let Some(presence) = self.avatars.get_mut(&actor)
-            && presence.move_to.take().is_some()
-        {
-            let transform = &mut presence.avatar.transform;
-            let before = transform.clone();
-            transform.velocity = Vec3::ZERO;
-            let p = transform.position;
-            transform.animation =
-                resting_animation(transform.move_mode, p.y, ground.at(p.x, p.z)).to_owned();
-            presence.allowance = Allowance::fresh(limits, transform.move_mode, now_ms);
-            if *transform != before {
-                presence.changed = Some(true);
-                presence.placed = true;
-            }
-        }
-        vec![ack(actor)]
-    }
-
     /// The ground for server-driven moves (SPEC 23.2): the terrain, or the
     /// plane y = 0 without one, clamped into the world bounds. Where there is
     /// nothing solid to stand on, walking avatars stand on this.
+    #[cfg(test)]
     pub(super) fn ground(&self) -> Ground<'_> {
         Ground::of(&self.config)
     }
@@ -481,12 +322,12 @@ impl World {
     }
 }
 
-/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4, 6). They write only
+/// The rules, computed in a draft (DESIGN_PREVIEW_COMMIT 4, 6). They write only
 /// the actor's presence. `AvatarState` and `MoveTo` read the objects as a
 /// whole, through the world's own collision grid: they write no objects, so
 /// it is the right one for them.
 impl Draft<'_> {
-    /// `World::avatar_state` in a draft. A report that keeps a seated avatar
+    /// `AvatarState`. A report that keeps a seated avatar
     /// seated reads only the actor; any other reads the objects too (what the
     /// avatar touches, what lies on its way, and their change count, which it
     /// keeps as `seen_changes`).
@@ -576,7 +417,7 @@ impl Draft<'_> {
         Ok(stood)
     }
 
-    /// `World::move_to` in a draft: plans the way over the world's objects
+    /// `MoveTo`: plans the way over the world's objects
     /// and grid (a read of the objects as a whole) and writes the actor.
     pub(super) fn move_to(
         &mut self,
@@ -616,7 +457,7 @@ impl Draft<'_> {
         Ok(events)
     }
 
-    /// `World::stop` in a draft: a read of the actor; writes it only if it
+    /// `Stop`: a read of the actor; writes it only if it
     /// was following a `MoveTo`.
     pub(super) fn stop(&mut self, actor: EntityId, now_ms: i64) -> Vec<Event> {
         let config = self.config();

@@ -294,6 +294,27 @@ evidence is recorded beside it.
       passed, 0 failed, 4 ignored. `perf.rs` (release, load
       about 2): an avatar report 6.5 → 7.3 µs (the draft adds about 0.8 µs: one presence copy, two
       reads, the commit), creates 29 ms, observe 1.12 ms, tick 4.9 µs.
+    - Step 4 done (2026-12-07, `findings-l1a-step4`): `apply` is preview + commit only;
+      `legacy_apply`, `ported` and the old `impl World` command code are gone (about 1,960
+      lines of `tv-world` source deleted, 315 added; `ObjectMap::get_mut` and `World::ground` are
+      test-only now). The host calls run their rules in a draft and commit at once
+      (`World::host_write`): `join` (one `Draft::join`, with `remove_avatar`), `leave`,
+      `set_script_flags`, `script_update` (`apply_patch`, `seat_changed`), `script_say` and
+      `item_script_key`; `tick` writes directly. `World::preview`, `World::commit`, `Preview`
+      (`events`, `objects_written`, `items_written`, `next_entity_id`) and `StaleError` are
+      public and re-exported; SPEC 7 and 19.10 say so. Fix found by the new test: `commit`
+      set the id counter back to the one a preview saw even when it allocated nothing; it now
+      only moves it forward. The random-sequence test (no legacy copy; 50 × 500 about 23 s
+      debug, 200 × 500 `#[ignore]`d about 90 s) checks after every step that `apply` equals
+      `preview` + `commit` on a copy (result and state, revisions included), the grid equals a
+      rebuild, revisions only move forward (and every changed entry has a newer one), worn
+      lists name what is worn, and that a preview made before the step (every third step) is
+      refused with the world unchanged or else commits to what the same command does now; it
+      tallies host-call and stale outcomes too. The fixed legacy-vs-new tests now assert the
+      events and states legacy produced. 3 new stale tests. tv-world 340 passed, 1 ignored;
+      `scripts/check.sh` 970 passed, 0 failed, 4 ignored. `perf.rs` (release, 3 runs, before →
+      after): creates 29.3 → 29.3 ms, observe 1.13 → 1.14 ms, tick 4.8 → 4.8 µs, avatar report
+      7.25 → 7.27 µs (the old code measured 6.49 µs; that comparison is gone).
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.

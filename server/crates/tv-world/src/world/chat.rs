@@ -55,57 +55,6 @@ impl Deref for ChatLog {
 }
 
 impl World {
-    pub(super) fn chat(
-        &mut self,
-        actor: EntityId,
-        channel: ChatChannel,
-        text: &str,
-        now_ms: i64,
-    ) -> Result<Vec<Event>, WorldError> {
-        let text = validate::chat_text(text, self.config.limits.max_chat_chars)?;
-
-        let speaker = self.actor(actor)?;
-        let entry = ChatEntry {
-            sender_avatar: speaker.id,
-            sender_user: speaker.user_id.clone(),
-            sender_name: speaker.name.clone(),
-            sender_kind: speaker.kind,
-            channel,
-            text: text.to_owned(),
-            timestamp_ms: now_ms,
-            sender_object: None,
-        };
-
-        let audience = match channel {
-            ChatChannel::Local => self.within_hearing(speaker.transform.position),
-            ChatChannel::World => {
-                self.retain_chat(entry.clone(), now_ms);
-                Audience::All
-            }
-        };
-        Ok(vec![Event::new(audience, EventKind::Chat(entry))])
-    }
-
-    /// The avatars within local chat radius of `origin`.
-    pub(super) fn within_hearing(&self, origin: Vec3) -> Audience {
-        let radius = self.config.limits.local_chat_radius;
-        Audience::Set(
-            self.avatars
-                .values()
-                .filter(|p| p.avatar.transform.position.distance(origin) <= radius)
-                .map(|p| p.avatar.id)
-                .collect(),
-        )
-    }
-
-    fn retain_chat(&mut self, entry: ChatEntry, now_ms: i64) {
-        if self.config.chat_retention_ms <= 0 {
-            return;
-        }
-        self.chat.push(entry);
-        self.prune_chat(now_ms);
-    }
-
     /// Drops world chat older than the retention period and beyond the
     /// newest `chat_history_max`.
     pub(super) fn prune_chat(&mut self, now_ms: i64) {
@@ -134,7 +83,7 @@ impl World {
     }
 }
 
-/// The same rules in a draft (DESIGN_PREVIEW_COMMIT 4).
+/// The rules, computed in a draft (DESIGN_PREVIEW_COMMIT 4).
 impl Draft<'_> {
     pub(super) fn chat(
         &mut self,
@@ -181,7 +130,8 @@ impl Draft<'_> {
         )])
     }
 
-    /// `World::within_hearing` in a draft: a read of all avatars.
+    /// The avatars within local chat radius of `origin`. A read of all
+    /// avatars.
     pub(super) fn within_hearing(&self, origin: Vec3) -> Audience {
         let radius = self.config().limits.local_chat_radius;
         Audience::Set(

@@ -25,7 +25,8 @@ mod tests;
 use std::collections::VecDeque;
 
 use self::allowance::Allowance;
-use self::draft::{Draft, Preview};
+use self::draft::Draft;
+pub use self::draft::{Preview, StaleError};
 use self::entries::{AvatarMap, ItemMap};
 use self::object_map::ObjectMap;
 use crate::command::{Command, JoinRequest};
@@ -38,9 +39,6 @@ use crate::types::{
 
 /// The complete state of one world: who is present, what has been built, and
 /// recent chat.
-///
-/// `Clone` lets the host try a command on a copy and keep the copy only if
-/// it could store the outcome.
 ///
 /// Avatars, objects and items live in containers that count every write and
 /// the revision of each entry (`entries`, `object_map`); the objects' one
@@ -158,57 +156,7 @@ impl World {
         request: JoinRequest,
         now_ms: i64,
     ) -> Result<(EntityId, Vec<Event>), WorldError> {
-        let name = validate::display_name(&request.name, self.config.limits.max_name_chars)?;
-        let appearance = validate::appearance(request.appearance)?;
-        let previous = self.avatar_of_user(&request.user_id).map(|avatar| avatar.id);
-        let staying = self.avatars.len() - usize::from(previous.is_some());
-        if staying >= self.config.limits.max_users {
-            return Err(WorldError::WorldFull);
-        }
-
-        let mut events = Vec::new();
-        if let Some(previous) = previous {
-            events.extend(self.remove_avatar(previous, Some(REPLACED_REASON.to_owned())));
-        }
-
-        let id = self.allocate_id();
-        // On the ground there, if the terrain rises above the spawn point (SPEC 23.2).
-        let spawn = self.config.spawn_point;
-        let spawn =
-            glam::Vec3::new(spawn.x, spawn.y.max(self.ground().at(spawn.x, spawn.z)), spawn.z);
-        let avatar = Avatar {
-            id,
-            user_id: request.user_id,
-            name,
-            kind: request.kind,
-            role: request.role,
-            appearance,
-            transform: AvatarTransform {
-                position: spawn,
-                yaw: 0.0,
-                velocity: glam::Vec3::ZERO,
-                move_mode: MoveMode::Walk,
-                animation: "idle".to_owned(),
-                seated_on: None,
-            },
-            worn: Vec::new(),
-        };
-        events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarJoined(avatar.clone())));
-        let allowance = Allowance::fresh(&self.config.limits, avatar.transform.move_mode, now_ms);
-        self.avatars.insert(
-            id,
-            Presence {
-                avatar,
-                allowance,
-                move_to: None,
-                changed: None,
-                seat_previous: None,
-                passable: Vec::new(),
-                placed: true,
-                seen_changes: 0,
-            },
-        );
-        Ok((id, events))
+        self.host_write(now_ms, |d| d.join(request, now_ms))
     }
 
     /// Removes an avatar. Returns `AvatarLeft` for everyone else, or nothing
@@ -216,8 +164,10 @@ impl World {
     /// seated avatar frees its seat, and the host also receives
     /// [`crate::EventKind::AvatarStood`].
     pub fn leave(&mut self, avatar: EntityId, now_ms: i64) -> Vec<Event> {
-        let _ = now_ms;
-        self.remove_avatar(avatar, None)
+        let ((), events) = self
+            .host_write(now_ms, |d| Ok(((), d.remove_avatar(avatar, None))))
+            .expect("leaving never fails");
+        events
     }
 
     /// Applies one command from an avatar.
@@ -239,19 +189,14 @@ impl World {
         command: Command,
         now_ms: i64,
     ) -> Result<Vec<Event>, WorldError> {
-        // During the migration to preview and commit (DESIGN_PREVIEW_COMMIT
-        // 10), commands not yet ported keep their old code. All are ported
-        // now; `ported` and `legacy_apply` go in step 4.
-        if !ported(&command) {
-            return self.legacy_apply(actor, command, now_ms);
-        }
         let preview = self.preview(actor, command, now_ms)?;
         Ok(self.commit(preview).expect("a preview made just now is current"))
     }
 
-    /// Computes `command` from `actor` without changing the world. Errors
-    /// exactly as `apply`.
-    pub(crate) fn preview(
+    /// Computes `command` from `actor` without changing the world: what it
+    /// would write and the events it would return, and what it read. Errors
+    /// exactly as [`World::apply`]; [`World::commit`] writes it.
+    pub fn preview(
         &self,
         actor: EntityId,
         command: Command,
@@ -318,78 +263,6 @@ impl World {
         Ok(d.finish(events, now_ms))
     }
 
-    /// `apply` as it was before preview and commit, for the commands not
-    /// ported yet, and for the equivalence test of the ported ones.
-    fn legacy_apply(
-        &mut self,
-        actor: EntityId,
-        command: Command,
-        now_ms: i64,
-    ) -> Result<Vec<Event>, WorldError> {
-        if !self.avatars.contains_key(&actor) {
-            return Err(WorldError::NotJoined);
-        }
-        match command {
-            Command::AvatarState(transform) => self.avatar_state(actor, transform, now_ms),
-            Command::MoveTo { target, mode } => self.move_to(actor, target, mode),
-            Command::Stop => Ok(self.stop(actor, now_ms)),
-            Command::Chat { channel, text } => self.chat(actor, channel, &text, now_ms),
-            Command::ChatHistory { since_ms, limit } => Ok(vec![Event::new(
-                Audience::Only(actor),
-                EventKind::ChatHistory(self.chat_history(since_ms, limit, now_ms)),
-            )]),
-            Command::ObjectCreate(spec) => self.object_create(actor, spec),
-            Command::ObjectUpdate { id, patch } => self.object_update(actor, id, patch),
-            Command::ObjectDelete { id } => self.object_delete(actor, id),
-            Command::ObjectDeleteGuarded { id, expected } => {
-                self.object_delete_guarded(actor, id, expected)
-            }
-            Command::ObjectLink { ids } => self.object_link(actor, ids),
-            Command::ObjectUnlink { id } => self.object_unlink(actor, id),
-            Command::ObjectDuplicate { id, offset } => self.object_duplicate(actor, id, offset),
-            Command::InventoryRequest => self.inventory_request(actor),
-            Command::InventoryTake { object_id } => self.inventory_take(actor, object_id),
-            Command::InventoryPlace { item_id, position } => {
-                self.inventory_place(actor, item_id, position)
-            }
-            Command::InventoryRename { item_id, name } => {
-                self.inventory_rename(actor, item_id, name)
-            }
-            Command::InventoryDelete { item_id } => self.inventory_delete(actor, item_id),
-            Command::InventoryGive { item_id, avatar_id } => {
-                self.inventory_give(actor, item_id, avatar_id)
-            }
-            Command::InventoryWear { item_id, point } => self.inventory_wear(actor, item_id, point),
-            Command::InventoryTakeOff { item_id } => self.inventory_take_off(actor, item_id),
-            Command::InventoryFit { item_id, position, rotation, scale } => {
-                self.inventory_fit(actor, item_id, position, rotation, scale)
-            }
-            Command::InventorySetFlags { item_id, copy, transfer, modify } => {
-                self.inventory_set_flags(actor, item_id, copy, transfer, modify)
-            }
-            Command::InventoryScriptGet { item_id, member } => {
-                self.item_script_get(actor, item_id, member)
-            }
-            Command::InventoryScriptSet { item_id, member, source } => {
-                self.item_script_set(actor, item_id, member, source)
-            }
-            Command::InventoryRunWhileWornSet { item_id, run_while_worn } => {
-                self.item_run_while_worn(actor, item_id, run_while_worn)
-            }
-            Command::ObjectTouch { id, member } => self.object_touch(actor, id, member),
-            Command::Sit { id } => self.sit(actor, id),
-            Command::Stand => Ok(self.stand(actor)),
-            Command::ScriptGet { id } => self.script_get(actor, id),
-            Command::ScriptSet { id, source } => self.script_set(actor, id, source),
-            Command::Observe { radius } => self.observe(actor, radius),
-            Command::SetAppearance(appearance) => self.set_appearance(actor, appearance),
-            Command::Kick { user_id, reason } => self.kick(actor, &user_id, reason),
-            Command::Ban { user_id, reason } => self.ban(actor, user_id, reason),
-            Command::Unban { user_id } => self.unban(actor, user_id),
-            Command::SetRole { user_id, role } => self.set_role(actor, user_id, role),
-        }
-    }
-
     /// Advances the world by `dt` seconds: moves avatars that are following a
     /// `MoveTo`, drops expired chat, and returns one
     /// [`crate::EventKind::AvatarStates`] event (audience `All`) listing the
@@ -427,7 +300,7 @@ impl World {
         scripted: bool,
         touchable: bool,
     ) -> Result<Vec<Event>, WorldError> {
-        self.script_flags(object, scripted, touchable)
+        Ok(self.host_write(0, |d| Ok(((), d.script_flags(object, scripted, touchable)?)))?.1)
     }
 
     /// Host: a change the script of `object` makes to its own object. A
@@ -449,7 +322,7 @@ impl World {
         object: EntityId,
         patch: ObjectPatch,
     ) -> Result<Vec<Event>, WorldError> {
-        self.object_update_by_script(object, patch)
+        Ok(self.host_write(0, |d| Ok(((), d.object_update_by_script(object, patch)?)))?.1)
     }
 
     /// Host: the script of `object` speaks in local chat. Heard by avatars
@@ -469,7 +342,7 @@ impl World {
         text: &str,
         now_ms: i64,
     ) -> Result<Vec<Event>, WorldError> {
-        self.object_say(object, text, now_ms)
+        Ok(self.host_write(now_ms, |d| Ok(((), d.object_say(object, text, now_ms)?)))?.1)
     }
 
     /// The number of scripts that count towards
@@ -586,81 +459,86 @@ impl World {
 
     // --- private helpers shared by the submodules ---
 
-    fn allocate_id(&mut self) -> EntityId {
-        let id = self.next_id;
-        self.next_id += 1;
-        id
+    /// Runs a host call's rule in a draft and commits it at once
+    /// (DESIGN_PREVIEW_COMMIT Q5): the same rules and the same writes
+    /// through the containers as a command. On an error nothing changes.
+    /// `now_ms` is only for pruning retained chat, which no host call adds to.
+    fn host_write<T>(
+        &mut self,
+        now_ms: i64,
+        rule: impl FnOnce(&mut Draft<'_>) -> Result<(T, Vec<Event>), WorldError>,
+    ) -> Result<(T, Vec<Event>), WorldError> {
+        let mut d = Draft::new(self);
+        let (value, events) = rule(&mut d)?;
+        let preview = d.finish(events, now_ms);
+        Ok((value, self.commit(preview).expect("a preview made just now is current")))
     }
+}
 
-    /// The avatar behind `actor`. Callers have checked it is present.
-    fn actor(&self, actor: EntityId) -> Result<&Avatar, WorldError> {
-        self.avatar(actor).ok_or(WorldError::NotJoined)
+impl Draft<'_> {
+    /// `World::join`: reads all avatars (the user's older avatar, the
+    /// count); removes the older one, allocates an id, writes the newcomer.
+    fn join(
+        &mut self,
+        request: JoinRequest,
+        now_ms: i64,
+    ) -> Result<(EntityId, Vec<Event>), WorldError> {
+        let config = self.config();
+        let name = validate::display_name(&request.name, config.limits.max_name_chars)?;
+        let appearance = validate::appearance(request.appearance)?;
+        let previous = self.avatar_of_user(&request.user_id).map(|avatar| avatar.id);
+        let staying = self.presences().count() - usize::from(previous.is_some());
+        if staying >= config.limits.max_users {
+            return Err(WorldError::WorldFull);
+        }
+
+        let mut events = Vec::new();
+        if let Some(previous) = previous {
+            events.extend(self.remove_avatar(previous, Some(REPLACED_REASON.to_owned())));
+        }
+
+        let id = self.alloc_id();
+        // On the ground there, if the terrain rises above the spawn point (SPEC 23.2).
+        let spawn = config.spawn_point;
+        let ground = ground::Ground::of(config).at(spawn.x, spawn.z);
+        let spawn = glam::Vec3::new(spawn.x, spawn.y.max(ground), spawn.z);
+        let avatar = Avatar {
+            id,
+            user_id: request.user_id,
+            name,
+            kind: request.kind,
+            role: request.role,
+            appearance,
+            transform: AvatarTransform {
+                position: spawn,
+                yaw: 0.0,
+                velocity: glam::Vec3::ZERO,
+                move_mode: MoveMode::Walk,
+                animation: "idle".to_owned(),
+                seated_on: None,
+            },
+            worn: Vec::new(),
+        };
+        events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarJoined(avatar.clone())));
+        let allowance = Allowance::fresh(&config.limits, avatar.transform.move_mode, now_ms);
+        self.insert_presence(
+            id,
+            Presence {
+                avatar,
+                allowance,
+                move_to: None,
+                changed: None,
+                seat_previous: None,
+                passable: Vec::new(),
+                placed: true,
+                seen_changes: 0,
+            },
+        );
+        Ok((id, events))
     }
 
     /// Removes an avatar if present. With a reason, the avatar itself is told
     /// it was kicked; everyone else always hears `AvatarLeft`.
-    fn remove_avatar(&mut self, id: EntityId, kicked: Option<String>) -> Vec<Event> {
-        let stood = self.unseat(id);
-        let unworn = self.clear_worn(id);
-        if self.avatars.remove(&id).is_none() {
-            return Vec::new();
-        }
-        let mut events = Vec::new();
-        if let Some(reason) = kicked {
-            events.push(Event::new(Audience::Only(id), EventKind::Kicked { reason }));
-        }
-        events.extend(unworn);
-        events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarLeft { id }));
-        events.extend(stood);
-        events
-    }
-}
-
-/// Whether `apply` runs `command` through preview and commit yet.
-fn ported(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::AvatarState(_)
-            | Command::MoveTo { .. }
-            | Command::Stop
-            | Command::Chat { .. }
-            | Command::ObjectCreate(_)
-            | Command::ObjectUpdate { .. }
-            | Command::ObjectDelete { .. }
-            | Command::ObjectDeleteGuarded { .. }
-            | Command::SetAppearance(_)
-            | Command::ObjectLink { .. }
-            | Command::ObjectUnlink { .. }
-            | Command::ObjectDuplicate { .. }
-            | Command::ChatHistory { .. }
-            | Command::Observe { .. }
-            | Command::Kick { .. }
-            | Command::Ban { .. }
-            | Command::Unban { .. }
-            | Command::SetRole { .. }
-            | Command::ScriptGet { .. }
-            | Command::ScriptSet { .. }
-            | Command::InventoryScriptGet { .. }
-            | Command::InventoryScriptSet { .. }
-            | Command::ObjectTouch { .. }
-            | Command::Sit { .. }
-            | Command::Stand
-            | Command::InventoryRequest
-            | Command::InventoryTake { .. }
-            | Command::InventoryPlace { .. }
-            | Command::InventoryRename { .. }
-            | Command::InventoryDelete { .. }
-            | Command::InventoryGive { .. }
-            | Command::InventoryWear { .. }
-            | Command::InventoryTakeOff { .. }
-            | Command::InventoryFit { .. }
-            | Command::InventorySetFlags { .. }
-            | Command::InventoryRunWhileWornSet { .. }
-    )
-}
-
-impl Draft<'_> {
-    /// `World::remove_avatar` in a draft.
     pub(super) fn remove_avatar(&mut self, id: EntityId, kicked: Option<String>) -> Vec<Event> {
         let stood = self.unseat(id);
         let unworn = self.clear_worn(id);
