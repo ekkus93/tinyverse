@@ -211,6 +211,7 @@ evidence is recorded beside it.
     the scripts' and the store's transition handling. Approved by the user on
     2026-12-07 as a `tv-world` contract change.
   - [ ] Write a design note (`docs/DESIGN_PREVIEW_COMMIT.md`) and get it approved.
+    - Draft written 2026-12-07 (`findings-l1a`): `docs/DESIGN_PREVIEW_COMMIT.md`, awaiting approval (open questions in its section 12).
   - [ ] Implement it: `World::apply` becomes preview then commit for every
     command; the hub keeps a `Preview` instead of a world copy; the store saves
     from the `Preview`; `commit` refuses a stale preview.
