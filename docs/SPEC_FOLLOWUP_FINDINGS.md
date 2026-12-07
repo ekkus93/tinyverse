@@ -15,6 +15,8 @@ branch `followup-wave2` (`1f3439d`: U2, P1 and the G1 profiling test on top of
   the work that gets there.
 - **Known limits (§5).** Behaviour accepted while building U2, P1, P2 and E1
   that is safe today but worth tightening.
+- **Test coverage (§5.4).** Paths found to have thin or no tests during a
+  coverage review on 2026-12-06.
 - **Small clean-ups (§6).** Minor items raised in earlier reviews and not yet
   done.
 
@@ -32,6 +34,10 @@ branch `followup-wave2` (`1f3439d`: U2, P1 and the G1 profiling test on top of
 | K6 | Fixed waits and an unshown failure in U2's tests | L4 |
 | K7 | The live asset test uses one model and adds two minutes | L5 |
 | K8 | The SIGTERM test failure was not reproduced | L6 |
+| K9 | Unscripted inventory moves and worn-script paths have no storage-fault tests | V1 |
+| K10 | Old-server compatibility is tested only against fakes | V2 |
+| K11 | The `tvagent` library has no tests of its own | V3 |
+| K12 | The Lua pattern port is not compared with real Lua | V4 |
 | C1–C4 | Test hooks, a duplicate-batch leak, hook placement, picture framing | C1 |
 
 Preserve the frozen contracts (proto schema, `tv-world` public types, Unity
@@ -188,6 +194,60 @@ failed once during T1 and was not reproduced (480 fast SIGTERMs, 48 loaded
 runs). The shutdown handlers now install before the ready line, and the
 asserts print the exit status. Required: on the next failure, record the exit
 status and find the cause; until then, leave a note here, not a retry.
+
+### 5.4 Coverage gaps — K9–K12
+
+These were found by reading the suites, not by a line-coverage tool; none is a
+known bug. Each new test must exercise the real code (not a fake of it) and,
+where it guards a fix, be shown to fail without that fix.
+
+**K9. Inventory paths outside P1.** P1 commits scripted take, place and give
+in one transaction and tests each with a storage fault. Unscripted take, place
+and give, delete, rename, flag changes, wear and take off (including a worn
+item's script starting and stopping), and the fit, still go through the
+write-behind flush, which retries a failed batch. No test rejects those writes
+with a SQLite trigger and then checks the database after a restart. Required:
+fault tests in the style of `tv-server/tests/transitions.rs` for each path,
+asserting that after the fault is removed and the server restarts the source,
+the item and any scripts are where the live world said they were, with no
+duplicate and no loss. A path that can lose or duplicate data under a fault is
+fixed (bringing it into P1's transaction if that is the simplest correct
+fix) or reported before it is fixed if it needs a contract change.
+
+**K10. Old servers and old clients.** U1's "an old server answers BAD_REQUEST
+and the client never falls back to `ObjectDelete`" and the agents' "reconnect
+once without `objectOrigin`" are tested only against fakes and hand-built
+bytes. Required: a test harness that builds the server at a pinned earlier
+revision (the last before U1, `5ad1105^`, and one before origin existed) into
+the repository `tmp/`, caching the binary between runs, and runs against it:
+the Unity guarded undo (refused, nothing deleted, no `ObjectDelete` sent), the
+Python agents' join with origin requested, and a current client's ordinary
+session. Old clients against the current server: a JSON client that never
+sends `objectOrigin` receives no `origin`, and a binary client built from the
+earlier generated C# still decodes every message. The harness is opt-in
+(an environment variable) so the normal suites stay offline and fast, and the
+integration task runs it.
+
+**K11. The agent library.** `agents/tvagent` (connection, protocol,
+movement, world model, terrain, policy) is exercised only through the greeter
+and scripter tests. Required: its own `tests/` with unit tests for the
+protocol encoding (64-bit ids as strings, every field written), the
+connection's handshake, origin opt-in and the retry without it, refusals,
+reconnect and the five-bad-frames close, the world model's handling of
+snapshots, creates, updates, deletes and legacy objects without `origin`, and
+terrain height lookup at edges. Run them with the existing pytest setup
+(no new network dependencies).
+
+**K12. Lua patterns.** `tv-script/src/pattern.rs` ports Lua 5.4's pattern
+matching so it can charge the instruction budget. Its tests are a table of
+standard cases and runaway-pattern cases. Required: a differential test that
+runs many generated patterns and subjects (classes, sets, anchors, captures,
+position captures, `%b`, `%f`, back-references, `gsub` with string, table and
+function replacements, invalid patterns) through both the port and the stock
+`string` library of the same `mlua` Lua, outside the sandbox, and requires
+identical results or identical error kinds. Use a fixed seed and a bounded
+count so it is deterministic and fast; keep any mismatch found as a fixed
+regression case.
 
 ## 6. Small clean-ups — C1
 

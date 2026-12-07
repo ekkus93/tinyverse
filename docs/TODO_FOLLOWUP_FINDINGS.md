@@ -9,7 +9,9 @@ stays with G1 in [TODO_REVIEW_FOLLOWUP.md](TODO_REVIEW_FOLLOWUP.md).
 H1 and H2 come first, so every later measurement uses one correct harness and
 one qualifying setup. B1 follows; B2 and B3 only after B1 is measured. The L
 tasks and C1 are independent of the rendering work and of each other, except
-that L1 and L2 both touch the hub's store waits (do them in one stream). Take
+that L1 and L2 both touch the hub's store waits (do them in one stream).
+V1 touches the same hub and store code as L1 and L2: run it after them or in
+the same stream. V2, V3 and V4 are independent of everything else. Take
 performance measurements on a quiet machine. Tick an item only after its
 evidence is recorded beside it.
 
@@ -123,6 +125,53 @@ evidence is recorded beside it.
   - [ ] On the next failure, record the printed exit status and find the cause.
   - Done when the cause is found and fixed, or after the Z-style integration
     runs of two later plans pass without it (record them here).
+
+## V — Coverage gaps
+
+- [ ] **V1 Storage-fault tests for the other inventory paths (K9)**
+  - Owns `tv-server/tests/` (a new test file), and `tv-server/src/hub.rs`,
+    `persist.rs`, `scripts.rs` and `tv-store` only if a test exposes a bug.
+  - [ ] Inject SQLite trigger faults for unscripted take, place and give,
+    delete, rename, set flags, wear and take off (with a worn script) and fit.
+  - [ ] After removing the fault and restarting, the database matches what
+    the live world reported: no lost or duplicated objects, items or scripts.
+  - [ ] Fix or report any path that loses or duplicates data; show each fix's
+    test failing without it.
+  - Done when every path has a passing fault test and any bug found is fixed
+    or reported.
+
+- [ ] **V2 Compatibility tests against earlier builds (K10)**
+  - Owns a new script under `scripts/`, an opt-in test fixture in
+    `Bootstrap/Tests/PlayMode/`, and the agents' e2e tests.
+  - [ ] Build the server at `5ad1105^` (before U1) and at a revision before
+    origin existed into `tmp/`, cached between runs.
+  - [ ] Against them: Unity guarded undo is refused with nothing deleted and no
+    `ObjectDelete` sent; the agents join after retrying without
+    `objectOrigin`; an ordinary session works.
+  - [ ] Against the current server: a JSON client that never opts in gets no
+    `origin`; a binary client built from the earlier generated C# decodes
+    every message.
+  - [ ] Opt-in by environment variable; the normal suites stay offline.
+  - Done when the harness runs from one command and every case passes.
+
+- [ ] **V3 Unit tests for the agent library (K11)**
+  - Owns `agents/tvagent/tests/` (new) and `agents/tvagent/` if a test exposes
+    a bug.
+  - [ ] Protocol encoding, handshake, origin opt-in and retry, refusals,
+    reconnect and the bad-frame close.
+  - [ ] World model: snapshot, create, update, delete, legacy objects without
+    `origin`; terrain height at the edges.
+  - Done when the suite runs with the existing pytest setup and passes.
+
+- [ ] **V4 Differential tests for Lua patterns (K12)**
+  - Owns `tv-script/src/tests/` and `tv-script/src/pattern.rs` if a mismatch
+    is found.
+  - [ ] Compare the port with stock Lua `string` functions on generated
+    patterns and subjects (fixed seed, bounded count): results or error kinds
+    must match.
+  - [ ] Keep every mismatch found as a regression case after fixing it.
+  - Done when the differential test passes in `scripts/check.sh` within a few
+    seconds.
 
 ## C — Clean-ups
 
