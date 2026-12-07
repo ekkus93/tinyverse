@@ -571,6 +571,7 @@ namespace Tinyverse.Bootstrap
             AudioListener.volume = s.MasterVolume;
             UI.UIScale = s.UIScale;
             UI.ViewCube.SetVisible(!s.HideViewCube);
+            Tinyverse.World.AmbientOcclusion.SetEnabled(s.AmbientOcclusion);
         }
 
         // ---------------------------------------------------------------- frame and shutdown

@@ -41,6 +41,7 @@ namespace Tinyverse.UI
         readonly Toggle _viewCube;
         readonly DropdownField _quality;
         readonly Toggle _fullscreen;
+        readonly Toggle _ambientOcclusion;
         readonly Slider _volume;
         readonly Slider _uiScale;
         readonly Label _sensitivityValue, _fovValue, _volumeValue, _uiScaleValue;
@@ -64,6 +65,7 @@ namespace Tinyverse.UI
             _viewCube = Q<Toggle>("settingsViewCube");
             _quality = Q<DropdownField>("settingsQuality");
             _fullscreen = Q<Toggle>("settingsFullscreen");
+            _ambientOcclusion = Q<Toggle>("settingsAmbientOcclusion");
             _volume = Q<Slider>("settingsVolume");
             _uiScale = Q<Slider>("settingsUIScale");
             _sensitivityValue = Q<Label>("settingsSensitivityValue");
@@ -84,6 +86,7 @@ namespace Tinyverse.UI
             _viewCube.RegisterValueChangedCallback(e => Change(s => { s.HideViewCube = !e.newValue; return s; }));
             _quality.RegisterValueChangedCallback(_ => Change(s => { s.QualityIndex = Mathf.Max(0, _quality.index); return s; }));
             _fullscreen.RegisterValueChangedCallback(e => Change(s => { s.Fullscreen = e.newValue; return s; }));
+            _ambientOcclusion.RegisterValueChangedCallback(e => Change(s => { s.AmbientOcclusion = e.newValue; return s; }));
             _volume.RegisterValueChangedCallback(e => Change(s => { s.MasterVolume = e.newValue; return s; }));
             _uiScale.RegisterValueChangedCallback(e => Change(s => { s.UIScale = Mathf.Round(e.newValue * 20f) / 20f; return s; }));
             Q<Button>("settingsDone").clicked += Close;
@@ -114,6 +117,7 @@ namespace Tinyverse.UI
             _fov.SetValueWithoutNotify(s.FieldOfView);
             _viewCube.SetValueWithoutNotify(!s.HideViewCube);
             _fullscreen.SetValueWithoutNotify(s.Fullscreen);
+            _ambientOcclusion.SetValueWithoutNotify(s.AmbientOcclusion);
             _volume.SetValueWithoutNotify(s.MasterVolume);
             _uiScale.SetValueWithoutNotify(s.UIScale);
             if (_quality.choices.Count > 0) _quality.SetValueWithoutNotify(_quality.choices[s.QualityIndex]);
@@ -170,6 +174,7 @@ namespace Tinyverse.UI
         internal Toggle ViewCubeToggle => _viewCube;
         internal DropdownField QualityDropdown => _quality;
         internal Toggle FullscreenToggle => _fullscreen;
+        internal Toggle AmbientOcclusionToggle => _ambientOcclusion;
         internal Slider VolumeSlider => _volume;
         internal Slider UIScaleSlider => _uiScale;
     }

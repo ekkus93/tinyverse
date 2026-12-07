@@ -57,6 +57,14 @@
     color: var(--tv-text);
 }
 
+.tv-setting__hint {
+    padding: 0 0 4px 0;
+    margin-top: -2px;
+    font-size: 11px;
+    white-space: normal;
+    color: var(--tv-text-dim, rgba(255, 255, 255, 0.55));
+}
+
 .tv-setting__slider {
     flex-grow: 1;
 }
