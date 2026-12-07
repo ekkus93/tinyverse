@@ -360,13 +360,11 @@ impl<'w> Draft<'w> {
         self.items.get_mut(&self.world.inventories, id)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by inventory commands (L1a step 3)"))]
     pub(super) fn insert_item(&mut self, id: EntityId, item: InventoryItem) {
         self.touch_item(id);
         self.items.insert(id, item);
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by inventory commands (L1a step 3)"))]
     pub(super) fn remove_item(&mut self, id: EntityId) -> Option<InventoryItem> {
         self.touch_item(id);
         self.items.remove(&self.world.inventories, id)

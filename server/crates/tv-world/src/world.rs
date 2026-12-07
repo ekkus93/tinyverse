@@ -291,6 +291,27 @@ impl World {
             Command::ObjectTouch { id, member } => d.object_touch(actor, id, member),
             Command::Sit { id } => d.sit(actor, id),
             Command::Stand => Ok(d.stand(actor)),
+            Command::InventoryRequest => d.inventory_request(actor),
+            Command::InventoryTake { object_id } => d.inventory_take(actor, object_id),
+            Command::InventoryPlace { item_id, position } => {
+                d.inventory_place(actor, item_id, position)
+            }
+            Command::InventoryRename { item_id, name } => d.inventory_rename(actor, item_id, name),
+            Command::InventoryDelete { item_id } => d.inventory_delete(actor, item_id),
+            Command::InventoryGive { item_id, avatar_id } => {
+                d.inventory_give(actor, item_id, avatar_id)
+            }
+            Command::InventoryWear { item_id, point } => d.inventory_wear(actor, item_id, point),
+            Command::InventoryTakeOff { item_id } => d.inventory_take_off(actor, item_id),
+            Command::InventoryFit { item_id, position, rotation, scale } => {
+                d.inventory_fit(actor, item_id, position, rotation, scale)
+            }
+            Command::InventorySetFlags { item_id, copy, transfer, modify } => {
+                d.inventory_set_flags(actor, item_id, copy, transfer, modify)
+            }
+            Command::InventoryRunWhileWornSet { item_id, run_while_worn } => {
+                d.item_run_while_worn(actor, item_id, run_while_worn)
+            }
             other => panic!("not ported to preview and commit yet: {other:?}"),
         }?;
         Ok(d.finish(events, now_ms))
@@ -620,6 +641,17 @@ fn ported(command: &Command) -> bool {
             | Command::ObjectTouch { .. }
             | Command::Sit { .. }
             | Command::Stand
+            | Command::InventoryRequest
+            | Command::InventoryTake { .. }
+            | Command::InventoryPlace { .. }
+            | Command::InventoryRename { .. }
+            | Command::InventoryDelete { .. }
+            | Command::InventoryGive { .. }
+            | Command::InventoryWear { .. }
+            | Command::InventoryTakeOff { .. }
+            | Command::InventoryFit { .. }
+            | Command::InventorySetFlags { .. }
+            | Command::InventoryRunWhileWornSet { .. }
     )
 }
 

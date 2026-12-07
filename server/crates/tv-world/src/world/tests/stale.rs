@@ -659,3 +659,119 @@ fn a_touch_goes_stale_when_the_object_or_the_wearer_changes() {
     let preview = w.preview(b, touch(item), T0).unwrap();
     w.commit(preview).expect("current");
 }
+
+// --- the inventory (L1a step 3b) ---
+
+#[test]
+fn a_take_of_a_group_goes_stale_when_any_object_changes() {
+    let (mut w, a, x, y) = scene();
+    let z = create(&mut w, a, spec_at(Vec3::new(0.0, 0.5, 4.0)));
+    w.apply(a, Command::ObjectLink { ids: vec![x, y] }, T0).unwrap();
+    w.set_script_flags(y, true, false).unwrap();
+    let take = Command::InventoryTake { object_id: x };
+    let preview = w.preview(a, take.clone(), T0).unwrap();
+    // The group scan, the taker's item count, and the item id and script key.
+    let reads = preview.reads();
+    assert!(reads.contains(&Read::Objects(w.objects.changes())));
+    assert!(reads.contains(&Read::Items(w.inventories.changes())));
+    assert!(reads.contains(&Read::NextId(w.next_id)));
+    assert_eq!(preview.next_entity_id(), w.next_id + 2, "the item and member 1's script key");
+    let written: Vec<_> = preview.objects_written().map(|(id, o)| (id, o.is_some())).collect();
+    assert_eq!(written, [(x, false), (y, false)]);
+    assert_eq!(preview.items_written().count(), 1);
+    // An object outside the group changes.
+    w.apply(a, update_of(z, "z"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    assert!(w.objects.contains_key(&x) && w.inventories.is_empty());
+
+    // A fresh preview commits, with the events of `apply`.
+    let preview = w.preview(a, take, T0).unwrap();
+    let events = preview.events().to_vec();
+    assert_eq!(w.commit(preview).unwrap(), events);
+    assert!(!w.objects.contains_key(&x) && w.inventories.len() == 1);
+}
+
+#[test]
+fn a_take_goes_stale_when_the_takers_items_change() {
+    let (mut w, a, x, y) = scene();
+    let other = item_of(&w.apply(a, Command::InventoryTake { object_id: y }, T0).unwrap());
+    let preview = w.preview(a, Command::InventoryTake { object_id: x }, T0).unwrap();
+    // A lone object: no group scan.
+    assert!(!preview.reads().iter().any(|r| matches!(r, Read::Objects(_))));
+    // Another item changes: the taker's count was read.
+    w.apply(a, Command::InventoryRename { item_id: other, name: "box".to_owned() }, T0).unwrap();
+    assert_stale(&mut w, preview, "the inventory items");
+}
+
+#[test]
+fn a_place_goes_stale_when_the_objects_or_the_item_change() {
+    let (mut w, a, x, y) = scene();
+    w.set_script_flags(x, true, false).unwrap();
+    let item = item_of(&w.apply(a, Command::InventoryTake { object_id: x }, T0).unwrap());
+    let place = Command::InventoryPlace { item_id: item, position: Vec3::new(0.0, 0.5, 3.0) };
+    // The object count and `scripted_count` read all objects.
+    let preview = w.preview(a, place.clone(), T0).unwrap();
+    assert!(preview.reads().contains(&Read::Objects(w.objects.changes())));
+    w.apply(a, update_of(y, "y"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+
+    // The item itself.
+    let preview = w.preview(a, place.clone(), T0).unwrap();
+    w.apply(a, Command::InventoryRename { item_id: item, name: "box".to_owned() }, T0).unwrap();
+    assert_stale(&mut w, preview, &format!("inventory item {item}"));
+
+    // Another create takes the id it would use.
+    let preview = w.preview(a, place, T0).unwrap();
+    let id = w.next_id;
+    assert_eq!(create(&mut w, a, spec_at(Vec3::new(4.0, 0.5, 4.0))), id);
+    assert_stale(&mut w, preview, &format!("object {id}"));
+}
+
+#[test]
+fn a_give_goes_stale_when_the_recipient_leaves() {
+    let (mut w, a, x, _) = scene();
+    let b = join(&mut w, "b", Role::Builder);
+    let c = join(&mut w, "c", Role::Builder);
+    let d = join(&mut w, "d", Role::Builder);
+    let item = item_of(&w.apply(a, Command::InventoryTake { object_id: x }, T0).unwrap());
+    let give = Command::InventoryGive { item_id: item, avatar_id: b };
+    let preview = w.preview(a, give.clone(), T0).unwrap();
+    assert!(preview.reads().contains(&Read::Avatar(b, w.avatars.rev(b))));
+    w.leave(b, T0);
+    assert_stale(&mut w, preview, &format!("avatar {b}"));
+    assert_eq!(w.inventories.len(), 1);
+    assert!(matches!(w.preview(a, give, T0), Err(crate::error::WorldError::NotFound(_))));
+
+    // The copy allocates an id: another allocation makes it stale.
+    let give = Command::InventoryGive { item_id: item, avatar_id: c };
+    let preview = w.preview(a, give.clone(), T0).unwrap();
+    assert!(preview.reads().contains(&Read::NextId(w.next_id)));
+    create(&mut w, a, spec_at(Vec3::new(4.0, 0.5, 4.0)));
+    assert_stale(&mut w, preview, "the id counter");
+
+    // An avatar it did not read moving does not matter.
+    let preview = w.preview(a, give, T0).unwrap();
+    w.apply(d, Command::MoveTo { target: Vec3::new(3.0, 0.0, 3.0), mode: MoveMode::Walk }, T0)
+        .unwrap();
+    w.tick(0.1, T0 + 100);
+    let events = w.commit(preview).expect("not stale");
+    assert!(events.iter().any(|e| e.audience == Audience::Only(c)));
+    assert_eq!(w.inventory(&"c".into()).len(), 1);
+}
+
+#[test]
+fn a_refused_wear_changes_nothing() {
+    // The old code wrote the item, counted scripts and wrote it back; the
+    // draft just drops its write.
+    let mut w = world_with(|config| config.limits.max_scripted_objects = 1);
+    let a = join(&mut w, "a", Role::Builder);
+    let x = create(&mut w, a, spec_at(Vec3::new(2.0, 0.5, 0.0)));
+    w.set_script_flags(x, true, false).unwrap();
+    let item = item_of(&w.apply(a, Command::InventoryTake { object_id: x }, T0).unwrap());
+    let y = create(&mut w, a, spec_at(Vec3::new(-2.0, 0.5, 0.0)));
+    w.set_script_flags(y, true, false).unwrap();
+    let before = snapshot(&w);
+    let wear = Command::InventoryWear { item_id: item, point: AttachPoint::Head };
+    assert!(matches!(w.apply(a, wear, T0), Err(crate::error::WorldError::LimitExceeded(_))));
+    assert_eq!(snapshot(&w), before, "not even a revision moved");
+}
