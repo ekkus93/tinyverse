@@ -219,18 +219,31 @@ evidence is recorded beside it.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.
 
-- [ ] **L1b Nothing writes the world while a transition is pending (Q3 of L1a)**
+- [x] **L1b Nothing writes the world while a transition is pending (Q3 of L1a)**
   - Found while designing L1a: during a pending transition the hub still applies
     `checked_admin` results (`Ban`, `Unban`, `SetRole`) and, through
     `upload_stored`, `drop_avatar`'s `World::leave`; swapping in the trial world
     then loses them (a departed avatar returns to the world without a session;
     a role change is undone in memory but kept in the store).
   - Owns `tv-server/src/hub.rs` and its tests.
-  - [ ] Hold those results and leaves while a transition is pending; run them,
+  - [x] Hold those results and leaves while a transition is pending; run them,
     in arrival order, after `transition_stored` (and before shutdown's final flush).
-  - [ ] Tests: a ban, a role change and an upload-reply drop arriving during a
+  - [x] Tests: a ban, a role change and an upload-reply drop arriving during a
     held-up transition are all applied after it, and none is lost.
   - Done when the tests pass, failing without the fix.
+  - Evidence (2026-12-07, `findings-l1b`): `Hub::run`'s `checked_rx` and `stored_rx` arms are
+    gated on `self.transition.is_none()`, like ticks and client messages, so admin results and
+    upload replies wait in their channels, in arrival order, and run after `transition_stored`.
+    At shutdown the hub stops without reading them, as it already did for anything left unread.
+    - Test `tests/transition_holds.rs`: a second SQLite connection holds the write lock, so an
+      upload's write blocks the store thread and a `SetRole`, a `Ban` and a scripted take queue
+      behind it; the uploader disconnects while the take is pending; then the lock is released.
+      With the fix the take answers first, then the demotion and ban; the uploader leaves once;
+      the demoted user's create is refused; the banned user and the uploader are not in a
+      newcomer's snapshot. Without the fix it failed three times out of three, and each check
+      fails on its own: the uploader left twice (brought back by the swap), and the demoted
+      user could still create objects (the role was undone in memory).
+    - `scripts/check.sh`: 914 passed, 0 failed, 3 ignored. The new test passed 6 runs of 6.
 
 - [ ] **L2 Never wait forever for the store (K2)**
   - Owns `tv-server/src/hub.rs` (upload and transition waits), `tv-store` if
