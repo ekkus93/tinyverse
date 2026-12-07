@@ -1,0 +1,337 @@
+//! `commit` refuses a preview whose reads have changed, and changes nothing
+//! then; a change to something the preview did not read commits fine
+//! (DESIGN_PREVIEW_COMMIT 5, 7 and 9).
+
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::types::{AttachPoint, ChatChannel, ChatEntry, InventoryItem, Object, ObjectPatch};
+use crate::world::Presence;
+use crate::world::draft::{Draft, Preview, Read, StaleError};
+
+/// Everything a commit could change, revisions and change counts included.
+#[derive(Debug, PartialEq)]
+struct Snapshot {
+    objects: BTreeMap<EntityId, (Object, u64)>,
+    items: BTreeMap<EntityId, (InventoryItem, u64)>,
+    avatars: BTreeMap<EntityId, (Presence, u64)>,
+    changes: (u64, u64, u64),
+    next_id: EntityId,
+    chat: Vec<ChatEntry>,
+}
+
+fn snapshot(w: &World) -> Snapshot {
+    Snapshot {
+        objects: w.objects.iter().map(|(id, o)| (*id, (o.clone(), w.objects.rev(*id)))).collect(),
+        items: w
+            .inventories
+            .iter()
+            .map(|(id, i)| (*id, (i.clone(), w.inventories.rev(*id))))
+            .collect(),
+        avatars: w.avatars.iter().map(|(id, p)| (*id, (p.clone(), w.avatars.rev(*id)))).collect(),
+        changes: (w.objects.changes(), w.inventories.changes(), w.avatars.changes()),
+        next_id: w.next_id,
+        chat: w.chat.iter().cloned().collect(),
+    }
+}
+
+/// Commits `preview`, expecting a refusal naming `what`, and checks the
+/// world is unchanged.
+fn assert_stale(w: &mut World, preview: Preview, what: &str) {
+    let before = snapshot(w);
+    let StaleError(message) = w.commit(preview).expect_err("stale");
+    assert!(message.contains(what), "{message:?} should name {what:?}");
+    assert_eq!(snapshot(w), before, "a refused commit changes nothing");
+    assert!(w.objects.grid_is_current());
+}
+
+fn update_of(id: EntityId, name: &str) -> Command {
+    Command::ObjectUpdate {
+        id,
+        patch: ObjectPatch { name: Some(name.to_owned()), ..ObjectPatch::default() },
+    }
+}
+
+/// The id of the item a take or give put into an inventory.
+fn item_of(events: &[Event]) -> EntityId {
+    events
+        .iter()
+        .find_map(|e| match &e.kind {
+            EventKind::InventoryUpdated(item) => Some(item.id),
+            _ => None,
+        })
+        .expect("InventoryUpdated")
+}
+
+/// A builder and two objects.
+fn scene() -> (World, EntityId, EntityId, EntityId) {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let x = create(&mut w, a, spec_at(Vec3::new(2.0, 0.5, 0.0)));
+    let y = create(&mut w, a, spec_at(Vec3::new(-2.0, 0.5, 0.0)));
+    (w, a, x, y)
+}
+
+#[test]
+fn an_object_changed_since_makes_its_preview_stale() {
+    let (mut w, a, x, _) = scene();
+    let preview = w.preview(a, update_of(x, "mine"), T0).unwrap();
+    w.apply(a, update_of(x, "theirs"), T0).unwrap();
+    assert_stale(&mut w, preview, &format!("object {x}"));
+    assert_eq!(w.objects[&x].spec.name, "theirs");
+
+    // The host changing it counts too.
+    let preview = w.preview(a, update_of(x, "mine"), T0).unwrap();
+    w.set_script_flags(x, true, false).unwrap();
+    assert_stale(&mut w, preview, &format!("object {x}"));
+
+    // And deleting it.
+    let preview = w.preview(a, update_of(x, "mine"), T0).unwrap();
+    w.apply(a, Command::ObjectDelete { id: x }, T0).unwrap();
+    assert_stale(&mut w, preview, &format!("object {x}"));
+}
+
+#[test]
+fn an_object_created_since_where_the_preview_saw_none() {
+    // The preview read object `id` as absent (revision 0).
+    let (mut w, a, _, _) = scene();
+    let id = w.next_id;
+    let preview = w.preview(a, update_of(id, "x"), T0);
+    assert!(preview.is_err(), "nothing to update yet");
+    let d = Draft::new(&w);
+    assert!(d.object(id).is_none());
+    let preview = d.finish(Vec::new(), T0);
+    assert!(preview.reads().contains(&Read::Object(id, 0)));
+    create(&mut w, a, ObjectSpec::default());
+    assert_stale(&mut w, preview, &format!("object {id}"));
+}
+
+#[test]
+fn a_change_to_another_object_commits_fine() {
+    let (mut w, a, x, y) = scene();
+    let preview = w.preview(a, update_of(x, "mine"), T0).unwrap();
+    // Only entity reads of objects: object x (and avatars, for its occupant).
+    assert!(!preview.reads().iter().any(|r| matches!(r, Read::Objects(_))));
+    w.apply(a, update_of(y, "other"), T0).unwrap();
+    let events = w.commit(preview).expect("not stale");
+    assert!(matches!(&events[0].kind, EventKind::ObjectUpdated { object, .. } if object.id == x));
+    assert_eq!(
+        (w.objects[&x].spec.name.as_str(), w.objects[&y].spec.name.as_str()),
+        ("mine", "other")
+    );
+    assert!(w.objects.grid_is_current());
+}
+
+#[test]
+fn any_object_change_makes_a_group_scan_stale() {
+    let (mut w, a, x, y) = scene();
+    let z = create(&mut w, a, spec_at(Vec3::new(0.0, 0.5, 4.0)));
+    w.apply(a, Command::ObjectLink { ids: vec![x, y] }, T0).unwrap();
+    // Deleting x scans for its group: a read of all objects.
+    let preview = w.preview(a, Command::ObjectDelete { id: x }, T0).unwrap();
+    assert!(preview.reads().iter().any(|r| matches!(r, Read::Objects(_))));
+    let written: Vec<_> = preview.objects_written().map(|(id, o)| (id, o.is_some())).collect();
+    assert_eq!(written, [(x, false), (y, false)]);
+    // An unrelated object changes (Q2: whole-collection reads are coarse).
+    w.apply(a, update_of(z, "z"), T0).unwrap();
+    assert_stale(&mut w, preview, "the objects");
+    assert!(w.objects.contains_key(&x) && w.objects.contains_key(&y));
+}
+
+#[test]
+fn another_allocation_makes_a_create_stale() {
+    let (mut w, a, x, _) = scene();
+    let preview = w.preview(a, Command::ObjectCreate(ObjectSpec::default()), T0).unwrap();
+    assert_eq!(preview.next_entity_id(), w.next_id + 1);
+    assert!(preview.reads().contains(&Read::NextId(w.next_id)));
+    // The id counter moves without any object changing: an item's script key.
+    let item = item_of(&w.apply(a, Command::InventoryTake { object_id: x }, T0).unwrap());
+    let preview = w.preview(a, Command::ObjectCreate(ObjectSpec::default()), T0).unwrap();
+    let objects = w.objects.changes();
+    w.inventories.get_mut(&item).unwrap().objects.push(ObjectSpec::default());
+    assert!(w.item_script_key(item, 1).is_some());
+    assert_eq!(w.objects.changes(), objects, "no object changed");
+    assert_stale(&mut w, preview, "the id counter");
+}
+
+#[test]
+fn two_creates_from_one_world_never_share_an_id() {
+    let (w, a, _, _) = scene();
+    let mut w = w;
+    let first = w.preview(a, Command::ObjectCreate(ObjectSpec::default()), T0).unwrap();
+    let second = w.preview(a, Command::ObjectCreate(ObjectSpec::default()), T0).unwrap();
+    assert_eq!(first.next_entity_id(), second.next_entity_id());
+    w.commit(first).expect("first");
+    // The first stale read: the id the second would create exists now.
+    assert_stale(&mut w, second, "object");
+}
+
+#[test]
+fn a_moved_actor_makes_its_preview_stale_but_not_another_avatar() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Visitor);
+    let b = join(&mut w, "b", Role::Visitor);
+    let blue = Appearance { hair_style: "blue".to_owned(), ..Appearance::default() };
+    let preview = w.preview(a, Command::SetAppearance(blue.clone()), T0).unwrap();
+    assert_eq!(preview.reads(), [Read::Avatar(a, w.avatars.rev(a))]);
+    // Another avatar changing commits fine.
+    w.apply(b, Command::SetAppearance(Appearance::default()), T0).unwrap();
+    w.apply(b, Command::MoveTo { target: Vec3::new(4.0, 0.0, 0.0), mode: MoveMode::Walk }, T0)
+        .unwrap();
+    w.tick(0.1, T0 + 100);
+    w.commit(preview).expect("only b changed");
+    assert_eq!(w.avatar(a).unwrap().appearance.hair_style, "blue");
+
+    // A tick that moves the actor.
+    let preview = w.preview(a, Command::SetAppearance(Appearance::default()), T0).unwrap();
+    w.apply(a, Command::MoveTo { target: Vec3::new(-4.0, 0.0, 0.0), mode: MoveMode::Walk }, T0)
+        .unwrap();
+    w.tick(0.1, T0 + 200);
+    assert_stale(&mut w, preview, &format!("avatar {a}"));
+    assert_eq!(w.avatar(a).unwrap().appearance.hair_style, "blue");
+}
+
+#[test]
+fn a_hearer_leaving_makes_local_chat_stale() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Visitor);
+    let b = join(&mut w, "b", Role::Visitor);
+    let local = Command::Chat { channel: ChatChannel::Local, text: "hi".to_owned() };
+    let preview = w.preview(a, local.clone(), T0).unwrap();
+    assert_eq!(preview.events()[0].audience, Audience::Set(vec![a, b]));
+    w.leave(b, T0);
+    assert_stale(&mut w, preview, "the avatars");
+
+    // Someone arriving, likewise; world chat is not retained by a stale one.
+    let world_chat = Command::Chat { channel: ChatChannel::World, text: "all".to_owned() };
+    let preview = w.preview(a, world_chat.clone(), T0).unwrap();
+    let preview_local = w.preview(a, local, T0).unwrap();
+    join(&mut w, "c", Role::Visitor);
+    // World chat reads only the actor.
+    w.commit(preview).expect("world chat does not depend on who is near");
+    assert_eq!(w.chat.len(), 1);
+    assert_stale(&mut w, preview_local, "the avatars");
+    assert_eq!(w.chat.len(), 1);
+}
+
+#[test]
+fn a_sitter_standing_up_makes_a_seat_update_stale() {
+    let (mut w, a, x, _) = scene();
+    w.apply(
+        a,
+        Command::ObjectUpdate {
+            id: x,
+            patch: ObjectPatch { seat: Some(true), ..ObjectPatch::default() },
+        },
+        T0,
+    )
+    .unwrap();
+    let b = join(&mut w, "b", Role::Visitor);
+    w.apply(b, Command::Sit { id: x }, T0).unwrap();
+    let moved = Command::ObjectUpdate {
+        id: x,
+        patch: ObjectPatch { position: Some(Vec3::new(3.0, 0.5, 1.0)), ..ObjectPatch::default() },
+    };
+    let preview = w.preview(a, moved, T0).unwrap();
+    // The sitter follows the seat: its presence is written too.
+    assert!(preview.reads().contains(&Read::Avatar(b, w.avatars.rev(b))));
+    w.apply(b, Command::Stand, T0).unwrap();
+    assert_stale(&mut w, preview, "avatar");
+    assert_eq!(w.objects[&x].spec.position, Vec3::new(2.0, 0.5, 0.0));
+}
+
+#[test]
+fn item_reads_go_stale_when_an_item_changes() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let x = create(&mut w, a, spec_at(Vec3::new(2.0, 0.5, 0.0)));
+    w.set_script_flags(x, true, false).unwrap();
+    let item = item_of(&w.apply(a, Command::InventoryTake { object_id: x }, T0).unwrap());
+    let y = create(&mut w, a, spec_at(Vec3::new(-2.0, 0.5, 0.0)));
+    let other = item_of(&w.apply(a, Command::InventoryTake { object_id: y }, T0).unwrap());
+    w.apply(a, Command::InventoryWear { item_id: item, point: AttachPoint::Head }, T0).unwrap();
+
+    // One item read (whether its script runs).
+    let d = Draft::new(&w);
+    assert!(d.worn_script_runs(item));
+    let preview = d.finish(Vec::new(), T0);
+    assert_eq!(preview.reads(), [Read::Item(item, w.inventories.rev(item))]);
+    w.set_script_flags(item, true, true).unwrap();
+    assert_stale(&mut w, preview, &format!("inventory item {item}"));
+
+    // A scan of all items (the worn list), and a write of the wearer.
+    let mut d = Draft::new(&w);
+    let event = d.worn_changed(&"a".into()).unwrap();
+    let preview = d.finish(vec![event], T0);
+    assert!(preview.reads().contains(&Read::Items(w.inventories.changes())));
+    // Another item, not worn, so the wearer is not written.
+    w.apply(a, Command::InventoryRename { item_id: other, name: "box".to_owned() }, T0).unwrap();
+    assert_stale(&mut w, preview, "the inventory items");
+
+    // The avatar leaving through the draft: its worn item is written.
+    let mut d = Draft::new(&w);
+    let events = d.remove_avatar(a, None);
+    let preview = d.finish(events, T0);
+    let written: Vec<_> =
+        preview.items_written().map(|(id, i)| (id, i.map(|i| i.worn_at))).collect();
+    assert_eq!(written, [(item, Some(None))]);
+    w.commit(preview).expect("current");
+    assert!(w.avatars.is_empty() && w.inventories[&item].worn_at.is_none());
+}
+
+#[test]
+fn a_refused_command_leaves_no_preview_and_apply_is_unchanged() {
+    let (mut w, a, x, _) = scene();
+    let v = join(&mut w, "v", Role::Visitor);
+    let before = snapshot(&w);
+    assert!(w.preview(v, update_of(x, "no"), T0).is_err());
+    assert!(w.preview(999, update_of(x, "no"), T0).is_err());
+    assert!(w.apply(v, Command::ObjectDelete { id: x }, T0).is_err());
+    assert_eq!(snapshot(&w), before);
+    // A preview is not a change, and applying after it gives its events.
+    let preview = w.preview(a, update_of(x, "yes"), T0).unwrap();
+    assert_eq!(snapshot(&w), before);
+    let events = w.apply(a, update_of(x, "yes"), T0).unwrap();
+    assert_eq!(preview.events(), events.as_slice());
+    // The preview made before the apply is stale now.
+    assert_stale(&mut w, preview, &format!("object {x}"));
+}
+
+#[test]
+fn commit_writes_every_kind_of_entry_through_the_containers() {
+    let (mut w, a, x, y) = scene();
+    let b = join(&mut w, "b", Role::Visitor);
+    let item = item_of(&w.apply(a, Command::InventoryTake { object_id: y }, T0).unwrap());
+    let before = snapshot(&w);
+
+    let mut d = Draft::new(&w);
+    // Items: one removed, one created under a fresh id.
+    let copy = InventoryItem { id: d.alloc_id(), ..d.item(item).unwrap().clone() };
+    let copy_id = copy.id;
+    d.insert_item(copy_id, copy);
+    assert!(d.remove_item(item).is_some());
+    assert!(d.remove_item(item).is_none(), "already removed in the draft");
+    // Presences: one written whole, one removed.
+    let mut renamed = d.presence(a).unwrap().clone();
+    renamed.avatar.name = "renamed".to_owned();
+    d.insert_presence(a, renamed);
+    assert!(d.remove_presence(b).is_some());
+    // Objects: one moved, one created, and the draft's view of them all.
+    d.object_mut(x).unwrap().spec.position = Vec3::new(7.0, 0.5, 7.0);
+    let made = d.alloc_id();
+    d.insert_object(made, Object::new(made, "a".into(), spec_at(Vec3::new(-7.0, 0.5, 0.0))));
+    assert_eq!(d.object_count(), 2);
+    assert_eq!(d.objects().map(|o| o.id).collect::<Vec<_>>(), [x, made]);
+    let preview = d.finish(Vec::new(), T0);
+    assert_eq!(snapshot(&w), before, "a draft changes nothing");
+
+    w.commit(preview).expect("current");
+    assert_eq!(w.inventories.keys().copied().collect::<Vec<_>>(), [copy_id]);
+    assert!(w.inventories.rev(copy_id) > before.changes.1);
+    assert_eq!(w.avatar(a).unwrap().name, "renamed");
+    assert!(w.avatars.rev(a) > before.changes.2 && w.avatar(b).is_none());
+    assert_eq!(w.objects[&x].spec.position, Vec3::new(7.0, 0.5, 7.0));
+    assert_eq!(w.objects.keys().copied().collect::<Vec<_>>(), [x, made]);
+    assert_eq!(w.next_id, made + 1);
+    assert!(w.objects.grid_is_current());
+}
