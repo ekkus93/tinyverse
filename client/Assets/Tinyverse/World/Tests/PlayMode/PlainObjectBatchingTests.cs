@@ -20,7 +20,9 @@ namespace Tinyverse.World.Tests
             var reg = new ObjectRegistry(root.transform);
             var camGo = new GameObject("BatchCamera");
             var cam = camGo.AddComponent<Camera>();
-            cam.enabled = false;
+            // The camera stays enabled: the engine renders it at the end of each frame, which is the render the editor's
+            // draw-call counter records. A manual Camera.Render in the editor is not counted (it reads 0).
+            cam.enabled = true;
             var target = new RenderTexture(256, 256, 24);
             cam.targetTexture = target;
             camGo.transform.position = new Vector3(0, 20, -40);
@@ -40,8 +42,6 @@ namespace Tinyverse.World.Tests
                 double most = 0;
                 for (int f = 0; f < 5; f++)
                 {
-                    yield return null;
-                    cam.Render();
                     yield return null;
                     if (draws.Valid) most = System.Math.Max(most, draws.LastValue);
                 }
