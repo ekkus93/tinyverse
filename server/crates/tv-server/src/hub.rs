@@ -383,6 +383,36 @@ struct PendingTransition {
     events: Vec<Event>,
     avatar: EntityId,
     seq: u32,
+    /// When the hub stopped for it: the start of [`Hub::transition`], before
+    /// the world was cloned.
+    started: std::time::Instant,
+    /// How long cloning the world took.
+    clone: Duration,
+}
+
+/// A transition pause above this is logged as a warning (SPEC FOLLOWUP
+/// FINDINGS K1).
+pub const SLOW_TRANSITION: Duration = Duration::from_millis(100);
+
+/// Logs how long a scripted inventory move stopped the world: `pause` from
+/// the start of [`Hub::transition`] (the clone included) to the store's
+/// answer, and `clone`, the part spent cloning the world. The fields
+/// `pause_ms` and `clone_ms` are fractional milliseconds. Above
+/// [`SLOW_TRANSITION`] the line is a warning.
+fn log_transition(pause: Duration, clone: Duration, avatar: EntityId, stored: bool) {
+    let pause_ms = pause.as_secs_f64() * 1000.0;
+    let clone_ms = clone.as_secs_f64() * 1000.0;
+    if pause > SLOW_TRANSITION {
+        tracing::warn!(
+            pause_ms,
+            clone_ms,
+            avatar,
+            stored,
+            "slow inventory move: the world paused while it was stored"
+        );
+    } else {
+        tracing::info!(pause_ms, clone_ms, avatar, stored, "inventory move stored");
+    }
 }
 
 /// An `AssetPut` waiting for the store.
@@ -582,7 +612,9 @@ impl Hub {
     /// the flushes and script writes submitted before it, and the world is
     /// flushed from its live state afterwards, so no older write can undo it.
     fn transition(&mut self, avatar: EntityId, seq: u32, command: Command) {
+        let started = std::time::Instant::now();
         let mut trial = self.world.clone();
+        let clone = started.elapsed();
         let events = match trial.apply(avatar, command, now_ms()) {
             Ok(events) => events,
             Err(error) => return self.refuse(avatar, seq, Refusal::from(&error)),
@@ -626,14 +658,18 @@ impl Hub {
             };
             let _ = done.send(result);
         });
-        self.transition = Some(PendingTransition { world: trial, events, avatar, seq });
+        self.transition =
+            Some(PendingTransition { world: trial, events, avatar, seq, started, clone });
     }
 
     /// The store's answer to [`Hub::transition`].
     fn transition_stored(&mut self, result: Result<(), String>) {
-        let Some(PendingTransition { world, events, avatar, seq }) = self.transition.take() else {
+        let Some(PendingTransition { world, events, avatar, seq, started, clone }) =
+            self.transition.take()
+        else {
             return;
         };
+        log_transition(started.elapsed(), clone, avatar, result.is_ok());
         match result {
             Ok(()) => {
                 self.world = world;

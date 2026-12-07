@@ -152,16 +152,55 @@ evidence is recorded beside it.
 
 ## L — Known limits
 
-- [ ] **L1 Measure the inventory-save pause and the world clone (K1, K3)**
+- [x] **L1 Measure the inventory-save pause and the world clone (K1, K3)**
   - Owns `tv-server/src/hub.rs` (transition timing), its tests.
-  - [ ] Log each transition's wait, with a warning above 100 ms.
-  - [ ] Measure the pause and the `World` clone in a 10,000-object world with
+  - [x] Log each transition's wait, with a warning above 100 ms.
+  - [x] Measure the pause and the `World` clone in a 10,000-object world with
     terrain; record both.
   - [ ] If the clone costs more than a few milliseconds, prepare from a
     narrower snapshot instead; if pauses are noticeable, write up a scoped
     alternative for approval.
   - Done when both are measured and recorded, and any needed change is made
     or proposed.
+  - Evidence (2026-12-07, `findings-l1`):
+    - Logging: `Hub::transition` times the pause from its start (the clone included) to
+      `transition_stored`, and the clone alone; `log_transition` writes `pause_ms` and
+      `clone_ms` at info ("inventory move stored"), or as a warning above 100 ms
+      (`SLOW_TRANSITION`), for stored and failed moves alike.
+      `tests/transition_pause.rs::each_transition_logs_its_pause_and_a_slow_store_warns`
+      checks the line for a take, place and give, and that a store held up 300 ms by a second
+      SQLite writer logs a warning of at least 300 ms. No change to `tv-store` or `tv-world`.
+    - Measurement (`cargo test --release -p tv-server --test transition_pause -- --ignored
+      --nocapture`): the `hills` template, its terrain regenerated at 512 m (513 × 513
+      heights, the largest), filled to 10,000 objects (linked groups of four in every tenth
+      run, 150 single scripted objects with stored values, a linked pair of scripted boxes)
+      and 50 inventory items, two users present; 75 transitions (25 × take, place, give of
+      the scripted pair), real hub and SQLite store in a tempdir.
+      Machine: 16 threads, AMD Ryzen 7 5825U; the load was 8–10 from other projects, so the
+      run waited until the 1-minute load was 1.61 (1.36, 1.15 and 0.98 after each run).
+      Release, three runs:
+      | run | pause mean / p95 / max ms | clone mean / p95 / max ms |
+      |-----|---------------------------|---------------------------|
+      | 1 | 3.90 / 4.85 / 8.60 | 3.40 / 4.31 / 7.34 |
+      | 2 | 4.08 / 5.12 / 8.27 | 3.50 / 4.54 / 6.98 |
+      | 3 | 4.00 / 4.77 / 8.82 | 3.42 / 4.27 / 7.46 |
+      Debug (load 0.84): pause 6.68 / 7.71 / 10.72 ms, clone 5.00 / 5.68 / 8.62 ms.
+      No warnings. The clone is about 85% of the pause; the rest (applying the command,
+      the store's transaction, the hand-back) is about 0.6 ms.
+      The terrain sits behind an `Arc` in `WorldConfig`, so its size does not add to the clone;
+      the objects, their collision grid and the items do.
+    - Decision: the pause (about 4 ms, under 9 ms at worst, well inside one 50 ms tick) is
+      not noticeable, so no scoped pause is proposed. The clone is at the "few milliseconds"
+      line (mean 3.4 ms, max 7.5 ms). A narrower snapshot cannot be built in the hub without a
+      new public `World` method (a frozen contract), so it is proposed, not made; the
+      sub-item stays open until the user decides. Proposed design, either of:
+      (a) `World::preview(&self, actor, &Command, now) -> Result<(Vec<Event>, Preview), WorldError>`
+      plus `World::commit(&mut self, Preview)`, where `Preview` holds only the objects, items and
+      id counter the command changes; the hub keeps the `Preview` instead of a world copy.
+      (b) No API change: inside `tv-world`, keep objects and items in `Arc`s (or a persistent
+      map) so `World::clone` copies pointers, not strings; owned by a `tv-world` task.
+      (b) keeps the frozen contract and helps every clone; (a) is the narrower snapshot K3 asks
+      for. At today's 3–4 ms neither is needed for the frame budget.
 
 - [ ] **L2 Never wait forever for the store (K2)**
   - Owns `tv-server/src/hub.rs` (upload and transition waits), `tv-store` if
