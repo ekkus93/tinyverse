@@ -1,6 +1,8 @@
 //! The inventory: taking objects into it, placing items from it, renaming and
 //! deleting them (SPEC 19.3).
 
+use std::collections::BTreeMap;
+
 use glam::{Quat, Vec3};
 
 use super::World;
@@ -24,10 +26,11 @@ impl World {
     /// any held so far, and the id counter is moved above every item id.
     pub fn load_inventories(&mut self, items: Vec<InventoryItem>) {
         // Worn state is never stored: nobody is in the world yet.
-        self.inventories = items
+        let items: BTreeMap<EntityId, InventoryItem> = items
             .into_iter()
             .map(|item| (item.id, InventoryItem { worn_at: None, touchable: false, ..item }))
             .collect();
+        self.inventories.replace_all(items);
         if let Some(max) = self.inventories.keys().next_back() {
             self.next_id = self.next_id.max(max + 1);
         }
@@ -57,7 +60,8 @@ impl World {
     #[must_use]
     pub(super) fn worn_changed(&mut self, user: &UserId) -> Option<Event> {
         let worn = self.worn_by(user);
-        let presence = self.avatars.values_mut().find(|p| &p.avatar.user_id == user)?;
+        let id = self.avatar_of_user(user)?.id;
+        let presence = self.avatars.get_mut(&id).expect("found above");
         presence.avatar.worn = worn.clone();
         Some(Event::new(
             Audience::All,
@@ -77,15 +81,19 @@ impl World {
             .filter(|item| item.owner == user && self.worn_script_runs(item.id))
             .map(|item| item.id)
             .collect();
-        let mut any = false;
-        for item in self.inventories.values_mut() {
-            if item.owner == user && item.worn_at.take().is_some() {
-                item.touchable = false;
-                any = true;
-            }
-        }
-        if !any {
+        let worn: Vec<EntityId> = self
+            .inventories
+            .values()
+            .filter(|item| item.owner == user && item.worn_at.is_some())
+            .map(|item| item.id)
+            .collect();
+        if worn.is_empty() {
             return Vec::new();
+        }
+        for id in worn {
+            let item = self.inventories.get_mut(&id).expect("listed above");
+            item.worn_at = None;
+            item.touchable = false;
         }
         let mut events: Vec<Event> = running
             .into_iter()

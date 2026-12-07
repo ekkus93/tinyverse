@@ -459,8 +459,7 @@ mod tests {
 
     fn setup(objects: Vec<(EntityId, Object)>) -> (BTreeMap<EntityId, Object>, Grid) {
         let objects: BTreeMap<_, _> = objects.into_iter().collect();
-        let mut grid = Grid::default();
-        grid.refresh(&objects, 1);
+        let grid = Grid::build(&objects);
         (objects, grid)
     }
 

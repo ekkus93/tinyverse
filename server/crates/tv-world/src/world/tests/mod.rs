@@ -10,6 +10,7 @@ mod objects;
 mod observe;
 mod perf;
 mod presence;
+mod revisions;
 mod scripting;
 mod sitting;
 mod terrain;

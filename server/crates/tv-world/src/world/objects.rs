@@ -127,12 +127,14 @@ impl World {
         };
         let spec = validate::object_spec(&self.config, merged)?;
 
-        let object = self.objects.get_mut(&id).ok_or_else(|| not_found(id))?;
+        let mut object = self.objects.get_mut(&id).ok_or_else(|| not_found(id))?;
         object.spec = spec;
         let mut events = vec![Event::new(
             Audience::All,
             EventKind::ObjectUpdated { object: object.clone(), by },
         )];
+        // Puts it back into the collision grid before anything else reads the world.
+        drop(object);
         // Whoever sits on it moves with it, or stands up.
         events.extend(self.seat_changed(id));
         Ok(events)
@@ -299,7 +301,7 @@ impl World {
         }
         let mut events = Vec::new();
         for member in members {
-            let object = self.objects.get_mut(&member).expect("listed above");
+            let mut object = self.objects.get_mut(&member).expect("listed above");
             object.spec.link_group = 0;
             events.push(Event::new(
                 Audience::All,
