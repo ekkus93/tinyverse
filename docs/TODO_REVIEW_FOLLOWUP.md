@@ -2,7 +2,7 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. D1 done. Open: G1 (see TODO_FOLLOWUP_FINDINGS), M1, M2 and Z1. Requirements and baseline are in
+0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS). Open: M1, M2 and Z1. Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -203,14 +203,14 @@ Tick an item only after its acceptance evidence is recorded.
 
 ## G1, M1 and M2 — Rendered and manual acceptance (A7)
 
-- [ ] **G1 Meet the 10,000-object rendered performance target**
+- [x] **G1 Meet the 10,000-object rendered performance target**
   - Owns the Unity rendering paths identified by profiling and the existing
     performance harness. Keep any scope changes explicit.
-  - [ ] Repeat the baseline on hardware with the established scene and settings.
+  - [x] Repeat the baseline on hardware with the established scene and settings.
     Validate the harness and identify CPU or GPU costs before changing code.
-  - [ ] Implement the measured optimization and verify picking, collision,
+  - [x] Implement the measured optimization and verify picking, collision,
     materials, image/model rendering and remote edits still work.
-  - [ ] Measure the final revision under comparable conditions. Record hardware,
+  - [x] Measure the final revision under comparable conditions. Record hardware,
     settings, mean throughput, frame-time percentiles and slow-frame count.
   - Done when the rendered scene sustains at least 60 fps over the measured
     interval. Leave this item open if no qualifying run meets the target.
@@ -222,6 +222,16 @@ Tick an item only after its acceptance evidence is recorded.
     `_UseTex` (a `UnityPerMaterial` value) per renderer. With only the instanced colour and
     highlight per renderer: 1,665 draws and a 15.1 ms mean (900 frames: median 14.45, p95 19.8,
     p99 21.3, 137 over 16.7 ms). Work to reach 60 fps is in TODO_FOLLOWUP_FINDINGS (H1, H2, B1-B3).
+  - Result (2026-12-07, `scripts/bench.sh --runs 3` at `315dba2`, merged in `9309480`): AMD
+    Radeon RENOIR (RADV, Vulkan), development player in batch mode, 1280x720 render texture with 4x MSAA, default client
+    settings (SSAO off), 10,000 objects, one render per frame, quiet machine. Means 9.63, 9.54,
+    9.51 ms (about 104 fps); p99 11.2–11.8 ms; max 12.2–13.5 ms; 0 of 900 frames over 16.7 ms in
+    every run; 351 draw calls, 57 SetPass calls. Baseline under the same setup (`64b88a6`): about
+    196 ms and 8,099 draw calls. The mixed variant (1,000 pictured objects, 500 models) also had
+    no slow frames (means 10.5–10.7 ms); with SSAO turned on, means are about 11.7 ms. Picking,
+    materials, pictures, models and remote edits are covered by the Unity suites (EditMode 867
+    passed; PlayMode 428 passed, 0 failed, 18 skipped, with the graphics tests run on the GPU)
+    and B1's pixel review. Steps and evidence: TODO_FOLLOWUP_FINDINGS H1, H2, B1–B3.
 
 - [ ] **M1 Verify physical touchpad controls**
   - Depends on the Z1 package. Covers R7.2.

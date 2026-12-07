@@ -140,12 +140,15 @@ evidence is recorded beside it.
     - Tests: EditMode 867 passed; PlayMode 446 total, 428 passed, 0 failed, 18 skipped (graphics
       tests, run separately on the AMD GPU and passing).
 
-- [ ] **B3 Instanced drawing (only if still under 60 fps)**
+- [x] **B3 Instanced drawing (only if still under 60 fps)**
   - Depends on B2's measurement. Needs a design note approved first.
   - [ ] Draw plain objects per shape and material with instanced calls; keep
     picking, colliders, outlines, per-object state and remote edits working.
   - Done when the design is approved and implemented with its tests, or the
     item is closed because B1–B2 met the target.
+  - Closed 2026-12-07 without changes: B1–B2 met the target (B2's benchmark at `315dba2`:
+    means 9.5–9.6 ms, 0 of 900 frames over 16.7 ms in each of three runs). The instanced-drawing
+    sub-item was not done and is not needed.
 
 ## L — Known limits
 
