@@ -248,8 +248,8 @@ evidence is recorded beside it.
       observe 1.08 → 1.08 ms, tick 4.9 → 4.9 µs (neither ported).
     - Step 3a + 3e done (2026-12-07, `findings-l1a-3a`): `ObjectLink`, `ObjectUnlink`,
       `ObjectDuplicate`, `ChatHistory`, `Observe`, `Kick`, `Ban`, `Unban`, `SetRole` run through
-      preview + commit. Retained chat is not a recorded read (`Draft::retained_chat`): a
-      `ChatHistory` writes nothing, so a newer entry only makes its answer slightly old.
+      preview + commit. (Retained chat was not a recorded read at first; the user chose to
+      check it: see the next line.)
       Equivalence: case tallies for these commands (leftover unlinked, group duplicated, limit,
       absent targets, taken seats seen) and a fixed legacy-vs-new check of kicking and banning a
       seated wearer of running scripts; 50 × 500 and 200 × 500 found no differences. 9 new stale
@@ -272,6 +272,15 @@ evidence is recorded beside it.
       linked group with a sitter and script keys, place and give moving or copying scripts,
       both place limits, give to an absent avatar, the worn-script limit, worn deletes; plus
       a fixed case test and 5 stale tests. 50 × 500 and 200 × 500 equal; tv-world 315 passed.
+    - Steps 3a, 3c and 3b merged in that order (2026-12-07); after each, `scripts/check.sh` and
+      the 200 × 500 equivalence run passed on master (949, 954, then 960 passed, 0 failed).
+      Parallel agents shared one target dir, and debug `tv-world` test binaries have the same
+      name in every worktree, so their own tv-world runs may have run another branch's tests;
+      the post-merge runs on master are the ones that count. Next time: a private target dir
+      per agent for tv-world. Retained chat is now a `ChatLog` that counts its changes, and
+      `ChatHistory` records a `Read::Chat` (user's decision, 2026-12-07), so a history preview
+      goes stale when an entry is added or expires; run-while-worn uses 3c's `script_item`.
+      Left for step 3: movement (`AvatarState`, `MoveTo`, `Stop`).
   - [ ] Re-run L1's measurement and record the pause and the preview cost.
   - Done when the note is approved, the code and its tests pass, and the
     measurement is recorded.

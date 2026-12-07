@@ -610,7 +610,7 @@ fn assert_same(legacy: &World, new: &World, at: &str) {
     };
     assert_eq!(presences(legacy), presences(new), "{at}: avatars");
     assert_eq!(legacy.next_id, new.next_id, "{at}: id counter");
-    assert_eq!(legacy.chat, new.chat, "{at}: chat");
+    assert_eq!(*legacy.chat, *new.chat, "{at}: chat");
     assert!(new.objects.grid_is_current(), "{at}: grid");
     assert!(legacy.objects.grid_is_current(), "{at}: legacy grid");
 }
