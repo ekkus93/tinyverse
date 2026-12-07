@@ -1027,10 +1027,21 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
 - **Limits** (`Limits` in `tv-world`): `max_inventory_items` 200,
   `max_item_objects` 16, `max_worn_items` 5, `max_fit_offset` 1.0 m (the fit
   position on each axis; the scale stays within the world's scale limits).
-- **Taking.** Visitors cannot take. A builder takes only objects whose owner
-  they are (the creator of an object is its owner for this purpose); someone
-  else's unlocked object may be edited but not taken. A world owner may take
-  any. An item holds at most one script.
+- **Taking.** Visitors cannot take. A builder takes only objects whose
+  permission owner (`ownerId`) they are; someone else's unlocked object may be
+  edited but not taken. A world owner may take any. A group whose members have
+  different origins (creator or flags) is refused; unlink it and take each part.
+  An item holds a script for each scripted member (19.6.1; until 2026-12-02 an
+  item held at most one script, on its first member).
+- **Scripts through take, place and give** (review follow-up P1, 2026-12-06).
+  Each scripted member's source and stored values move into the item on take,
+  come back to that member's new object on place (moved when the item leaves
+  the inventory, copied when it stays), and are copied to a new item on give.
+  The server commits the objects, items, every member's script and values and
+  the id counter in one SQLite transaction before anyone hears of the change;
+  if the write fails, nothing changes and the sender gets INTERNAL. While such
+  a change is being saved the world does not tick or read client messages
+  (normally milliseconds).
 - **Flags.** The creator is never bound by the flags. Placing or giving an
   item without the copy flag moves it. The objects placed from an item
   without the modify flag are owned by the item's creator and locked, so only
@@ -1059,11 +1070,18 @@ Known limits:
 
 - Undo of a link or an unlink works (it unlinks or links the same members
   again). Undo of duplicating a group removes every copy; redo brings the
-  copies back as separate objects, unlinked, because the server does not keep
-  a link group on create. A duplicated single object is undone like a create.
-  Undoing the delete of a group brings the members back and links them again
-  once they are all present; the server creates them unlinked, so there is a
-  short moment when they are not linked.
+  copies back and links them again. A duplicated single object is undone like
+  a create. Undoing the delete of a group brings the members back and links
+  them again once they are all present; the server creates them unlinked, so
+  there is a short moment when they are not linked, and an undo or redo in that
+  moment is refused with "still being linked, try again".
+- Undo and redo delete only what they made (review follow-up U1 and U2,
+  2026-12-06). Undo of a create or duplicate and redo of a delete send
+  `ObjectDeleteGuarded` with the member set the history recorded, and the
+  server deletes only if the object's current group is exactly that set. If
+  someone linked or unlinked the objects since, nothing is deleted, the client
+  says why, and the step stays where it was. An ordinary Delete still removes
+  the whole current group.
 - A linked group turns and sizes about the selected object's position: every
   member is moved, turned and resized by the same change. A change that would
   take a member past the scale limits is refused whole.

@@ -3450,7 +3450,7 @@ namespace Tinyverse.Proto {
     private string ownerId_ = "";
     /// <summary>
     /// User id of the permission owner: the user who may edit, take or delete the object. The
-    /// creator is origin.creator; the two differ once someone else places or receives the object.
+    /// creator is origin.creator_id; the two differ once someone else places or receives the object.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -3507,7 +3507,10 @@ namespace Tinyverse.Proto {
     public const int OriginFieldNumber = 6;
     private global::Tinyverse.Proto.ObjectOrigin origin_;
     /// <summary>
-    /// Server-owned creator and permission snapshot. Absent on legacy servers.
+    /// Server-owned creator and permission snapshot. Always sent in binary frames. JSON clients
+    /// receive it only after opting in with Hello.object_origin; it is absent from legacy servers'
+    /// replies and from JSON replies to clients that did not opt in. When present, its flags are
+    /// real values (false means false); when absent, a client cannot tell the creator or flags.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -3790,7 +3793,8 @@ namespace Tinyverse.Proto {
   }
 
   /// <summary>
-  /// Survives inventory placement and taking. No client request may set it.
+  /// Survives inventory placement and taking. No client request may set it: ObjectCreate and
+  /// ObjectUpdate have no origin field, and a JSON request that names one is refused as unknown.
   /// </summary>
   public sealed partial class ObjectOrigin : pb::IMessage<ObjectOrigin>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE

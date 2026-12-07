@@ -508,6 +508,7 @@ bodies; each has its own section.
 | `objectCreate` | Build a primitive | `objectCreated` |
 | `objectUpdate` | Change an object | `objectUpdated` |
 | `objectDelete` | Remove an object | `objectDeleted` |
+| `objectDeleteGuarded` | Remove an object only if its group is what you expect | `objectDeleted`, or `error` |
 | `objectTouch` | Touch an object, as a click does | `ack` |
 | `sit` | Sit down on a seat | `ack`, then your seated state in `avatarStates` |
 | `stand` | Get up from a seat | `ack`, then your standing state in `avatarStates` |
@@ -532,6 +533,7 @@ Must be the first message, and only the first.
 | `token` | string | An agent token from the host, or the `sessionToken` of an earlier `Welcome`. Empty for a first visit. |
 | `appearance` | Appearance | Optional starting look. Missing colours are white. |
 | `clientName` | string | Name and version of your program, for the host's log. |
+| `objectOrigin` | bool, optional | `true` to receive `origin` in every ObjectInfo (section 10). Leave it out and JSON replies carry no `origin`, as before it existed. A server older than this field refuses a `hello` that names it (unknown field, `ERROR_CODE_BAD_REQUEST`) and closes the connection; reconnect once and send `hello` without it. |
 
 ```json
 >> {"seq": 1, "hello": {"protocolVersion": 1, "kind": "CLIENT_KIND_AGENT", "name": "Newcomer", "clientName": "doc/0.1"}}
@@ -1087,7 +1089,9 @@ A different builder (Bob) on Scout's objects (8 is locked, 9 is not):
 | `id` | uint64 | The object. |
 
 Same permissions as editing (locked objects of others cannot be deleted by
-builders). Everyone receives `objectDeleted`.
+builders). An object in a linked group is deleted with its whole current
+group, and you need edit rights on every member. Everyone receives
+`objectDeleted` for each member.
 
 ```json
 >> {"seq": 18, "objectDelete": {"id": "3"}}
@@ -1095,6 +1099,30 @@ builders). Everyone receives `objectDeleted`.
 >> {"seq": 19, "objectDelete": {"id": "3"}}
 << {"replyTo": 19, "error": {"code": "ERROR_CODE_NOT_FOUND", "message": "not found: object 3"}}
 ```
+
+### objectDeleteGuarded
+
+Delete an object, with its linked group, only if the group is still the one
+you expect: for undoing your own create, for example, without also deleting
+what someone linked to it since (review follow-up U1, 2026-12-06).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | uint64 | The object. |
+| `expectedIds` | uint64[] | Every member you expect the object's group to have, including `id`; just `[id]` for a loose object. Order and repeats do not matter. |
+
+If the object's current group (or the loose object alone) is exactly
+`expectedIds`, and you may edit every member, the server deletes them all as
+`objectDelete` does. Otherwise nothing is deleted and you get
+`ERROR_CODE_INVALID_ARGUMENT` ("invalid argument: object 3 is now in a group of 2 (expected 1);
+it was changed since, so nothing was deleted", or "invalid argument: the expected members must
+include object 3" when `id` is missing from the set), `ERROR_CODE_NOT_FOUND` or
+`ERROR_CODE_PERMISSION_DENIED`. It shares `objectDelete`'s rate limit.
+
+A server older than this message cannot decode it and answers
+`ERROR_CODE_BAD_REQUEST` without deleting anything. Do not fall back to
+`objectDelete` then: that deletes the whole current group, which is what the
+guard is there to prevent.
 
 ### objectTouch
 
@@ -1637,19 +1665,30 @@ No fields: `{"replyTo": 2, "ack": {}}`.
 | `color` | Color | |
 | `material` | Material | |
 | `solid` | bool | Avatars collide with it (in the client; the server has no physics). |
-| `locked` | bool | Only its creator and world owners may change or delete it. |
+| `locked` | bool | Only its permission owner (`ownerId`) and world owners may change or delete it. |
 | `text` | string | Floating text drawn above the object, like a sign; at most `maxTextChars` (100) characters, line breaks allowed. Empty means none. |
 | `seat` | bool | Avatars can sit on it (`sit`), one at a time. A chair made of several objects marks one of them, the seat board or cushion; the sitter faces the object's yaw. |
 | `texture` | string | Name of an image asset (SPEC 21) on the object's surface; empty for none. Tinted by `color`. |
 | `mesh` | string | Name of a mesh asset (SPEC 22) drawn instead of `shape`; empty for the primitive shape. |
 | `water` | bool | Water: a pond, a pool, a fountain basin. It never blocks an avatar, whatever `solid` says. Its top is the water surface: an avatar that is not flying and whose feet are inside it, or within 0.15 m above its top, is drawn swimming at the surface by every client (agents that report `walk` too). A solid object that is not water under the feet at the surface (a stepping stone) is land. The flag does not change how the object looks: make water blue glass. The server only stores and passes it on. |
 
-ObjectInfo is `{id, ownerId, spec, scripted, touchable, origin}`; `ownerId` is
-the creator's user id. `origin` is `{creatorId, copy, transfer, modify}`: the
-server's record of who made the object and what may be done with it (SPEC 19.4;
-the flags of an item are kept when it is taken and placed). Clients cannot set
-it, and the server ignores it in requests. Servers from before this record
-existed omit `origin`; current servers send it for every object. `scripted` says the object has a script (running or
+ObjectInfo is `{id, ownerId, spec, scripted, touchable, origin}`. `ownerId` is
+the permission owner: the user who may edit a locked object, take it or lock it.
+`origin` is `{creatorId, copy, transfer, modify}`: the server's record of who
+first made the object and what others may do with it (SPEC 19.4; the flags of an
+item are kept when it is taken and placed). The two differ once someone other
+than the creator places or receives the object: placing an item whose modify
+flag binds you leaves `ownerId` as the creator, otherwise you become `ownerId`
+while `origin.creatorId` stays the creator.
+
+Only the server sets `origin`. `objectCreate` and `objectUpdate` have no field
+for it, and naming one in JSON is refused like any unknown field. Over JSON you
+receive `origin` only if your `hello` set `objectOrigin: true`; without it,
+replies look as they did before origin existed. Binary clients always receive
+it. When `origin` is present its flags are real values, and since every field is
+written, `"copy": false` means copying is not allowed. When `origin` is absent
+(you did not opt in, or the server predates it) you cannot tell the creator or
+the flags; do not read the absence as "all allowed". `scripted` says the object has a script (running or
 failed), `touchable` that its script is running and defines `on_touch`, so an
 `objectTouch` does something: the client shows a hand cursor over such
 objects. Both are set by the server only and ignored in requests. (Examples
@@ -1764,7 +1803,7 @@ with `ERROR_CODE_RATE_LIMITED` and dropped.
 | `chat` | 3 | 10 |
 | `objectCreate` | 20 | 60 |
 | `objectUpdate` | 20 | 60 |
-| `objectDelete` | 20 | 60 |
+| `objectDelete`, `objectDeleteGuarded` (shared) | 20 | 60 |
 | `observe` | 5 | 5 |
 | `objectTouch` | 4 | 10 |
 | `scriptSet` | 0.3 (one every 3 s or so) | 5 |

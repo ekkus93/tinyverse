@@ -115,33 +115,40 @@ pub enum Command {
     /// members are removed (`ObjectDeleted` to all); the actor receives `Ack`
     /// and [`crate::EventKind::InventoryUpdated`].
     ///
-    /// A member with a script takes it into the item (SPEC 19.6): the item's
-    /// `scripted` is set, the scripted member becomes the item's first spec,
-    /// and the host receives [`crate::EventKind::ScriptCopied`] (`moved`
-    /// true) before the `ObjectDeleted` events.
+    /// Every member with a script takes it, with its stored values, into the
+    /// item (SPEC 19.6.1): each member keeps its index, the item's `scripted`
+    /// is set, and the host receives one [`crate::EventKind::ScriptCopied`]
+    /// (`moved` true) per scripted member, keyed by the item's id for member 0
+    /// and by a new key in `script_keys` for the others, before the
+    /// `ObjectDeleted` events. Allowed for a world owner, and for a builder who
+    /// is the permission owner (`Object::owner`) of every member.
     ///
     /// Errors: `NotFound`; `PermissionDenied` (nothing changes if any member
-    /// fails); `InvalidArgument` if two or more members have a script;
-    /// `LimitExceeded` if
+    /// fails); `InvalidArgument` if the members have different origins
+    /// (creator or flags); `LimitExceeded` if
     /// the inventory is full or the group has more than
     /// [`crate::Limits::max_item_objects`] objects.
     InventoryTake {
         object_id: EntityId,
     },
     /// Put a copy of the actor's item into the world with its origin at
-    /// `position`. Needs the builder role. The objects belong to the actor;
-    /// two or more are linked under a new group. The item stays in the
-    /// inventory. Events: `ObjectCreated` to all for each, and `Ack`.
-    /// An item with a script makes the first new object `scripted`, and the
-    /// host receives [`crate::EventKind::ScriptCopied`] from the item to that
-    /// object (`moved` when the item leaves the inventory), after the
-    /// `ObjectCreated` events and before `InventoryRemoved`.
+    /// `position`. Needs the builder role. The objects belong to the actor,
+    /// or to the item's creator (and locked) when the modify flag binds the
+    /// actor; they carry the item's origin; two or more are linked under a new
+    /// group. The item stays in the inventory unless the copy flag binds the
+    /// actor. Events: `ObjectCreated` to all for each, and `Ack`.
+    /// Each scripted member makes its new object `scripted`, and the host
+    /// receives one [`crate::EventKind::ScriptCopied`] per member from that
+    /// member's key to its new object (`moved` when the item leaves the
+    /// inventory), after the `ObjectCreated` events and before
+    /// `InventoryRemoved` (SPEC 19.6.1).
     ///
     /// Errors: `NotFound` (no such item of the actor); `PermissionDenied`;
     /// `InvalidArgument`/`OutOfBounds` if any object would be invalid, in
     /// which case nothing is placed; `LimitExceeded` for
     /// [`crate::Limits::max_objects`], or for
-    /// [`crate::Limits::max_scripted_objects`] if the item has a script.
+    /// [`crate::Limits::max_scripted_objects`] if the item's scripts would
+    /// pass it (each scripted member counts).
     InventoryPlace {
         item_id: EntityId,
         position: Vec3,

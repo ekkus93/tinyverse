@@ -2,7 +2,7 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. Open: D1, G1 (see TODO_FOLLOWUP_FINDINGS), M1, M2 and Z1. Requirements and baseline are in
+0 failed, 12 skipped. D1 done. Open: G1 (see TODO_FOLLOWUP_FINDINGS), M1, M2 and Z1. Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -172,16 +172,34 @@ Tick an item only after its acceptance evidence is recorded.
 
 ## D1 — Correct the API documentation (A6)
 
-- [ ] **D1 Reconcile origin and per-member scripts**
+- [x] **D1 Reconcile origin and per-member scripts**
   - Owns `docs/AGENT_API.md`, affected portions of `docs/SPEC.md` and relevant
     proto and Rust comments.
-  - [ ] Describe permission owner versus creator, JSON origin opt-in and legacy
+  - [x] Describe permission owner versus creator, JSON origin opt-in and legacy
     absence, explicit false flags and the actual validation of unknown JSON
     request fields. Document U1's approved contract.
-  - [ ] Remove stale single-script statements and explain per-member source and
+  - [x] Remove stale single-script statements and explain per-member source and
     stored data through take and place. Regenerate C# if proto comments change.
   - Done when the docs match current protocol and runtime tests and generated
     sources are fresh.
+  - Evidence (2026-12-06): AGENT_API now says `ownerId` is the permission owner
+    and `origin.creatorId` the creator, and when they differ; documents
+    `hello.objectOrigin` (opt-in, legacy JSON without `origin`, binary always,
+    an old server refusing the field and closing), real false flags when
+    `origin` is present, no origin field on create or update, unknown JSON
+    fields refused, and `objectDeleteGuarded` with its errors, shared rate limit
+    and no fallback to `objectDelete`. `objectDelete` now says it removes the
+    whole group. SPEC 19.10 drops "an item holds at most one script" (dated),
+    states who may take, and describes P1's per-member scripts and transaction
+    and U1/U2's guarded undo; the stale undo note is corrected. Proto comments
+    for take, place, give, ObjectInfo.origin, ObjectOrigin and Hello, and the
+    `tv-world` comments on `InventoryItem`, `InventoryTake` and `InventoryPlace`,
+    match the code (comments only; C# regenerated, comment-only diff).
+    Checked against `object_origin_preserves_false_flags_and_legacy_absence`,
+    `malformed_json_gets_a_helpful_error_and_the_session_survives`, the hub's
+    origin-stripping test, `tests/transitions.rs` and the U1 tests.
+    `scripts/check.sh`: Rust 912 passed, 0 failed, 2 ignored; generated C#
+    current.
 
 ## G1, M1 and M2 — Rendered and manual acceptance (A7)
 
