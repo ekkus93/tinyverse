@@ -105,16 +105,40 @@ evidence is recorded beside it.
       93 SetPass calls (baseline: about 196 ms, 8,099 and 8,003). Not yet 60 fps over the whole
       interval: B2.
 
-- [ ] **B2 Trim the remaining cost**
+- [x] **B2 Trim the remaining cost**
   - Depends on B1. Owns the URP assets in `Assets/Settings/` (integration
     task's approval needed) and any new render feature under `World/`.
-  - [ ] Find what needs the depth texture (and SSAO, if on); turn off what the
+  - [x] Find what needs the depth texture (and SSAO, if on); turn off what the
     client does not use, with before/after pictures showing no visible change.
-  - [ ] Reduce glass draw cost while glass still looks right in the benchmark
+  - [x] Reduce glass draw cost while glass still looks right in the benchmark
     view and the review pictures.
-  - [ ] Add a mixed benchmark variant with pictures and models.
+  - [x] Add a mixed benchmark variant with pictures and models.
   - Done when each change is measured and recorded, and the review pictures
     are unchanged or the difference is accepted.
+  - Evidence (2026-12-07, commits `e7e3914`–`315dba2`):
+    - Depth and opaque textures (`e5f62ed`): nothing in the client reads them; turned off in
+      `PC_RPAsset`. No measurable speed change and no visible difference.
+    - SSAO (`315dba2`): the user chose to keep it as a client setting, off by default
+      ("Ambient occlusion (SSAO)" in Settings → Display; an old settings file reads as off).
+      The feature stays active in the renderer asset, because a player built with it inactive
+      strips its resources and renders nothing; `AmbientOcclusion.SetEnabled` switches it at
+      runtime through the private `m_RendererDataList` and restores the asset on quit. Tests:
+      `AmbientOcclusionTests`, `SettingsStoreTests`, `OverlayTests`, `AppTests`. SSAO on costs
+      about 2.1 ms (means about 11.7 ms, 466 draw calls).
+    - Glass (`3f9e076`): glass is sorted back to front in distance bands per game camera
+      (`Renderer.sortingOrder`), so similar glass in one band instances. 300 glass objects take
+      18–30 draw calls instead of 222; `GlassOrderTests`. Within a band, glass of different
+      shapes is no longer strictly back to front: 2.3% of pixels differ by more than 4 levels
+      (max 42) in the dense glass test picture, 0.55% in the benchmark view. Accepted by the
+      user on 2026-12-07.
+    - Mixed variant (`e7e3914`, `bench.sh --variant mixed`): 1,000 pictured objects and 500
+      models; means 10.5–10.7 ms, 0 frames over 16.7 ms, 390 draw calls.
+    - Benchmark (`bench.sh --runs 3`, `315dba2`, quiet, defaults): means 9.63, 9.54, 9.51 ms;
+      p99 11.2–11.8 ms; max 12.2–13.5 ms; 0 of 900 frames over 16.7 ms in every run; 351 draw
+      calls and 57 SetPass calls (B1: 15.4 ms, 1,665 and 93). 60 fps is met over the whole
+      interval, so B3 is not needed.
+    - Tests: EditMode 867 passed; PlayMode 446 total, 428 passed, 0 failed, 18 skipped (graphics
+      tests, run separately on the AMD GPU and passing).
 
 - [ ] **B3 Instanced drawing (only if still under 60 fps)**
   - Depends on B2's measurement. Needs a design note approved first.
