@@ -22,7 +22,8 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tv_proto::v1::{self, server_message::Body as S};
 use tv_proto::{Encoding, Frame};
 use tv_world::{
-    Audience, Command, EntityId, Event, EventKind, JoinRequest, Role, UserId, World, WorldError,
+    Audience, Command, EntityId, Event, EventKind, JoinRequest, Preview, Role, UserId, World,
+    WorldError,
 };
 
 use crate::convert::{self, Refusal};
@@ -375,20 +376,55 @@ pub struct Hub {
     transition_rx: mpsc::UnboundedReceiver<Result<(), String>>,
 }
 
-/// A take, place or give that moves scripts, tried on a copy of the world
-/// and waiting for the store to commit its rows. The copy replaces the live
-/// world only after the commit; a failure just drops it.
+/// A take, place or give that moves scripts, previewed against the world and
+/// waiting for the store to commit its rows. The preview is committed to the
+/// live world only after the store's commit; a failure just drops it.
 struct PendingTransition {
-    /// The world as it is once the command has been applied.
-    world: World,
-    events: Vec<Event>,
+    /// What the command writes and the events it produces.
+    preview: Preview,
     avatar: EntityId,
     seq: u32,
     /// When the hub stopped for it: the start of [`Hub::transition`], before
-    /// the world was cloned.
+    /// the preview was computed.
     started: std::time::Instant,
-    /// How long cloning the world took.
-    clone: Duration,
+    /// How long computing the preview took.
+    preview_time: Duration,
+}
+
+/// What [`Hub::repair`] needs of a preview that could not be committed after
+/// the store took its rows.
+struct StaleRepair {
+    /// The objects and items the preview wrote.
+    objects: Vec<EntityId>,
+    items: Vec<EntityId>,
+    /// The id counter the store now holds.
+    next_entity_id: EntityId,
+    /// The `from` and `to` keys of its `ScriptCopied` events.
+    script_keys: Vec<EntityId>,
+}
+
+impl StaleRepair {
+    /// Ids only: this is taken for every transition, before the commit
+    /// consumes the preview.
+    fn of(preview: &Preview) -> Self {
+        let mut script_keys: Vec<EntityId> = preview
+            .events()
+            .iter()
+            .filter_map(|event| match &event.kind {
+                EventKind::ScriptCopied { from, to, .. } => Some([*from, *to]),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        script_keys.sort_unstable();
+        script_keys.dedup();
+        StaleRepair {
+            objects: preview.objects_written().map(|(id, _)| id).collect(),
+            items: preview.items_written().map(|(id, _)| id).collect(),
+            next_entity_id: preview.next_entity_id(),
+            script_keys,
+        }
+    }
 }
 
 /// A transition pause above this is logged as a warning (SPEC FOLLOWUP
@@ -396,23 +432,23 @@ struct PendingTransition {
 pub const SLOW_TRANSITION: Duration = Duration::from_millis(100);
 
 /// Logs how long a scripted inventory move stopped the world: `pause` from
-/// the start of [`Hub::transition`] (the clone included) to the store's
-/// answer, and `clone`, the part spent cloning the world. The fields
-/// `pause_ms` and `clone_ms` are fractional milliseconds. Above
+/// the start of [`Hub::transition`] (the preview included) to the store's
+/// answer, and `preview`, the part spent computing the preview. The fields
+/// `pause_ms` and `preview_ms` are fractional milliseconds. Above
 /// [`SLOW_TRANSITION`] the line is a warning.
-fn log_transition(pause: Duration, clone: Duration, avatar: EntityId, stored: bool) {
+fn log_transition(pause: Duration, preview: Duration, avatar: EntityId, stored: bool) {
     let pause_ms = pause.as_secs_f64() * 1000.0;
-    let clone_ms = clone.as_secs_f64() * 1000.0;
+    let preview_ms = preview.as_secs_f64() * 1000.0;
     if pause > SLOW_TRANSITION {
         tracing::warn!(
             pause_ms,
-            clone_ms,
+            preview_ms,
             avatar,
             stored,
             "slow inventory move: the world paused while it was stored"
         );
     } else {
-        tracing::info!(pause_ms, clone_ms, avatar, stored, "inventory move stored");
+        tracing::info!(pause_ms, preview_ms, avatar, stored, "inventory move stored");
     }
 }
 
@@ -531,7 +567,7 @@ impl Hub {
                 // These two write the world (an admin command; the leave of a
                 // session an upload reply finds gone), so they wait in their
                 // channels, in arrival order, while a transition is pending:
-                // committing it replaces the world and would undo them.
+                // its preview would be stale, and the stored move refused.
                 Some(checked) = self.checked_rx.recv(), if self.transition.is_none() => {
                     self.checked_admin(checked)
                 }
@@ -608,43 +644,29 @@ impl Hub {
     }
 
     /// A take, place or give that moves scripts (SPEC REVIEW FOLLOWUP 3).
-    /// The command is tried on a copy of the world. If it succeeds, the rows
-    /// it changes (objects, items, id counter) and every script and its
-    /// stored values that it creates, together with the removal of what it
-    /// takes away, are committed in one SQLite transaction on the store
-    /// thread; the hub task goes on meanwhile but takes no commands and runs
-    /// no tick, so nothing changes what was prepared. Only when the store
-    /// reports the commit does the copy become the world, the events go out
-    /// and the scripts change ([`Hub::transition_stored`]). On an error the
-    /// copy is dropped: the world, its scripts and the saved state stay as
-    /// they were, and the sender gets an error. The transaction queues behind
-    /// the flushes and script writes submitted before it, and the world is
-    /// flushed from its live state afterwards, so no older write can undo it.
+    /// The command is previewed against the world ([`World::preview`]),
+    /// which changes nothing. If it succeeds, the rows the preview writes
+    /// (objects, items, id counter) and every script and its stored values
+    /// that it creates, together with the removal of what it takes away, are
+    /// committed in one SQLite transaction on the store thread; the hub task
+    /// goes on meanwhile but takes no commands and runs no tick, so nothing
+    /// changes what the preview read. Only when the store reports the commit
+    /// is the preview committed to the world ([`World::commit`]), the events
+    /// go out and the scripts change ([`Hub::transition_stored`]). On an
+    /// error the preview is dropped: the world, its scripts and the saved
+    /// state stay as they were, and the sender gets an error. The transaction
+    /// queues behind the flushes and script writes submitted before it, and
+    /// the world is flushed from its live state afterwards, so no older write
+    /// can undo it.
     fn transition(&mut self, avatar: EntityId, seq: u32, command: Command) {
         let started = std::time::Instant::now();
-        let mut trial = self.world.clone();
-        let clone = started.elapsed();
-        let events = match trial.apply(avatar, command, now_ms()) {
-            Ok(events) => events,
+        let preview = match self.world.preview(avatar, command, now_ms()) {
+            Ok(preview) => preview,
             Err(error) => return self.refuse(avatar, seq, Refusal::from(&error)),
         };
-        // What the events touched, as the copy now has it.
-        let mut touched = Dirty::new(self.world.next_entity_id());
-        touched.note_all(&events);
-        let batch = touched
-            .take(
-                trial.next_entity_id(),
-                |id| trial.object(id).cloned(),
-                |id| trial.inventory_item(id).cloned(),
-            )
-            .unwrap_or(SaveBatch {
-                upserts: Vec::new(),
-                deletes: Vec::new(),
-                item_upserts: Vec::new(),
-                item_deletes: Vec::new(),
-                next_entity_id: trial.next_entity_id(),
-            });
-        let scripts = self.scripts.copy_records(&events);
+        let preview_time = started.elapsed();
+        let batch = SaveBatch::from_preview(&preview);
+        let scripts = self.scripts.copy_records(preview.events());
         let done = self.transition_tx.clone();
         let store = self.store.clone();
         tokio::spawn(async move {
@@ -667,36 +689,68 @@ impl Hub {
             };
             let _ = done.send(result);
         });
-        self.transition =
-            Some(PendingTransition { world: trial, events, avatar, seq, started, clone });
+        self.transition = Some(PendingTransition { preview, avatar, seq, started, preview_time });
     }
 
     /// The store's answer to [`Hub::transition`].
     fn transition_stored(&mut self, result: Result<(), String>) {
-        let Some(PendingTransition { world, events, avatar, seq, started, clone }) =
+        let Some(PendingTransition { preview, avatar, seq, started, preview_time }) =
             self.transition.take()
         else {
             return;
         };
-        log_transition(started.elapsed(), clone, avatar, result.is_ok());
-        match result {
-            Ok(()) => {
-                self.world = world;
+        log_transition(started.elapsed(), preview_time, avatar, result.is_ok());
+        if let Err(e) = result {
+            tracing::error!("cannot store an inventory move, nothing was changed: {e}");
+            self.refuse(
+                avatar,
+                seq,
+                Refusal::internal(
+                    "the server could not store the change; nothing was changed, try again",
+                ),
+            );
+            return;
+        }
+        let repair = StaleRepair::of(&preview);
+        match self.world.commit(preview) {
+            Ok(events) => {
                 self.scripts.set_copies_committed(true);
                 self.deliver(events, Some((avatar, seq)));
                 self.scripts.set_copies_committed(false);
             }
-            Err(e) => {
-                tracing::error!("cannot store an inventory move, nothing was changed: {e}");
+            Err(stale) => {
+                // A bug: nothing writes the world while a transition is
+                // pending (see `Hub::run`). The store has the move and memory
+                // does not; memory wins.
+                tracing::error!(
+                    avatar,
+                    "an inventory move was stored but is stale, repairing the database from \
+                     memory: {stale}"
+                );
                 self.refuse(
                     avatar,
                     seq,
-                    Refusal::internal(
-                        "the server could not store the change; nothing was changed, try again",
-                    ),
+                    Refusal::internal("the server could not apply the change; nothing was changed"),
                 );
+                self.repair(repair);
+                // After the repair, so it is done even where this panics
+                // (debug builds and tests): a bug must not hide behind it.
+                debug_assert!(false, "stale commit of a stored inventory move: {stale}");
             }
         }
+    }
+
+    /// Makes the disk match memory after a stale commit (Q4 of
+    /// `docs/DESIGN_PREVIEW_COMMIT.md`): the objects and items the preview
+    /// wrote are saved as the world has them, or deleted where it has none,
+    /// and flushed at once; then the scripts of the `from` and `to` keys of
+    /// its `ScriptCopied` events are saved from `Scripts`' memory, or deleted
+    /// where it has none. The store keeps the higher id counter, which is
+    /// harmless: ids are never reused.
+    fn repair(&mut self, repair: StaleRepair) {
+        self.dirty.mark(repair.objects, repair.items, repair.next_entity_id);
+        self.flush();
+        self.scripts.resave(repair.script_keys, &self.store);
     }
 
     fn refuse(&mut self, avatar: EntityId, seq: u32, refusal: Refusal) {
@@ -1382,3 +1436,6 @@ mod tests {
         assert_eq!(found, expected, "a server message carries ObjectInfo: update encode_for");
     }
 }
+
+#[cfg(test)]
+mod stale_tests;
