@@ -1,11 +1,12 @@
-//! The world's objects by id, with the collision grid built from them.
+//! The world's objects by id, with what is derived from them: the collision
+//! grid, the members of each link group and the number of scripted objects.
 //!
 //! Every write counts (see [`Entries`]): the container's `changes` counter,
 //! which each avatar's `seen_changes` compares to notice "the objects
-//! changed", and the written object's revision. The grid is updated on each
-//! write, so it always matches the objects.
+//! changed", and the written object's revision. The derived data is updated
+//! on each write, so it always matches the objects.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 #[cfg(test)]
 use std::ops::DerefMut;
@@ -16,13 +17,69 @@ use crate::types::{EntityId, Object};
 
 /// The objects by id. Reads go through `Deref` to the map; the only ways to
 /// change it are [`ObjectMap::insert`], [`ObjectMap::remove`] and
-/// [`ObjectMap::get_mut`], and each counts as a change and keeps the grid
-/// current.
+/// [`ObjectMap::get_mut`], and each counts as a change and keeps the derived
+/// data current.
 #[derive(Clone, Default)]
 pub(super) struct ObjectMap {
     entries: Entries<Object>,
+    derived: Derived,
+}
+
+/// What an [`ObjectMap`] keeps from its objects, updated object by object.
+#[derive(Clone, Default)]
+struct Derived {
     /// The blocking objects by place, for the moves the world makes itself.
     grid: Grid,
+    /// The ids of the objects of each link group (`link_group` not 0). A
+    /// group with no objects has no entry.
+    groups: BTreeMap<EntityId, BTreeSet<EntityId>>,
+    /// How many objects are `scripted`.
+    scripted: usize,
+}
+
+impl Derived {
+    fn add(&mut self, id: EntityId, object: &Object) {
+        self.grid.add(id, object);
+        let group = object.spec.link_group;
+        if group != 0 {
+            self.groups.entry(group).or_default().insert(id);
+        }
+        if object.scripted {
+            self.scripted += 1;
+        }
+    }
+
+    fn remove(&mut self, id: EntityId, object: &Object) {
+        self.grid.remove(id, object);
+        let group = object.spec.link_group;
+        if group != 0
+            && let Some(members) = self.groups.get_mut(&group)
+        {
+            members.remove(&id);
+            if members.is_empty() {
+                self.groups.remove(&group);
+            }
+        }
+        if object.scripted {
+            self.scripted -= 1;
+        }
+    }
+
+    /// Built from scratch from `objects`.
+    #[cfg(test)]
+    fn build(objects: &BTreeMap<EntityId, Object>) -> Self {
+        let mut groups: BTreeMap<EntityId, BTreeSet<EntityId>> = BTreeMap::new();
+        for (id, object) in objects {
+            if object.spec.link_group != 0 {
+                groups.entry(object.spec.link_group).or_default().insert(*id);
+            }
+        }
+        Derived {
+            grid: Grid::build(objects),
+            groups,
+            scripted: objects.values().filter(|object| object.scripted).count(),
+        }
+    }
 }
 
 impl ObjectMap {
@@ -49,14 +106,25 @@ impl ObjectMap {
 
     /// The collision grid of the current objects.
     pub(super) fn grid(&self) -> &Grid {
-        &self.grid
+        &self.derived.grid
+    }
+
+    /// The ids of the objects whose `link_group` is `group`, ascending. Empty
+    /// for group 0 (not linked) and for a group no object is in.
+    pub(super) fn group_members(&self, group: EntityId) -> impl Iterator<Item = EntityId> + '_ {
+        self.derived.groups.get(&group).into_iter().flatten().copied()
+    }
+
+    /// How many objects are `scripted`.
+    pub(super) fn scripted_count(&self) -> usize {
+        self.derived.scripted
     }
 
     pub(super) fn insert(&mut self, id: EntityId, object: Object) -> Option<Object> {
         if let Some(old) = self.entries.get(&id) {
-            self.grid.remove(id, old);
+            self.derived.remove(id, old);
         }
-        self.grid.add(id, &object);
+        self.derived.add(id, &object);
         self.entries.insert(id, object)
     }
 
@@ -64,7 +132,7 @@ impl ObjectMap {
     pub(super) fn remove(&mut self, id: &EntityId) -> Option<Object> {
         let old = self.entries.remove(id);
         if let Some(old) = &old {
-            self.grid.remove(*id, old);
+            self.derived.remove(*id, old);
         }
         old
     }
@@ -72,19 +140,27 @@ impl ObjectMap {
     /// Write access to one object, for tests that set up a world directly
     /// (a commit writes whole objects through `insert` and `remove`). Counts
     /// as a change whether or not the caller then changes the object (and
-    /// even if it is absent). The grid follows the object when the returned
-    /// guard is dropped.
+    /// even if it is absent). The derived data follows the object when the
+    /// returned guard is dropped.
     #[cfg(test)]
     pub(super) fn get_mut(&mut self, id: &EntityId) -> Option<ObjectMut<'_>> {
         let object = self.entries.get_mut(id)?;
-        self.grid.remove(*id, object);
-        Some(ObjectMut { id: *id, object, grid: &mut self.grid })
+        self.derived.remove(*id, object);
+        Some(ObjectMut { id: *id, object, derived: &mut self.derived })
     }
 
     /// Whether the grid equals one built from scratch from the objects.
     #[cfg(test)]
     pub(super) fn grid_is_current(&self) -> bool {
-        self.grid.cells() == Grid::build(&self.entries).cells()
+        self.derived.grid.cells() == Grid::build(&self.entries).cells()
+    }
+
+    /// Whether the link groups' members and the scripted count equal those
+    /// counted from scratch from the objects.
+    #[cfg(test)]
+    pub(super) fn index_is_current(&self) -> bool {
+        let rebuilt = Derived::build(&self.entries);
+        self.derived.groups == rebuilt.groups && self.derived.scripted == rebuilt.scripted
     }
 }
 
@@ -96,13 +172,14 @@ impl Deref for ObjectMap {
     }
 }
 
-/// Write access to one object of an [`ObjectMap`]. Its cells are out of the
-/// grid while it lives and go back, for its new place, when it is dropped.
+/// Write access to one object of an [`ObjectMap`]. The object is out of the
+/// derived data (its grid cells, its group, the scripted count) while the
+/// guard lives and goes back, as it is then, when the guard is dropped.
 #[cfg(test)]
 pub(super) struct ObjectMut<'a> {
     id: EntityId,
     object: &'a mut Object,
-    grid: &'a mut Grid,
+    derived: &'a mut Derived,
 }
 
 #[cfg(test)]
@@ -124,7 +201,7 @@ impl DerefMut for ObjectMut<'_> {
 #[cfg(test)]
 impl Drop for ObjectMut<'_> {
     fn drop(&mut self) {
-        self.grid.add(self.id, self.object);
+        self.derived.add(self.id, self.object);
     }
 }
 
@@ -171,6 +248,82 @@ mod tests {
             solid: rng.below(4) != 0,
             water: rng.below(6) == 0,
             ..Default::default()
+        }
+    }
+
+    /// An object in one of a few link groups (or none), sometimes scripted.
+    fn random_object(rng: &mut Rng, id: EntityId) -> Object {
+        let spec = ObjectSpec { link_group: rng.below(5), ..random_spec(rng) };
+        let mut object = Object::new(id, UserId::from("o"), spec);
+        object.scripted = rng.below(3) == 0;
+        object
+    }
+
+    #[test]
+    fn the_group_index_and_scripted_count_equal_a_rebuild_after_every_write() {
+        for seed in 1..=50u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let initial: Vec<_> = (1..=20).map(|id| (id, random_object(&mut rng, id))).collect();
+            let mut map = ObjectMap::new(initial);
+            assert!(map.index_is_current(), "seed {seed}: after loading");
+            let mut next_id = 21;
+            for step in 0..300 {
+                let existing: Vec<EntityId> = map.keys().copied().collect();
+                let absent = next_id + 1000;
+                let pick = |rng: &mut Rng| {
+                    if existing.is_empty() || rng.below(10) == 0 {
+                        absent
+                    } else {
+                        existing[rng.below(existing.len() as u64) as usize]
+                    }
+                };
+                match rng.below(6) {
+                    0 | 1 => {
+                        let id = next_id;
+                        next_id += 1;
+                        map.insert(id, random_object(&mut rng, id));
+                    }
+                    2 => {
+                        // Replaced whole: maybe another group, maybe (un)scripted.
+                        let id = pick(&mut rng);
+                        map.insert(id, random_object(&mut rng, id));
+                    }
+                    3 => {
+                        map.remove(&pick(&mut rng));
+                    }
+                    4 => {
+                        // Regrouped, (un)scripted, or both, in place.
+                        let id = pick(&mut rng);
+                        let group = rng.below(5);
+                        let how = rng.below(3);
+                        if let Some(mut object) = map.get_mut(&id) {
+                            if how != 1 {
+                                object.spec.link_group = group;
+                            }
+                            if how != 0 {
+                                object.scripted = !object.scripted;
+                            }
+                        }
+                    }
+                    _ => {
+                        // Write access without a change.
+                        let _ = map.get_mut(&pick(&mut rng));
+                    }
+                }
+                assert!(map.index_is_current(), "seed {seed}, step {step}");
+                assert!(map.grid_is_current(), "seed {seed}, step {step}: grid");
+            }
+            // What the read methods answer, against a scan.
+            for group in 0..5 {
+                let scanned: Vec<EntityId> = map
+                    .iter()
+                    .filter(|(_, o)| group != 0 && o.spec.link_group == group)
+                    .map(|(id, _)| *id)
+                    .collect();
+                assert_eq!(map.group_members(group).collect::<Vec<_>>(), scanned, "seed {seed}");
+            }
+            let scripted = map.values().filter(|o| o.scripted).count();
+            assert_eq!(map.scripted_count(), scripted, "seed {seed}");
         }
     }
 

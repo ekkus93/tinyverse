@@ -364,6 +364,51 @@ impl<'w> Draft<'w> {
         (&self.world.objects, self.world.objects.grid(), changes)
     }
 
+    /// The ids of the objects whose `link_group` is `group` (not 0), with the
+    /// draft's writes, ascending: what scanning [`Draft::objects`] for them
+    /// gives. A read of the whole collection. Starts from the world's index
+    /// of the group and corrects it by the objects the draft wrote, so it
+    /// costs the group's size plus the draft's writes, not a scan.
+    pub(super) fn group_members(&self, group: EntityId) -> Vec<EntityId> {
+        debug_assert_ne!(group, 0, "group 0 is not a group");
+        self.read(Read::Objects(self.world.objects.changes()));
+        let written = &self.objects.0;
+        let mut members: Vec<EntityId> = self
+            .world
+            .objects
+            .group_members(group)
+            .filter(|id| !written.contains_key(id))
+            .collect();
+        let before = members.len();
+        members.extend(written.iter().filter_map(|(id, object)| {
+            object.as_ref().filter(|object| object.spec.link_group == group).map(|_| *id)
+        }));
+        if members.len() != before {
+            members.sort_unstable();
+        }
+        members
+    }
+
+    /// How many objects are `scripted`, with the draft's writes: what
+    /// counting them in [`Draft::objects`] gives. A read of the whole
+    /// collection. The world's count corrected by the objects the draft
+    /// wrote, without a scan.
+    pub(super) fn scripted_objects(&self) -> usize {
+        self.read(Read::Objects(self.world.objects.changes()));
+        let base = &self.world.objects;
+        let mut count = base.scripted_count();
+        for (id, written) in &self.objects.0 {
+            let was = base.get(id).is_some_and(|object| object.scripted);
+            let is = written.as_ref().is_some_and(|object| object.scripted);
+            match (was, is) {
+                (false, true) => count += 1,
+                (true, false) => count -= 1,
+                _ => {}
+            }
+        }
+        count
+    }
+
     /// The number of objects. A read of the whole collection.
     pub(super) fn object_count(&self) -> usize {
         self.read(Read::Objects(self.world.objects.changes()));
@@ -551,6 +596,91 @@ mod tests {
         assert_eq!(all(&layer, &world), ["a", "c"]);
         layer.remove(&world, 1);
         assert_eq!((all(&layer, &world), layer.len(&world)), (vec!["c"], 1));
+    }
+
+    /// `group_of`, `group_members` and `scripted_objects` (from the world's
+    /// index, corrected by the draft's writes) give what scanning the draft's
+    /// objects gives, through removed, created, regrouped and (un)scripted
+    /// entries, and record the same whole-collection read.
+    #[test]
+    fn group_members_and_the_scripted_count_equal_a_scan_of_the_draft() {
+        use crate::types::{ObjectSpec, UserId};
+
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let object = |id: EntityId, group: EntityId, scripted: bool| {
+            let spec = ObjectSpec { link_group: group, ..Default::default() };
+            let mut object = Object::new(id, UserId::from("o"), spec);
+            object.scripted = scripted;
+            object
+        };
+        for round in 0..100 {
+            let objects: Vec<Object> =
+                (1..=next(30)).map(|id| object(id, next(4), next(3) == 0)).collect();
+            let world = World::new(WorldConfig::default(), objects, 1);
+            let mut d = Draft::new(&world);
+            for step in 0..40 {
+                let id = 1 + next(40);
+                match next(4) {
+                    0 => d.insert_object(id, object(id, next(4), next(3) == 0)),
+                    1 => {
+                        d.remove_object(id);
+                    }
+                    _ => {
+                        let (group, scripted, how) = (next(4), next(2) == 0, next(3));
+                        if let Some(o) = d.object_mut(id) {
+                            if how != 1 {
+                                o.spec.link_group = group;
+                            }
+                            if how != 0 {
+                                o.scripted = scripted;
+                            }
+                        }
+                    }
+                }
+                let at = format!("round {round}, step {step}");
+                let all: Vec<(EntityId, EntityId, bool)> =
+                    d.objects().map(|o| (o.id, o.spec.link_group, o.scripted)).collect();
+                for group in 1..4 {
+                    let scanned: Vec<EntityId> =
+                        all.iter().filter(|o| o.1 == group).map(|o| o.0).collect();
+                    assert_eq!(d.group_members(group), scanned, "{at}, group {group}");
+                }
+                for id in 1..=40 {
+                    let scanned: Vec<EntityId> = match all.iter().find(|o| o.0 == id) {
+                        None => Vec::new(),
+                        Some(&(_, 0, _)) => vec![id],
+                        Some(&(_, group, _)) => {
+                            all.iter().filter(|o| o.1 == group).map(|o| o.0).collect()
+                        }
+                    };
+                    assert_eq!(d.group_of(id), scanned, "{at}, object {id}");
+                }
+                let scripted = all.iter().filter(|o| o.2).count();
+                assert_eq!(d.scripted_objects(), scripted, "{at}");
+            }
+        }
+
+        // The reads: the whole collection, as a scan records.
+        let world = World::new(
+            WorldConfig::default(),
+            vec![object(1, 7, false), object(2, 7, true), object(3, 0, false)],
+            1,
+        );
+        let changes = world.objects.changes();
+        let d = Draft::new(&world);
+        assert_eq!(d.group_of(3), [3]);
+        assert!(!d.reads.borrow().contains(&Read::Objects(changes)), "a lone object");
+        assert_eq!(d.group_of(1), [1, 2]);
+        assert_eq!(*d.reads.borrow(), [Read::Object(3, 3), Read::Object(1, 1), Read::Objects(3)]);
+        let d = Draft::new(&world);
+        assert_eq!(d.scripted_objects(), 1);
+        assert_eq!(*d.reads.borrow(), [Read::Objects(changes)]);
     }
 
     /// Random layers against a plain map that is written directly.
