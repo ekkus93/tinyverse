@@ -32,7 +32,7 @@ namespace Tinyverse.World
         [Serializable]
         public class Result
         {
-            public string variant, date, unity_version, git_revision, setup, render_mode;
+            public string variant, ssao, date, unity_version, git_revision, setup, render_mode;
             public string device_name, device_type, device_version, graphics_api;
             public bool software_renderer, graphics_multithreaded;
             public string processor; public int processor_threads, system_memory_mb;
@@ -55,6 +55,7 @@ namespace Tinyverse.World
         }
 
         /// <summary>Environment variable choosing the variant: <c>plain</c> (default) or <c>mixed</c>.</summary>
+        public const string SsaoVariable = "TINYVERSE_BENCH_SSAO";
         public const string VariantVariable = "TINYVERSE_BENCH_VARIANT";
 
         // Mixed variant: 10% of the objects carry a picture (one of six), 5% a model with its own embedded image (one of four).
@@ -99,6 +100,9 @@ namespace Tinyverse.World
                 MeshAssets.Clear();
                 if (!BenchmarkAssets.Install()) throw new InvalidOperationException("the mixed benchmark's pictures or models were refused");
             }
+            // Ambient occlusion is off by default (the client's default); TINYVERSE_BENCH_SSAO=1 switches it on to measure its cost.
+            bool ssao = Environment.GetEnvironmentVariable(SsaoVariable) == "1";
+            bool ssaoSet = AmbientOcclusion.SetEnabled(ssao);
             var root = new GameObject("PerfWorld");
             var reg = new ObjectRegistry(root.transform);
             var env = new WorldEnvironment(root.transform);
@@ -197,6 +201,7 @@ namespace Tinyverse.World
                 git_revision = Environment.GetEnvironmentVariable(GitRevisionVariable) ?? "unknown",
                 setup = setup,
                 variant = variant,
+                ssao = !ssaoSet ? "no SSAO feature" : ssao ? "on" : "off",
                 pictured_objects = mixed ? Enumerable.Range(1, N).Count(i => HasPicture((ulong)i)) : 0,
                 model_objects = mixed ? Enumerable.Range(1, N).Count(i => HasModel((ulong)i)) : 0,
                 render_mode = manual ? "manual (one Camera.Render per frame)" : "automatic (engine, end of frame)",
@@ -235,7 +240,7 @@ namespace Tinyverse.World
             s.AppendLine("Graphics: " + r.device_name + " / " + r.device_version + " (" + r.graphics_api + ", software renderer: " + r.software_renderer + ")");
             s.AppendLine("Unity: " + r.unity_version + ", vsync off, targetFrameRate uncapped");
             s.AppendLine("Scene: " + N + " objects (all six shapes, five materials), ground 512 m, time of day 14; variant " + r.variant
-                + (mixed ? " (" + r.pictured_objects + " with one of " + BenchmarkAssets.Pictures + " pictures, " + r.model_objects + " models with one of " + BenchmarkAssets.Models + " embedded images)" : ""));
+                + "; SSAO " + r.ssao + (mixed ? " (" + r.pictured_objects + " with one of " + BenchmarkAssets.Pictures + " pictures, " + r.model_objects + " models with one of " + BenchmarkAssets.Models + " embedded images)" : ""));
             s.AppendLine("Camera: 70 deg, " + Width + "x" + Height + ", " + Msaa + "x MSAA (pipeline asset " + r.msaa_pipeline_asset + "x), at (0, 12, -90) looking at (0, 1, 10), rendered once per frame (" + r.render_mode + ") to a texture");
             s.AppendLine("Measured: " + MeasuredFrames + " frames after " + WarmUpFrames + " warm-up frames");
             s.AppendLine("Frame time ms: mean " + F(r.mean_ms) + ", median " + F(r.median_ms) + ", p95 " + F(r.p95_ms) + ", p99 " + F(r.p99_ms) + ", max " + F(r.max_ms));
@@ -256,6 +261,7 @@ namespace Tinyverse.World
             reg.Clear();
             env.Clear();
             if (mixed) { TextureAssets.Clear(); MeshAssets.Clear(); }
+            AmbientOcclusion.Restore();
             UnityEngine.Object.Destroy(camGo);
             target.Release();
             UnityEngine.Object.Destroy(target);

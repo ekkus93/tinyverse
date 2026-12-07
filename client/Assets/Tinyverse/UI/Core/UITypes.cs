@@ -193,6 +193,8 @@ namespace Tinyverse.UI
         /// existed, which lacks the field, still shows it.
         /// </summary>
         public bool HideViewCube;
+        /// <summary>Screen-space ambient occlusion (darker creases where objects meet). Off by default; a file without the field reads as off.</summary>
+        public bool AmbientOcclusion;
 
         public static ClientSettings Default => new ClientSettings
         {
