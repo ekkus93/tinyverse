@@ -36,6 +36,19 @@ One documented command measures how fast the client draws the 10,000-object scen
   rendered automatically. Use that when a player build is not possible; the editor must then use Vulkan as well
   (`-force-vulkan`, not `-nographics`), on a display where that works.
 
+## Variants and switches
+
+- `scripts/bench.sh --variant mixed` runs the same scene with 10% of the objects (every tenth id) carrying one of six
+  generated pictures and 5% (ids 7 mod 20) a generated cube model with its own embedded image (one of four), so a scene
+  rich in pictures is measured too (`World/Benchmark/BenchmarkAssets.cs`). `results.json` and the run line carry the
+  variant; `plain` is the default and the figure all earlier results are compared with.
+- Ambient occlusion is off in the benchmark, as it is in the client by default (`AmbientOcclusion.SetEnabled`).
+  `TINYVERSE_BENCH_SSAO=1` switches it on to measure its cost; `results.json` records `ssao`.
+- Every run writes `picture.png`, one render of the benchmark view after the measurement, to compare a rendering change
+  by pixels. Profiling by markers is done in the editor with `ScenePerformanceProfileTests`
+  (`TINYVERSE_PERF_DIR=... TINYVERSE_PROF_VARIANTS=baseline TINYVERSE_PROF_TOP=300`); its `hierarchy.txt` lists the
+  render-graph passes. (The Unity profiler cannot record from the batch-mode player: it crashes taking a screenshot.)
+
 ## Quiet machine
 
 `bench.sh` refuses to start (exit 3) when another Unity editor or player or a cargo/rustc process is running

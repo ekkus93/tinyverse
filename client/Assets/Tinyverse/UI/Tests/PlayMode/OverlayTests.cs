@@ -96,6 +96,27 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void AmbientOcclusionToggleReflectsAndChangesTheSetting()
+        {
+            UI.Settings.SetQualityLevels(new[] { "Low", "High" });
+            UI.Settings.SetSettings(ClientSettings.Default);
+            Assert.That(UI.Settings.AmbientOcclusionToggle.value, Is.False, "off by default");
+            var got = new List<ClientSettings>();
+            UI.Settings.SettingsChanged += got.Add;
+            Change(UI.Settings.AmbientOcclusionToggle, true);
+            Assert.That(got[^1].AmbientOcclusion, Is.True);
+            Assert.That(UI.Settings.Settings.AmbientOcclusion, Is.True);
+            Change(UI.Settings.AmbientOcclusionToggle, false);
+            Assert.That(got[^1].AmbientOcclusion, Is.False);
+
+            var s = ClientSettings.Default;
+            s.AmbientOcclusion = true;
+            UI.Settings.SetSettings(s);
+            Assert.That(UI.Settings.AmbientOcclusionToggle.value, Is.True, "the toggle shows a stored value");
+            Assert.That(got.Count, Is.EqualTo(2), "SetSettings is silent");
+        }
+
+        [Test]
         public void EveryControlRaisesChanged()
         {
             UI.Settings.SetQualityLevels(new[] { "Low", "High" });
