@@ -111,7 +111,7 @@ namespace Tinyverse.Bootstrap.Tests
             AssetEvidence.Data(h.Server, h.Server.Of(Kind.AssetGet)[0], new byte[] { 1, 2, 3, 4, 5 });
             yield return FakeSessionHarness.Frames(10);
             Assert.IsNull(TextureAssets.Get("broken"));
-            Assert.AreEqual(0f, Block(40).GetFloat("_UseTex"), "the object keeps its plain colour");
+            Assert.AreSame(PrimMaterials.Get(PrimMaterial.Matte), h.Session.Objects.GetGameObject(40).GetComponent<Renderer>().sharedMaterial, "the object keeps its plain material");
 
             var later = FakeServer.Object(4242, "event after the bad picture", new Vector3(0, 0, 5));
             h.Server.Send(new P.ServerMessage { ObjectCreated = new P.ObjectCreated { Object = later, ByAvatarId = 9 } });
