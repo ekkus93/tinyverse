@@ -176,6 +176,16 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(0.4f, app.Session.Orbit.OrbitSensitivity, 1e-5f);
             Assert.AreEqual(1.25f, app.UI.UIScale);
             Assert.AreEqual(0.4f, AudioListener.volume, 1e-5f);
+            if (Tinyverse.World.AmbientOcclusion.Available)
+            {
+                Assert.IsFalse(Tinyverse.World.AmbientOcclusion.IsOn, "ambient occlusion is off by default");
+                s.AmbientOcclusion = true;
+                app.ApplySettings(s);
+                Assert.IsTrue(Tinyverse.World.AmbientOcclusion.IsOn, "the setting switches ambient occlusion on");
+                s.AmbientOcclusion = false;
+                app.ApplySettings(s);
+                Assert.IsFalse(Tinyverse.World.AmbientOcclusion.IsOn, "and off again");
+            }
 
             // Leaving a hosted world asks; "keep hosting" (cancel) leaves the server running.
             app.RequestDisconnect();

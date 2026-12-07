@@ -50,6 +50,11 @@
                             <ui:Toggle name="settingsFullscreen" />
                         </ui:VisualElement>
                         <ui:VisualElement class="tv-setting">
+                            <ui:Label text="Ambient occlusion (SSAO)" class="tv-setting__label" tooltip="Darkens creases where objects meet; costs frame time in big scenes" />
+                            <ui:Toggle name="settingsAmbientOcclusion" tooltip="Darkens creases where objects meet; costs frame time in big scenes" />
+                        </ui:VisualElement>
+                        <ui:Label text="Darkens creases where objects meet; costs frame time in big scenes." class="tv-setting__hint" />
+                        <ui:VisualElement class="tv-setting">
                             <ui:Label text="Interface size" class="tv-setting__label" />
                             <ui:Slider name="settingsUIScale" class="tv-setting__slider" />
                             <ui:Label name="settingsUIScaleValue" class="tv-setting__value" />

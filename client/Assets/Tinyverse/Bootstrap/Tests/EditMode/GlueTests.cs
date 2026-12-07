@@ -384,6 +384,29 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void AmbientOcclusion_IsOffByDefault_RoundTrips_AndOldFilesReadAsOff()
+        {
+            Assert.IsFalse(UI.ClientSettings.Default.AmbientOcclusion, "off by default");
+            Assert.IsFalse(new SettingsStore(dir).Load().client.AmbientOcclusion, "no file reads as off");
+
+            var store = new SettingsStore(dir);
+            var s = store.Load();
+            s.client.AmbientOcclusion = true;
+            store.Save(s);
+            Assert.IsTrue(new SettingsStore(dir).Load().client.AmbientOcclusion, "saved on, loaded on");
+            s.client.AmbientOcclusion = false;
+            store.Save(s);
+            Assert.IsFalse(new SettingsStore(dir).Load().client.AmbientOcclusion, "saved off, loaded off");
+
+            // A file written before the setting existed has no such field.
+            File.WriteAllText(Path.Combine(dir, SettingsStore.FileName),
+                "{\"client\":{\"MouseSensitivity\":1.5,\"InvertY\":true,\"FieldOfView\":80,\"QualityIndex\":0,\"Fullscreen\":false,\"MasterVolume\":0.5,\"UIScale\":1,\"HideViewCube\":false}}");
+            var old = new SettingsStore(dir).Load();
+            Assert.IsFalse(old.client.AmbientOcclusion, "an old settings file reads as off");
+            Assert.IsTrue(old.client.InvertY, "and the rest of the old file is read");
+        }
+
+        [Test]
         public void Corrupt_ReadsAsDefaults_AndOutOfRangeIsClamped()
         {
             Directory.CreateDirectory(dir);
