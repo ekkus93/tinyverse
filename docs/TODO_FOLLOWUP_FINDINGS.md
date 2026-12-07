@@ -67,21 +67,43 @@ evidence is recorded beside it.
 
 ## B — Batching
 
-- [ ] **B1 Batch plain objects; share picture materials**
+- [x] **B1 Batch plain objects; share picture materials**
   - Owns `World/ObjectRegistry.cs`, `World/PrimMaterials.cs`,
     `World/Shaders/Prim.shader`, World tests.
-  - [ ] Blocks carry only `_PrimColor` and `_Highlight` for objects without a
+  - [x] Blocks carry only `_PrimColor` and `_Highlight` for objects without a
     picture.
-  - [ ] Objects with a picture (or a model's image) use a cached material per
+  - [x] Objects with a picture (or a model's image) use a cached material per
     picture and material kind, released when unused and rebuilt on reload.
-  - [ ] Keep tint, highlight, outline, glass, two-sided materials, shadows and
+  - [x] Keep tint, highlight, outline, glass, two-sided materials, shadows and
     remote edits as now; correct the comment above `ApplyProperties`.
-  - [ ] Tests: identical plain objects batch (draw-call count); picture and
+  - [x] Tests: identical plain objects batch (draw-call count); picture and
     model objects still draw textured; colour change, highlight and a reloaded
     picture show. Existing picture, model and live-asset tests pass.
-  - [ ] Measure with H1 under H2's setup and record the result.
+  - [x] Measure with H1 under H2's setup and record the result.
   - Done when the tests pass and the measured draw calls fall as G1 predicted
     (about 1,700 or fewer in the benchmark).
+  - Evidence (2026-12-06, commits `9444178` and `b90efe5`): property blocks hold only `_PrimColor`
+    and `_Highlight`. An object with a picture (texture asset, or a model's embedded image) draws
+    with a material from `PrimMaterials.AcquirePicture`: a copy of the kind's asset material (or
+    its two-sided copy) with `_MainTex` and `_UseTex` set, cached by (picture, kind, two-sided),
+    counted per user, destroyed by the last release, and swapped on every user when a picture
+    reloads. The shader is unchanged; the comment above `ApplyProperties` now says why.
+    - Tests: six EditMode `PictureMaterialTests` (plain blocks, sharing, model image, reload,
+      lifetime; five failed with the old blocks, the colour/highlight guard passes either way);
+      PlayMode `IdenticalPlainObjectsBatch` on the AMD GPU (Vulkan, editor): 400 identical
+      plain objects draw 11 draw calls, 409 with old-style blocks (limit 100);
+      `PicturedObjectsReviewTests` renders plain, pictured, model and highlighted objects in
+      every kind and checks pixel colours (plain matte #C25553; checker quadrants #DA7F4F and
+      #495AB0; a red tint cuts the picture's other channels; the model shows its own image).
+      Old and new renders match within 6 levels on every pixel. The three session asset tests
+      now read the picture from the drawn material. I re-ran both graphics tests on the GPU:
+      passed with the same readings. EditMode 866 passed; PlayMode 438 total, 424 passed,
+      0 failed, 14 skipped (the graphics tests skip under `-nographics`).
+    - Benchmark (`bench.sh --runs 3`, `9444178`, quiet): means 15.40, 15.48, 15.37 ms;
+      medians 15.34, 15.40, 15.29; p95 16.25, 16.42, 16.29; p99 17.10, 16.95, 16.97; max
+      18.54, 21.33, 18.20 ms; 18, 24 and 19 of 900 frames over 16.7 ms; 1,665 draw calls and
+      93 SetPass calls (baseline: about 196 ms, 8,099 and 8,003). Not yet 60 fps over the whole
+      interval: B2.
 
 - [ ] **B2 Trim the remaining cost**
   - Depends on B1. Owns the URP assets in `Assets/Settings/` (integration
