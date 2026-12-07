@@ -10,17 +10,19 @@ use crate::world::Presence;
 use crate::world::draft::{Draft, Preview, Read, StaleError};
 
 /// Everything a commit could change, revisions and change counts included.
+/// Entries are `(value, revision)`.
 #[derive(Debug, PartialEq)]
-struct Snapshot {
-    objects: BTreeMap<EntityId, (Object, u64)>,
-    items: BTreeMap<EntityId, (InventoryItem, u64)>,
-    avatars: BTreeMap<EntityId, (Presence, u64)>,
-    changes: (u64, u64, u64),
-    next_id: EntityId,
-    chat: Vec<ChatEntry>,
+pub(super) struct Snapshot {
+    pub(super) objects: BTreeMap<EntityId, (Object, u64)>,
+    pub(super) items: BTreeMap<EntityId, (InventoryItem, u64)>,
+    pub(super) avatars: BTreeMap<EntityId, (Presence, u64)>,
+    /// The change counts of the objects, items, avatars and retained chat.
+    pub(super) changes: (u64, u64, u64, u64),
+    pub(super) next_id: EntityId,
+    pub(super) chat: Vec<ChatEntry>,
 }
 
-fn snapshot(w: &World) -> Snapshot {
+pub(super) fn snapshot(w: &World) -> Snapshot {
     Snapshot {
         objects: w.objects.iter().map(|(id, o)| (*id, (o.clone(), w.objects.rev(*id)))).collect(),
         items: w
@@ -29,7 +31,12 @@ fn snapshot(w: &World) -> Snapshot {
             .map(|(id, i)| (*id, (i.clone(), w.inventories.rev(*id))))
             .collect(),
         avatars: w.avatars.iter().map(|(id, p)| (*id, (p.clone(), w.avatars.rev(*id)))).collect(),
-        changes: (w.objects.changes(), w.inventories.changes(), w.avatars.changes()),
+        changes: (
+            w.objects.changes(),
+            w.inventories.changes(),
+            w.avatars.changes(),
+            w.chat.changes(),
+        ),
         next_id: w.next_id,
         chat: w.chat.iter().cloned().collect(),
     }
@@ -928,4 +935,72 @@ fn a_draft_with_object_writes_never_asks_for_the_grid() {
     let mut d = Draft::new(&w);
     d.object_mut(x).unwrap().spec.name = "renamed".to_owned();
     let _ = d.objects_and_grid();
+}
+
+#[test]
+fn a_preview_that_allocates_nothing_keeps_the_ids_handed_out_since() {
+    // Found by the random sequences: commit used to set the counter back to
+    // the one the preview saw.
+    let (mut w, a, x, _) = scene();
+    // A change of the actor's own appearance reads only the actor.
+    let looks = Command::SetAppearance(Appearance::default());
+    let preview = w.preview(a, looks, T0).unwrap();
+    let seen = preview.next_entity_id();
+    assert_eq!(seen, w.next_id);
+    let late = join(&mut w, "late", Role::Visitor);
+    let y = create(&mut w, a, ObjectSpec::default());
+    assert_eq!(w.next_id, seen + 2);
+    w.commit(preview).expect("neither read");
+    assert_eq!(w.next_id, seen + 2, "the counter never goes back");
+    let z = create(&mut w, a, ObjectSpec::default());
+    assert!(![late, y, x].contains(&z));
+}
+
+#[test]
+fn script_updates_through_the_draft_make_previews_of_the_seat_and_sitter_stale() {
+    let (mut w, a, x, _, b, _) = seats();
+    w.apply(b, Command::Sit { id: x }, T0).unwrap();
+    // A rename of the seat, previewed, then its script moves it: the seat and
+    // its sitter are written.
+    let preview = w.preview(a, update_of(x, "mine"), T0).unwrap();
+    let sitter = w.avatars.rev(b);
+    let moved = ObjectPatch { position: Some(Vec3::new(3.0, 0.5, 1.0)), ..ObjectPatch::default() };
+    w.script_update(x, moved).unwrap();
+    assert_ne!(w.avatars.rev(b), sitter, "the sitter followed its seat");
+    assert_stale(&mut w, preview, &format!("object {x}"));
+    // A stand previewed before the seat moves again is stale too.
+    let stand = w.preview(b, Command::Stand, T0).unwrap();
+    let back = ObjectPatch { position: Some(Vec3::new(2.0, 0.5, 0.0)), ..ObjectPatch::default() };
+    w.script_update(x, back).unwrap();
+    assert_stale(&mut w, stand, &format!("avatar {b}"));
+    // A refused script update changes nothing, so the stand commits.
+    let stand = w.preview(b, Command::Stand, T0).unwrap();
+    let before = snapshot(&w);
+    let locked = ObjectPatch { locked: Some(true), ..ObjectPatch::default() };
+    assert!(w.script_update(x, locked).is_err());
+    assert_eq!(snapshot(&w), before);
+    w.commit(stand).expect("nothing changed");
+}
+
+#[test]
+fn script_say_writes_nothing_and_a_leave_through_the_draft_makes_scans_stale() {
+    let (mut w, a, x, _, b, _) = seats();
+    w.set_script_flags(x, true, false).unwrap();
+    // Local chat of the actor reads all avatars; a script speaking changes
+    // nothing it read.
+    let say = Command::Chat { channel: ChatChannel::Local, text: "hello".into() };
+    let preview = w.preview(a, say.clone(), T0).unwrap();
+    let before = snapshot(&w);
+    let heard = w.script_say(x, "beep", T0).unwrap();
+    assert_eq!(heard.len(), 1);
+    assert_eq!(snapshot(&w), before, "script_say writes nothing");
+    w.commit(preview).expect("nothing changed");
+    // Someone leaving removes an avatar: the same chat, previewed, is stale.
+    let preview = w.preview(a, say, T0).unwrap();
+    assert!(!w.leave(b, T0).is_empty());
+    assert_stale(&mut w, preview, "the avatars");
+    // Leaving again writes nothing.
+    let before = snapshot(&w);
+    assert!(w.leave(b, T0).is_empty());
+    assert_eq!(snapshot(&w), before);
 }

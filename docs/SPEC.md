@@ -318,6 +318,19 @@ retention period (default 3 hours, set in `world.toml`) or beyond the newest
   (time is passed in), so it is fully unit-tested. Each `Event` names its
   audience: everyone, everyone but one avatar, one avatar, a set, or the host
   process itself (to persist a ban or a role change).
+- Commands are computed, then written (`docs/DESIGN_PREVIEW_COMMIT.md`):
+  `World::preview(actor, Command, now_ms) -> Result<Preview, WorldError>`
+  computes a command from `&World` without changing it, and
+  `World::commit(Preview) -> Result<Vec<Event>, StaleError>` writes it.
+  `apply` is exactly `preview` then `commit`. A `Preview` owns what the
+  command writes and offers `events()`, `objects_written()`,
+  `items_written()` (`None` = deleted) and `next_entity_id()`; it also
+  records what the command read, with the revision it saw. `commit` refuses
+  with `StaleError`, changing nothing, if any of that has changed since.
+  The host calls that write the world (`join`, `leave`, `set_script_flags`,
+  `script_update`, `script_say`, `item_script_key`) run their rules through
+  the same machinery and commit at once; `tick` writes directly. Every write
+  moves the revisions a preview checks.
 - `tv-server` runs one world task that owns the `World`. Each connection is a
   task that decodes messages into commands, sends them over a channel, and
   receives events to encode. There are no locks around world state.
@@ -1041,7 +1054,10 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
   the id counter in one SQLite transaction before anyone hears of the change;
   if the write fails, nothing changes and the sender gets INTERNAL. While such
   a change is being saved the world does not tick or read client messages
-  (normally milliseconds).
+  (normally milliseconds). The server tries the change on a copy of the world
+  and swaps the copy in once it is saved. `tv-world` can instead compute it as
+  a `Preview` and commit that once saved (section 7; 2026-12-07); the server
+  does not use it yet.
 - **Flags.** The creator is never bound by the flags. Placing or giving an
   item without the copy flag moves it. The objects placed from an item
   without the modify flag are owned by the item's creator and locked, so only
