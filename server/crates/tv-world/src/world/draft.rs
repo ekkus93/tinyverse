@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::iter::Peekable;
 
+use super::collision::Grid;
 use super::{Presence, World};
 use crate::event::Event;
 use crate::types::{Avatar, ChatEntry, EntityId, InventoryItem, Object, UserId, WorldConfig};
@@ -339,6 +340,21 @@ impl<'w> Draft<'w> {
     pub(super) fn objects(&self) -> impl Iterator<Item = &Object> + '_ {
         self.read(Read::Objects(self.world.objects.changes()));
         self.objects.iter(&self.world.objects)
+    }
+
+    /// The world's objects and their collision grid, for the moves of a
+    /// command that writes no objects (`AvatarState`, `MoveTo`): the base
+    /// grid is the right one for them (DESIGN_PREVIEW_COMMIT 6). Also returns
+    /// the objects' change count. A read of the whole collection: the moves
+    /// look at whatever objects the grid holds along the way.
+    pub(super) fn objects_and_grid(&self) -> (&'w BTreeMap<EntityId, Object>, &'w Grid, u64) {
+        debug_assert!(
+            self.objects.0.is_empty(),
+            "a draft with object writes never asks for the grid"
+        );
+        let changes = self.world.objects.changes();
+        self.read(Read::Objects(changes));
+        (&self.world.objects, self.world.objects.grid(), changes)
     }
 
     /// The number of objects. A read of the whole collection.

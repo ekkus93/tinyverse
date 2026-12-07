@@ -240,7 +240,8 @@ impl World {
         now_ms: i64,
     ) -> Result<Vec<Event>, WorldError> {
         // During the migration to preview and commit (DESIGN_PREVIEW_COMMIT
-        // 10), commands not yet ported keep their old code.
+        // 10), commands not yet ported keep their old code. All are ported
+        // now; `ported` and `legacy_apply` go in step 4.
         if !ported(&command) {
             return self.legacy_apply(actor, command, now_ms);
         }
@@ -250,8 +251,6 @@ impl World {
 
     /// Computes `command` from `actor` without changing the world. Errors
     /// exactly as `apply`.
-    ///
-    /// Only for the commands ported so far (`ported`); panics on any other.
     pub(crate) fn preview(
         &self,
         actor: EntityId,
@@ -261,6 +260,9 @@ impl World {
         let mut d = Draft::new(self);
         d.actor(actor)?;
         let events = match command {
+            Command::AvatarState(transform) => d.avatar_state(actor, transform, now_ms),
+            Command::MoveTo { target, mode } => d.move_to(actor, target, mode),
+            Command::Stop => Ok(d.stop(actor, now_ms)),
             Command::Chat { channel, text } => d.chat(actor, channel, &text, now_ms),
             Command::ObjectCreate(spec) => d.object_create(actor, spec),
             Command::ObjectUpdate { id, patch } => d.object_update(actor, id, patch),
@@ -312,7 +314,6 @@ impl World {
             Command::InventoryRunWhileWornSet { item_id, run_while_worn } => {
                 d.item_run_while_worn(actor, item_id, run_while_worn)
             }
-            other => panic!("not ported to preview and commit yet: {other:?}"),
         }?;
         Ok(d.finish(events, now_ms))
     }
@@ -619,7 +620,10 @@ impl World {
 fn ported(command: &Command) -> bool {
     matches!(
         command,
-        Command::Chat { .. }
+        Command::AvatarState(_)
+            | Command::MoveTo { .. }
+            | Command::Stop
+            | Command::Chat { .. }
             | Command::ObjectCreate(_)
             | Command::ObjectUpdate { .. }
             | Command::ObjectDelete { .. }
