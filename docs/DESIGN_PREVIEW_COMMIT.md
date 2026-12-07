@@ -10,10 +10,10 @@ path), and `commit` refuses a preview whose reads have changed (stale check).
 ## 1. The problem
 
 A scripted take, place or give (SPEC 19.10, P1) must reach SQLite before
-anyone hears of it. Today `Hub::transition` clones the whole `World`, applies
-the command to the clone, sends the changed rows to the store thread, and
-swaps the clone in when the store commits. The world neither ticks nor reads
-client messages meanwhile.
+anyone hears of it. Until step 5, `Hub::transition` cloned the whole `World`,
+applied the command to the clone, sent the changed rows to the store thread,
+and swapped the clone in when the store committed. The world neither ticks nor
+reads client messages meanwhile.
 
 L1 measured this in a 10,000-object world with 513 × 513 terrain (release,
 three runs): the pause is about 4 ms (p95 about 5 ms, max under 9 ms), and the

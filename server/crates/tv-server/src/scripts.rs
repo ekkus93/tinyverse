@@ -97,14 +97,44 @@ impl Scripts {
             .iter()
             .filter_map(|event| match &event.kind {
                 tv_world::EventKind::ScriptCopied { from, to, .. } => {
-                    let source = self.sources.get(from)?.clone();
-                    let data = self.data.get(from).map(Vec::as_slice).unwrap_or_default();
-                    let data = data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
-                    Some(ScriptRecord { object: *to, source, data })
+                    Some(ScriptRecord { object: *to, ..self.record(*from)? })
                 }
                 _ => None,
             })
             .collect()
+    }
+
+    /// The script of `key` with its data, as memory has it, if it has one.
+    pub fn record(&self, key: EntityId) -> Option<ScriptRecord> {
+        let source = self.sources.get(&key)?.clone();
+        let data = self.data.get(&key).map(Vec::as_slice).unwrap_or_default();
+        let data = data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
+        Some(ScriptRecord { object: key, source, data })
+    }
+
+    /// Puts the scripts of `keys` back on disk as memory has them: a key with
+    /// a script is saved with its data, one without is deleted. Queued on the
+    /// store thread. For a stale commit after the store took an inventory
+    /// move (see `Hub::transition_stored`): the keys are the `from` and `to`
+    /// of its `ScriptCopied` events.
+    pub fn resave(&self, keys: impl IntoIterator<Item = EntityId>, store: &StoreHandle) {
+        for key in keys {
+            match self.record(key) {
+                Some(record) => store.submit(move |s| {
+                    let result = s
+                        .save_script(key, &record.source)
+                        .and_then(|()| s.save_script_data(key, &record.data));
+                    if let Err(e) = result {
+                        tracing::error!(key, "cannot re-save a script: {e}");
+                    }
+                }),
+                None => store.submit(move |s| {
+                    if let Err(e) = s.delete_script(key) {
+                        tracing::error!(key, "cannot delete a script: {e}");
+                    }
+                }),
+            }
+        }
     }
 
     /// Says whether the store already holds the script copies of the events
