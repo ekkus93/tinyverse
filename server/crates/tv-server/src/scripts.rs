@@ -5,6 +5,10 @@
 //! memory the source of every scripted object, including scripts that failed
 //! to compile, and the values each script stored last. `ScriptGet` is
 //! answered from memory; changes go to the store as fire-and-forget jobs.
+//! A job that fails notes its key; the hub's next flush saves those keys
+//! again from memory ([`Scripts::resave_unsaved`]), so a script or a value
+//! the store once rejected is not lost when it recovers (SPEC FOLLOWUP
+//! FINDINGS K9).
 //!
 //! Every method runs on the world task between two commands, so a
 //! submission is compiled, stored and reflected in the object's flags before
@@ -17,7 +21,8 @@
 //! the inventory; the engine runs it only between the world's
 //! `WornScriptStarted` and `WornScriptStopped`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
 
 use tv_proto::v1;
 use tv_script::{Action, Engine, ScriptLimits, ScriptState, ScriptStatus, Value};
@@ -73,6 +78,24 @@ pub struct Scripts {
     /// copies the store has already committed (see [`Scripts::copy_records`]):
     /// `copy` then changes only memory.
     copies_committed: bool,
+    /// The keys whose last write to the store failed, noted by the store
+    /// thread; saved again from memory at the next flush.
+    unsaved: Unsaved,
+}
+
+/// The keys of scripts whose write failed (see [`Scripts::resave_unsaved`]).
+#[derive(Clone, Default)]
+struct Unsaved(Arc<Mutex<BTreeSet<EntityId>>>);
+
+impl Unsaved {
+    /// On the store thread: the write of `key` failed.
+    fn note(&self, key: EntityId) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(key);
+    }
+
+    fn take(&self) -> BTreeSet<EntityId> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
 }
 
 impl Scripts {
@@ -85,6 +108,7 @@ impl Scripts {
             data: BTreeMap::new(),
             item_keys: BTreeMap::new(),
             copies_committed: false,
+            unsaved: Unsaved::default(),
         }
     }
 
@@ -119,21 +143,38 @@ impl Scripts {
     /// of its `ScriptCopied` events.
     pub fn resave(&self, keys: impl IntoIterator<Item = EntityId>, store: &StoreHandle) {
         for key in keys {
+            let unsaved = self.unsaved.clone();
             match self.record(key) {
                 Some(record) => store.submit(move |s| {
                     let result = s
                         .save_script(key, &record.source)
                         .and_then(|()| s.save_script_data(key, &record.data));
                     if let Err(e) = result {
-                        tracing::error!(key, "cannot re-save a script: {e}");
+                        tracing::error!(key, "cannot re-save a script, will retry: {e}");
+                        unsaved.note(key);
                     }
                 }),
                 None => store.submit(move |s| {
                     if let Err(e) = s.delete_script(key) {
-                        tracing::error!(key, "cannot delete a script: {e}");
+                        tracing::error!(key, "cannot delete a script, will retry: {e}");
+                        unsaved.note(key);
                     }
                 }),
             }
+        }
+    }
+
+    /// Saves again, as memory has them now, the scripts whose last write
+    /// failed (and deletes those memory no longer has). The hub calls this
+    /// at every flush when no inventory move is pending: a pending move's
+    /// commit changes those rows itself, and memory catches up only once it
+    /// is resolved. The writes queue behind the ones that failed, so the
+    /// latest state wins.
+    pub fn resave_unsaved(&self, store: &StoreHandle) {
+        let keys = self.unsaved.take();
+        if !keys.is_empty() {
+            tracing::info!(count = keys.len(), "saving scripts again whose write failed");
+            self.resave(keys, store);
         }
     }
 
@@ -217,9 +258,14 @@ impl Scripts {
         if source.is_empty() {
             self.data.remove(&key);
             if self.sources.remove(&key).is_some() {
+                let unsaved = self.unsaved.clone();
                 store.submit(move |s| {
                     if let Err(e) = s.delete_script(key) {
-                        tracing::error!(key, "cannot delete the script of an item: {e}");
+                        tracing::error!(
+                            key,
+                            "cannot delete the script of an item, will retry: {e}"
+                        );
+                        unsaved.note(key);
                     }
                 });
             }
@@ -230,9 +276,11 @@ impl Scripts {
             ));
         }
         let saved = source.clone();
+        let unsaved = self.unsaved.clone();
         store.submit(move |s| {
             if let Err(e) = s.save_script(key, &saved) {
-                tracing::error!(key, "cannot store the script of an item: {e}");
+                tracing::error!(key, "cannot store the script of an item, will retry: {e}");
+                unsaved.note(key);
             }
         });
         self.sources.insert(key, source.clone());
@@ -316,9 +364,11 @@ impl Scripts {
             engine.remove(object);
             self.data.remove(&object);
             if self.sources.remove(&object).is_some() {
+                let unsaved = self.unsaved.clone();
                 store.submit(move |s| {
                     if let Err(e) = s.delete_script(object) {
-                        tracing::error!(object, "cannot delete a script: {e}");
+                        tracing::error!(object, "cannot delete a script, will retry: {e}");
+                        unsaved.note(object);
                     }
                 });
             }
@@ -337,9 +387,11 @@ impl Scripts {
         let status = engine.load(object, &source, data, world, now_ms);
         let events = world.set_script_flags(object, true, status.handlers.touch)?;
         let saved = source.clone();
+        let unsaved = self.unsaved.clone();
         store.submit(move |s| {
             if let Err(e) = s.save_script(object, &saved) {
-                tracing::error!(object, "cannot store a script: {e}");
+                tracing::error!(object, "cannot store a script, will retry: {e}");
+                unsaved.note(object);
             }
         });
         self.sources.insert(object, source);
@@ -458,11 +510,13 @@ impl Scripts {
             data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
         if !self.copies_committed {
             let saved = source.clone();
+            let unsaved = self.unsaved.clone();
             store.submit(move |s| {
                 let result =
                     s.save_script(to, &saved).and_then(|()| s.save_script_data(to, &stored));
                 if let Err(e) = result {
-                    tracing::error!(from, to, "cannot store a copied script: {e}");
+                    tracing::error!(from, to, "cannot store a copied script, will retry: {e}");
+                    unsaved.note(to);
                 }
             });
         }
@@ -567,9 +621,11 @@ impl Scripts {
                     let stored: Vec<(String, StoredValue)> =
                         data.iter().map(|(k, v)| (k.clone(), value_to_stored(v))).collect();
                     self.data.insert(object, data);
+                    let unsaved = self.unsaved.clone();
                     store.submit(move |s| {
                         if let Err(e) = s.save_script_data(object, &stored) {
-                            tracing::error!(object, "cannot store script data: {e}");
+                            tracing::error!(object, "cannot store script data, will retry: {e}");
+                            unsaved.note(object);
                         }
                     });
                 }
