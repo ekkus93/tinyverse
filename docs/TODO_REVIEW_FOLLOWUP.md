@@ -2,7 +2,7 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Open: M1, M2 and Z1. Requirements and baseline are in
+0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). Open: M1 and M2, which need hardware and a second machine. Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -257,15 +257,68 @@ Tick an item only after its acceptance evidence is recorded.
 
 ## Z1 — Integrate and record the evidence
 
-- [ ] **Z1 Verify the integrated revision**
-  - [ ] Run the default `scripts/check.sh`, both Unity suites and each agent's
+- [x] **Z1 Verify the integrated revision**
+  - [x] Run the default `scripts/check.sh`, both Unity suites and each agent's
     pytest suite. Confirm the new regressions execute. Record counts, skip
     reasons and any build warnings.
-  - [ ] Build a fresh Linux package for the integrated revision. Record the
+  - [x] Build a fresh Linux package for the integrated revision. Record the
     package digest, verify the packaged server and run packaged scratch smoke
     and gallery construction. Check all five persisted gallery model refs.
-  - [ ] Record separate dispositions for each A1–A7 finding. Link the measured
+  - [x] Record separate dispositions for each A1–A7 finding. Link the measured
     result and physical checks when available. Leave unperformed or failed
     acceptance checks open.
   - Done when the automated checks and package smoke pass for the recorded
     revision. G1, M1 and M2 retain their own completion criteria.
+  - Evidence (2026-12-08, revision `d538706`, two worktrees in parallel):
+    - `scripts/check.sh`: all checks passed (fmt, clippy `-D warnings`, tests, generated C#); Rust
+      1007 passed, 0 failed, 4 ignored, no build warnings. Ignored: `tick_cost_with_200_clocks` and
+      `measure_the_pause_in_a_ten_thousand_object_world_with_terrain` (measurements),
+      `write_terrain_consumer_fixture` (fixture writer, run by hand), and the long random
+      preview/commit equivalence run (about 90 s, run by hand).
+    - Unity EditMode 877 passed, 0 failed. PlayMode 457 total, 436 passed, 0 failed, 21 skipped, all
+      opt-in or needing a graphics device: `CompatibilityLiveTests` 3 (`TV_COMPAT_SERVER`),
+      `ReviewPictureTests` 4, `AmbientOcclusionTests` 1, `PicturedObjectsReviewTests` 1,
+      `TouchScreenshotTests` 1 (`TINYVERSE_REVIEW_DIR`), `ScriptEditorScreenshots` 5 (graphics device
+      and `TV_SCREENSHOT_DIR`), `GlassOrderTests` 3 and `PlainObjectBatchingTests` 1 (graphics device
+      or review dir), `ScenePerformanceTests` 1 and `ScenePerformanceProfileTests` 1
+      (`TINYVERSE_PERF_DIR`). Compile warnings: two CS0618 (`FindObjectsSortMode`, obsolete) in the
+      test file `Bootstrap/Tests/PlayMode/ReviewPictureTests.cs:181`.
+    - Agents (offline venv with pytest and websockets 16.0, `TINYVERSE_SERVER` set): `tvagent/tests`
+      128 passed; greeter 36 passed, 4 skipped (`test_compat.py`, opt-in); scripter 98 passed. Not run:
+      both `test_claude_offline.py` files (greeter 5, scripter 12), which need the `anthropic` SDK,
+      not installable offline here.
+    - Regressions seen running and passing: A1, `tv-world` `linking` guarded-delete tests and
+      `tv-server` `a_guarded_delete_of_an_object_linked_since_deletes_nothing`; Unity
+      `UndoHistoryTests` (31), `GuardedUndoSessionTests` (8), `GuardedUndoLiveTests` (3),
+      `GuardedDeleteOutcomeSessionTests` (7). A2, the seven `tv-server/tests/transitions.rs` storage
+      fault tests and `tv-store`'s whole-or-nothing transition test. A3, `tv-server/tests/images.rs`
+      failed first upload, failed replacement and overlapping puts; Unity
+      `ImageUploadFailureTests`. A4, `tv-cli` `fixture_dirs_are_distinct_under_parallel_setup_and_removed_on_drop`
+      and `simultaneous_servers_use_distinct_worlds_and_clean_up` in the default parallel run. A5,
+      `LiveAssetSessionTests.HundredReferencedAssetsLoadFromTheRealServerWithoutAnyEdit` against the
+      real server, not skipped.
+    - Package: `scripts/package-linux.sh` at `d538706` (clean tree; `REVISION` agrees):
+      `tinyverse-linux-x86_64.tar.gz`, 80,946,271 bytes, sha256
+      `985a57ff0522cca8dc5984b368f5c1d5f685bf6019d46ba0095c140b08807772`, kept for M1 and M2 at
+      `tmp/z1-package/` (scratch, not committed). Bundled release `tinyverse-server` 0.1.0 (sha256
+      `ba53cdc5…d334fad`, identical to the player's `StreamingAssets` copy), `tv-cli`, `tv-mcp`. The
+      player build had 0 errors and 1 warning, by inference UAC1001: `PrimData.Origin`
+      (`PrimOrigin?`) is skipped by Unity serialization because the type is not `[Serializable]`.
+    - Packaged host on a scratch world: `/health` ok; `/info` protocol 1, server 0.1.0; packaged
+      `tv-cli smoke --owner-token-file …` 23 passed, 0 failed, 0 skipped (the admin check ran, which
+      R7.1 skipped).
+    - Gallery: `tools/gallery/new-world.sh` and `build.sh` against the packaged server and CLI exit 0,
+      no failures: 64 objects, 31 assets. The five model objects (guanyin 109, baboon 111, ting 113,
+      owl 115, pieta-figure 127 → `pieta-marble`) refer to stored `glTF` assets that fetch through
+      the packaged CLI byte-identical to `tools/gallery/meshes/*.glb`; after a clean stop and restart
+      (64 objects, 31 assets loaded) the same ids, refs and hashes, fetched again identical.
+    - Dispositions:
+      - A1 (history deletion): fixed by U1 and U2; regressions above pass.
+      - A2 (inventory move loses a script): fixed by P1; regressions pass.
+      - A3 (upload success before commit): fixed by P2; regressions pass.
+      - A4 (parallel CLI fixture worlds): fixed by T1; regressions pass in parallel.
+      - A5 (100-asset test bypassed the server): fixed by E1; runs against the real server.
+      - A6 (API docs): fixed by D1.
+      - A7 (acceptance): G1 met and confirmed on 2026-12-08 (plain means 9.65–9.72 ms, see G1);
+        M1 (physical touchpad) and M2 (fresh host plus a second machine) are not performed and stay
+        open, to be run with the package above.
