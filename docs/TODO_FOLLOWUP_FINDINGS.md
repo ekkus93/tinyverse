@@ -592,12 +592,52 @@ evidence is recorded beside it.
     - `scripts/unity.sh`: EditMode 874 passed, 0 failed; PlayMode 435 passed, 0 failed, 18 skipped
       (opt-in screenshots and profiles); `GuardedUndoLiveTests` passed against a real server.
 
-- [ ] **L4 Tighten U2's tests (K6)**
+- [x] **L4 Tighten U2's tests (K6)**
   - Owns `Bootstrap/Tests/PlayMode/GuardedUndoLiveTests.cs`,
     `Build/Tests/EditMode/UndoHistoryTests.cs`.
-  - [ ] Replace fixed one-second waits with a server round trip as the barrier.
-  - [ ] Show the server-refusal EditMode test fails with the rollback removed.
+  - [x] Replace fixed one-second waits with a server round trip as the barrier.
+  - [x] Show the server-refusal EditMode test fails with the rollback removed.
   - Done when both are recorded.
+  - Evidence (2026-12-07, branch `findings-l4`):
+    - Waits replaced: the two `Wait.Seconds(1f)` after `Build.Undo()` / `Build.Redo()` in
+      `GuardedUndoLiveTests` are now `Settled()`: an `Observe` (radius 0.01 m) on Mason's connection,
+      then one on the owner's, each awaited until answered (RATE_LIMITED is retried). Mason's answer
+      comes after the guarded delete's reply and events (one connection's commands in order, one
+      outbound queue); the await resumes through the main thread's synchronization context, after the
+      session's own continuation for the refusal. The world is one task, so the owner's Observe, sent
+      after Mason's was answered, is handled after the delete and its answer follows any
+      `ObjectDeleted` sent to the owner. The setup's `Wait.Seconds(0.5f)` lets the camera settle
+      behind the avatar; it is not a server barrier and stays. No production code changed.
+    - Found: both existing live tests are refused by the client's own check (Mason's view already
+      shows the owner's link), so nothing reaches the server and the old one-second wait proved
+      nothing about the server's guard. With the barrier removed altogether both still pass. Added
+      `UndoIsRefusedByTheServerWhenMasonsViewIsBehind`: Mason's pump (`Driver`) is held back while the
+      owner links, so Mason's registry is stale, the client check passes and the guarded delete is
+      sent (asserted: one redo entry); the server refuses it. After `Settled()`: 2 objects on the
+      server and in Mason's view, the server's text ("Can't undo or redo this: the objects' link group
+      changed ...") shown, the step back on the undo stack, no redo entry, the link now in Mason's view.
+    - Live mutations (new test): barrier removed → fails "the server's refusal is shown: Expected:
+      True But was: False" (the refusal had not arrived). Owner's link skipped so the guard lets the
+      delete through → fails "nothing was deleted on the server Expected: 2 But was: 1" right after
+      the barrier (the barrier shows a deletion, so it is not vacuous). Same with the owner's round
+      trip also removed → same failure: the owner's view had caught up anyway in that run, so the
+      owner's round trip is kept on reasoning, not shown necessary. Polling Mason's raw Observe task
+      instead of the awaited one also passed (the owner's round trip adds frames), so the
+      synchronization-context ordering is likewise kept on reasoning.
+    - EditMode mutations of the rollback in `UndoHistory.NotifyDeleteRefused` (restored after each).
+      Original test `AServerRefusalReturnsTheUnitToWhereItWasAndLeavesNoRedoEntry`: rollback loop
+      removed → failed "Expected: 2 But was: 0" (UndoCount); steps added back without leaving the redo
+      stack → failed "Expected: 0 But was: 2" (RedoCount); put back at the bottom of the undo stack
+      (`Insert(0, …)`) → passed; put back in reverse order → passed. Strengthened (same name): an
+      unrelated earlier step lies below the refused unit, and the undo stack must read the same ids in
+      the same order (and the same step objects) after the refusal, the redo stack empty, the retry
+      taking the same unit. Now every mutation fails: removed → "the unit is back on top of the
+      earlier step, in its order Expected: "100,101,102" But was: "100""; not taken off redo → "no
+      redo entry claims the deletion Expected: <empty> But was: "102,101""; at the bottom → "Expected:
+      "100,101,102" But was: "102,101,100""; reversed → "Expected: "100,101,102" But was:
+      "100,102,101"".
+    - `scripts/unity.sh`: compile ok; EditMode 874 passed, 0 failed; PlayMode 436 passed, 0 failed, 18 skipped (opt-in screenshots and profiles; one more test than L3).
+      `GuardedUndoLiveTests` (3 tests) passed against a real server in the full run and in 3 more runs of the fixture alone (3/3 each).
 
 - [ ] **L5 Faster, more varied live asset test (K7)**
   - Owns `Bootstrap/Tests/PlayMode/LiveAssetSessionTests.cs` and its helpers.
