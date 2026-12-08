@@ -1950,3 +1950,50 @@ fn origin_boolean_constraints_reject_corrupt_values() {
     );
     assert_eq!(store.load_world().unwrap().objects, vec![o]);
 }
+
+#[test]
+fn delete_asset_removes_only_that_asset() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_asset("a", "u", "image/png", b"one").unwrap();
+    store.save_asset("b", "u", "image/png", b"two").unwrap();
+    assert!(store.delete_asset("a").unwrap());
+    assert!(!store.delete_asset("a").unwrap());
+    let names: Vec<String> = store.load_assets().unwrap().into_iter().map(|a| a.name).collect();
+    assert_eq!(names, vec!["b".to_owned()]);
+}
+
+/// A store job that panics inside a write transaction (SPEC FOLLOWUP FINDINGS K2): the transaction
+/// is dropped during the unwind and rolls back, so nothing of it is stored, the connection is back
+/// in autocommit, the write lock is released, and the store keeps working.
+#[test]
+fn a_panic_inside_a_transaction_rolls_it_back_and_leaves_the_store_usable() {
+    let (_dir, path) = temp_db();
+    let mut store = Store::open(&path).unwrap();
+    store.save_objects(&[object(1)], &[], 2).unwrap();
+    let before = store.load_world().unwrap();
+    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // The shape of `save_transition`: an immediate transaction, writes, then a panic before
+        // the commit.
+        let tx = store.conn.transaction_with_behavior(TransactionBehavior::Immediate).unwrap();
+        tx.execute("DELETE FROM objects WHERE id = 1", []).unwrap();
+        tx.execute(
+            "INSERT INTO assets (name, owner, content_type, data) \
+             VALUES ('x', 'u', 'image/png', x'00')",
+            [],
+        )
+        .unwrap();
+        panic!("injected");
+    }));
+    assert!(unwound.is_err());
+    assert!(store.conn.is_autocommit(), "no transaction is left open");
+    assert_eq!(store.load_world().unwrap().objects, before.objects);
+    assert!(store.load_assets().unwrap().is_empty());
+    // Another connection can take the write lock at once.
+    let other = rusqlite::Connection::open(&path).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE; COMMIT;").unwrap();
+    // The store writes as before, its cached statements included.
+    store.save_objects(&[object(2)], &[], 3).unwrap();
+    store.save_asset("y", "u", "image/png", b"y").unwrap();
+    assert_eq!(store.load_world().unwrap().objects.len(), 2);
+    assert_eq!(store.load_assets().unwrap().len(), 1);
+}
