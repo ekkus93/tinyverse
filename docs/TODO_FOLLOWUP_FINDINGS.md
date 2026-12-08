@@ -1,6 +1,8 @@
 # Tinyverse Follow-up Findings TODO
 
-Status: proposed, 2026-12-06. Requirements are in
+Status: in progress, 2026-12-08. Every task but L6 and Z1 is done. Z1's checks passed at `95ab60a`
+(Rust 1006, EditMode 877, PlayMode 436 passed with 21 skipped, agents 128 + 36 + 98); its final benchmark
+waits for a quiet machine. L6 is carried forward (no failure seen). Requirements are in
 [SPEC_FOLLOWUP_FINDINGS.md](SPEC_FOLLOWUP_FINDINGS.md). The 60 fps acceptance
 stays with G1 in [TODO_REVIEW_FOLLOWUP.md](TODO_REVIEW_FOLLOWUP.md).
 
@@ -691,6 +693,13 @@ evidence is recorded beside it.
   - [ ] On the next failure, record the printed exit status and find the cause.
   - Done when the cause is found and fixed, or after the Z-style integration
     runs of two later plans pass without it (record them here).
+  - Observation (2026-12-08, Z1 of this plan, `95ab60a`): no failure. In Z1's one `scripts/check.sh` run
+    (1006 passed, 0 failed, 4 ignored; 1-minute load about 10-13 from another project's build)
+    `run_self_signed_creates_a_certificate_and_prints_its_pin` and `run_serves_until_sigterm` passed. The
+    earlier task runs of this plan recorded no failure either. This run is an observation only: it is
+    the integration run of this plan, not of a later one, so it does not count toward the done-when.
+  - Disposition: carried forward, open. Nothing to diagnose yet; it is closed by a recorded failure's
+    cause and fix, or by the Z-style integration runs of the next two plans passing without it.
 
 ## V — Coverage gaps
 
@@ -975,9 +984,39 @@ evidence is recorded beside it.
 ## Z — Integration
 
 - [ ] **Z1 Verify and record**
-  - [ ] Run `scripts/check.sh`, both Unity suites and both agents' pytest
+  - [x] Run `scripts/check.sh`, both Unity suites and both agents' pytest
     suites; record counts and skips.
   - [ ] Record the final benchmark under H2's setup and update G1 in
     TODO_REVIEW_FOLLOWUP with it.
   - Done when the automated checks pass and every finding has a recorded
     disposition.
+  - Evidence (2026-12-08, branch `findings-z1`, at master `95ab60a`; the 1-minute load was about 9-13
+    during the suites, from another project's Chromium build):
+    - `scripts/check.sh`: all checks passed; Rust 1006 passed, 0 failed, 4 ignored; no build warnings;
+      generated C# current. The CLI SIGTERM tests passed (L6).
+    - `scripts/unity.sh test-edit`: 877 passed, 0 failed, 0 skipped. `test-play`: 457 total, 436 passed,
+      0 failed, 21 skipped, all opt-in or GPU-only: `CompatibilityLiveTests` 3 (V2, needs
+      `TV_COMPAT_SERVER`), `ReviewPictureTests` 4, `ScriptEditorScreenshots` 5, `TouchScreenshotTests` 1
+      (opt-in pictures), `ScenePerformanceTests` 1 and `ScenePerformanceProfileTests` 1 (opt-in
+      measurement), and the graphics tests `AmbientOcclusionTests` 1, `GlassOrderTests` 3,
+      `PicturedObjectsReviewTests` 1, `PlainObjectBatchingTests` 1 (skip under `-nographics`). The editor
+      rewrote `UniversalRenderPipelineGlobalSettings.asset`; checked back out.
+    - Agents (from `agents/`, an offline venv with pytest 9.1.1 and websockets 16.0, `TINYVERSE_SERVER`
+      set to the server `check.sh` had just built): `tvagent/tests` 128 passed; greeter 36 passed,
+      4 skipped (`test_compat.py`, opt-in: needs `TV_COMPAT_SERVER`); scripter 98 passed.
+      `test_claude_offline.py` was excluded in both (`--ignore`): it needs the `anthropic` SDK, which is
+      not installed and cannot be installed offline (greeter 5 tests, scripter 12, not run).
+    - Benchmark: not run yet. `scripts/bench.sh` needs a 1-minute load under 2.0 and the machine stayed
+      at 8.4-10 from 04:53 to 07:26 (another project's Chromium build, eight `clang++` at a time, running
+      for over 11 hours); a forced run would not be a verdict. G1's figures in TODO_REVIEW_FOLLOWUP are
+      still B2's (`315dba2`). To do on a quiet machine: a build run, then `bench.sh --no-build --runs 3`
+      and `bench.sh --variant mixed --no-build --runs 3`, compared with B2.
+    - Dispositions: every finding of SPEC_FOLLOWUP_FINDINGS' table maps to a task here with a recorded
+      outcome. F1 → H1, F4 → H2, F2 → B1, F3 → B2 (B3 closed as not needed), K1 and K3 → L1, L1a, L1c
+      (with L1b found on the way), K2 → L2 (V1a closed its "left as is"), K4 and K5 → L3, K6 → L4,
+      K7 → L5, K9 → V1 and V1a, K10 → V2, K11 → V3, K12 → V4, C1–C4 → C1: all ticked with evidence.
+      K8 → L6: open and carried forward (no failure in this run; see L6). Two unticked sub-items sit
+      under ticked tasks by decision: L1's "narrower snapshot" became L1a (done), and B3's instanced
+      drawing was not needed.
+    - Still open elsewhere (not part of this plan): M1 (physical touchpad) and M2 (fresh host with a
+      second machine) in TODO_REVIEW_FOLLOWUP, which need hardware and a person.
