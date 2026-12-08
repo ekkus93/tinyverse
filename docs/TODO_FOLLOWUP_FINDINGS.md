@@ -639,13 +639,52 @@ evidence is recorded beside it.
     - `scripts/unity.sh`: compile ok; EditMode 874 passed, 0 failed; PlayMode 436 passed, 0 failed, 18 skipped (opt-in screenshots and profiles; one more test than L3).
       `GuardedUndoLiveTests` (3 tests) passed against a real server in the full run and in 3 more runs of the fixture alone (3/3 each).
 
-- [ ] **L5 Faster, more varied live asset test (K7)**
+- [x] **L5 Faster, more varied live asset test (K7)**
   - Owns `Bootstrap/Tests/PlayMode/LiveAssetSessionTests.cs` and its helpers.
-  - [ ] Give each mesh name distinct model content.
-  - [ ] Shorten seeding without raising limits for the measured join (for
+  - [x] Give each mesh name distinct model content.
+  - [x] Shorten seeding without raising limits for the measured join (for
     example parallel seeding connections); record the new run time.
   - Done when the test still fails for broken image and mesh binding and runs
     noticeably faster.
+  - Evidence (2026-12-07, branch `findings-l5`):
+    - The limit: `ratelimit.rs` keeps one token bucket per message type per connection (`FrameHandler` in
+      `session.rs` makes a `RateLimiter` for each connection); AssetPut is a burst of 5, then 1 a second. Nothing
+      limits uploads per user or globally (the hub writes uploads one at a time, which is fast). But a second
+      connection of the same user removes the first (`World::join`), so parallel seeding needs distinct users, and
+      the world holds 16 avatars at most.
+    - Seeding: `SetUp` makes 12 builder users with `tinyverse-server token create` (the host's own tool, before the
+      server starts). The test joins all 12 at once and sends asset j and then the object naming it on connection
+      j % 12; each connection keeps under its own limit (5 uploads at once, then one per 1.1 s; at most 9 creates,
+      under the ObjectCreate burst of 60). Seeding takes 4.9–5.2 s instead of about 113 s. The seeders then leave; the
+      owner's watcher (counting ObjectUpdated) and the visitor make 14 of 16 places even if the seeders' are not yet
+      given back. The visitor joins with no token and the server's normal limits: no server limit or production
+      code changed. Writing the database before start was not used: it would need a SQLite writer in the test and
+      would skip the server's asset checks.
+    - Distinct content: mesh-i is i + 1 triangles (3(i + 1) vertices, a count no other name has) with heights and
+      depths that depend on i and k. For each name the test asserts the drawn `sharedMesh` is `MeshAssets.Get(name)`,
+      its vertex count is that name's, and every vertex is within 1e-4 of the position worked out in the test (x
+      mirrored, each axis fitted to the unit cube, SPEC 22.2), not by the loader. Images already had their own
+      colours (any two differ by at least 0.15 in some channel); the test now also reads the drawn texture's left half and
+      asserts it is that image's colour within 0.05.
+    - Times (test case duration from the NUnit XML): before 119.2 s in the full run, 121.5 s and 121.5 s alone;
+      after 13.3 s in the full run, 14.3 s, 14.4 s and 14.4 s alone. Loading after the snapshot is unchanged, 6.1 s.
+      Whole PlayMode run: before 321.4 s (356 s wall clock including editor start), after 234.0 s (266 s wall).
+    - Mutations (client code, restored after each; all reach the asserts after a full seed and load):
+      image binding swapped for image-3/image-4 in `ObjectRegistry.ImageFor` → "image-3 Expected: same as
+      <image-3 (UnityEngine.Texture2D)> But was: <image-4 (UnityEngine.Texture2D)>"; image binding skipped
+      (`RefreshTexture` applies nothing) → "image-0 is drawn textured Expected: 1.0f But was: 0.0f"; mesh binding
+      swapped for mesh-3/mesh-4 in `ObjectRegistry.MeshFor` → "mesh-3 is the drawn mesh (drawn: 15 vertices; mesh-3's
+      model has 12)"; mesh binding skipped (`RefreshMesh` binds nothing) → "mesh-0 is the drawn mesh (drawn: 24
+      vertices; mesh-0's model has 3) ... But was: <PrimBox (UnityEngine.Mesh)>".
+    - Swapped content, which the old test could not see: the client storing mesh-3's and mesh-4's bytes under each
+      other's names (`WorldSession.RequestMesh`), and image-3's and image-4's (`RequestImage`), passed the old test
+      (121.5 s, every object still drawn with "its" cache entry). The new test fails: mesh swap → "mesh-3 is drawn
+      with its own model's vertex count Expected: 12 But was: 15"; image swap alone → "image-3 is drawn with its own
+      picture: expected RGBA(0.110, 0.770, 0.510, 1.000), drawn RGBA(0.478, 0.361, 0.678, 1.000)" (image-4's colour).
+      Seeding mesh-3 and mesh-4 with each other's models → "mesh-3 is drawn with its own model's vertex count
+      Expected: 12 But was: 15".
+    - `scripts/unity.sh`: compile ok; EditMode 874 passed, 0 failed; PlayMode 436 passed, 0 failed, 18 skipped. The
+      fixture alone passed 3 more times (3/3) against a real server built from this branch.
 
 - [ ] **L6 Diagnose the SIGTERM test failure if it recurs (K8)**
   - Owns `tv-server/tests/cli.rs` and `tv-server/src/cli.rs`.
