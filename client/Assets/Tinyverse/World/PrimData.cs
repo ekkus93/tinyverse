@@ -42,7 +42,8 @@ namespace Tinyverse.World
     {
         public ulong Id;
         public string OwnerId;
-        public PrimOrigin? Origin;
+        // Unity cannot serialize Nullable; PrimData is never serialized by Unity.
+        [NonSerialized] public PrimOrigin? Origin;
         public PrimOrigin EffectiveOrigin => Origin ?? new PrimOrigin
         {
             CreatorId = OwnerId, Copy = true, Transfer = true, Modify = true
