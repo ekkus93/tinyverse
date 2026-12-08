@@ -74,6 +74,9 @@ scripts/package-linux.sh           # writes dist/tinyverse-linux-x86_64.tar.gz
 ```
 
 `scripts/check.sh` runs the Rust formatting, lint and tests and checks that the generated C# is current.
+`scripts/compat.sh` builds the server at two earlier revisions (cached in `tmp/compat/`) and runs the
+opt-in compatibility tests: the current client and agents against those servers, and earlier clients
+against the current one.
 
 ## Host a world
 
