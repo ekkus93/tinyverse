@@ -259,11 +259,22 @@ namespace Tinyverse.Building.Tests
             Assert.That(h.RedoCount, Is.EqualTo(0));
         }
 
+        /// <summary>The ids of these steps, bottom of the stack first.</summary>
+        static string Ids(IEnumerable<UndoStep> steps) => string.Join(",", steps.Select(s => s.Id));
+
+        /// <summary>
+        /// Fails without the rollback in <see cref="UndoHistory.NotifyDeleteRefused"/> (K6, task L4): removing it, putting
+        /// the steps back without taking them off the redo stack, putting them back below the earlier step, or in
+        /// reverse order each fail an assertion here. An unrelated earlier step sits below the refused unit so that
+        /// "where it was" means its place in the stack, not just the counts.
+        /// </summary>
         [Test]
         public void AServerRefusalReturnsTheUnitToWhereItWasAndLeavesNoRedoEntry()
         {
             var w = new FakeWorld();
             var h = new UndoHistory();
+            ulong c = w.Add(Box(Vector3.left));
+            h.RecordCreate(w.Prims[c], h.NextBatch());
             ulong a = w.Add(Box(Vector3.zero));
             ulong b = w.Add(Box(Vector3.one));
             w.SetGroup(a, 77);
@@ -271,20 +282,27 @@ namespace Tinyverse.Building.Tests
             int batch = h.NextBatch();
             h.RecordCreate(w.Prims[a], batch);
             h.RecordCreate(w.Prims[b], batch);
+            var before = h.UndoSteps.ToList();
+            Assert.That(Ids(before), Is.EqualTo($"{c},{a},{b}"));
 
             w.ServerRefuses = true; // membership changed after the client's preflight
             Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(h.UndoCount, Is.EqualTo(1));
             Assert.That(h.RedoCount, Is.EqualTo(2), "optimistic until the answer");
             Assert.That(h.NotifyDeleteRefused(w.GuardedDeletes.Single().anchor), Is.True);
-            Assert.That(h.UndoCount, Is.EqualTo(2));
-            Assert.That(h.RedoCount, Is.EqualTo(0));
+            Assert.That(Ids(h.UndoSteps), Is.EqualTo($"{c},{a},{b}"),
+                "the unit is back on top of the earlier step, in its order");
+            Assert.That(h.UndoSteps, Is.EqualTo(before), "the same steps, not copies");
+            Assert.That(Ids(h.RedoSteps), Is.Empty, "no redo entry claims the deletion");
             Assert.That(h.NotifyDeleteRefused(a), Is.False, "answered once");
 
-            // The retry is still guarded and, once the server agrees, sticks.
+            // The retry takes the same unit again, is still guarded and, once the server agrees, sticks.
             w.ServerRefuses = false;
             Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
+            Assert.That(w.GuardedDeletes.Last().expected.OrderBy(x => x), Is.EqualTo(new[] { a, b }.OrderBy(x => x)));
             h.NotifyDeleted(a);
             Assert.That(h.NotifyDeleteRefused(a), Is.False, "a late error after the objects went changes nothing");
+            Assert.That(Ids(h.UndoSteps), Is.EqualTo($"{c}"));
             Assert.That(h.RedoCount, Is.EqualTo(2));
         }
 
