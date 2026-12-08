@@ -541,13 +541,56 @@ evidence is recorded beside it.
     - Left as is: the final flush at shutdown still waits for the store without a limit (out of scope).
       Fixed by V1a: every store wait of the final save ends at its bound (10 s), a hung store included.
 
-- [ ] **L3 Clearer guarded-delete outcomes (K4, K5)**
+- [x] **L3 Clearer guarded-delete outcomes (K4, K5)**
   - Owns `Bootstrap/WorldSession.Build.cs`, `Build/` undo code, their tests.
-  - [ ] After a timeout, wait for the registry to settle before deciding; say
+  - [x] After a timeout, wait for the registry to settle before deciding; say
     the server did not answer.
-  - [ ] Decide a "group changed" refusal by error code and request kind, not
+  - [x] Decide a "group changed" refusal by error code and request kind, not
     message text; show the server's message as detail.
   - Done when tests cover the timeout and the refusal mapping.
+  - Evidence (2026-12-07, branch `findings-l3`):
+    - Unanswered: a guarded delete that times out, or whose connection drops after it was sent, is
+      marked unanswered in `UndoHistory` (`NotifyDeleteUnanswered`): its steps stay where the request
+      put them, cannot be replayed (Busy, "waiting for the server"), and removals seen meanwhile do not
+      decide it (a reconnect empties the registry too). A request that was never sent (not connected)
+      is put back at once.
+    - Settling (`WorldSession.SettleGuardedDelete`): on the same connection the session sends an
+      `Observe` (radius 0.01 m) and waits for its answer. Observe goes through the world task, which
+      handles one connection's commands in order and queues their events and replies on that
+      session's one outbound queue, so the delete's `ObjectDeleted` events (or its refusal) arrive
+      first. `Ping` is not usable: the session answers it without the world. A RATE_LIMITED answer
+      (given before the world) is retried. After a reconnect the new snapshot, once complete, is the
+      confirmation. Bound: `GuardedDeleteSettleTimeout`, 15 s, which also bounds the Observe.
+    - Decision: all expected objects gone → the history stands ("The server did not answer in time,
+      but the objects were deleted: the undo went through."); any left → steps put back ("... and the
+      objects are still there: nothing was deleted. You can undo again."); a refusal that arrives
+      late is shown as that refusal (no generic error toast too); bound reached → put back, "it is
+      not known whether the objects were deleted", saying "the connection was lost" when it was.
+      No outcome blames another user.
+    - Mapping (`WorldSession.GuardedDeleteRefusal(kind, code, message)`): INVALID_ARGUMENT answering
+      `ObjectDeleteGuarded` → "the objects' link group changed since ..." with the server's message
+      in parentheses; BAD_REQUEST answering it → the old-server text with the message; any other code
+      or kind → "Nothing was deleted: " + the code's sentence and message. Server side
+      (`tv-world/src/world/objects.rs`, `object_delete_guarded`), INVALID_ARGUMENT has two causes: the
+      group differs from the expected set (including expected ids that do not exist), and an
+      expected set without the anchor. The client never sends the second (checked before sending), so
+      the code and kind map exactly; no schema change. BAD_REQUEST could also be the world's
+      NotJoined, which cannot happen after Welcome. NOT_FOUND (anchor gone) and PERMISSION_DENIED get
+      the generic text.
+    - Tests: EditMode `UnansweredGuardedDeleteTests` (4: deleted after all, still there after a
+      registry reset, unanswered redo, deletion seen before the timeout) and
+      `GuardedDeleteRefusalTests` (3); fake-server PlayMode `GuardedDeleteOutcomeSessionTests` (7:
+      timeout then deleted, timeout and still there, late refusal, connection lost then deleted or
+      still there by the new snapshot, no answer within the bound, group change by code and kind).
+      The barrier in the tests is the client's own Observe reaching the fake server; no fixed waits.
+    - Each fails without its fix: rolling back at once on timeout (the old code) failed all 7
+      PlayMode tests; sending the Observe without waiting for its answer failed the 4 barrier tests
+      ("nothing decided before the barrier is answered"); matching "changed" in the message (the old
+      code) failed 2 EditMode mapping tests and the PlayMode code-and-kind test; letting removals
+      settle an unanswered delete failed 2 EditMode tests; allowing replay while unanswered failed
+      the EditMode deleted-after-all test.
+    - `scripts/unity.sh`: EditMode 874 passed, 0 failed; PlayMode 435 passed, 0 failed, 18 skipped
+      (opt-in screenshots and profiles); `GuardedUndoLiveTests` passed against a real server.
 
 - [ ] **L4 Tighten U2's tests (K6)**
   - Owns `Bootstrap/Tests/PlayMode/GuardedUndoLiveTests.cs`,

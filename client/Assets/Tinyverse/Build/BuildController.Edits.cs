@@ -444,6 +444,41 @@ namespace Tinyverse.Building
             if (history.NotifyDeleteRefused(anchor)) Refuse(message);
         }
 
+        /// <summary>
+        /// A guarded delete asked for by an undo or redo got no answer (timeout or dropped connection). Nothing is
+        /// decided yet: the steps stay put and cannot be replayed until <see cref="NotifyGuardedDeleteSettled"/>. False
+        /// if the deletion was already seen to succeed (nothing to settle).
+        /// </summary>
+        public bool NotifyGuardedDeleteUnanswered(ulong anchor) => history.NotifyDeleteUnanswered(anchor);
+
+        /// <summary>
+        /// Decides an unanswered guarded delete once the glue has seen the registry settle, and says what happened. It
+        /// never blames another user: the server did not answer. Deleted keeps the history as if the request had
+        /// succeeded; anything else puts the steps back (when it is not known, a later undo or redo that finds the
+        /// objects gone is dropped).
+        /// </summary>
+        public void NotifyGuardedDeleteSettled(ulong anchor, GuardedDeleteOutcome outcome)
+        {
+            bool deleted = outcome == GuardedDeleteOutcome.Deleted;
+            if (!history.ResolveUnanswered(anchor, deleted, out bool wasUndo)) return;
+            string what = wasUndo ? "undo" : "redo";
+            switch (outcome)
+            {
+                case GuardedDeleteOutcome.Deleted:
+                    Refuse($"The server did not answer in time, but the objects were deleted: the {what} went through.");
+                    break;
+                case GuardedDeleteOutcome.StillThere:
+                    Refuse($"The server did not answer in time and the objects are still there: nothing was deleted. You can {what} again.");
+                    break;
+                case GuardedDeleteOutcome.ConnectionLost:
+                    Refuse($"The server did not answer and the connection was lost, so it is not known whether the objects were deleted. The {what} was put back; check the world before trying again.");
+                    break;
+                default:
+                    Refuse($"The server did not answer, so it is not known whether the objects were deleted. The {what} was put back; check the world before trying again.");
+                    break;
+            }
+        }
+
         /// <summary>True once the registry shows all of these in one link group.</summary>
         bool RelinkLanded(List<ulong> ids)
         {
