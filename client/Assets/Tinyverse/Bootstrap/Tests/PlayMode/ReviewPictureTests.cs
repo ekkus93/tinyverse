@@ -178,7 +178,7 @@ namespace Tinyverse.Bootstrap.Tests
         /// same spot as a seated test avatar and would otherwise block the picture of it.</summary>
         static void HideOtherFigures(Transform keep)
         {
-            foreach (var figure in UnityEngine.Object.FindObjectsByType<Tinyverse.Avatars.HumanFigure>(FindObjectsSortMode.None))
+            foreach (var figure in UnityEngine.Object.FindObjectsByType<Tinyverse.Avatars.HumanFigure>())
             {
                 if (keep != null && figure.transform.IsChildOf(keep)) continue;
                 foreach (var r in figure.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
