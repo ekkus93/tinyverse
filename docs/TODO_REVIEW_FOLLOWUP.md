@@ -2,7 +2,7 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS). Open: M1, M2 and Z1. Requirements and baseline are in
+0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Open: M1, M2 and Z1. Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -232,6 +232,11 @@ Tick an item only after its acceptance evidence is recorded.
     materials, pictures, models and remote edits are covered by the Unity suites (EditMode 867
     passed; PlayMode 428 passed, 0 failed, 18 skipped, with the graphics tests run on the GPU)
     and B1's pixel review. Steps and evidence: TODO_FOLLOWUP_FINDINGS H1, H2, B1–B3.
+  - Final (2026-12-08, `06f331f`, after all of TODO_FOLLOWUP_FINDINGS; same setup, quiet machine):
+    plain `bench.sh --no-build --runs 3` means 9.72, 9.65, 9.68 ms (about 103 fps), p99 11.3 ms, max
+    12.5–14.8 ms, 0 of 900 frames over 16.7 ms in every run, 351 draw calls, 57 SetPass calls; mixed
+    means 10.68–10.77 ms, 4 of 2,700 frames over 16.7 ms (max 17.8 ms, all in the first run), 390 draw
+    calls. Within 1–2% of the 2026-12-07 result. Evidence: TODO_FOLLOWUP_FINDINGS Z1.
 
 - [ ] **M1 Verify physical touchpad controls**
   - Depends on the Z1 package. Covers R7.2.

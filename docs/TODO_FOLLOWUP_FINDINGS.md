@@ -1,8 +1,8 @@
 # Tinyverse Follow-up Findings TODO
 
-Status: in progress, 2026-12-08. Every task but L6 and Z1 is done. Z1's checks passed at `95ab60a`
-(Rust 1006, EditMode 877, PlayMode 436 passed with 21 skipped, agents 128 + 36 + 98); its final benchmark
-waits for a quiet machine. L6 is carried forward (no failure seen). Requirements are in
+Status: done, 2026-12-08, except L6, which is carried forward (no failure seen). Z1's checks passed at
+`95ab60a` (Rust 1006, EditMode 877, PlayMode 436 passed with 21 skipped, agents 128 + 36 + 98) and its
+final benchmark at `06f331f` matches B2 (plain means 9.65-9.72 ms, 0 slow frames). Requirements are in
 [SPEC_FOLLOWUP_FINDINGS.md](SPEC_FOLLOWUP_FINDINGS.md). The 60 fps acceptance
 stays with G1 in [TODO_REVIEW_FOLLOWUP.md](TODO_REVIEW_FOLLOWUP.md).
 
@@ -983,10 +983,10 @@ evidence is recorded beside it.
 
 ## Z — Integration
 
-- [ ] **Z1 Verify and record**
+- [x] **Z1 Verify and record**
   - [x] Run `scripts/check.sh`, both Unity suites and both agents' pytest
     suites; record counts and skips.
-  - [ ] Record the final benchmark under H2's setup and update G1 in
+  - [x] Record the final benchmark under H2's setup and update G1 in
     TODO_REVIEW_FOLLOWUP with it.
   - Done when the automated checks pass and every finding has a recorded
     disposition.
@@ -1006,11 +1006,18 @@ evidence is recorded beside it.
       4 skipped (`test_compat.py`, opt-in: needs `TV_COMPAT_SERVER`); scripter 98 passed.
       `test_claude_offline.py` was excluded in both (`--ignore`): it needs the `anthropic` SDK, which is
       not installed and cannot be installed offline (greeter 5 tests, scripter 12, not run).
-    - Benchmark: not run yet. `scripts/bench.sh` needs a 1-minute load under 2.0 and the machine stayed
-      at 8.4-10 from 04:53 to 07:26 (another project's Chromium build, eight `clang++` at a time, running
-      for over 11 hours); a forced run would not be a verdict. G1's figures in TODO_REVIEW_FOLLOWUP are
-      still B2's (`315dba2`). To do on a quiet machine: a build run, then `bench.sh --no-build --runs 3`
-      and `bench.sh --variant mixed --no-build --runs 3`, compared with B2.
+    - Benchmark (2026-12-08, `06f331f`, the docs-only merge after `95ab60a`; AMD Radeon RENOIR, RADV,
+      Vulkan, H2's setup, default settings): the machine was quiet once the other project's build had
+      finished. A build run then `bench.sh --runs 3` started at load 1.97, just under the limit, and
+      measured means 10.50-10.62 ms with 3 of 2,700 frames over 16.7 ms (max 21.9 ms); its own runs
+      raised the load to about 4, so `--variant mixed` refused (exit 3). Waiting each time for a load
+      under 1.0: `bench.sh --variant mixed --no-build --runs 3` means 10.77, 10.73, 10.68 ms, p99
+      12.3-14.2 ms, max 13.7-17.8 ms, 4 of 2,700 frames over 16.7 ms (all in run 1), 390 draw calls,
+      99 SetPass calls; then `bench.sh --no-build --runs 3` means 9.72, 9.65, 9.68 ms (spread 0.8%),
+      p99 11.3 ms, max 12.5-14.8 ms, 0 of 2,700 frames over 16.7 ms, 351 draw calls, 57 SetPass calls,
+      1.000 renders/frame. Against B2 (`315dba2`: plain 9.51-9.63 ms, mixed 10.5-10.7 ms, 0 slow
+      frames, same draw and SetPass calls): within 1-2%, no regression. The first, slower plain set is
+      put down to the load at its start. G1 updated. Raw data: `tmp/bench/20261208-*` (scratch).
     - Dispositions: every finding of SPEC_FOLLOWUP_FINDINGS' table maps to a task here with a recorded
       outcome. F1 → H1, F4 → H2, F2 → B1, F3 → B2 (B3 closed as not needed), K1 and K3 → L1, L1a, L1c
       (with L1b found on the way), K2 → L2 (V1a closed its "left as is"), K4 and K5 → L3, K6 → L4,
