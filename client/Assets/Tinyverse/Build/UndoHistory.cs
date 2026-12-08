@@ -67,6 +67,19 @@ namespace Tinyverse.Building
         Restoring,
     }
 
+    /// <summary>What the registry showed once it settled after a guarded delete got no answer.</summary>
+    public enum GuardedDeleteOutcome
+    {
+        /// <summary>The objects are gone: the deletion happened.</summary>
+        Deleted,
+        /// <summary>The objects are still there: nothing was deleted.</summary>
+        StillThere,
+        /// <summary>The server answered nothing more within the bound, the connection still up.</summary>
+        NoAnswer,
+        /// <summary>The connection was lost and no fresh snapshot arrived within the bound.</summary>
+        ConnectionLost,
+    }
+
     /// <summary>What <see cref="UndoHistory"/> acts on. The build controller implements it; tests fake it.</summary>
     public interface IUndoTarget
     {
@@ -230,7 +243,7 @@ namespace Tinyverse.Building
             for (int i = from.Count - 1; i >= 0; i--)
             {
                 if (batch != 0 && from[i].Batch != batch) break;
-                if (from[i].PendingToken != 0) return UndoResult.Busy;
+                if (from[i].PendingToken != 0 || IsUnanswered(from[i])) return UndoResult.Busy;
                 run.Add(from[i]);
                 if (batch == 0) break;
             }
@@ -294,7 +307,7 @@ namespace Tinyverse.Building
                     : $"Can't {what}: the objects' link group changed since (someone linked or unlinked them). Nothing was deleted.";
                 return UndoResult.Refused;
             }
-            var flight = new InFlight { Anchor = ids[0], Ids = new HashSet<ulong>(ids), From = from, To = to };
+            var flight = new InFlight { Anchor = ids[0], Ids = new HashSet<ulong>(ids), From = from, To = to, IsUndo = isUndo };
             // In stack order, so a refusal puts them back as they were.
             foreach (var step in from)
                 if (unit.Contains(step)) flight.Steps.Add(step);
@@ -315,6 +328,13 @@ namespace Tinyverse.Building
             public HashSet<ulong> Ids;
             public readonly List<UndoStep> Steps = new List<UndoStep>();
             public List<UndoStep> From, To;
+            public bool IsUndo;
+            /// <summary>
+            /// The request got no answer (timeout or lost connection): whether the server deleted the objects is not
+            /// known until the glue has seen the registry settle (<see cref="ResolveUnanswered"/>). Removals seen
+            /// meanwhile do not decide it: a reconnect empties the registry too.
+            /// </summary>
+            public bool Unanswered;
         }
 
         /// <summary>Guarded deletes sent and not yet seen to succeed or fail.</summary>
@@ -336,8 +356,50 @@ namespace Tinyverse.Building
             return true;
         }
 
-        /// <summary>The prim is gone: a guarded delete that took it succeeded.</summary>
-        public void NotifyDeleted(ulong id) => inFlight.RemoveAll(f => f.Ids.Contains(id));
+        /// <summary>The prim is gone: a guarded delete that took it succeeded (one left unanswered waits for <see cref="ResolveUnanswered"/>).</summary>
+        public void NotifyDeleted(ulong id) => inFlight.RemoveAll(f => !f.Unanswered && f.Ids.Contains(id));
+
+        /// <summary>
+        /// The guarded delete asked for with this anchor got no answer (it timed out, or the connection dropped after
+        /// it was sent): the server may or may not have deleted the objects. Its steps stay where the request put them,
+        /// but cannot be undone or redone (<see cref="UndoResult.Busy"/>) until <see cref="ResolveUnanswered"/>.
+        /// False if no such request is waiting (it was already seen to succeed).
+        /// </summary>
+        public bool NotifyDeleteUnanswered(ulong anchor)
+        {
+            var flight = inFlight.Find(f => f.Anchor == anchor);
+            if (flight == null) return false;
+            flight.Unanswered = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Settles an unanswered guarded delete once the registry is known to be current: <paramref name="deleted"/>
+        /// true keeps the history as if it succeeded; false puts its steps back, as for a refusal. False if there was
+        /// no unanswered request with this anchor; otherwise <paramref name="wasUndo"/> says whether an undo (rather
+        /// than a redo) sent it.
+        /// </summary>
+        public bool ResolveUnanswered(ulong anchor, bool deleted, out bool wasUndo)
+        {
+            wasUndo = false;
+            int i = inFlight.FindIndex(f => f.Anchor == anchor && f.Unanswered);
+            if (i < 0) return false;
+            var flight = inFlight[i];
+            inFlight.RemoveAt(i);
+            wasUndo = flight.IsUndo;
+            if (!deleted)
+                foreach (var step in flight.Steps)
+                    if (flight.To.Remove(step)) flight.From.Add(step);
+            Changed?.Invoke();
+            return true;
+        }
+
+        bool IsUnanswered(UndoStep step)
+        {
+            foreach (var f in inFlight)
+                if (f.Unanswered && f.Steps.Contains(step)) return true;
+            return false;
+        }
 
         UndoResult RunOne(IUndoTarget target, List<UndoStep> from, List<UndoStep> to, bool isUndo, UndoStep step)
         {
