@@ -118,7 +118,9 @@ impl ServerHandle {
     }
 
     /// Stops accepting connections, closes every session, writes the world
-    /// to disk and waits for all of it.
+    /// to disk and waits for all of it. If the world could not be saved
+    /// within [`hub::HubTiming::final_save`], the error is a
+    /// [`hub::ShutdownLoss`] saying what was lost.
     pub async fn shutdown(self) -> anyhow::Result<()> {
         let _ = self.shutdown.send(true);
         self.task.await.context("server task panicked")?
@@ -272,8 +274,11 @@ pub async fn start_with(
             None => serve(listener, router, stop).await,
             Some(tls) => serve(tls::TlsListener::new(listener, tls.config)?, router, stop).await,
         };
-        // The hub stops on the same signal and saves the world.
-        hub_task.await.context("world task panicked")?;
+        // The hub stops on the same signal and saves the world. What it
+        // could not save is this task's error (a `hub::ShutdownLoss`), so
+        // `run` exits non-zero.
+        let saved = hub_task.await.context("world task panicked")?;
+        saved.map_err(|loss| *loss)?;
         served.context("HTTP server failed")
     });
 

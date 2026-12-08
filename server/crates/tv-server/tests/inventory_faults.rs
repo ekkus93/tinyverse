@@ -3,7 +3,8 @@
 //! real SQLite trigger in the scratch database that rejects its write. The live world goes ahead and says so;
 //! the flushes fail and leave the database as it was; once the trigger is dropped the next flush stores the
 //! change; and after a restart the world is what the live world reported, with no object, item, script or
-//! value lost or duplicated. A shutdown while the trigger is still there is covered too.
+//! value lost or duplicated. A shutdown while the trigger is still there, or goes away during the final save,
+//! and one with the store hung, are covered too (V1a).
 //!
 //! Scripted take, place and give are stored in one transaction instead; `transitions.rs` covers them.
 
@@ -15,15 +16,19 @@ use common::*;
 use tv_proto::Encoding;
 use tv_proto::v1::{self, AttachPoint, client_message::Body as C, server_message::Body as S};
 use tv_server::Tuning;
-use tv_server::hub::HubTiming;
+use tv_server::hub::{HubTiming, ShutdownLoss};
 use tv_store::{ScriptRecord, StoredValue};
 use tv_world::{ClientKind, InventoryItem, Object, Role};
 
 /// The write-behind interval in these tests.
 const FLUSH: Duration = Duration::from_millis(100);
 
+/// The bound on the final save at shutdown in these tests (V1a).
+const FINAL_SAVE: Duration = Duration::from_millis(1500);
+
 fn tuning() -> Tuning {
-    Tuning { hub: HubTiming { flush: FLUSH, ..HubTiming::default() }, ..Tuning::default() }
+    let hub = HubTiming { flush: FLUSH, final_save: FINAL_SAVE, ..HubTiming::default() };
+    Tuning { hub, ..Tuning::default() }
 }
 
 /// A hat that counts its wearings and take-offs in `store` and says so.
@@ -166,7 +171,11 @@ impl Fx {
     }
 
     async fn start(&self) -> Run {
-        let server = self.world.start_with(tuning()).await;
+        self.start_with(tuning()).await
+    }
+
+    async fn start_with(&self, tuning: Tuning) -> Run {
+        let server = self.world.start_with(tuning).await;
         let a = join_with(&server, Encoding::Json, hello_for(&self.maker)).await;
         let h = join_with(&server, Encoding::Json, hello_for(&self.holder)).await;
         Run { server, a, h }
@@ -189,6 +198,21 @@ impl Run {
         server.shutdown().await.unwrap();
         drop((a, h));
     }
+
+    /// A shutdown whose final save cannot store everything: what it reports lost, and how long it took.
+    async fn stop_with_loss(self) -> (ShutdownLoss, Duration) {
+        let Run { server, a, h } = self;
+        let started = tokio::time::Instant::now();
+        let failed = server.shutdown().await.expect_err("the final save cannot finish");
+        let took = started.elapsed();
+        drop((a, h));
+        (failed.downcast::<ShutdownLoss>().expect("a ShutdownLoss"), took)
+    }
+}
+
+/// The shutdown ends within the final save's bound, with some slack for a loaded machine.
+fn within_bound(took: Duration) {
+    assert!(took < FINAL_SAVE + Duration::from_millis(1500), "the shutdown took {took:?}");
 }
 
 fn updated_item(m: &v1::ServerMessage) -> Option<&v1::InventoryItem> {
@@ -623,20 +647,29 @@ async fn a_script_whose_source_fails_to_store_is_saved_once_the_store_recovers()
     restart_matches(&fx, run, view, &stored).await;
 }
 
-/// The final flush is the last chance: with the trigger still in place it fails too, and what the
-/// flushes could not store is lost. It is lost whole: the database stays at the last state that was
-/// stored, with nothing half-written and nothing doubled (here: the box is back in the world and there is
-/// no item, as before the take). This is the behaviour V1 found; see `docs/TODO_FOLLOWUP_FINDINGS.md`.
+/// The final save is the last chance: it retries for `FINAL_SAVE` (V1a), and with the trigger still in place
+/// it fails throughout. The shutdown ends within the bound and reports what is lost: the take's object
+/// deleted, its item and the id counter. It is lost whole: the database stays at the last state that was
+/// stored, with nothing half-written and nothing doubled (here: the box is back in the world and there is no
+/// item, as before the take).
 #[tokio::test]
-async fn a_shutdown_with_the_fault_in_place_leaves_the_last_stored_state_whole() {
+async fn a_shutdown_with_the_fault_in_place_reports_the_loss_and_leaves_the_last_stored_state_whole()
+ {
     let fx = Fx::new();
     let object = with_box(&fx).await;
     let before = Stored::read(&fx.world);
     inject(&fx.world, ITEM_INSERT);
     let mut run = fx.start().await;
-    take(&mut run.a, object).await;
+    let item = take(&mut run.a, object).await;
     held_back(&fx.world, &before.text()).await;
-    run.stop().await;
+    let (loss, took) = run.stop_with_loss().await;
+    within_bound(took);
+    assert_eq!(loss.deleted_objects, vec![object], "{loss}");
+    assert_eq!(loss.items, vec![item.id], "{loss}");
+    assert!(loss.objects.is_empty() && loss.deleted_items.is_empty(), "{loss}");
+    assert_eq!(loss.next_entity_id, Some(item.id + 1), "{loss}");
+    assert!(loss.scripts.is_empty(), "{loss}");
+    assert!(loss.cause.contains("refused"), "{loss}");
     assert_eq!(Stored::read(&fx.world).text(), before.text());
 
     inject(&fx.world, NO_FAULT);
@@ -647,19 +680,24 @@ async fn a_shutdown_with_the_fault_in_place_leaves_the_last_stored_state_whole()
     run.stop().await;
 }
 
-/// The worn script's values, like the world's rows: a shutdown with the fault in place loses what the
-/// script stored since the last write that got through, whole. The item and its script stay as they were.
+/// The worn script's values, like the world's rows: a shutdown with the fault in place reports the script's
+/// key lost and loses what it stored since the last write that got through, whole. The item and its script
+/// stay as they were.
 #[tokio::test]
-async fn a_shutdown_with_the_fault_in_place_keeps_the_worn_scripts_last_stored_values() {
+async fn a_shutdown_with_the_fault_in_place_reports_and_keeps_the_worn_scripts_last_stored_values()
+{
     let fx = Fx::new();
     let item = with_hat(&fx).await;
     let before = Stored::read(&fx.world);
+    let key = before.item_scripts[0].object;
     inject(&fx.world, DATA_INSERT);
     let mut run = fx.start().await;
     wear(&mut run.a, item).await;
     hear(&mut run.h, "worn 1").await;
     held_back(&fx.world, &before.text()).await;
-    run.stop().await;
+    let (loss, took) = run.stop_with_loss().await;
+    within_bound(took);
+    assert_eq!(loss.scripts, vec![key], "{loss}");
     assert_eq!(Stored::read(&fx.world).text(), before.text());
 
     inject(&fx.world, NO_FAULT);
@@ -669,18 +707,117 @@ async fn a_shutdown_with_the_fault_in_place_keeps_the_worn_scripts_last_stored_v
     run.stop().await;
 }
 
+/// A fault that is still there when the shutdown begins and goes away while the final save retries: the
+/// world's rows are stored and the shutdown succeeds (V1a). The trigger is dropped once the sessions are
+/// closed (the final save starts right after) and a few attempts have failed.
+#[tokio::test]
+async fn a_fault_that_clears_during_the_final_save_loses_nothing() {
+    let fx = Fx::new();
+    let object = with_box(&fx).await;
+    let before = Stored::read(&fx.world);
+    inject(&fx.world, ITEM_INSERT);
+    let mut run = fx.start().await;
+    let item = take(&mut run.a, object).await;
+    held_back(&fx.world, &before.text()).await;
+    let view = fx.view(&mut run).await;
+    let Run { server, mut a, h } = run;
+    let stopping = tokio::spawn(server.shutdown());
+    a.expect_closed().await;
+    drop(h);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(Stored::read(&fx.world).text(), before.text());
+    assert!(!stopping.is_finished(), "the final save gave up at once");
+    inject(&fx.world, NO_FAULT);
+    stopping.await.unwrap().expect("the final save stores everything");
+    let stored = Stored::read(&fx.world);
+    assert!(stored.objects.is_empty(), "the take is stored: {stored:?}");
+    assert_eq!(stored.items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![item.id]);
+    let mut run = fx.start().await;
+    assert_eq!(fx.view(&mut run).await, view, "the restarted world differs from the reported one");
+    run.stop().await;
+}
+
+/// The same for a script's values: the worn hat's `worn` is stored by the final save once the fault goes.
+#[tokio::test]
+async fn a_script_write_fault_that_clears_during_the_final_save_loses_nothing() {
+    let fx = Fx::new();
+    let item = with_hat(&fx).await;
+    let before = Stored::read(&fx.world);
+    let key = before.item_scripts[0].object;
+    inject(&fx.world, DATA_INSERT);
+    let mut run = fx.start().await;
+    wear(&mut run.a, item).await;
+    hear(&mut run.h, "worn 1").await;
+    held_back(&fx.world, &before.text()).await;
+    let Run { server, mut a, h } = run;
+    let stopping = tokio::spawn(server.shutdown());
+    a.expect_closed().await;
+    drop(h);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!stopping.is_finished(), "the final save gave up at once");
+    inject(&fx.world, NO_FAULT);
+    stopping.await.unwrap().expect("the final save stores everything");
+    let stored = Stored::read(&fx.world);
+    assert_eq!(stored.values_of(key), vec![("worn".to_owned(), StoredValue::Number(1.0))]);
+}
+
+/// A hung store at shutdown: another connection holds the write lock for longer than the final save's bound
+/// (the store's busy timeout is longer still), so the flush with the take neither stores nor fails. The
+/// shutdown still ends within the bound and reports the take's rows, which are on the store thread and not
+/// confirmed (V1a; L2 left this wait unbounded).
+#[tokio::test]
+async fn a_hung_store_at_shutdown_ends_within_the_bound_and_reports_the_loss() {
+    let fx = Fx::new();
+    let object = with_box(&fx).await;
+    let mut run = fx.start().await;
+    let lock = rusqlite::Connection::open(fx.world.path().join("world.db")).unwrap();
+    lock.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let locked = tokio::time::Instant::now();
+    let item = take(&mut run.a, object).await;
+    // A flush has the take and waits for the lock.
+    tokio::time::sleep(3 * FLUSH).await;
+    let (loss, took) = run.stop_with_loss().await;
+    assert!(locked.elapsed() < BUSY_TIMEOUT, "the store was not hung throughout");
+    within_bound(took);
+    assert!(loss.cause.contains("did not answer"), "{loss}");
+    assert_eq!(loss.deleted_objects, vec![object], "{loss}");
+    assert_eq!(loss.items, vec![item.id], "{loss}");
+    lock.execute_batch("ROLLBACK").unwrap();
+}
+
+/// The same for a script's write: the values the worn hat stores are on the hung store thread at shutdown,
+/// neither stored nor failed, and are reported by their key.
+#[tokio::test]
+async fn a_hung_store_at_shutdown_reports_the_script_writes_it_holds() {
+    let fx = Fx::new();
+    let item = with_hat(&fx).await;
+    let key = Stored::read(&fx.world).item_scripts[0].object;
+    let mut run = fx.start().await;
+    let lock = rusqlite::Connection::open(fx.world.path().join("world.db")).unwrap();
+    lock.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let locked = tokio::time::Instant::now();
+    wear(&mut run.a, item).await;
+    hear(&mut run.h, "worn 1").await;
+    let (loss, took) = run.stop_with_loss().await;
+    assert!(locked.elapsed() < BUSY_TIMEOUT, "the store was not hung throughout");
+    within_bound(took);
+    assert_eq!(loss.scripts, vec![key], "{loss}");
+    lock.execute_batch("ROLLBACK").unwrap();
+}
+
 /// How long the store waits for a lock before a write fails (`tv-store`'s busy timeout).
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A flush that is still on the store thread when the server begins to shut down, and fails there, is
 /// retried by the final flush. Here another connection holds the write lock: the flush waits for it until
 /// the store's busy timeout ends it with an error, after the hub has started its final flush; the lock is
-/// released while the final flush waits its turn.
+/// released while the final flush waits its turn, within the default bound of the final save.
 #[tokio::test]
 async fn a_flush_that_fails_during_the_shutdown_is_retried_by_the_final_flush() {
     let fx = Fx::new();
     let object = with_box(&fx).await;
-    let mut run = fx.start().await;
+    let hub = HubTiming { flush: FLUSH, ..HubTiming::default() };
+    let mut run = fx.start_with(Tuning { hub, ..Tuning::default() }).await;
     let lock = rusqlite::Connection::open(fx.world.path().join("world.db")).unwrap();
     lock.execute_batch("BEGIN IMMEDIATE").unwrap();
     let locked = tokio::time::Instant::now();

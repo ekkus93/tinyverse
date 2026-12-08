@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::io::{BufRead, IsTerminal, Write};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -11,6 +12,7 @@ use tv_store::{Store, UserRecord};
 use tv_world::{ClientKind, UserId};
 
 use crate::config::{RoleName, WorldDir, WorldFile, edit_password_hash, world_exists};
+use crate::hub::{self, HubTiming};
 use crate::template;
 use crate::terrain;
 use crate::tls::{self, TlsFiles};
@@ -71,7 +73,8 @@ pub enum Cmd {
         #[command(subcommand)]
         command: TemplateCmd,
     },
-    /// Serve a world until SIGINT or SIGTERM, then save it and exit 0.
+    /// Serve a world until SIGINT or SIGTERM, then save it and exit 0 (1 if
+    /// the save did not finish in time; the error says what was lost).
     #[command(after_help = RUN_NOTE)]
     Run {
         dir: PathBuf,
@@ -97,6 +100,12 @@ pub enum Cmd {
         /// Stored scripts are kept and can still be read.
         #[arg(long)]
         no_scripts: bool,
+        /// How long the save at shutdown goes on retrying writes the
+        /// database rejects, and waiting for it, before the server gives up,
+        /// logs what was not saved and exits 1.
+        #[arg(long, value_name = "SECS", default_value_t = hub::FINAL_SAVE.as_secs_f64(),
+              value_parser = parse_secs)]
+        final_save_secs: f64,
     },
     /// Manage the world's TLS certificate.
     Tls {
@@ -325,6 +334,14 @@ enum Source {
     Env,
 }
 
+/// A number of seconds, from 0 to a day.
+fn parse_secs(text: &str) -> Result<f64, String> {
+    match text.parse::<f64>() {
+        Ok(secs) if (0.0..=86_400.0).contains(&secs) => Ok(secs),
+        _ => Err(format!("{text:?} is not a number of seconds from 0 to 86400")),
+    }
+}
+
 fn read_password(source: Source, inputs: &mut Inputs<'_>) -> anyhow::Result<String> {
     let password = match source {
         Source::Arg(pw) => pw,
@@ -379,7 +396,17 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
             init(&dir, name, description, password, &template, out)
         }
         Cmd::Template { command: TemplateCmd::List { json } } => list_templates(json, out),
-        Cmd::Run { dir, port, bind, tls_cert, tls_key, no_tls, self_signed, no_scripts } => {
+        Cmd::Run {
+            dir,
+            port,
+            bind,
+            tls_cert,
+            tls_key,
+            no_tls,
+            self_signed,
+            no_scripts,
+            final_save_secs,
+        } => {
             let tls = match (tls_cert, tls_key) {
                 (Some(cert), Some(key)) => Some(TlsFiles { cert, key }),
                 _ if no_tls => None,
@@ -397,7 +424,11 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
                     found => found,
                 },
             };
-            let tuning = Tuning { no_scripts, ..Tuning::default() };
+            let hub = HubTiming {
+                final_save: Duration::from_secs_f64(final_save_secs),
+                ..HubTiming::default()
+            };
+            let tuning = Tuning { no_scripts, hub, ..Tuning::default() };
             run(&dir, SocketAddr::new(bind, port), tls, tuning, out)
         }
         Cmd::Tls { command: TlsCmd::SelfSigned { dir, hosts, force } } => {
