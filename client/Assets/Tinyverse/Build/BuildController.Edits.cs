@@ -190,16 +190,39 @@ namespace Tinyverse.Building
                     sign = -1f;
             var offset = Vector3.right * (step * sign);
             int batch = history.NextBatch();
+            var units = BuildGroups.Units(members, GroupOfId);
             foreach (var id in members)
                 if (registry.TryGet(id, out var data) && !history.CanRecreate(data))
                 {
-                    // One copy of every member is expected back; the batch is forgotten when all have been seen.
-                    EnsureEditHooks();
-                    nonRestorableDuplicateBatches[batch] = members.Count;
+                    // One copy of every member is expected back; the batch is forgotten when all have been seen, or
+                    // when the requests that would make them fail.
+                    var pending = new PendingDuplicateBatch { Left = members.Count };
+                    foreach (var unit in units)
+                    {
+                        ulong g = GroupOfId(unit);
+                        int size = 0;
+                        foreach (var m in members)
+                            if (m == unit || (g != 0 && GroupOfId(m) == g)) size++;
+                        pending.UnitSizes[unit] = size;
+                    }
+                    nonRestorableDuplicateBatches[batch] = pending;
                     break;
                 }
-            foreach (var unit in BuildGroups.Units(members, GroupOfId))
+            foreach (var unit in units)
                 DuplicateRequested?.Invoke(unit, offset, batch);
+        }
+
+        /// <summary>
+        /// The duplicate request for this unit (as given to <see cref="DuplicateRequested"/>) failed or timed out: the
+        /// copies it would have made are not waited for any more.
+        /// </summary>
+        public void NotifyDuplicateFailed(int batch, ulong unit)
+        {
+            if (!nonRestorableDuplicateBatches.TryGetValue(batch, out var pending)) return;
+            if (!pending.UnitSizes.TryGetValue(unit, out int size)) return;
+            pending.UnitSizes.Remove(unit);
+            pending.Left -= size;
+            if (pending.Left <= 0 || pending.UnitSizes.Count == 0) nonRestorableDuplicateBatches.Remove(batch);
         }
 
         /// <summary>
@@ -207,44 +230,29 @@ namespace Tinyverse.Building
         /// undo removes it with the rest of that action's copies.
         /// </summary>
         int lastSelectedDuplicateBatch, lastUnrecordedDuplicateBatch;
+        /// <summary>A duplicate action that cannot be undone: the copies still to arrive, and how many each request makes.</summary>
+        sealed class PendingDuplicateBatch
+        {
+            public int Left;
+            public readonly Dictionary<ulong, int> UnitSizes = new Dictionary<ulong, int>();
+        }
+
         /// <summary>Duplicate batches that cannot be undone, with the copies still to arrive; emptied with the history.</summary>
-        readonly Dictionary<int, int> nonRestorableDuplicateBatches = new Dictionary<int, int>();
+        readonly Dictionary<int, PendingDuplicateBatch> nonRestorableDuplicateBatches = new Dictionary<int, PendingDuplicateBatch>();
         /// <summary>Creates the server has answered before the registry has the object: id to the request's data.</summary>
         readonly Dictionary<ulong, PrimData> createsAwaitingObject = new Dictionary<ulong, PrimData>();
-        bool editHooked, addedHooked;
 
-        void EnsureEditHooks()
+        void OnHistoryCleared()
         {
-            if (editHooked) return;
-            editHooked = true;
-            history.Cleared += () =>
-            {
-                nonRestorableDuplicateBatches.Clear();
-                createsAwaitingObject.Clear();
-                UnhookAdded();
-            };
+            nonRestorableDuplicateBatches.Clear();
+            createsAwaitingObject.Clear();
         }
 
-        void HookAdded()
+        /// <summary>From <see cref="OnAdded"/>: a create the server answered before the object arrived is recorded now.</summary>
+        void RecordAwaitedCreate(PrimData d)
         {
-            if (addedHooked) return;
-            addedHooked = true;
-            registry.Added += OnAddedForCreate;
-        }
-
-        void UnhookAdded()
-        {
-            if (!addedHooked) return;
-            addedHooked = false;
-            registry.Added -= OnAddedForCreate;
-        }
-
-        void OnAddedForCreate(PrimData d)
-        {
-            if (this == null) { UnhookAdded(); return; }
             if (!createsAwaitingObject.TryGetValue(d.Id, out var requested)) return;
             createsAwaitingObject.Remove(d.Id);
-            if (createsAwaitingObject.Count == 0) UnhookAdded();
             RecordCreated(requested, d);
         }
 
@@ -272,12 +280,8 @@ namespace Tinyverse.Building
 
         public void NotifyDuplicated(int batch, PrimData copy)
         {
-            bool nonRestorable = nonRestorableDuplicateBatches.TryGetValue(batch, out int left);
-            if (nonRestorable)
-            {
-                if (left <= 1) nonRestorableDuplicateBatches.Remove(batch);
-                else nonRestorableDuplicateBatches[batch] = left - 1;
-            }
+            bool nonRestorable = nonRestorableDuplicateBatches.TryGetValue(batch, out var pending);
+            if (nonRestorable && --pending.Left <= 0) nonRestorableDuplicateBatches.Remove(batch);
             // The group the server put the copy in, as confirmed: undo may delete exactly that group's recorded members.
             copy.LinkGroup = GroupOf(copy);
             bool recorded = !nonRestorable && history.RecordCreate(copy, batch);
@@ -511,12 +515,7 @@ namespace Tinyverse.Building
                 // The origin is the server's: recorded once the registry has the object, whichever of the reply
                 // and the object event came first.
                 if (registry.TryGet(id, out var stored)) RecordCreated(d, stored);
-                else
-                {
-                    EnsureEditHooks();
-                    createsAwaitingObject[id] = d;
-                    HookAdded();
-                }
+                else createsAwaitingObject[id] = d;
                 if (registry.Contains(id)) Select(id);
                 else pendingSelect = id;
                 return;

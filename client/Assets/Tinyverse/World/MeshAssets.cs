@@ -35,7 +35,7 @@ namespace Tinyverse.World
         }
 
         /// <summary>A test seam: called while the model's image is being made, so a test can fail it and check cleanup.</summary>
-        public static Action TestFault;
+        internal static Action TestFault;
 
         /// <summary>Loads the bytes of a mesh asset (GLB). Returns false if they are not a usable GLB file.</summary>
         public static bool Put(string name, byte[] data) => Put(name, data, out _);
