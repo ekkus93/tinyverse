@@ -930,10 +930,13 @@ evidence is recorded beside it.
       - `gsub_checks_its_count_before_its_replacement`: with both a bad replacement and a bad count,
         the port reported the replacement (#3); `str_gsub` reads the count (#4) first. Found only in
         a 400,000-call run with another seed.
-    - One known difference, accepted by the test: in the method form Lua does not count `self` in an
-      argument error (`("x"):find({})` is `bad argument #1`); the port says `#2`, because the sandbox
-      calls it through a wrapper that cannot see the form of the call. The message is otherwise the
-      same; changing it would need the sandbox (not owned here).
+    - One known difference was accepted by the test at first: in the method form Lua does not count
+      `self` in an argument error (`("x"):find({})` is `bad argument #1`); the port said `#2`, because
+      the sandbox calls it through a wrapper. Fixed afterwards (2026-12-08, on the user's request):
+      `natives.rs` reads how the script called the wrapper (`namewhat` "method", as `luaL_argerror`
+      does) and renumbers the argument, or says "calling 'find' on bad self" for the first. The
+      test's allowance is removed; regression `a_method_call_does_not_count_its_string` and test
+      `a_method_call_on_a_bad_self_matches_stock_lua` both fail without the fix.
     - Twelve single-line mutations of `pattern.rs` (set range bound, `%p`, `%s`, negative start
       position, gsub anchor, `%f` at the start, the nesting and capture limits, gmatch's empty-match
       rule, position capture offset, plain `find`, `%b` start) were each caught. Further one-off runs

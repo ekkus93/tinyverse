@@ -371,29 +371,12 @@ fn differences(reference: &mlua::Lua, h: &Harness, cases: &[String]) -> (Vec<Str
     let mut out = Vec::new();
     for (i, (w, g)) in want.iter().zip(&have).enumerate() {
         // Error messages are compared whole: the port copies Lua's wording,
-        // so a different message is a different kind of error. The one
-        // exception is the argument number in a method call's argument
-        // error, below.
-        let method = cases[i].ends_with("method = true}");
-        if w != g && !(method && same_but_for_self(w, g)) {
+        // so a different message is a different kind of error.
+        if w != g {
             out.push(format!("{}\n  lua:  {w}\n  port: {g}", cases[i]));
         }
     }
     (want.into_iter().map(str::to_owned).collect(), out)
-}
-
-/// For a call in the method form, `s:find({})`, Lua does not count `s` in
-/// the argument number (`bad argument #1 to 'find'`), while the port, which
-/// the sandbox calls through a wrapper that cannot see the form of the
-/// call, counts it (`#2`). The message is otherwise the same; this is a
-/// known difference in wording, not in the kind of error.
-fn same_but_for_self(lua: &str, port: &str) -> bool {
-    let number = |line: &str| -> Option<(u32, String)> {
-        let rest = line.strip_prefix("error: bad argument #")?;
-        let digits = rest.find(|c: char| !c.is_ascii_digit())?;
-        Some((rest[..digits].parse().ok()?, rest[digits..].to_owned()))
-    };
-    matches!((number(lua), number(port)), (Some((a, x)), Some((b, y))) if b == a + 1 && x == y)
 }
 
 /// The error kinds the generator must reach, by part of the message.
@@ -500,6 +483,27 @@ const REGRESSIONS: &[(&str, &[&str])] = &[
             r#"{"gsub", "abc", "b", true, math.huge, kind = "string", method = true}"#,
         ],
     ),
+    // In the method form, `s:find({})`, Lua does not count the string in an
+    // argument's number, and a bad string is "calling 'find' on bad self";
+    // the port, called through the sandbox's wrapper, counted it.
+    (
+        "a_method_call_does_not_count_its_string",
+        &[
+            r#"{"find", "abc", {}, method = true}"#,
+            r#"{"find", "abc", "b", {}, method = true}"#,
+            r#"{"find", "abc", "b", 1, {}, method = true}"#,
+            r#"{"match", "abc", nil, method = true}"#,
+            r#"{"match", "abc", "b", "x", method = true}"#,
+            r#"{"gmatch", "abc", true, method = true}"#,
+            r#"{"gmatch", "abc", "b", {}, method = true}"#,
+            r#"{"gsub", "abc", {}, "x", kind = "string", method = true}"#,
+            r#"{"gsub", "abc", "b", true, kind = "string", method = true}"#,
+            r#"{"gsub", "abc", "b", "x", {}, kind = "string", method = true}"#,
+            // The same calls in the plain form keep their numbers.
+            r#"{"find", "abc", {}}"#,
+            r#"{"gsub", "abc", "b", "x", {}, kind = "string"}"#,
+        ],
+    ),
 ];
 
 #[test]
@@ -510,5 +514,27 @@ fn regressions_match_stock_lua() {
         let cases: Vec<String> = cases.iter().map(|c| (*c).to_owned()).collect();
         let (_, differ) = differences(&reference, &h, &cases);
         assert!(differ.is_empty(), "{name}:\n{}", differ.join("\n"));
+    }
+}
+
+/// A bad self in the method form, which the generated calls (always on a
+/// string) cannot reach: Lua says "calling 'find' on bad self".
+#[test]
+fn a_method_call_on_a_bad_self_matches_stock_lua() {
+    let reference = mlua::Lua::new();
+    let h = roomy();
+    for op in ["find", "match", "gmatch", "gsub"] {
+        let code = format!(
+            "local t = {{{op} = string.{op}}} \
+             local ok, e = pcall(function() local r = t:{op}('x', 'y') return r end) \
+             return tostring(e)"
+        );
+        let want: String = reference.load(&code).set_name("=ref").eval().unwrap();
+        let have = h.engine.scripts[&OBJ].eval(&code).unwrap();
+        // The position prefix names each chunk differently; the rest must match.
+        let tail =
+            |s: &str| s.split_once(": ").map(|(_, t)| t.to_owned()).unwrap_or_else(|| s.to_owned());
+        assert_eq!(tail(&have), tail(&want), "{op}");
+        assert!(want.contains("on bad self"), "{op}: {want}");
     }
 }
