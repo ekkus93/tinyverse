@@ -571,17 +571,50 @@ evidence is recorded beside it.
 
 ## V — Coverage gaps
 
-- [ ] **V1 Storage-fault tests for the other inventory paths (K9)**
+- [x] **V1 Storage-fault tests for the other inventory paths (K9)**
   - Owns `tv-server/tests/` (a new test file), and `tv-server/src/hub.rs`,
     `persist.rs`, `scripts.rs` and `tv-store` only if a test exposes a bug.
-  - [ ] Inject SQLite trigger faults for unscripted take, place and give,
+  - [x] Inject SQLite trigger faults for unscripted take, place and give,
     delete, rename, set flags, wear and take off (with a worn script) and fit.
-  - [ ] After removing the fault and restarting, the database matches what
+  - [x] After removing the fault and restarting, the database matches what
     the live world reported: no lost or duplicated objects, items or scripts.
-  - [ ] Fix or report any path that loses or duplicates data; show each fix's
+  - [x] Fix or report any path that loses or duplicates data; show each fix's
     test failing without it.
   - Done when every path has a passing fault test and any bug found is fixed
     or reported.
+  - Evidence (2026-12-07, `findings-v1`):
+    - `tv-server/tests/inventory_faults.rs`, flush shortened to 100 ms through `Tuning`. Each test saves its
+      setup, adds a trigger to the scratch database (`RAISE(ABORT)`), runs the command (the client gets its
+      Ack and events), checks the database is unchanged over four flush intervals, drops the trigger, waits
+      until the retried flush has stored the change (no further client action), takes the live world's view
+      (objects from a fresh join's snapshot, each user's `InventoryList`, worn state cleared as it is not
+      stored), shuts down, checks the shutdown wrote nothing else, restarts and compares the view.
+      Paths and faults: unscripted take (insert on `inventory_items`: object gone and item there in one
+      write), place of a copy and of a one-of-a-kind item (insert on `objects`: one object, the item kept /
+      gone), give of a copy (insert on `inventory_items`: two items) and of a one-of-a-kind item (update on
+      `inventory_items`: one item, new owner), delete of a scripted item (delete on `inventory_items`: item,
+      script and values gone, no row left in `scripts`/`script_data`), rename, set flags, fit (update on
+      `inventory_items`), wear and take off of an item with a worn script (update on `inventory_items` and
+      insert on `script_data`: the values `on_wear` / `on_take_off` stored), and a `ScriptSet` (insert on
+      `scripts`). After the restart the hat says "worn 2": it goes on from what it stored.
+    - Bug found and fixed: script writes (`ScriptSet`, `InventoryScriptSet`, script copies, the values a
+      running or worn script stores, re-saves) were fire-and-forget with no retry, so a value rejected once
+      was lost for good even after the store recovered (the wear and take-off tests failed: `worn` / `off`
+      never reached the database). Now a failed job notes its key in `Scripts` and each flush (when no
+      transition is pending) re-saves those keys from memory (`Scripts::resave_unsaved`), as does the final
+      flush. Without the flush hook the wear, take-off and `ScriptSet` tests fail.
+    - Bug found and fixed: a periodic flush still on the store thread when the shutdown began, and failing
+      there, was never retried (the final flush drained only failures already reported). `final_flush` now
+      waits for the queued jobs first. Test: another connection holds the write lock so the flush fails on
+      the busy timeout (5 s) during the shutdown; the lock is released while the final flush waits. Without
+      the fix the box is back in the world and the item gone after the shutdown.
+    - Shutdown with the fault still in place (reported, not fixed): the final flush fails too and what was
+      not stored since the last good write is lost, though the clients were told it happened (the take is
+      undone: the box is back, no item; a worn script's values go back to the last stored). It is lost
+      whole: nothing half-written or doubled, which the tests check. A fix is a design choice: retry the
+      final flush for a bounded time (helps only transient faults), write the unsaved batch and script
+      records to a recovery file loaded at start, and/or make `run` exit non-zero so an operator notices.
+    - `scripts/check.sh`: 999 passed, 0 failed, 4 ignored. The new file passed 5 runs of 5 (about 7.3 s each).
 
 - [ ] **V2 Compatibility tests against earlier builds (K10)**
   - Owns a new script under `scripts/`, an opt-in test fixture in
