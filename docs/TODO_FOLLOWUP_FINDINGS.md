@@ -792,19 +792,64 @@ evidence is recorded beside it.
     - `scripts/check.sh`: 1004 passed, 0 failed, 4 ignored. `inventory_faults.rs` (19), `store_waits.rs` (5)
       and `cli.rs` (14) passed 5 runs of 5 (about 7.3 s, 2.0 s and 7.6-9.0 s each).
 
-- [ ] **V2 Compatibility tests against earlier builds (K10)**
+- [x] **V2 Compatibility tests against earlier builds (K10)**
   - Owns a new script under `scripts/`, an opt-in test fixture in
     `Bootstrap/Tests/PlayMode/`, and the agents' e2e tests.
-  - [ ] Build the server at `5ad1105^` (before U1) and at a revision before
+  - [x] Build the server at `5ad1105^` (before U1) and at a revision before
     origin existed into `tmp/`, cached between runs.
-  - [ ] Against them: Unity guarded undo is refused with nothing deleted and no
+  - [x] Against them: Unity guarded undo is refused with nothing deleted and no
     `ObjectDelete` sent; the agents join after retrying without
     `objectOrigin`; an ordinary session works.
-  - [ ] Against the current server: a JSON client that never opts in gets no
+  - [x] Against the current server: a JSON client that never opts in gets no
     `origin`; a binary client built from the earlier generated C# decodes
     every message.
-  - [ ] Opt-in by environment variable; the normal suites stay offline.
+  - [x] Opt-in by environment variable; the normal suites stay offline.
   - Done when the harness runs from one command and every case passes.
+  - Evidence (2026-12-07, branch `findings-v2`): `scripts/compat.sh [--build-only] [--no-unity]`.
+    - Revisions. `5ad1105^` is `39968e3`, the merge that brought U1 in: it already has
+      `ObjectDeleteGuarded` (client field 46), so it cannot show an old server's refusal. The harness pins
+      `1734a96` (`746df0b^`, the last revision before U1's commit; it has origin) and `e617703`
+      (`f647e74^`, the last before `Hello.object_origin` and `ObjectInfo.origin`; checked in its proto).
+      Each is extracted with `git archive <sha> server proto scripts` into the main checkout's
+      `tmp/compat/src-<sha>`, built with `cargo build --offline --locked -p tv-server` (every crate was in
+      the local cache) into `tmp/compat/target-<sha>`, and only `tmp/compat/<sha>/tinyverse-server` is
+      kept (about 140 MB each). The cache is in the main checkout's `tmp/`, so every worktree shares it.
+      With an empty cache the whole run took 2 min 30 s (builds 47 s and 48 s); with the cache 53 s.
+    - `old-agents` (`agents/greeter/tests/test_compat.py`, both old servers): a raw JSON Hello with
+      `objectOrigin` is refused by `e617703` with BAD_REQUEST "unknown field `objectOrigin`" and accepted by
+      `1734a96`; `tvagent.Connection.join` sends two Hellos (the second without `objectOrigin`, same token)
+      on the first and one on the second; then create (with `origin` only on `1734a96`), a second client
+      sees the object, the agent's world copy has it, chat, Observe, leave (the other client sees
+      `avatarLeft`). The greeter process (`--no-llm`) greets a visitor on each. A further test requires
+      that at least one listed server refuses `objectOrigin`.
+    - `json-legacy` (current server): a JSON client that never sends `objectOrigin` creates, updates,
+      links, duplicates, observes, takes into inventory and places back; a late joiner gets a snapshot
+      and an observation; no message either receives has an `origin` key anywhere, while an opted-in
+      client in the same world does receive `origin`. With `encode_for`'s stripping disabled, it failed.
+    - `old-csharp` (`scripts/compat/old-client.sh`, `OldClient.cs`): `e617703`'s generated C# (namespace
+      renamed to `Tinyverse.ProtoOld`) and the current generated C# are compiled together with Unity's
+      bundled .NET 8 SDK (`csc.dll`, the reference pack, the repo's `Google.Protobuf.dll`; no NuGet) and
+      run against the current server. Connection A builds every request from the old types (owner: chat,
+      objects, link, duplicate, scripts and touch, appearance, an illegal jump, inventory take, place,
+      wear, take off, rename, delete, assets, an error, delete, kick); connection B uses current types
+      (guarded delete refused and accepted). All 112 received frames (A 69, B 43; all 24 ServerMessage
+      kinds; 29 carrying `ObjectInfo.origin`) parse with the old types, give the same body case,
+      re-encode to a message equal to the current decoding, and give the same proto3 JSON as the current
+      decoding with `origin` cleared. With the clearing removed, the 29 origin frames were reported.
+    - `unity-old` (`CompatibilityLiveTests`, PlayMode, run with `-testFilter`, both old servers; 6 passed):
+      undo of a create and redo of a linked group's delete each send `ObjectDeleteGuarded` (counted at a
+      recording transport), are refused, show "This server is too old to undo or redo", keep the objects
+      on the server and in the client, keep the step, never send `ObjectDelete` (twice for the undo), and
+      keep the session; an ordinary session (place, see it, Delete, leave) works. "Nothing happened" is
+      checked after an Observe round trip on both connections (old servers have Observe). Pointed at the
+      current server instead, both guarded tests failed ("nothing was deleted on the server").
+    - Opt-in: `TV_COMPAT_SERVER` (old binaries, ':'-separated). Unset, the Unity fixture's tests are
+      ignored and the pytest file's are skipped (4 skipped); `scripts/check.sh` runs no new test.
+      `scripts/check.sh`: 1004 passed, 0 failed, 4 ignored. `test-edit`: 874 passed. `test-play`: 436
+      passed, 0 failed, 21 skipped (the 3 compat tests, ignored as opt-in, and the existing skips).
+    - Python: the agents need `pytest` and `websockets`; set `PYTHON` to an interpreter that has them.
+      `anthropic` was not available offline, so `test_claude_offline.py` was not run here; greeter 36
+      passed, 4 skipped (the compat tests), scripter 98 passed.
 
 - [ ] **V3 Unit tests for the agent library (K11)**
   - Owns `agents/tvagent/tests/` (new) and `agents/tvagent/` if a test exposes
