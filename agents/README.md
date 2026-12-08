@@ -9,7 +9,7 @@ in [`docs/AGENT_API.md`](../docs/AGENT_API.md).
 | `door_agent.py` | A small scripting example: builds a door, gives it a Lua script, touches it and prints the door opening, greeting it and closing again. |
 | `greeter/` | A complete example: an AI visitor that stands near the spawn point, greets people who walk up, answers chat using Claude, walks over when asked and builds simple things on request. |
 | `scripter/` | An AI agent that writes Lua object scripts on request in chat ("Scripter, make the lamp switch on when touched"), checks they run, and refuses what the asker could not do themselves. |
-| `tvagent/` | The code the greeter and the scripter share: the protocol in JSON, the WebSocket connection, the local copy of the world, chat manners, walking, and the helpers of their end-to-end tests. |
+| `tvagent/` | The code the greeter and the scripter share: the protocol in JSON, the WebSocket connection, the local copy of the world, chat manners, walking, and the helpers of their end-to-end tests. Its own unit tests (against a scripted local peer, no server needed): `python -m pytest -q tvagent/tests/` from `agents/`. |
 
 They need Python 3.11 or newer, a running world and a token from its host:
 
