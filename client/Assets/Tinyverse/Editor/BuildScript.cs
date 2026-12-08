@@ -11,7 +11,8 @@ namespace Tinyverse.Editor
     /// <summary>
     /// Command-line builds. Call with
     /// <c>-batchmode -quit -projectPath client -executeMethod Tinyverse.Editor.BuildScript.BuildLinux</c>.
-    /// The server binary (<c>server/target/release/tinyverse-server</c>, else <c>debug</c>) is copied into the
+    /// The server binary (<c>$TINYVERSE_BUNDLE_SERVER</c> if set, else <c>server/target/release/tinyverse-server</c>, else
+    /// <c>debug</c>) is copied into the
     /// player's <c>StreamingAssets/server/</c>, where <c>ServerLocator</c> looks in a packaged build.
     /// </summary>
     public static class BuildScript
@@ -20,6 +21,8 @@ namespace Tinyverse.Editor
         public const string ServerBinaryName = "tinyverse-server";
         /// <summary>Overrides the output path (used by scripts/package-linux.sh).</summary>
         public const string OutputEnvironmentVariable = "TINYVERSE_BUILD_OUTPUT";
+        /// <summary>The server binary to bundle, when set (<c>scripts/package-linux.sh</c> sets it to its release build).</summary>
+        public const string BundleServerEnvironmentVariable = "TINYVERSE_BUNDLE_SERVER";
 
         public static void BuildLinux()
         {
@@ -75,6 +78,12 @@ namespace Tinyverse.Editor
         /// <summary>The release server if built, else the debug one; throws a clear error when neither exists.</summary>
         public static string FindServerBinary()
         {
+            string given = Environment.GetEnvironmentVariable(BundleServerEnvironmentVariable);
+            if (!string.IsNullOrEmpty(given))
+            {
+                if (File.Exists(given)) return given;
+                throw new FileNotFoundException($"No server binary to bundle: {BundleServerEnvironmentVariable} names {given}, which does not exist.");
+            }
             string repo = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
             string release = Path.Combine(repo, "server", "target", "release", ServerBinaryName);
             string debug = Path.Combine(repo, "server", "target", "debug", ServerBinaryName);
