@@ -934,16 +934,43 @@ evidence is recorded beside it.
 
 ## C — Clean-ups
 
-- [ ] **C1 Small clean-ups**
+- [x] **C1 Small clean-ups**
   - Owns the files named in SPEC §6 and their tests.
-  - [ ] Make `GlbLoader.TestFault` and `MeshAssets.TestFault` internal (or
+  - [x] Make `GlbLoader.TestFault` and `MeshAssets.TestFault` internal (or
     replace them with another seam).
-  - [ ] Drop a non-restorable duplicate batch when its request fails or times
+  - [x] Drop a non-restorable duplicate batch when its request fails or times
     out.
-  - [ ] Move B1's registry hooks into the controller's constructor and
+  - [x] Move B1's registry hooks into the controller's constructor and
     `OnAdded`.
-  - [ ] Widen the close review frame and name each picture after its preset.
+  - [x] Widen the close review frame and name each picture after its preset.
   - Done when each is done with its test or picture evidence.
+  - Evidence (2026-12-08, branch `findings-c1`):
+    - Test hooks: both `TestFault` fields are `internal`; `World/AssemblyInfo.cs` gives
+      `InternalsVisibleTo` to `Tinyverse.World.Tests.EditMode` and `.PlayMode` (only World's EditMode
+      tests use them). No `.asmdef` changed.
+    - Failed duplicates: the controller now keeps, for a non-restorable batch, how many copies each
+      request (unit) makes; `BuildController.NotifyDuplicateFailed(batch, unit)` takes that unit's
+      copies off the count and drops the batch when none are left to come. The glue
+      (`WorldSession.Build.cs`, `OnBuildDuplicate`) calls it from the request's error path, which
+      covers a refusal, a timeout and a lost connection, and forgets the request's seq. New EditMode
+      tests `Build/Tests/EditMode/FailedDuplicateTests.cs`: `AFailedRequestDropsItsBatch` and
+      `OneFailedUnitOfSeveralKeepsTheBatchForTheOthers` both failed with the method's body disabled
+      (batch count 1, expected 0); `AFailureOfAnUnknownBatchChangesNothing` guards the lookups. A
+      request that times out but whose copies still arrive later is no longer held back by the batch.
+    - Hooks: `history.Cleared += OnHistoryCleared` is in `Init` with the other history hooks, and
+      `OnAdded` calls `RecordAwaitedCreate` (after its selection work, the order the lazy handler ran
+      in); `EnsureEditHooks`, `HookAdded`, `UnhookAdded` and their flags are gone. Existing tests
+      (`ACreateRepliedToBeforeItsObjectArrivesIsRecordedWithTheServersOrigin`,
+      `ClearingTheHistoryForgetsNonRestorableDuplicateBatches` and the rest) pass unchanged.
+    - Review pictures (`ReviewPictureTests.SeatedAvatarInEachFeminineOutfitFromClose`): the close and
+      side cameras stand 2.9 m from the head (was 2.4 m, 0.1 m higher) and aim at 0.4 m above the
+      avatar's position (was 0.7 m); every file is `avatar-seated-outfit-<preset>-<outfit>[-side].png`
+      (the standard feminine preset had no preset in its name). All 24 rendered on display :10 into
+      `tmp/c1-review/` (scratch) and inspected: the feet and shoes are inside the frame with a margin
+      in every front and side picture, and the slim and standard feminine bodies are told apart by
+      the file name.
+    - `scripts/unity.sh test-edit`: 877 passed, 0 failed (master 874; the three new tests).
+      `test-play`: 436 passed, 0 failed, 21 skipped (as master).
 
 ## Z — Integration
 

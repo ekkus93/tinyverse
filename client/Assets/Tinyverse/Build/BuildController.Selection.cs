@@ -90,6 +90,7 @@ namespace Tinyverse.Building
                 RebuildSelection();
                 RaiseSelectionChanged();
             }
+            RecordAwaitedCreate(d);
         }
 
         void OnChanged(PrimData d)
