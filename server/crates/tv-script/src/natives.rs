@@ -633,15 +633,15 @@ impl Drop for Nested<'_> {
 }
 
 fn find(lua: &Lua, shared: &Shared, args: &MultiValue) -> Out {
-    Ok(pattern::find(lua, shared, args, true)?.into_vec())
+    Ok(as_called(lua, pattern::find(lua, shared, args, true))?.into_vec())
 }
 
 fn match_(lua: &Lua, shared: &Shared, args: &MultiValue) -> Out {
-    Ok(pattern::find(lua, shared, args, false)?.into_vec())
+    Ok(as_called(lua, pattern::find(lua, shared, args, false))?.into_vec())
 }
 
 fn gmatch_start(lua: &Lua, _shared: &Shared, args: &MultiValue) -> Out {
-    Ok(pattern::gmatch_start(lua, args)?.into_vec())
+    Ok(as_called(lua, pattern::gmatch_start(lua, args))?.into_vec())
 }
 
 fn gmatch_step(lua: &Lua, shared: &Shared, args: &MultiValue) -> Out {
@@ -651,9 +651,43 @@ fn gmatch_step(lua: &Lua, shared: &Shared, args: &MultiValue) -> Out {
 fn gsub(lua: &Lua, shared: &Shared, args: &MultiValue) -> Out {
     let _nested = Nested::enter(&shared.nested)?;
     let max_bytes = with_inner(shared, |inner| inner.limits.memory_bytes)?;
-    match pattern::gsub(lua, shared, args, max_bytes)? {
+    match as_called(lua, pattern::gsub(lua, shared, args, max_bytes))? {
         GsubResult::Done(values) => Ok(values.into_vec()),
         GsubResult::Raised(message) => Err(Fail::Raise(message)),
+    }
+}
+
+/// An argument error worded for the way the script made the call, as
+/// `luaL_argerror` does: in the method form, `s:find({})`, the string is
+/// not counted, so the port's `#2` is Lua's `#1`, and a bad first argument
+/// is "calling 'find' on bad self".
+fn as_called<T>(lua: &Lua, result: Result<T, MatchError>) -> Result<T, MatchError> {
+    match result {
+        Err(MatchError::Pattern(message)) if message.starts_with("bad argument #") => {
+            Err(MatchError::Pattern(argument_error_as_called(lua, message)))
+        }
+        other => other,
+    }
+}
+
+fn argument_error_as_called(lua: &Lua, message: String) -> String {
+    // Level 0 is this native; level 1 is the library's Lua wrapper in
+    // `sandbox.rs` (`S.find` and so on), the function the script called.
+    let method = lua.inspect_stack(1, |debug| debug.names().name_what == Some("method"));
+    if method != Some(true) {
+        return message;
+    }
+    let rest = &message["bad argument #".len()..];
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let Ok(n) = rest[..digits].parse::<u32>() else { return message };
+    let tail = &rest[digits..];
+    if n > 1 {
+        return format!("bad argument #{}{tail}", n - 1);
+    }
+    // " to 'find' (string expected, got table)"
+    match tail.strip_prefix(" to ").and_then(|t| t.split_once("' (")) {
+        Some((name, detail)) => format!("calling {name}' on bad self ({detail}"),
+        None => message,
     }
 }
 
