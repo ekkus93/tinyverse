@@ -386,6 +386,7 @@ namespace Tinyverse.Building
             registry.Changed += OnChanged;
             registry.Removed += OnRemoved;
             history.Changed += () => UndoStateChanged?.Invoke(history.CanUndo, history.CanRedo);
+            history.Cleared += OnHistoryCleared;
             history.GroupRestored += ids =>
             {
                 var set = new List<ulong>(ids);

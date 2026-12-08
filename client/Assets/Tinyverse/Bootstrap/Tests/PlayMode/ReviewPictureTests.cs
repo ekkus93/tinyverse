@@ -25,6 +25,8 @@ namespace Tinyverse.Bootstrap.Tests
     {
         const int Width = 1280, Height = 720;
         const float GroundSize = 128f;
+        /// <summary>How far the close outfit pictures are taken from the seated avatar's head (horizontally), in metres.</summary>
+        const float CloseDistance = 2.9f;
         ServerFixture server;
         SessionHarness viewer;
         Observer pat;
@@ -302,14 +304,17 @@ namespace Tinyverse.Bootstrap.Tests
 
                 var pose = Find(viewer, "Pat").transform;
                 HideOtherFigures(pose);
+                // Far enough and aimed low enough that the feet on the ground stay in the frame.
                 Vector3 head = pose.position + Vector3.up * 0.9f;
-                Camera close = MakeCamera("Close " + outfit, head + pose.forward * 2.4f + Vector3.up * 0.1f, pose.position + Vector3.up * 0.7f);
+                Vector3 aim = pose.position + Vector3.up * 0.4f;
+                Camera close = MakeCamera("Close " + outfit, head + pose.forward * CloseDistance, aim);
                 yield return Facing(close);
-                string name = preset == "feminine" ? outfit : preset + "-" + outfit;
+                // Every picture names its preset, so the slim and standard bodies are told apart by the file.
+                string name = preset + "-" + outfit;
                 Save(close, Path.Combine(dir, "avatar-seated-outfit-" + name + ".png"));
 
                 // The same look from the side (the avatar's right), where a skirt or a sleeve pulled by the knees shows.
-                Camera side = MakeCamera("Side " + outfit, head + pose.right * 2.4f + Vector3.up * 0.1f, pose.position + Vector3.up * 0.7f);
+                Camera side = MakeCamera("Side " + outfit, head + pose.right * CloseDistance, aim);
                 yield return Facing(side);
                 Save(side, Path.Combine(dir, "avatar-seated-outfit-" + name + "-side.png"));
             }

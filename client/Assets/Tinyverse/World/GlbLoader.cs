@@ -28,7 +28,7 @@ namespace Tinyverse.World
         }
 
         /// <summary>A test seam: called once the mesh is built, so a test can make a late failure and check cleanup.</summary>
-        public static Action TestFault;
+        internal static Action TestFault;
 
         /// <summary>Loads the GLB bytes; null if they are not a usable GLB file.</summary>
         public static Result Load(byte[] glb) => Load(glb, out _);
