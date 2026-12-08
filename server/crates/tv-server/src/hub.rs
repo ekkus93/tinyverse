@@ -12,9 +12,9 @@
 //! sitting down and standing up, script requests and submissions) are
 //! handled as soon as the command that caused them, before the next command.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, watch};
@@ -335,6 +335,19 @@ impl Fanout {
 /// result that comes later is never published or committed.
 pub const STORE_WAIT: Duration = Duration::from_secs(10);
 
+/// How long the final save at shutdown goes on retrying writes the store
+/// rejects (V1a). Twice the store's 5 s busy timeout, so a write that waits
+/// out a lock held elsewhere and fails still gets a second full attempt; well
+/// inside systemd's 90 s stop timeout. Every wait for the store in the final
+/// save ends by then, a hung store included; whatever is not stored by then
+/// is logged and the server exits non-zero ([`ShutdownLoss`]).
+pub const FINAL_SAVE: Duration = Duration::from_secs(10);
+
+/// The first pause between two attempts of the final save; it doubles up to
+/// [`LAST_RETRY`].
+const FIRST_RETRY: Duration = Duration::from_millis(50);
+const LAST_RETRY: Duration = Duration::from_secs(1);
+
 /// Timing knobs of the world task.
 #[derive(Clone, Debug)]
 pub struct HubTiming {
@@ -342,6 +355,8 @@ pub struct HubTiming {
     pub flush: Duration,
     /// The watchdog on store waits: [`STORE_WAIT`] by default. Tests shorten it.
     pub store_wait: Duration,
+    /// The bound on the final save: [`FINAL_SAVE`] by default.
+    pub final_save: Duration,
 }
 
 impl Default for HubTiming {
@@ -350,9 +365,54 @@ impl Default for HubTiming {
             tick: Duration::from_secs(1) / convert::TICK_RATE_HZ,
             flush: Duration::from_secs(5),
             store_wait: STORE_WAIT,
+            final_save: FINAL_SAVE,
         }
     }
 }
+
+/// The final save at shutdown did not store everything within
+/// [`HubTiming::final_save`]: what memory holds and the store does not (or
+/// has not confirmed). Clients were told these changes happened. The
+/// store's own writes are transactions, so the database holds the last state
+/// it stored, whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShutdownLoss {
+    /// Why the save stopped.
+    pub cause: String,
+    /// Objects to save (created or changed) and to delete.
+    pub objects: Vec<EntityId>,
+    pub deleted_objects: Vec<EntityId>,
+    /// Inventory items to save and to delete.
+    pub items: Vec<EntityId>,
+    pub deleted_items: Vec<EntityId>,
+    /// The id counter to save, if it is among the lost writes.
+    pub next_entity_id: Option<EntityId>,
+    /// The keys whose script rows (source and stored values) are not stored.
+    pub scripts: Vec<EntityId>,
+}
+
+impl std::fmt::Display for ShutdownLoss {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let counter = match self.next_entity_id {
+            Some(next) => next.to_string(),
+            None => "stored".to_owned(),
+        };
+        write!(
+            f,
+            "the world was not saved at shutdown ({}); these changes are lost: objects to save \
+             {:?}, objects to delete {:?}, items to save {:?}, items to delete {:?}, id counter \
+             {counter}, scripts {:?}",
+            self.cause,
+            self.objects,
+            self.deleted_objects,
+            self.items,
+            self.deleted_items,
+            self.scripts
+        )
+    }
+}
+
+impl std::error::Error for ShutdownLoss {}
 
 /// The world task's state.
 pub struct Hub {
@@ -405,6 +465,10 @@ pub struct Hub {
     store_wait: Duration,
     /// The id of the last upload or transition job.
     last_job: u64,
+    /// The ids of the world batches on the store thread, by flush: what a
+    /// hung store has not confirmed at shutdown.
+    flushing: Flushing,
+    last_flush: u64,
 }
 
 /// A take, place or give that moves scripts, previewed against the world and
@@ -596,17 +660,20 @@ impl Hub {
             deferred_repairs: Vec::new(),
             store_wait: STORE_WAIT,
             last_job: 0,
+            flushing: Default::default(),
+            last_flush: 0,
         }
     }
 
     /// Runs until `shutdown` turns true (or its sender is dropped), then
-    /// closes every session and writes the last changes to disk.
+    /// closes every session and writes the last changes to disk, retrying
+    /// for at most [`HubTiming::final_save`]. Says what it could not store.
     pub async fn run(
         mut self,
         mut rx: mpsc::Receiver<ToWorld>,
         mut shutdown: watch::Receiver<bool>,
         timing: HubTiming,
-    ) {
+    ) -> Result<(), Box<ShutdownLoss>> {
         let mut tick = tokio::time::interval(timing.tick);
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut flush = tokio::time::interval_at(Instant::now() + timing.flush, timing.flush);
@@ -679,15 +746,18 @@ impl Hub {
                 () = tokio::time::sleep_until(deadline) => self.transition_timed_out(),
             }
         }
-        self.final_flush().await;
-        self.settle_late().await;
+        let saved = self.final_save(Instant::now() + timing.final_save).await;
+        match &saved {
+            Ok(()) => tracing::info!("world saved"),
+            Err(loss) => tracing::error!("{loss}"),
+        }
+        saved
     }
 
-    /// At shutdown, after the final flush (which waits for every job queued
-    /// before it, so their answers are in the channels): handles those
-    /// answers, so a late commit of a transition or an upload the hub gave
-    /// up on is repaired on disk before the server stops.
-    async fn settle_late(&mut self) {
+    /// At shutdown: handles the answers in the channels, so a late commit of
+    /// a transition or an upload the hub gave up on is repaired on disk
+    /// before the server stops. Says whether there were any.
+    fn settle_late(&mut self) -> bool {
         let mut any = false;
         while let Ok((id, result)) = self.transition_rx.try_recv() {
             self.transition_stored(id, result);
@@ -697,12 +767,7 @@ impl Hub {
             self.upload_stored(stored);
             any = true;
         }
-        if any {
-            self.flush();
-            if let Err(e) = self.store.call(|_| ()).await {
-                tracing::error!("cannot finish the repairs on shutdown: {e}");
-            }
-        }
+        any
     }
 
     fn handle(&mut self, msg: ToWorld) {
@@ -1425,9 +1490,28 @@ impl Hub {
         if self.transition.is_none() {
             self.scripts.resave_unsaved(&self.store);
         }
-        let Some(batch) = self.take_batch() else { return };
-        let failed = self.failed_tx.clone();
+        self.flush_world();
+    }
+
+    /// Hands the world's changes to the store thread; a batch that fails (or
+    /// panics, or never runs) comes back through `failed_rx`. Says whether
+    /// there was one.
+    fn flush_world(&mut self) -> bool {
+        let Some(batch) = self.take_batch() else { return false };
+        self.last_flush += 1;
+        let objects = batch.upserts.iter().map(|o| o.id).chain(batch.deletes.iter().copied());
+        let items =
+            batch.item_upserts.iter().map(|i| i.id).chain(batch.item_deletes.iter().copied());
+        let (objects, items) = (objects.collect(), items.collect());
+        lock(&self.flushing).insert(self.last_flush, (objects, items));
+        let mut job = FlushJob {
+            id: self.last_flush,
+            batch: Some(batch),
+            failed: self.failed_tx.clone(),
+            flushing: Arc::clone(&self.flushing),
+        };
         self.store.submit(move |s| {
+            let batch = job.batch.as_ref().expect("taken only here or on drop");
             match s.save_world(
                 &batch.upserts,
                 &batch.deletes,
@@ -1435,50 +1519,126 @@ impl Hub {
                 &batch.item_deletes,
                 batch.next_entity_id,
             ) {
-                Ok(()) => tracing::debug!(
-                    upserts = batch.upserts.len(),
-                    deletes = batch.deletes.len(),
-                    "saved"
-                ),
-                Err(e) => {
-                    tracing::error!("cannot save the world, will retry: {e}");
-                    let _ = failed.send(batch);
+                Ok(()) => {
+                    tracing::debug!(
+                        upserts = batch.upserts.len(),
+                        deletes = batch.deletes.len(),
+                        "saved"
+                    );
+                    job.batch.take();
                 }
+                Err(e) => tracing::error!("cannot save the world, will retry: {e}"),
             }
         });
+        true
     }
 
-    async fn final_flush(&mut self) {
-        // The writes queued before this one finish first, so a flush that
-        // fails now is retried below rather than lost after the last batch
-        // (and so are the scripts whose write failed).
-        let _ = self.store.call(|_| ()).await;
+    /// The final save at shutdown (V1a). Queues what memory holds and the
+    /// store does not (the world's changes, failed batches put back, script
+    /// writes that failed, repairs of late commits), waits until the store
+    /// has run every job queued so far, and repeats with a growing pause
+    /// while any write failed. Every wait ends at `deadline`; a hung store
+    /// cannot hold the shutdown. Each failed batch is put back and taken
+    /// again, as the world now has it, so nothing is dropped between
+    /// attempts.
+    async fn final_save(&mut self, deadline: Instant) -> Result<(), Box<ShutdownLoss>> {
+        let mut pause = FIRST_RETRY;
+        let mut refused = false;
+        let cause = loop {
+            let late = self.settle_late();
+            while let Ok(batch) = self.failed_rx.try_recv() {
+                self.dirty.restore(&batch, 0);
+            }
+            self.scripts.resave_unsaved(&self.store);
+            let queued = self.flush_world() || late;
+            // The store runs jobs in order: when it answers this one, every
+            // write queued before it has finished, and the failed ones are
+            // back in `failed_rx` and `Scripts`.
+            match tokio::time::timeout_at(deadline, self.store.call(|_| ())).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => break e.to_string(),
+                Err(_) if refused => {
+                    break "the store refused the writes, then did not answer in time".to_owned();
+                }
+                Err(_) => break "the store did not answer in time".to_owned(),
+            }
+            let failed = !self.failed_rx.is_empty() || self.scripts.has_failed_writes();
+            let late = !self.transition_rx.is_empty() || !self.stored_rx.is_empty();
+            if !failed {
+                if !queued && !late {
+                    return Ok(());
+                }
+                continue;
+            }
+            refused = true;
+            if Instant::now() + pause >= deadline {
+                break "the store still refused the writes when time ran out".to_owned();
+            }
+            tracing::warn!(
+                retry_ms = pause.as_millis() as u64,
+                "the final save failed in part; trying again"
+            );
+            tokio::time::sleep(pause).await;
+            pause = (pause * 2).min(LAST_RETRY);
+        };
+        Err(Box::new(self.loss(cause)))
+    }
+
+    /// What memory holds and the store has not confirmed, after the final
+    /// save gave up: the failed batches, those still on the store thread, the
+    /// changes not handed over yet, and the script keys.
+    fn loss(&mut self, cause: String) -> ShutdownLoss {
+        // `flushing` before the channel: a job gone from it has put its
+        // batch back already (see `FlushJob`).
+        let flushing: Vec<_> = lock(&self.flushing).values().cloned().collect();
+        for (objects, items) in flushing {
+            self.dirty.mark(objects, items, 0);
+        }
         while let Ok(batch) = self.failed_rx.try_recv() {
             self.dirty.restore(&batch, 0);
         }
-        self.scripts.resave_unsaved(&self.store);
-        let Some(batch) = self.take_batch() else {
-            // Nothing to save, but still wait for queued writes (bans, roles).
-            let _ = self.store.call(|_| ()).await;
-            return;
-        };
-        let saved = self
-            .store
-            .call(move |s| {
-                s.save_world(
-                    &batch.upserts,
-                    &batch.deletes,
-                    &batch.item_upserts,
-                    &batch.item_deletes,
-                    batch.next_entity_id,
-                )
-            })
-            .await;
-        match saved {
-            Ok(Ok(())) => tracing::info!("world saved"),
-            Ok(Err(e)) => tracing::error!("cannot save the world on shutdown: {e}"),
-            Err(e) => tracing::error!("cannot save the world on shutdown: {e}"),
+        let batch = self.take_batch();
+        let ids = |v: &[tv_world::Object]| v.iter().map(|o| o.id).collect();
+        ShutdownLoss {
+            cause,
+            objects: batch.as_ref().map(|b| ids(&b.upserts)).unwrap_or_default(),
+            deleted_objects: batch.as_ref().map(|b| b.deletes.clone()).unwrap_or_default(),
+            items: batch
+                .as_ref()
+                .map(|b| b.item_upserts.iter().map(|i| i.id).collect())
+                .unwrap_or_default(),
+            deleted_items: batch.as_ref().map(|b| b.item_deletes.clone()).unwrap_or_default(),
+            next_entity_id: batch.as_ref().map(|b| b.next_entity_id),
+            scripts: self.scripts.unconfirmed_keys().into_iter().collect(),
         }
+    }
+}
+
+/// The object and item ids of each world batch on the store thread, by flush.
+type Flushing = Arc<Mutex<BTreeMap<u64, (Vec<EntityId>, Vec<EntityId>)>>>;
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A world batch on the store thread. Once it is dropped (run, panicked or
+/// never run) it is no longer in `Hub::flushing`, and unless it was stored
+/// the batch goes back to the hub to be retried.
+struct FlushJob {
+    id: u64,
+    batch: Option<SaveBatch>,
+    failed: mpsc::UnboundedSender<SaveBatch>,
+    flushing: Flushing,
+}
+
+impl Drop for FlushJob {
+    fn drop(&mut self) {
+        // Put back first: whoever finds the job gone from `flushing` finds
+        // its batch in the channel.
+        if let Some(batch) = self.batch.take() {
+            let _ = self.failed.send(batch);
+        }
+        lock(&self.flushing).remove(&self.id);
     }
 }
 

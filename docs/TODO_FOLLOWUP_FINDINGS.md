@@ -539,6 +539,7 @@ evidence is recorded beside it.
       transition repair, no deferral, no id check, no upload repair (each at least one test).
     - `scripts/check.sh`: 984 passed, 0 failed, 4 ignored. SPEC 7, 19 (take/place/give) and 21.1 say so.
     - Left as is: the final flush at shutdown still waits for the store without a limit (out of scope).
+      Fixed by V1a: every store wait of the final save ends at its bound (10 s), a hung store included.
 
 - [ ] **L3 Clearer guarded-delete outcomes (K4, K5)**
   - Owns `Bootstrap/WorldSession.Build.cs`, `Build/` undo code, their tests.
@@ -608,13 +609,66 @@ evidence is recorded beside it.
       waits for the queued jobs first. Test: another connection holds the write lock so the flush fails on
       the busy timeout (5 s) during the shutdown; the lock is released while the final flush waits. Without
       the fix the box is back in the world and the item gone after the shutdown.
-    - Shutdown with the fault still in place (reported, not fixed): the final flush fails too and what was
+    - Shutdown with the fault still in place (reported here, fixed by V1a below: option 1, a bounded retry
+      and a non-zero exit listing what was lost): the final flush fails too and what was
       not stored since the last good write is lost, though the clients were told it happened (the take is
       undone: the box is back, no item; a worn script's values go back to the last stored). It is lost
       whole: nothing half-written or doubled, which the tests check. A fix is a design choice: retry the
       final flush for a bounded time (helps only transient faults), write the unsaved batch and script
       records to a recovery file loaded at start, and/or make `run` exit non-zero so an operator notices.
     - `scripts/check.sh`: 999 passed, 0 failed, 4 ignored. The new file passed 5 runs of 5 (about 7.3 s each).
+
+- [x] **V1a Bounded final save; exit non-zero on loss**
+  - User's decision 2026-12-07: option 1 of V1's report (retry for a bounded time, exit non-zero).
+  - Owns `tv-server/src/hub.rs`, `scripts.rs`, `lib.rs`, `cli.rs`, `tests/inventory_faults.rs`,
+    `tests/cli.rs`.
+  - [x] The final save retries failed writes with a backoff until all is stored or the bound passes.
+  - [x] Every store wait at shutdown is bounded, a hung store included (closes L2's "left as is").
+  - [x] What is still unsaved at the bound is logged in one error message and `run` exits 1.
+  - Done when tests cover a temporary fault, a persistent fault, a hung store and the exit code.
+  - Evidence (2026-12-07, `findings-v1a`):
+    - `Hub::final_save` replaces `final_flush` and `settle_late`'s unbounded wait. Each attempt handles
+      late transition/upload answers, puts failed batches back into `Dirty` and takes them again as the
+      world now has them, queues the failed script keys again (`resave_unsaved`) and the world batch, then
+      waits until the store has run every job queued so far (`store.call(|_| ())` under
+      `tokio::time::timeout_at`), so script jobs that fail again have re-noted their keys before the check.
+      Nothing failed and nothing new: done. Something failed: pause (50 ms doubling to 1 s) and try again.
+      The bound is `HubTiming::final_save`, default `FINAL_SAVE` = 10 s (twice the store's 5 s busy timeout,
+      so a write that waits out a held lock still gets a second full attempt; well inside systemd's 90 s
+      stop timeout), and `run --final-save-secs`. The wait for a pending transition before it keeps its own
+      `STORE_WAIT` watchdog, so the worst case is `STORE_WAIT` + `FINAL_SAVE`.
+    - On the bound (or a store that is gone) the hub returns `hub::ShutdownLoss` from `Hub::run`, logged at
+      error level and passed out of the server task as its error: `ServerHandle::shutdown` and `run_until`
+      return it, `cli::run` returns it, and `main` (unchanged) prints it and exits 1. A clean shutdown
+      exits 0. No frozen contract changes. It lists the objects and items to save and to delete, the id
+      counter and the script keys, including writes still on a hung store thread: world batches are tracked
+      in `Hub::flushing` until they finish, and script writes in `Unsaved`'s queued counts. Example:
+      `the world was not saved at shutdown (the store still refused the writes when time ran out); these
+      changes are lost: objects to save [4], objects to delete [], items to save [], items to delete [], id
+      counter 5, scripts []`.
+    - A queued world batch or script write that panics or never runs now counts as failed and is retried
+      (drop guards `FlushJob` and `QueuedWrite`); before, a panicking periodic flush lost its batch.
+    - Tests (`tests/inventory_faults.rs`, bound shortened to 1.5 s): a trigger present at shutdown and
+      dropped 300 ms into the final save, for a take (world rows) and for a worn script's values: the
+      shutdown succeeds and everything is stored, the restarted world is the reported one. A persistent
+      fault (V1's two tests, adapted): the shutdown ends within the bound, the loss lists the deleted box,
+      the item and the counter / the script key, and the database is unchanged and whole. A hung store
+      (second connection holding the write lock, under the 5 s busy timeout): the shutdown ends within the
+      bound and lists the take's rows / the worn script's key from the jobs still on the store thread.
+      V1's lock test now runs with the default bound. `tests/cli.rs`: the real binary with
+      `--final-save-secs 1` exits 0 after a clean shutdown, and exits 1 within the bound with the lost
+      object's id on stderr when a trigger rejects it.
+    - Each fails without its fix (mutations, each run then reverted): a single attempt fails both
+      temporary-fault tests (and V1's lock test); no barrier before the check fails both temporary-fault
+      tests and the persistent and hung ones; an unbounded barrier fails the hung test (it waits out the
+      busy timeout); dropping the outcome in `lib.rs` fails the persistent, hung and binary tests; not
+      putting failed batches back fails the temporary and persistent take tests; leaving out in-flight
+      batches or queued script keys fails the matching hung test; leaving out script keys fails the
+      persistent worn-script test.
+    - Clippy asked for the loss to be boxed: `Hub::run` returns `Result<(), Box<ShutdownLoss>>`; the
+      server task's error is the unboxed `ShutdownLoss` (tests downcast to it).
+    - `scripts/check.sh`: 1004 passed, 0 failed, 4 ignored. `inventory_faults.rs` (19), `store_waits.rs` (5)
+      and `cli.rs` (14) passed 5 runs of 5 (about 7.3 s, 2.0 s and 7.6-9.0 s each).
 
 - [ ] **V2 Compatibility tests against earlier builds (K10)**
   - Owns a new script under `scripts/`, an opt-in test fixture in

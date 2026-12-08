@@ -340,6 +340,15 @@ retention period (default 3 hours, set in `world.toml`) or beyond the newest
 - `tv-store` loads the world at start and writes behind: changed objects are
   flushed every 5 s and on shutdown, on a blocking thread. SIGINT and SIGTERM
   trigger a clean flush.
+- The final save at shutdown retries what the store rejects (failed batches
+  taken again as the world has them, failed script writes saved again from
+  memory), with a pause doubling from 50 ms to 1 s, for at most 10 s
+  (`FINAL_SAVE`, `run --final-save-secs`); every wait for the store in it
+  ends by then, a hung store included. What is still not stored is logged at
+  error level in one message (object and item ids to save and to delete, the
+  id counter, script keys; a write still on a hung store counts as lost,
+  though it may yet commit, whole) and `run` exits 1; a clean shutdown exits 0. The
+  database keeps the last state it stored, whole (findings V1a, 2026-12-07).
 - The store runs on one thread, one job at a time, in order. A job that
   panics is caught and logged; its caller gets an error and the thread goes
   on (a write transaction cut short rolls back). The world task waits at most
@@ -350,7 +359,7 @@ retention period (default 3 hours, set in `world.toml`) or beyond the newest
   2026-12-07).
 - CLI: `tinyverse-server init <dir> [--template <name>]` (refuses a directory
   that already holds a world), `template list [--json]`, `run <dir> [--port] [--bind]
-  [--self-signed | --tls-cert --tls-key | --no-tls]`,
+  [--self-signed | --tls-cert --tls-key | --no-tls] [--final-save-secs]`,
   `tls self-signed|fingerprint`, `token create|list|revoke`,
   `user list|set-role|ban`, `password`.
 - Budget: 16 users and 10,000 objects should sit under 50 MB of memory and a few

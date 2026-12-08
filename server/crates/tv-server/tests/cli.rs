@@ -541,3 +541,74 @@ async fn run_serves_tls_from_the_world_directory() {
         fails(&["run", s(&dir), "--port", "0", "--tls-cert", s(&c), "--tls-key", s(&other_key)]);
     assert!(err.contains("do not form a usable pair"), "{err}");
 }
+
+/// The save at shutdown is bounded by `--final-save-secs` (V1a). A clean
+/// shutdown exits 0. With the database rejecting the new object's row until
+/// the end, the process gives up after the bound, says on stderr what was
+/// lost (the object's id) and exits 1.
+#[tokio::test]
+async fn run_exits_non_zero_when_the_final_save_fails() {
+    use common::{Client, box_at, hello, join_client};
+    use tv_proto::v1::{self, client_message::Body as C, server_message::Body as S};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("w");
+    ok(&["init", s(&dir)]);
+    let help = ok(&["run", "--help"]);
+    assert!(help.contains("--final-save-secs"), "{help}");
+
+    for fault in [false, true] {
+        if fault {
+            let db = rusqlite::Connection::open(WorldDir::new(&dir).db()).unwrap();
+            db.execute_batch(
+                "CREATE TRIGGER fault BEFORE INSERT ON objects \
+                 BEGIN SELECT RAISE(ABORT, 'injected'); END;",
+            )
+            .unwrap();
+        }
+        let mut child = command()
+            .args(["run", s(&dir), "--port", "0", "--bind", "127.0.0.1"])
+            .args(["--final-save-secs", "1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        // Read stderr as it comes, so the pipe never fills.
+        let stderr = child.stderr.take().unwrap();
+        let errors = std::thread::spawn(move || std::io::read_to_string(stderr).unwrap());
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        let url = line.trim().strip_prefix("listening on ").unwrap().to_owned();
+
+        let client = Client::connect_url(&url, tv_proto::Encoding::Json, None).await.unwrap();
+        let mut session = join_client(client, hello("maker")).await;
+        let create = C::ObjectCreate(v1::ObjectCreate { spec: Some(box_at(1.0, 0.5, 1.0)) });
+        let seq = session.send(create).await;
+        let msg = session
+            .recv_where("ObjectCreated", |m| {
+                m.reply_to == seq && matches!(m.body, Some(S::ObjectCreated(_)))
+            })
+            .await;
+        let Some(S::ObjectCreated(created)) = msg.body else { unreachable!() };
+        let id = created.object.unwrap().id;
+        session.client.close().await;
+
+        let started = Instant::now();
+        let status =
+            tokio::task::spawn_blocking(move || sigterm_and_wait(&mut child)).await.unwrap();
+        let took = started.elapsed();
+        let errors = errors.join().unwrap();
+        let stored = store(&dir).load_world().unwrap().objects.iter().any(|o| o.id == id);
+        if fault {
+            assert_eq!(status.code(), Some(1), "exit status {status:?}; stderr: {errors}");
+            assert!(took < Duration::from_secs(4), "shutdown took {took:?}");
+            let lost = format!("these changes are lost: objects to save [{id}]");
+            assert!(errors.contains(&lost), "{errors}");
+            assert!(!stored);
+        } else {
+            assert!(status.success(), "exit status {status:?}; stderr: {errors}");
+            assert!(stored);
+        }
+    }
+}
