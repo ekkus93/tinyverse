@@ -491,15 +491,54 @@ evidence is recorded beside it.
       user could still create objects (the role was undone in memory).
     - `scripts/check.sh`: 914 passed, 0 failed, 3 ignored. The new test passed 6 runs of 6.
 
-- [ ] **L2 Never wait forever for the store (K2)**
+- [x] **L2 Never wait forever for the store (K2)**
   - Owns `tv-server/src/hub.rs` (upload and transition waits), `tv-store` if
     needed, their tests. Same stream as L1.
-  - [ ] A store job that panics reports an error to the upload and the
+  - [x] A store job that panics reports an error to the upload and the
     transition paths.
-  - [ ] A watchdog ends a wait with a readable error; a late result never
+  - [x] A watchdog ends a wait with a readable error; a late result never
     publishes or commits as success.
-  - [ ] Tests inject a panic and a hang in a scratch world for both paths.
+  - [x] Tests inject a panic and a hang in a scratch world for both paths.
   - Done when neither path can stall the hub and both tests pass.
+  - Evidence (2026-12-07, `findings-l2`):
+    - Panics: `StoreHandle` (`tv-server/src/store.rs`) runs every job under `catch_unwind`; a panic is
+      logged at error level and the thread goes on (before, it died and every later `call`/`submit` failed).
+      `call` returns `StoreFailed::Panicked`; the new `submit_with(f, done)` hands `done` the result or the
+      panic on the store thread. The upload write (which used `submit` and so never answered on a panic) and
+      the transition both use `submit_with`, so their answers reach the hub's channels before the next job
+      runs. Store soundness: every multi-statement write in `tv-store` (`save_transition`, `save_world`,
+      script writes) is a `rusqlite::Transaction`, which rolls back on drop during the unwind; `save_asset`
+      is one autocommit statement. `tv-store` test `a_panic_inside_a_transaction_rolls_it_back_and_leaves_the_store_usable`
+      checks it on a file database: nothing written, autocommit back, the write lock free for another
+      connection, cached statements usable.
+    - Watchdog: `hub::STORE_WAIT` (10 s), `HubTiming::store_wait` (tests set 600 ms through `Tuning`). Each
+      upload and transition job has an id and a deadline; two `select!` arms after the answer arms fire
+      `transition_timed_out` (refuse INTERNAL "the server took too long to store the change; nothing was
+      changed, try again", keep `StaleRepair::of(&preview)` under the id, drop the preview, resume) and
+      `upload_timed_out` (INTERNAL "…took too long to store the asset NAME; it was not stored…", next upload
+      starts; gated on no pending transition like the upload replies, since the refusal can drop a session).
+      Shutdown waits for a pending transition only up to its deadline, then settles late answers after the
+      final flush.
+    - Late answers, matched by id: a late transition failure needs nothing; a late commit logs an error and
+      runs the Q4 repair (`Hub::repair`), deferred until any pending transition is resolved so it saves what
+      memory holds after it; no `debug_assert!`. A late upload is never published; a late commit (the uploader
+      was told it is not stored, and assets are reloaded by name at start, the terrain among them) is put back
+      as memory has it (`save_asset` of the held asset, or the new `Store::delete_asset`), queued only once no
+      write of that name is left on the store thread.
+    - Tests: `src/hub/store_wait_tests.rs` (panic injected by the test-only `StoreHandle::panic_next`, file
+      database in a tempdir): a panicking upload write and a panicking take are each refused with INTERNAL
+      within 2 s, nothing changes in memory or on disk, and a retry is stored. `tests/store_waits.rs` (hang:
+      a second connection holds the SQLite write lock): a hung take is refused by the watchdog (after 600 ms,
+      well under the 5 s busy timeout) while the world answers; on release a late commit is undone on disk
+      (pair, scripts and values back, no item) and the next run takes it; a late failure (trigger added in
+      the lock's transaction) leaves the disk as it was; a late commit arriving while a retake, or a take of
+      another box, is pending is neither taken for its answer nor repaired before it; four uploads behind a
+      hung one are refused in turn and the queue moves on: a late replacement is put back to the old image, a
+      late new asset removed, a late failure leaves nothing, and the next upload is acked.
+      Each fails without its fix: no catching (both panic tests), no watchdog arms (all five hang tests), no
+      transition repair, no deferral, no id check, no upload repair (each at least one test).
+    - `scripts/check.sh`: 984 passed, 0 failed, 4 ignored. SPEC 7, 19 (take/place/give) and 21.1 say so.
+    - Left as is: the final flush at shutdown still waits for the store without a limit (out of scope).
 
 - [ ] **L3 Clearer guarded-delete outcomes (K4, K5)**
   - Owns `Bootstrap/WorldSession.Build.cs`, `Build/` undo code, their tests.

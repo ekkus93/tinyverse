@@ -340,6 +340,14 @@ retention period (default 3 hours, set in `world.toml`) or beyond the newest
 - `tv-store` loads the world at start and writes behind: changed objects are
   flushed every 5 s and on shutdown, on a blocking thread. SIGINT and SIGTERM
   trigger a clean flush.
+- The store runs on one thread, one job at a time, in order. A job that
+  panics is caught and logged; its caller gets an error and the thread goes
+  on (a write transaction cut short rolls back). The world task waits at most
+  10 s (`STORE_WAIT`) for an upload's write or an inventory move's
+  transaction; then the requester gets INTERNAL and the world task goes on.
+  A write that commits after that is never published or committed: the
+  server saves the rows it touched again as memory has them (findings K2,
+  2026-12-07).
 - CLI: `tinyverse-server init <dir> [--template <name>]` (refuses a directory
   that already holds a world), `template list [--json]`, `run <dir> [--port] [--bind]
   [--self-signed | --tls-cert --tls-key | --no-tls]`,
@@ -1054,7 +1062,8 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
   the id counter in one SQLite transaction before anyone hears of the change;
   if the write fails, nothing changes and the sender gets INTERNAL. While such
   a change is being saved the world does not tick or read client messages
-  (normally milliseconds). The server computes the change as a `Preview`
+  (normally milliseconds; at most 10 s, after which the sender gets INTERNAL,
+  nothing changes and the world goes on, section 7). The server computes the change as a `Preview`
   (section 7), saves the rows it writes, and commits it to the world once they
   are saved (2026-12-07). Should the commit find the preview stale (a bug:
   nothing writes the world meanwhile), the server logs an error, refuses the
@@ -1185,6 +1194,10 @@ image the world's host stores and every client fetches once.
 - A builder (any role that may create objects) may upload an asset with
   `AssetPut`. Uploading a name that exists replaces it, and only its uploader
   or the world owner may do that. At most `Limits.max_assets` (200) assets.
+  Uploads are stored one at a time, in arrival order, and acknowledged once
+  stored; if the store has not answered within 10 s the uploader gets
+  INTERNAL, the asset is not stored, and the next upload goes ahead
+  (section 7).
 - Anyone who may join may read an asset with `AssetGet`; the server answers
   with `AssetData`, or an error if the name is unknown.
 

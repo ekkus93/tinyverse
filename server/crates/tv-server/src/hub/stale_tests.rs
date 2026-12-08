@@ -58,7 +58,7 @@ async fn a_stale_commit_repairs_the_database_from_memory() {
     // The bug: something writes the box while the take is pending.
     let patch = ObjectPatch { name: Some("renamed".into()), ..Default::default() };
     hub.apply(me, 4, Command::ObjectUpdate { id, patch });
-    let result = hub.transition_rx.recv().await.expect("the store's answer");
+    let (job, result) = hub.transition_rx.recv().await.expect("the store's answer");
     assert_eq!(result, Ok(()));
     let on_disk = store.call(|s| s.load_world()).await.unwrap().unwrap();
     assert!(on_disk.objects.is_empty(), "the store took the box");
@@ -66,7 +66,7 @@ async fn a_stale_commit_repairs_the_database_from_memory() {
     drop(drain(&mut rx));
 
     // The commit is stale: the repair runs, then debug builds panic.
-    let outcome = catch_unwind(AssertUnwindSafe(|| hub.transition_stored(result)));
+    let outcome = catch_unwind(AssertUnwindSafe(|| hub.transition_stored(job, result)));
     assert_eq!(outcome.is_err(), cfg!(debug_assertions));
     assert!(hub.transition.is_none());
 

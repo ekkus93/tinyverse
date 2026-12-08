@@ -12,7 +12,7 @@
 //! sitting down and standing up, script requests and submissions) are
 //! handled as soon as the command that caused them, before the next command.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -329,11 +329,19 @@ impl Fanout {
     }
 }
 
+/// How long the hub waits for the store to answer an upload's write or an
+/// inventory move's transaction before it gives up on it (SPEC FOLLOWUP
+/// FINDINGS K2). The requester then gets INTERNAL and the hub goes on; a
+/// result that comes later is never published or committed.
+pub const STORE_WAIT: Duration = Duration::from_secs(10);
+
 /// Timing knobs of the world task.
 #[derive(Clone, Debug)]
 pub struct HubTiming {
     pub tick: Duration,
     pub flush: Duration,
+    /// The watchdog on store waits: [`STORE_WAIT`] by default. Tests shorten it.
+    pub store_wait: Duration,
 }
 
 impl Default for HubTiming {
@@ -341,6 +349,7 @@ impl Default for HubTiming {
         HubTiming {
             tick: Duration::from_secs(1) / convert::TICK_RATE_HZ,
             flush: Duration::from_secs(5),
+            store_wait: STORE_WAIT,
         }
     }
 }
@@ -363,23 +372,49 @@ pub struct Hub {
     checked_rx: mpsc::UnboundedReceiver<CheckedAdmin>,
     /// Uploads waiting for their turn: one is written at a time, in arrival order.
     uploads: VecDeque<PendingUpload>,
-    /// Whether an upload's write is on the store thread.
-    upload_busy: bool,
+    /// The upload whose write is on the store thread, if any.
+    upload: Option<UploadInFlight>,
     stored_tx: mpsc::UnboundedSender<StoredUpload>,
     stored_rx: mpsc::UnboundedReceiver<StoredUpload>,
+    /// Uploads the hub gave up on ([`Hub::upload_timed_out`]) whose answer
+    /// has not come yet, by job id: the asset's name.
+    late_uploads: HashMap<u64, String>,
+    /// How many upload writes of each name are on the store thread (in
+    /// flight or given up on), so a repair is queued only behind all of them.
+    upload_jobs: HashMap<String, usize>,
+    /// Names whose stored row a late upload changed: saved again from
+    /// memory once no write of theirs is left on the store thread.
+    asset_repairs: BTreeSet<String>,
     /// An inventory move of scripted things that waits for its transaction
     /// (see [`Hub::transition`]). While it does, nothing writes the world: it
     /// neither ticks nor takes commands, and admin results and upload replies
     /// wait in their channels.
     transition: Option<PendingTransition>,
-    transition_tx: mpsc::UnboundedSender<Result<(), String>>,
-    transition_rx: mpsc::UnboundedReceiver<Result<(), String>>,
+    /// The store's answers to transitions, tagged with their job id.
+    transition_tx: mpsc::UnboundedSender<(u64, Result<(), String>)>,
+    transition_rx: mpsc::UnboundedReceiver<(u64, Result<(), String>)>,
+    /// Transitions the hub gave up on ([`Hub::transition_timed_out`]) whose
+    /// answer has not come yet, by job id: what to repair should the store
+    /// have committed them after all.
+    late_transitions: HashMap<u64, StaleRepair>,
+    /// Repairs of late commits that came in while another transition was
+    /// pending; they run once it is resolved, so they save what memory holds
+    /// after it.
+    deferred_repairs: Vec<StaleRepair>,
+    /// The watchdog on store waits ([`HubTiming::store_wait`]).
+    store_wait: Duration,
+    /// The id of the last upload or transition job.
+    last_job: u64,
 }
 
 /// A take, place or give that moves scripts, previewed against the world and
 /// waiting for the store to commit its rows. The preview is committed to the
 /// live world only after the store's commit; a failure just drops it.
 struct PendingTransition {
+    /// Tags the store's answer.
+    id: u64,
+    /// When the hub gives up waiting ([`Hub::transition_timed_out`]).
+    deadline: Instant,
     /// What the command writes and the events it produces.
     preview: Preview,
     avatar: EntityId,
@@ -392,7 +427,7 @@ struct PendingTransition {
 }
 
 /// What [`Hub::repair`] needs of a preview that could not be committed after
-/// the store took its rows.
+/// the store took its rows: a stale one, or one the hub gave up waiting for.
 struct StaleRepair {
     /// The objects and items the preview wrote.
     objects: Vec<EntityId>,
@@ -460,15 +495,44 @@ struct PendingUpload {
     data: Vec<u8>,
 }
 
-/// An upload after the store tried to commit it.
-struct StoredUpload {
+/// An upload whose write is on the store thread.
+struct UploadInFlight {
+    /// Tags the store's answer.
+    id: u64,
+    /// When the hub gives up waiting ([`Hub::upload_timed_out`]).
+    deadline: Instant,
     avatar: EntityId,
     seq: u32,
     name: String,
     owner: String,
     content_type: &'static str,
-    data: Vec<u8>,
+    /// Shared with the store job, which drops its copy before answering.
+    data: Arc<Vec<u8>>,
+}
+
+/// The store's answer to an upload's write.
+struct StoredUpload {
+    id: u64,
     result: Result<(), String>,
+}
+
+/// Waits until `deadline`, or forever without one.
+async fn sleep_until(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// A store job's answer as text: its own error and a panic alike.
+fn flatten<E: std::fmt::Display>(
+    result: Result<Result<(), E>, crate::store::StoreFailed>,
+) -> Result<(), String> {
+    match result {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// An owner's `Ban`, `Unban` or `SetRole` after the store said whether the
@@ -519,12 +583,19 @@ impl Hub {
             checked_tx,
             checked_rx,
             uploads: VecDeque::new(),
-            upload_busy: false,
+            upload: None,
             stored_tx,
             stored_rx,
+            late_uploads: HashMap::new(),
+            upload_jobs: HashMap::new(),
+            asset_repairs: BTreeSet::new(),
             transition: None,
             transition_tx,
             transition_rx,
+            late_transitions: HashMap::new(),
+            deferred_repairs: Vec::new(),
+            store_wait: STORE_WAIT,
+            last_job: 0,
         }
     }
 
@@ -541,10 +612,13 @@ impl Hub {
         let mut flush = tokio::time::interval_at(Instant::now() + timing.flush, timing.flush);
         flush.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut last_tick = Instant::now();
+        self.store_wait = timing.store_wait;
         loop {
             if *shutdown.borrow() {
                 break;
             }
+            let transition_deadline = self.transition.as_ref().map(|t| t.deadline);
+            let upload_deadline = self.upload.as_ref().map(|u| u.deadline);
             tokio::select! {
                 biased;
                 changed = shutdown.changed() => {
@@ -574,7 +648,17 @@ impl Hub {
                 Some(stored) = self.stored_rx.recv(), if self.transition.is_none() => {
                     self.upload_stored(stored)
                 }
-                Some(result) = self.transition_rx.recv() => self.transition_stored(result),
+                Some((id, result)) = self.transition_rx.recv() => {
+                    self.transition_stored(id, result)
+                }
+                // The watchdogs, after the answers they wait for. The
+                // upload's refusal may drop its session, which writes the
+                // world, so it waits out a pending transition like the
+                // upload replies do.
+                () = sleep_until(transition_deadline) => self.transition_timed_out(),
+                () = sleep_until(upload_deadline), if self.transition.is_none() => {
+                    self.upload_timed_out()
+                }
                 msg = rx.recv(), if self.transition.is_none() => match msg {
                     Some(msg) => self.handle(msg),
                     None => break,
@@ -583,14 +667,42 @@ impl Hub {
         }
         self.fanout.close_all();
         self.users.store(0, Ordering::Relaxed);
-        if self.transition.is_some() {
-            // Its rows are queued on the store: take its outcome into the
-            // world first, or the last flush would bring the source back.
-            if let Some(result) = self.transition_rx.recv().await {
-                self.transition_stored(result);
+        self.uploads.clear();
+        // A pending transition's rows are queued on the store: take its
+        // outcome into the world first, or the last flush would bring the
+        // source back. The watchdog bounds this wait too.
+        while let Some(deadline) = self.transition.as_ref().map(|t| t.deadline) {
+            tokio::select! {
+                Some((id, result)) = self.transition_rx.recv() => {
+                    self.transition_stored(id, result)
+                }
+                () = tokio::time::sleep_until(deadline) => self.transition_timed_out(),
             }
         }
         self.final_flush().await;
+        self.settle_late().await;
+    }
+
+    /// At shutdown, after the final flush (which waits for every job queued
+    /// before it, so their answers are in the channels): handles those
+    /// answers, so a late commit of a transition or an upload the hub gave
+    /// up on is repaired on disk before the server stops.
+    async fn settle_late(&mut self) {
+        let mut any = false;
+        while let Ok((id, result)) = self.transition_rx.try_recv() {
+            self.transition_stored(id, result);
+            any = true;
+        }
+        while let Ok(stored) = self.stored_rx.try_recv() {
+            self.upload_stored(stored);
+            any = true;
+        }
+        if any {
+            self.flush();
+            if let Err(e) = self.store.call(|_| ()).await {
+                tracing::error!("cannot finish the repairs on shutdown: {e}");
+            }
+        }
     }
 
     fn handle(&mut self, msg: ToWorld) {
@@ -657,7 +769,10 @@ impl Hub {
     /// state stay as they were, and the sender gets an error. The transaction
     /// queues behind the flushes and script writes submitted before it, and
     /// the world is flushed from its live state afterwards, so no older write
-    /// can undo it.
+    /// can undo it. A store that does not answer within
+    /// [`HubTiming::store_wait`] is given up on like an error
+    /// ([`Hub::transition_timed_out`]); a commit it reports later is undone
+    /// on disk ([`Hub::late_transition`]).
     fn transition(&mut self, avatar: EntityId, seq: u32, command: Command) {
         let started = std::time::Instant::now();
         let preview = match self.world.preview(avatar, command, now_ms()) {
@@ -668,38 +783,56 @@ impl Hub {
         let batch = SaveBatch::from_preview(&preview);
         let scripts = self.scripts.copy_records(preview.events());
         let done = self.transition_tx.clone();
-        let store = self.store.clone();
-        tokio::spawn(async move {
-            let result = store
-                .call(move |s| {
-                    s.save_transition(
-                        &batch.upserts,
-                        &batch.deletes,
-                        &batch.item_upserts,
-                        &batch.item_deletes,
-                        batch.next_entity_id,
-                        &scripts,
-                    )
-                })
-                .await;
-            let result = match result {
-                Ok(Ok(())) => Ok(()),
-                Ok(Err(e)) => Err(e.to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            let _ = done.send(result);
-        });
-        self.transition = Some(PendingTransition { preview, avatar, seq, started, preview_time });
+        self.last_job += 1;
+        let id = self.last_job;
+        // The answer goes from the store thread straight into the channel,
+        // so it is there before any later job runs (see `settle_late`). A
+        // panic in the job is an error like any other.
+        self.store.submit_with(
+            move |s| {
+                s.save_transition(
+                    &batch.upserts,
+                    &batch.deletes,
+                    &batch.item_upserts,
+                    &batch.item_deletes,
+                    batch.next_entity_id,
+                    &scripts,
+                )
+            },
+            move |result| {
+                let _ = done.send((id, flatten(result)));
+            },
+        );
+        let deadline = Instant::now() + self.store_wait;
+        self.transition =
+            Some(PendingTransition { id, deadline, preview, avatar, seq, started, preview_time });
     }
 
-    /// The store's answer to [`Hub::transition`].
-    fn transition_stored(&mut self, result: Result<(), String>) {
-        let Some(PendingTransition { preview, avatar, seq, started, preview_time }) =
+    /// The store's answer to [`Hub::transition`], or a late one to a
+    /// transition the hub gave up on ([`Hub::late_transition`]).
+    fn transition_stored(&mut self, id: u64, result: Result<(), String>) {
+        if self.transition.as_ref().is_none_or(|t| t.id != id) {
+            return self.late_transition(id, result);
+        }
+        let Some(PendingTransition { preview, avatar, seq, started, preview_time, .. }) =
             self.transition.take()
         else {
             return;
         };
         log_transition(started.elapsed(), preview_time, avatar, result.is_ok());
+        self.resolve(preview, avatar, seq, result);
+        self.run_deferred_repairs();
+    }
+
+    /// Commits the pending transition's preview after the store committed
+    /// its rows, or drops it after an error.
+    fn resolve(
+        &mut self,
+        preview: Preview,
+        avatar: EntityId,
+        seq: u32,
+        result: Result<(), String>,
+    ) {
         if let Err(e) = result {
             tracing::error!("cannot store an inventory move, nothing was changed: {e}");
             self.refuse(
@@ -737,6 +870,69 @@ impl Hub {
                 // (debug builds and tests): a bug must not hide behind it.
                 debug_assert!(false, "stale commit of a stored inventory move: {stale}");
             }
+        }
+    }
+
+    /// The watchdog: the store has not answered the pending transition
+    /// within [`HubTiming::store_wait`]. Memory stays as it is: the sender
+    /// is refused, the preview dropped and the world goes on. What a late
+    /// commit would need repaired is kept under the job's id.
+    fn transition_timed_out(&mut self) {
+        let Some(PendingTransition { id, preview, avatar, seq, started, preview_time, .. }) =
+            self.transition.take()
+        else {
+            return;
+        };
+        log_transition(started.elapsed(), preview_time, avatar, false);
+        tracing::error!(
+            avatar,
+            wait_ms = self.store_wait.as_millis() as u64,
+            "the store did not answer an inventory move in time; it is refused and the world \
+             goes on"
+        );
+        self.late_transitions.insert(id, StaleRepair::of(&preview));
+        drop(preview);
+        self.refuse(
+            avatar,
+            seq,
+            Refusal::internal(
+                "the server took too long to store the change; nothing was changed, try again",
+            ),
+        );
+        self.run_deferred_repairs();
+    }
+
+    /// A late answer to a transition the hub gave up on. A failure changed
+    /// nothing. A commit put on disk a move memory never made; this is not a
+    /// bug in the sense of Q4 (the watchdog let go of the move), so it is
+    /// logged and the disk repaired from memory like a stale commit, after
+    /// the transition pending now, if any, is resolved.
+    fn late_transition(&mut self, id: u64, result: Result<(), String>) {
+        let Some(repair) = self.late_transitions.remove(&id) else {
+            tracing::warn!(id, "an answer to an unknown inventory move");
+            return;
+        };
+        match result {
+            Err(e) => tracing::warn!(
+                "an inventory move given up on was not stored after all, nothing to repair: {e}"
+            ),
+            Ok(()) => {
+                tracing::error!(
+                    "an inventory move given up on was stored after all; repairing the database \
+                     from memory"
+                );
+                if self.transition.is_some() {
+                    self.deferred_repairs.push(repair);
+                } else {
+                    self.repair(repair);
+                }
+            }
+        }
+    }
+
+    fn run_deferred_repairs(&mut self) {
+        for repair in std::mem::take(&mut self.deferred_repairs) {
+            self.repair(repair);
         }
     }
 
@@ -939,7 +1135,7 @@ impl Hub {
     /// Starts the write of the next waiting upload that passes its check. The check runs now, against the assets
     /// committed so far, so a replacement, ownership and capacity are judged in the order the writes happen.
     fn next_upload(&mut self) {
-        while !self.upload_busy {
+        while self.upload.is_none() {
             let Some(PendingUpload { avatar, seq, name, data }) = self.uploads.pop_front() else {
                 return;
             };
@@ -948,21 +1144,32 @@ impl Hub {
             let config = self.world.config().clone();
             match self.assets.check_put(&config, role, &user, &name, &data) {
                 Ok(content_type) => {
-                    self.upload_busy = true;
+                    self.last_job += 1;
+                    let id = self.last_job;
+                    let data = Arc::new(data);
                     let tx = self.stored_tx.clone();
-                    self.store.submit(move |s| {
-                        let result = s
-                            .save_asset(&name, &user, content_type, &data)
-                            .map_err(|e| e.to_string());
-                        let _ = tx.send(StoredUpload {
-                            avatar,
-                            seq,
-                            name,
-                            owner: user,
-                            content_type,
-                            data,
-                            result,
-                        });
+                    let job = (name.clone(), user.clone(), data.clone());
+                    // The answer goes from the store thread straight into the channel; a panic in the write
+                    // is an error like any other.
+                    self.store.submit_with(
+                        move |s| {
+                            let (name, user, data) = job;
+                            s.save_asset(&name, &user, content_type, &data)
+                        },
+                        move |result| {
+                            let _ = tx.send(StoredUpload { id, result: flatten(result) });
+                        },
+                    );
+                    *self.upload_jobs.entry(name.clone()).or_default() += 1;
+                    self.upload = Some(UploadInFlight {
+                        id,
+                        deadline: Instant::now() + self.store_wait,
+                        avatar,
+                        seq,
+                        name,
+                        owner: user,
+                        content_type,
+                        data,
                     });
                 }
                 Err(refusal) => self.reply_asset(avatar, seq, refusal.body()),
@@ -971,12 +1178,22 @@ impl Hub {
     }
 
     /// The store's answer to an upload: on a commit the cache takes the committed value and the uploader gets
-    /// `Ack`; on an error nothing changes and the uploader gets an error. Then the next upload starts.
+    /// `Ack`; on an error nothing changes and the uploader gets an error. Then the next upload starts. A late
+    /// answer to an upload the hub gave up on is never published ([`Hub::late_upload`]).
     fn upload_stored(&mut self, stored: StoredUpload) {
-        let StoredUpload { avatar, seq, name, owner, content_type, data, result } = stored;
-        self.upload_busy = false;
+        let StoredUpload { id, result } = stored;
+        if self.upload.as_ref().is_none_or(|u| u.id != id) {
+            return self.late_upload(id, result);
+        }
+        let Some(UploadInFlight { avatar, seq, name, owner, content_type, data, .. }) =
+            self.upload.take()
+        else {
+            return;
+        };
         let body = match result {
             Ok(()) => {
+                // The job dropped its copy before it answered.
+                let data = Arc::try_unwrap(data).unwrap_or_else(|shared| (*shared).clone());
                 self.assets.insert(&name, &owner, content_type, data);
                 tracing::info!(asset = %name, user = %owner, "asset stored");
                 S::Ack(v1::Ack {})
@@ -989,8 +1206,88 @@ impl Hub {
                 .body()
             }
         };
+        // After the cache took the new value, so a repair waiting for this name saves it.
+        self.upload_job_done(&name);
         self.reply_asset(avatar, seq, body);
         self.next_upload();
+    }
+
+    /// The watchdog: the store has not answered the upload in flight within [`HubTiming::store_wait`]. The
+    /// uploader gets INTERNAL, the cache stays as it is, and the next upload starts (its write queues behind
+    /// this one on the store thread, with a watchdog of its own).
+    fn upload_timed_out(&mut self) {
+        let Some(UploadInFlight { id, avatar, seq, name, .. }) = self.upload.take() else { return };
+        tracing::error!(
+            asset = %name,
+            wait_ms = self.store_wait.as_millis() as u64,
+            "the store did not answer an upload in time; it is refused"
+        );
+        let body = Refusal::internal(format!(
+            "the server took too long to store the asset {name}; it was not stored, try again"
+        ))
+        .body();
+        self.late_uploads.insert(id, name);
+        self.reply_asset(avatar, seq, body);
+        self.next_upload();
+    }
+
+    /// A late answer to an upload the hub gave up on. A failure changed nothing. A commit put on disk an asset
+    /// the uploader was told is not stored, and which would come back at the next start (assets are loaded by
+    /// name, and the terrain is one): its row is put back as memory has it, the old asset or none, once no other
+    /// write of that name is left on the store thread.
+    fn late_upload(&mut self, id: u64, result: Result<(), String>) {
+        let Some(name) = self.late_uploads.remove(&id) else {
+            tracing::warn!(id, "an answer to an unknown upload");
+            return;
+        };
+        match result {
+            Err(e) => {
+                tracing::warn!(asset = %name, "an upload given up on was not stored after all: {e}")
+            }
+            Ok(()) => {
+                tracing::error!(
+                    asset = %name,
+                    "an upload given up on was stored after all; putting back what the server holds"
+                );
+                self.asset_repairs.insert(name.clone());
+            }
+        }
+        self.upload_job_done(&name);
+    }
+
+    /// One write of `name` has answered. If it was the last of that name on the store thread and a late commit
+    /// changed the name's row, the row is saved again from memory, or deleted if memory has none. Queued after
+    /// every earlier write, so nothing older overwrites it.
+    fn upload_job_done(&mut self, name: &str) {
+        let left = match self.upload_jobs.get_mut(name) {
+            Some(count) => {
+                *count -= 1;
+                *count
+            }
+            None => 0,
+        };
+        if left > 0 {
+            return;
+        }
+        self.upload_jobs.remove(name);
+        if !self.asset_repairs.remove(name) {
+            return;
+        }
+        let name = name.to_owned();
+        match self.assets.get(&name).cloned() {
+            Some(asset) => self.store.submit(move |s| {
+                match s.save_asset(&name, &asset.owner, asset.content_type, &asset.data) {
+                    Ok(()) => {
+                        tracing::info!(asset = %name, "asset saved again as the server holds it")
+                    }
+                    Err(e) => tracing::error!(asset = %name, "cannot save an asset again: {e}"),
+                }
+            }),
+            None => self.store.submit(move |s| match s.delete_asset(&name) {
+                Ok(_) => tracing::info!(asset = %name, "asset removed: the server holds none"),
+                Err(e) => tracing::error!(asset = %name, "cannot remove an asset: {e}"),
+            }),
+        }
     }
 
     /// Sends one message outside the world's events; a session dropped on
@@ -1439,3 +1736,6 @@ mod tests {
 
 #[cfg(test)]
 mod stale_tests;
+
+#[cfg(test)]
+mod store_wait_tests;
