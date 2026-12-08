@@ -912,6 +912,14 @@ impl Store {
             .execute(params![name, owner, content_type, data])?;
         Ok(())
     }
+
+    /// Removes the asset `name`; `false` if there was none. Used to put back
+    /// what the server holds when an upload it gave up on was stored after
+    /// all (SPEC FOLLOWUP FINDINGS K2).
+    pub fn delete_asset(&mut self, name: &str) -> Result<bool, StoreError> {
+        let n = self.conn.prepare_cached("DELETE FROM assets WHERE name = ?1")?.execute([name])?;
+        Ok(n > 0)
+    }
 }
 
 /// An asset as stored (SPEC 21.1).
