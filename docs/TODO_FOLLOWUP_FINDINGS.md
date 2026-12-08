@@ -851,14 +851,42 @@ evidence is recorded beside it.
       `anthropic` was not available offline, so `test_claude_offline.py` was not run here; greeter 36
       passed, 4 skipped (the compat tests), scripter 98 passed.
 
-- [ ] **V3 Unit tests for the agent library (K11)**
+- [x] **V3 Unit tests for the agent library (K11)**
   - Owns `agents/tvagent/tests/` (new) and `agents/tvagent/` if a test exposes
     a bug.
-  - [ ] Protocol encoding, handshake, origin opt-in and retry, refusals,
+  - [x] Protocol encoding, handshake, origin opt-in and retry, refusals,
     reconnect and the bad-frame close.
-  - [ ] World model: snapshot, create, update, delete, legacy objects without
+  - [x] World model: snapshot, create, update, delete, legacy objects without
     `origin`; terrain height at the edges.
   - Done when the suite runs with the existing pytest setup and passes.
+  - Evidence (2026-12-07, branch `findings-v3`): `python -m pytest -q tvagent/tests/` from `agents/`
+    (same conftest pattern as greeter and scripter): 128 passed in about 1 s, five runs alike. The
+    connection tests run against `tests/fake_peer.py`, a scripted proto3 JSON WebSocket peer on a free
+    loopback port; no server, no network.
+    - `test_protocol.py` (56): every Hello field written even when empty, origin opt-in values, 64-bit ids
+      as exact decimal strings (up to 2^64-1), vectors with omitted zeros, yaw quaternions (x y z w),
+      colours, shapes, materials, scale, `body_of` for every server body.
+    - `test_join.py` (21): the Hello frame (seq 1) and join sequence (Welcome returned, the rest
+      dispatched, chunks applied), the retry without `objectOrigin` for both field spellings and its
+      memory on a rejoin, only one retry, no retry for other refusals, every fatal code (and WORLD_FULL)
+      raised with the socket closed 1000, no Welcome (timeout), a close mid-join, nobody listening, and
+      the terrain fetch (loaded; an error or bad bytes leave flat ground and the session open).
+    - `test_link.py` (11): replies matched by seq out of order, a refusal leaves the connection usable,
+      timeouts, events into the world copy past a failing handler, pings, `close` (1000 "bye", pending
+      requests fail, idempotent), the five-bad-frames close (a peer mimicking `FrameHandler`: a good frame
+      resets the count; the fifth error is raised, then 1008, `closed` set, not kicked), a drop or a
+      non-JSON frame failing the waiting request at once, kicked, and a reconnect with the same world copy
+      and token rebuilding it from the new Welcome and snapshot.
+    - `test_world_model.py` (11) and `test_terrain.py` (29): Welcome defaults and reset, snapshot chunks,
+      create, whole-object update, delete, 64-bit ids, objects with and without `origin` (own objects,
+      legacy updates), avatar moves and corrections; terrain decode refusals, exact samples, the four
+      corners and each edge, clamping outside the square, the diagonal split, ground level clamped to bounds.
+    - Ten single-line mutations of `tvagent` (no legacy memory, pending requests not failed, no edge clamp,
+      no reset on Welcome, `short_id` without `int`, diagonal swapped, kicked reason dropped, retry on any
+      code, Hello without `password`, socket left open on refusal) were each caught. No bug was found;
+      `agents/tvagent/` is unchanged.
+    - Greeter 36 passed, 4 skipped (the opt-in compat tests); scripter 98 passed (both with
+      `TINYVERSE_SERVER` set to a built server; `test_claude_offline.py` not run, `anthropic` unavailable).
 
 - [ ] **V4 Differential tests for Lua patterns (K12)**
   - Owns `tv-script/src/tests/` and `tv-script/src/pattern.rs` if a mismatch
