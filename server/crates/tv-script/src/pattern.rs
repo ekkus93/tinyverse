@@ -460,17 +460,25 @@ fn string_arg(lua: &Lua, args: &MultiValue, i: usize, name: &str) -> MResult<Lua
     }
 }
 
+/// `luaL_optinteger`: a number (or numeric string) with an integer value.
 fn int_arg(lua: &Lua, args: &MultiValue, i: usize, name: &str, default: i64) -> MResult<i64> {
     match args.get(i).cloned().unwrap_or(LuaValue::Nil) {
         LuaValue::Nil => Ok(default),
         LuaValue::Integer(n) => Ok(n),
-        value => lua.coerce_integer(value)?.ok_or_else(|| {
-            bad(format!(
+        value => match lua.coerce_integer(value.clone())? {
+            Some(n) => Ok(n),
+            // As `interror` in `lauxlib.c`: a number that is not integral
+            // (a fraction, out of range, NaN) is told apart from a non-number.
+            None if lua.coerce_number(value)?.is_some() => Err(bad(format!(
+                "bad argument #{} to '{name}' (number has no integer representation)",
+                i + 1
+            ))),
+            None => Err(bad(format!(
                 "bad argument #{} to '{name}' (number expected, got {})",
                 i + 1,
                 type_of(args, i)
-            ))
-        }),
+            ))),
+        },
     }
 }
 
@@ -625,6 +633,8 @@ pub(crate) fn gsub(
 ) -> MResult<GsubResult> {
     let Args { subject, pattern } = subject_and_pattern(lua, args, "gsub")?;
     let (src, pat) = (subject.as_bytes(), pattern.as_bytes());
+    // The count is checked before the replacement's type, as in `str_gsub`.
+    let max_n = int_arg(lua, args, 3, "gsub", src.len() as i64 + 1)?;
     let repl = match args.get(2).cloned().unwrap_or(LuaValue::Nil) {
         LuaValue::String(s) => Repl::Text(s.as_bytes().to_vec()),
         v @ (LuaValue::Integer(_) | LuaValue::Number(_)) => {
@@ -639,7 +649,6 @@ pub(crate) fn gsub(
             )));
         }
     };
-    let max_n = int_arg(lua, args, 3, "gsub", src.len() as i64 + 1)?;
     let (anchor, pat) = match pat.first() {
         Some(b'^') => (true, &pat[1..]),
         _ => (false, &pat[..]),

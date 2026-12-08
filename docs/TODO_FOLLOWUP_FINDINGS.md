@@ -888,15 +888,49 @@ evidence is recorded beside it.
     - Greeter 36 passed, 4 skipped (the opt-in compat tests); scripter 98 passed (both with
       `TINYVERSE_SERVER` set to a built server; `test_claude_offline.py` not run, `anthropic` unavailable).
 
-- [ ] **V4 Differential tests for Lua patterns (K12)**
+- [x] **V4 Differential tests for Lua patterns (K12)**
   - Owns `tv-script/src/tests/` and `tv-script/src/pattern.rs` if a mismatch
     is found.
-  - [ ] Compare the port with stock Lua `string` functions on generated
+  - [x] Compare the port with stock Lua `string` functions on generated
     patterns and subjects (fixed seed, bounded count): results or error kinds
     must match.
-  - [ ] Keep every mismatch found as a regression case after fixing it.
+  - [x] Keep every mismatch found as a regression case after fixing it.
   - Done when the differential test passes in `scripts/check.sh` within a few
     seconds.
+  - Evidence (2026-12-08, branch `findings-v4`): `server/crates/tv-script/src/tests/pattern_diff.rs`.
+    - `generated_patterns_match_stock_lua`: 12,000 calls (30 batches of 400, SplitMix64, fixed seed, no new
+      dependency) of `find` (start position, plain flag), `match`, `gmatch` (start position; every
+      iteration) and `gsub` (string, table and function replacements; count) run in a fresh
+      `mlua::Lua` with the stock `string` library and in a script (the port, through the sandbox's
+      wrappers, with the instruction and memory limits raised so only the matching is compared). Every
+      result must be identical, values and types (subjects escaped byte by byte); errors are compared
+      by their whole message, since the port copies Lua's wording. Patterns mix literals, `.`, every
+      `%` class and its complement, escapes, sets (negated, ranges, `]` first, classes inside),
+      `* + - ?`, anchors, captures, position captures, `%b`, `%f`, back-references and invalid
+      fragments; 1 % are long runs near the nesting limit (200) and the capture limit (32). Arguments
+      of the wrong type, numbers without an integer value and the method form `s:find(p)` are
+      included. The run must reach all 16 error kinds (each malformed-pattern message, invalid capture
+      index, invalid pattern capture, unfinished capture, too many captures, pattern too complex,
+      invalid `%` in a replacement, invalid replacement value, an error raised by the replacement
+      function, and the four argument errors). About 2–4 s in a debug build.
+    - Mismatches found, fixed in `pattern.rs` and kept as named cases in `regressions_match_stock_lua`
+      (each failed before its fix):
+      - `a_float_position_has_no_integer_representation`: a start position or count such as `2.5`,
+        `"2.5"`, `1e300`, `math.huge` or NaN raised "number expected, got number"; Lua raises "number
+        has no integer representation". `int_arg` now tells them apart as `interror` does.
+      - `gsub_checks_its_count_before_its_replacement`: with both a bad replacement and a bad count,
+        the port reported the replacement (#3); `str_gsub` reads the count (#4) first. Found only in
+        a 400,000-call run with another seed.
+    - One known difference, accepted by the test: in the method form Lua does not count `self` in an
+      argument error (`("x"):find({})` is `bad argument #1`); the port says `#2`, because the sandbox
+      calls it through a wrapper that cannot see the form of the call. The message is otherwise the
+      same; changing it would need the sandbox (not owned here).
+    - Twelve single-line mutations of `pattern.rs` (set range bound, `%p`, `%s`, negative start
+      position, gsub anchor, `%f` at the start, the nesting and capture limits, gmatch's empty-match
+      rule, position capture offset, plain `find`, `%b` start) were each caught. Further one-off runs
+      of 400,000 and 800,000 calls with other seeds (release build) found nothing else.
+    - `scripts/check.sh` passed: 1006 passed, 0 failed, 4 ignored (master had 1004; the two new tests);
+      the tv-script suite (129 tests) took 4.4 s there.
 
 ## C — Clean-ups
 
