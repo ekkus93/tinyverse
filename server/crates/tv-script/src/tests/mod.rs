@@ -6,6 +6,7 @@ mod events;
 mod examples;
 mod hostile;
 mod limits;
+mod pattern_diff;
 mod patterns;
 mod sitting;
 mod water;
