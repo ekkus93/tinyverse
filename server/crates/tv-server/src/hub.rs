@@ -1419,8 +1419,12 @@ impl Hub {
         )
     }
 
-    /// Hands the changes to the store thread without waiting for the disk.
+    /// Hands the changes to the store thread without waiting for the disk,
+    /// with the scripts whose last write failed.
     fn flush(&mut self) {
+        if self.transition.is_none() {
+            self.scripts.resave_unsaved(&self.store);
+        }
         let Some(batch) = self.take_batch() else { return };
         let failed = self.failed_tx.clone();
         self.store.submit(move |s| {
@@ -1445,9 +1449,14 @@ impl Hub {
     }
 
     async fn final_flush(&mut self) {
+        // The writes queued before this one finish first, so a flush that
+        // fails now is retried below rather than lost after the last batch
+        // (and so are the scripts whose write failed).
+        let _ = self.store.call(|_| ()).await;
         while let Ok(batch) = self.failed_rx.try_recv() {
             self.dirty.restore(&batch, 0);
         }
+        self.scripts.resave_unsaved(&self.store);
         let Some(batch) = self.take_batch() else {
             // Nothing to save, but still wait for queued writes (bans, roles).
             let _ = self.store.call(|_| ()).await;
