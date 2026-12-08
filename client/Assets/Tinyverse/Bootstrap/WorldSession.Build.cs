@@ -284,8 +284,16 @@ namespace Tinyverse.Bootstrap
         {
             var message = new P.ClientMessage { ObjectDuplicate = new P.ObjectDuplicate { ObjectId = id, Offset = ProtoConvert.ToProto(offset) } };
             // Request sets the seq before it returns, so it is known here.
-            Request(message, null, error => Toast(error, ToastKind.Error));
-            if (message.Seq != 0) duplicateBatches[message.Seq] = batch;
+            bool failed = false;
+            Request(message, null, error =>
+            {
+                // Refused or unanswered: its copies are not waited for any more.
+                failed = true;
+                duplicateBatches.Remove(message.Seq);
+                build?.NotifyDuplicateFailed(batch, id);
+                Toast(error, ToastKind.Error);
+            });
+            if (message.Seq != 0 && !failed) duplicateBatches[message.Seq] = batch;
         }
 
         void OnBuildDelete(ulong id)
