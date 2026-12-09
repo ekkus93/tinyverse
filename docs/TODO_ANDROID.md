@@ -34,13 +34,13 @@ A2 movement ──┴──> A3 build by finger ──────────�
   - [ ] Read the phone's Android version with `adb` once the host says the
     phone is free. The application id is `net.tinyverse.app`; the phone is a
     Galaxy A54 (SPEC_ANDROID 2 and 13).
-  - [ ] Player settings: IL2CPP, `arm64-v8a`, minimum API 26, newest target
+  - [x] Player settings: IL2CPP, `arm64-v8a`, minimum API 26, newest target
     API, landscape only, Vulkan then GLES3, `INTERNET` permission
     (sections 2, 7).
-  - [ ] `link.xml` for Google.Protobuf and `Tinyverse.Proto` (section 9).
-  - [ ] Hide "Host a world" and skip window-fit and the command line on
+  - [x] `link.xml` for Google.Protobuf and `Tinyverse.Proto` (section 9).
+  - [x] Hide "Host a world" and skip window-fit and the command line on
     Android. The Linux client is unchanged.
-  - [ ] `BuildScript.BuildAndroid` and `scripts/package-android.sh`: debug
+  - [x] `AndroidBuild.Build` (`Editor/AndroidBuild.cs`) and `scripts/package-android.sh`: debug
     signing by default, release signing from the keystore and environment
     variables (section 11).
   - [ ] On the phone: install, launch, join a world on this PC over `ws://`
@@ -48,6 +48,22 @@ A2 movement ──┴──> A3 build by finger ──────────�
     Linux client; a wrong fingerprint is refused.
   - Done when the checklist passes on the phone with `adb logcat` clean of
     exceptions, and the Linux suites pass.
+  - Progress (2026-12-09, `8665baa`, merged at `5b6745c`). The first APK is
+    built; the phone steps are still open.
+    - `AndroidBuild.Configure` sets `net.tinyverse.app`, IL2CPP for
+      `arm64-v8a`, minimum API 26, the automatic target API, landscape only,
+      Vulkan then GLES3, `INTERNET`, and versionCode from bundleVersion
+      (0.2.0 is 200).
+    - `ClientPlatform` turns off hosting, window-fit and command-line options
+      on a phone.
+    - The APK is release-signed from `~/.config/tinyverse/` and environment
+      variables when they are set, else debug-signed.
+    - `tinyverse-0.2.0-arm64.apk`: 58 MB, debug-signed, sha256 `2eecdecd…`
+      (kept in `tmp/android/`). `aapt`: `net.tinyverse.app` 0.2.0 (200), sdk
+      26, target 37, `arm64-v8a`, `INTERNET`, label "Tinyverse".
+    - The build had 0 errors and 0 warnings, with shaders for Vulkan and GLES3.
+    - Linux: EditMode 981/981; PlayMode 536 passed, 21 skipped.
+    - No app icon yet.
 
 ## A1 — Phone-sized UI
 
