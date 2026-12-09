@@ -172,6 +172,7 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(90UL, g1.ObjectDeleteGuarded.Id);
             AssertSet(g1, 90);
             yield return Deleted(g1.Seq, 90);
+            yield return Wait.For(() => S.Build.CanRedo, 5f, "the guarded delete settled");
 
             S.Build.Redo();
             yield return CreateFromRequest(1, 91);
@@ -196,6 +197,7 @@ namespace Tinyverse.Bootstrap.Tests
             AssertSet(g1, 90, 91);
             Assert.AreEqual(1, Guarded, "one request for the group");
             yield return Deleted(g1.Seq, 90, 91);
+            yield return Wait.For(() => S.Build.CanRedo, 5f, "the guarded delete settled");
 
             // Redo recreates both (loose) and the glue links them again.
             S.Build.Redo();

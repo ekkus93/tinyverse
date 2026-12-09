@@ -36,6 +36,8 @@ namespace Tinyverse.Building.Tests
             public readonly HashSet<ulong> Restoring = new HashSet<ulong>();
             /// <summary>When set the server refuses guarded deletes (membership changed after preflight).</summary>
             public bool ServerRefuses;
+            /// <summary>When set, the server's success is delivered at once: the removals, then the reply.</summary>
+            public UndoHistory History;
 
             public DeleteCheck CheckGuardedDelete(IReadOnlyList<ulong> expected)
             {
@@ -50,7 +52,12 @@ namespace Tinyverse.Building.Tests
                 GuardedDeletes.Add((anchor, expected.ToArray()));
                 if (ServerRefuses) return;
                 Deletes++;
-                foreach (var id in expected) Prims.Remove(id);
+                foreach (var id in expected)
+                {
+                    Prims.Remove(id);
+                    History?.NotifyDeleted(id);
+                }
+                History?.NotifyDeleteAnswered(anchor);
             }
 
             public int ReserveToken() => NextToken++;
@@ -133,6 +140,7 @@ namespace Tinyverse.Building.Tests
         {
             var w = new FakeWorld();
             var h = new UndoHistory();
+            w.History = h;
             var known = new Dictionary<ulong, string>();
             var restores = new List<(ulong, string)>();
             h.ScriptOf = id => known.TryGetValue(id, out var s) ? s : null;
@@ -300,8 +308,11 @@ namespace Tinyverse.Building.Tests
             w.ServerRefuses = false;
             Assert.That(h.Undo(w), Is.EqualTo(UndoResult.Applied));
             Assert.That(w.GuardedDeletes.Last().expected.OrderBy(x => x), Is.EqualTo(new[] { a, b }.OrderBy(x => x)));
+            ulong anchor2 = w.GuardedDeletes.Last().anchor;
             h.NotifyDeleted(a);
-            Assert.That(h.NotifyDeleteRefused(a), Is.False, "a late error after the objects went changes nothing");
+            h.NotifyDeleted(b);
+            Assert.That(h.NotifyDeleteAnswered(anchor2), Is.True, "answered and every removal seen");
+            Assert.That(h.NotifyDeleteRefused(anchor2), Is.False, "a late error after the objects went changes nothing");
             Assert.That(Ids(h.UndoSteps), Is.EqualTo($"{c}"));
             Assert.That(h.RedoCount, Is.EqualTo(2));
         }
@@ -385,6 +396,7 @@ namespace Tinyverse.Building.Tests
         {
             var w = new FakeWorld();
             var h = new UndoHistory();
+            w.History = h;
             ulong solo = w.Add(Box(Vector3.zero));
             ulong a = w.Add(Box(Vector3.one));
             ulong b = w.Add(Box(Vector3.up));
@@ -469,6 +481,7 @@ namespace Tinyverse.Building.Tests
         {
             var w = new FakeWorld();
             var h = new UndoHistory();
+            w.History = h;
             ulong id = w.Add(Box(Vector3.zero));
             h.RecordCreate(w.Prims[id]);
             Assert.That(h.CanUndo, Is.True);
@@ -496,6 +509,7 @@ namespace Tinyverse.Building.Tests
         {
             var w = new FakeWorld();
             var h = new UndoHistory();
+            w.History = h;
             ulong id = w.Add(Box(Vector3.zero));
             h.RecordCreate(w.Prims[id]);
 

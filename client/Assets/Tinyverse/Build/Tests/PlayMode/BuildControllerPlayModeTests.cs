@@ -66,7 +66,9 @@ namespace Tinyverse.Building.Tests
                 c.GuardedDeleteRequested += (id, expected) =>
                 {
                     GuardedDeletes.Add(id);
-                    if (AutoDelete) foreach (var m in expected) reg.Remove(m);
+                    if (!AutoDelete) return;
+                    foreach (var m in expected) reg.Remove(m);
+                    c.NotifyGuardedDeleteAnswered(id); // the server's success reply, after its removals
                 };
                 c.Refused += m => Refusals.Add(m);
                 c.SelectionChanged += s => Selections.Add(s);

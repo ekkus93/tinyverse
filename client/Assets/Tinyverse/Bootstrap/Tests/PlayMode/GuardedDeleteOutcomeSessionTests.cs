@@ -62,7 +62,8 @@ namespace Tinyverse.Bootstrap.Tests
 
             S.Build.Undo();
             yield return h.WaitFor(Kind.ObjectDeleteGuarded, 1, got);
-            Assert.IsTrue(S.Build.CanRedo, "optimistic until the answer");
+            Assert.AreEqual(1, S.Build.History.RedoCount, "optimistic until the answer");
+            Assert.IsFalse(S.Build.CanRedo, "but not replayable until it settles");
         }
 
         /// <summary>
@@ -73,7 +74,8 @@ namespace Tinyverse.Bootstrap.Tests
         {
             yield return h.WaitFor(Kind.Observe, 1, got);
             Assert.IsFalse(Toasted("did not answer"), "nothing decided before the barrier is answered: " + Toasts);
-            Assert.IsTrue(S.Build.CanRedo && !S.Build.CanUndo, "the steps wait where the request put them");
+            Assert.IsTrue(S.Build.History.RedoCount == 1 && S.Build.History.UndoCount == 0, "the steps wait where the request put them");
+            Assert.IsFalse(S.Build.CanRedo || S.Build.CanUndo, "and cannot be replayed");
         }
 
         static P.ServerMessage Answer(P.ClientMessage observe) =>

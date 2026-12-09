@@ -130,6 +130,8 @@ namespace Tinyverse.Building.Tests
         {
             var (_, h, a, b) = UndoAGroupCreate();
             h.NotifyDeleted(a);
+            h.NotifyDeleted(b);
+            Assert.That(h.NotifyDeleteAnswered(a), Is.True);
             Assert.That(h.NotifyDeleteUnanswered(a), Is.False, "already seen to succeed");
             Assert.That(h.ResolveUnanswered(a, deleted: false, out _), Is.False);
             Assert.That((h.UndoCount, h.RedoCount), Is.EqualTo((0, 2)));
