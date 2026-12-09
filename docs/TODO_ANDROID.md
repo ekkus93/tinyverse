@@ -133,19 +133,48 @@ A2 movement ──┴──> A3 build by finger ──────────�
 
 ## A3 — Build mode by finger
 
-- [ ] **A3 Drive build mode with fingers** (after A1 and A2)
+- [x] **A3 Drive build mode with fingers** (after A1 and A2)
   - Owns `Build/` input and gizmo picking, `UI/Build/`, and the build glue
     in `Bootstrap/`.
-  - [ ] List every key and modifier build mode uses, and map each to a
+  - [x] List every key and modifier build mode uses, and map each to a
     toolbar button or gesture (section 5).
-  - [ ] Tap to select and clear, the Multi toggle, drag to place.
-  - [ ] Gizmo handles picked by screen distance with 48 dp targets in
+  - [x] Tap to select and clear, the Multi toggle, drag to place.
+  - [x] Gizmo handles picked by screen distance with 48 dp targets in
     touchscreen mode.
-  - [ ] Camera and joystick suspended during build gestures.
-  - [ ] Tests with a simulated `Touchscreen` for selection, multi-select,
+  - [x] Camera and joystick suspended during build gestures.
+  - [x] Tests with a simulated `Touchscreen` for selection, multi-select,
     each gizmo mode, placing, undo and redo.
   - Done when every build action can be done by finger in the simulator,
     the tests and both suites pass, and mouse building is unchanged.
+  - Evidence (2026-12-09, `5b470a4`, merged at `245735d`):
+    - Key map, also in `WorldSession.BuildTouchscreen.cs`:
+      - Already had buttons: tools 1–5 (tool row), G (snap toggle), Ctrl+Z
+        and Ctrl+Y (undo and redo).
+      - New: Delete and Ctrl+D become a quick row of Delete and Duplicate,
+        shown in touchscreen mode; Shift+click becomes the Multi toggle,
+        shown on desktop too.
+      - Gestures: click selects or clears becomes a tap; a left-drag on a
+        handle becomes a finger drag; click to place becomes finger down
+        for the preview, lift to place. Escape has no finger equivalent:
+        lifting ends a drag, Undo reverts it.
+    - `InputSystemBuildInput` makes the first lone finger the build finger,
+      with A2's `TapDetector`. Taps select on lift only.
+    - `GizmoGeometry.PickScreen` is pure: the nearest projected shaft, ring
+      or plane within 48 dp × the dp scale. The uniform-scale handle's
+      distance counts as half.
+    - `BuildController.ClaimsFinger` keeps handle and Place-tool fingers
+      from the camera; `TouchscreenController.Suspended` holds the camera
+      and joystick still during a build gesture.
+    - Branch: EditMode 974/974; PlayMode 555 total, 534 passed, 21 skipped.
+      My re-run on the branch gave the same, with no warnings.
+    - Open, to judge on the phone:
+      - With the Place tool, a finger on the right 60% places rather than
+        looks; switch to Select to look around.
+      - Only one build finger, so no handle drag while holding the joystick.
+      - The PlayMode tests step the controllers after `InputSystem.Update()`
+        rather than over real frames, so the device checklist in AI must
+        cover finger building.
+      - No screenshots of the new buttons yet.
 
 ## A4 — Uploads through the file picker
 
