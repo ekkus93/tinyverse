@@ -187,7 +187,8 @@ client-only:
   meshes still get the size error.
 - Using: the build panel gets a Mesh field next to Texture, listing the
   world's mesh assets and None (a primitive shape), and editing it sets the
-  selected objects' `mesh` with undo, like Texture.
+  selected objects' `mesh` with undo, like Texture (through the new
+  `ObjectUpdate.mesh`, SPEC 22.2).
 - Linux keeps its path field; Android uses Choose… (above). Both reach the
   same upload code.
 

@@ -48,5 +48,26 @@ namespace Tinyverse.World.Tests
             string reason = ImageUploadRules.CheckSize(ImageUploadRules.MaxBytes + 1);
             Assert.That(reason, Does.Contain("limit is 512 KiB"));
         }
+
+        [Test]
+        public void TheGlbMagicMarksAMesh()
+        {
+            Assert.That(ImageUploadRules.IsGlb(new byte[] { (byte)'g', (byte)'l', (byte)'T', (byte)'F' }, 4), Is.True);
+            Assert.That(ImageUploadRules.IsGlb(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, 4), Is.False);
+            Assert.That(ImageUploadRules.IsGlb(new byte[] { (byte)'g', (byte)'l', (byte)'T', (byte)'F' }, 3), Is.False, "too short");
+            Assert.That(ImageUploadRules.IsGlb(null, 0), Is.False);
+        }
+
+        [Test]
+        public void AMeshIsCheckedAgainstTheMeshLimit()
+        {
+            Assert.That(ImageUploadRules.MaxMeshBytes, Is.EqualTo(1024 * 1024));
+            Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxBytes + 1, mesh: true), Is.Null, "over the picture limit is fine for a mesh");
+            Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxMeshBytes, mesh: true), Is.Null);
+            Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxMeshBytes + 1, mesh: true), Does.Contain("The mesh is").And.Contain("limit is 1024 KiB"));
+            Assert.That(ImageUploadRules.CheckSize(0, mesh: true), Is.Not.Null);
+            Assert.That(ImageUploadRules.CheckName("Bad", mesh: true), Does.StartWith("A mesh name"));
+            Assert.That(ImageUploadRules.CheckName("Bad"), Does.StartWith("A picture name"));
+        }
     }
 }

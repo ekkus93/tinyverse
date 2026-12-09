@@ -86,6 +86,10 @@
                         <ui:TextField name="inspectorTexture" class="tv-inspector__name" tooltip="The name of an uploaded picture (see Pictures below). Empty for none." />
                     </ui:VisualElement>
                     <ui:VisualElement class="tv-row tv-inspector__line">
+                        <ui:Label text="Mesh" class="tv-inspector__key" />
+                        <ui:TextField name="inspectorMesh" class="tv-inspector__name" tooltip="The name of an uploaded mesh (a GLB, see Pictures and meshes below). Empty for the plain shape." />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="tv-row tv-inspector__line">
                         <ui:Label text="Position" class="tv-inspector__key" />
                         <ui:VisualElement name="inspectorPosition" class="tv-vec" />
                     </ui:VisualElement>
@@ -117,11 +121,11 @@
 
             <ui:VisualElement name="pictureSection" class="tv-inspector">
                 <ui:VisualElement class="tv-row tv-section tv-inspector__header">
-                    <ui:Label text="PICTURES" class="tv-section__title tv-inspector__title" />
+                    <ui:Label text="PICTURES AND MESHES" class="tv-section__title tv-inspector__title" />
                 </ui:VisualElement>
                 <ui:VisualElement class="tv-row tv-inspector__line">
                     <ui:Label text="File" class="tv-inspector__key" />
-                    <ui:TextField name="uploadPath" class="tv-inspector__name" tooltip="A PNG or JPEG file on this computer, up to 512 KiB and 1024 by 1024 pixels." />
+                    <ui:TextField name="uploadPath" class="tv-inspector__name" tooltip="A PNG or JPEG picture (up to 512 KiB, 1024 by 1024 pixels) or a GLB mesh (up to 1 MiB) on this computer." />
                     <ui:Button name="uploadChoose" text="Choose..." class="tv-inspector__choose" />
                     <ui:Label name="uploadChosen" class="tv-hint-text tv-inspector__chosen" />
                 </ui:VisualElement>

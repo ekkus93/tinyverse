@@ -242,6 +242,7 @@ pub fn patch_from(u: &v1::ObjectUpdate) -> Result<w::ObjectPatch, Refusal> {
         seat: u.seat,
         water: u.water,
         texture: u.texture.clone(),
+        mesh: u.mesh.clone(),
     })
 }
 

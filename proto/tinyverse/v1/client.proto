@@ -153,6 +153,9 @@ message ObjectUpdate {
   // The picture on the object (SPEC 21.2). An empty string removes it. A name
   // is checked like ObjectSpec.texture.
   optional string texture = 14;
+  // The model the object is drawn as (SPEC 22.2). An empty string removes it,
+  // back to its primitive shape. A name is checked like ObjectSpec.mesh.
+  optional string mesh = 15;
 }
 
 // Remove an object. If it is linked (ObjectInfo.spec.link_group), the whole

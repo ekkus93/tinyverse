@@ -213,6 +213,7 @@ pub(super) async fn edit(bridge: &Bridge, e: EditArgs) -> Outcome {
         seat: spec.seat,
         water: spec.water,
         texture: None,
+        mesh: None,
     };
     let msg = bridge.request(C::ObjectUpdate(update)).await?;
     if let Some(err) = refused(&msg, &format!("change object {}", e.id)) {

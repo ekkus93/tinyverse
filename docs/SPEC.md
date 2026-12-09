@@ -1222,7 +1222,7 @@ image the world's host stores and every client fetches once.
 - A builder can set or clear the picture of an object they may change, with
   `ObjectUpdate.texture` (a name, or empty for none). It is checked like the
   spec's name, and an update that leaves it out keeps the picture. The mesh
-  still cannot be set by an update (SPEC 22).
+  can be set by an update too (SPEC 22.2).
 - Scripts cannot set textures in this version.
 
 ### 21.3 What changes where
@@ -1282,10 +1282,15 @@ instead of a primitive shape.
   scale 1 m holds the model whatever units it was made in.
 - The client needs the mesh's bytes before it can draw the object. Until then
   the object shows as a box of its scale, drawn in its colour.
+- A builder can set or clear the mesh of an object they may change, with
+  `ObjectUpdate.mesh` (a name, or empty for the primitive shape; added
+  2026-12-09 with A7). It is checked like the spec's name, an update that
+  leaves it out keeps the mesh, and a name with no asset behind it is kept
+  and shows the box, as at create.
 
 ### 22.3 What changes where
 
-- Protocol: `ObjectSpec.mesh`.
+- Protocol: `ObjectSpec.mesh` and `ObjectUpdate.mesh`.
 - Server: the size limit, the upload check (GLB header), the object's mesh name
   in the store.
 - Client: a GLB reader, a mesh cache, and the object's renderer uses it.

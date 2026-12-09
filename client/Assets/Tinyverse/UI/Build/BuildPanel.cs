@@ -37,7 +37,7 @@ namespace Tinyverse.UI
         readonly Label _readOnlyNote;
         readonly TextField _name;
         readonly TextField _text;
-        readonly TextField _texture, _uploadPath, _uploadName;
+        readonly TextField _texture, _mesh, _uploadPath, _uploadName;
         readonly Button _uploadChoose;
         readonly Label _uploadChosen;
         string _chosenPath = "";
@@ -70,6 +70,8 @@ namespace Tinyverse.UI
         /// <summary>The floating text was committed (Enter or leaving the field); empty removes it.</summary>
         public event Action<string> FloatingTextChanged;
         public event Action<string> TextureChanged;
+        /// <summary>The mesh name typed in the inspector (SPEC 22.2); empty for the primitive shape.</summary>
+        public event Action<string> MeshChanged;
         /// <summary>A picture to upload: its file path, and the name it is uploaded as (empty to take the file name).</summary>
         public event Action<string, string> ImageUploadRequested;
         /// <summary>Choose... was pressed (phone only, see <see cref="SetFilePickerMode"/>).</summary>
@@ -254,8 +256,17 @@ namespace Tinyverse.UI
             }, TrickleDown.TrickleDown);
             _texture.RegisterCallback<FocusOutEvent>(_ => CommitTexture(_texture.value));
 
+            _mesh = Q<TextField>("inspectorMesh");
+            _mesh.maxLength = Validation.MaxPictureNameLength;
+            _mesh.textEdition.placeholder = "None";
+            _mesh.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); CommitMesh(_mesh.value); }
+            }, TrickleDown.TrickleDown);
+            _mesh.RegisterCallback<FocusOutEvent>(_ => CommitMesh(_mesh.value));
+
             _uploadPath = Q<TextField>("uploadPath");
-            _uploadPath.textEdition.placeholder = "/path/to/picture.png";
+            _uploadPath.textEdition.placeholder = "/path/to/picture.png or model.glb";
             _uploadName = Q<TextField>("uploadName");
             _uploadName.maxLength = Validation.MaxPictureNameLength;
             _uploadName.textEdition.placeholder = "file name";
@@ -412,6 +423,7 @@ namespace Tinyverse.UI
             if (_name.focusController?.focusedElement != _name) _name.SetValueWithoutNotify(info.Name ?? "");
             if (_text.focusController?.focusedElement != _text) _text.SetValueWithoutNotify(info.Text ?? "");
             if (_texture.focusController?.focusedElement != _texture) _texture.SetValueWithoutNotify(info.Texture ?? "");
+            if (_mesh.focusController?.focusedElement != _mesh) _mesh.SetValueWithoutNotify(info.Mesh ?? "");
             PositionFields.SetValue(info.Position);
             RotationFields.SetValue(info.Rotation);
             ScaleFields.SetValue(info.Scale);
@@ -586,6 +598,9 @@ namespace Tinyverse.UI
             _texture.isReadOnly = readOnly;
             _texture.focusable = !readOnly;
             UIUtil.SetClass(_texture, "tv-field--readonly", readOnly);
+            _mesh.isReadOnly = readOnly;
+            _mesh.focusable = !readOnly;
+            UIUtil.SetClass(_mesh, "tv-field--readonly", readOnly);
             PositionFields.SetReadOnly(readOnly);
             RotationFields.SetReadOnly(readOnly);
             ScaleFields.SetReadOnly(readOnly);
@@ -649,6 +664,20 @@ namespace Tinyverse.UI
             s.Texture = t;
             Selection = s;
             TextureChanged?.Invoke(t);
+        }
+
+        /// <summary>Commits the mesh name typed in the inspector (empty for the primitive shape). Only a change is raised.</summary>
+        public void CommitMesh(string text)
+        {
+            if (!HasSelection || IsInspectorReadOnly) return;
+            string t = (text ?? "").Trim();
+            if (t.Length > Validation.MaxPictureNameLength) t = t.Substring(0, Validation.MaxPictureNameLength);
+            _mesh.SetValueWithoutNotify(t);
+            if (t == (Selection.Mesh ?? "")) return;
+            var s = Selection;
+            s.Mesh = t;
+            Selection = s;
+            MeshChanged?.Invoke(t);
         }
 
         bool _filePickerMode;

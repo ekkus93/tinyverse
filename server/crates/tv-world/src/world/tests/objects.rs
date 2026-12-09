@@ -208,6 +208,7 @@ fn update_applies_only_present_fields() {
             seat: Some(true),
             water: Some(true),
             texture: None,
+            mesh: None,
         },
     )
     .unwrap();
@@ -438,8 +439,8 @@ fn update_keeps_the_image_and_the_mesh() {
 }
 
 #[test]
-fn update_sets_and_clears_the_picture_but_not_the_mesh() {
-    // SPEC 21.2: a patch can set the picture by name; the mesh (SPEC 22) is still kept.
+fn update_sets_and_clears_the_picture_and_keeps_the_mesh() {
+    // SPEC 21.2: a patch can set the picture by name; a patch without a mesh keeps the mesh.
     let mut w = world();
     let b = join(&mut w, "b", Role::Builder);
     let mut spec = spec_at(Vec3::new(1.0, 1.0, 1.0));
@@ -461,6 +462,42 @@ fn update_sets_and_clears_the_picture_but_not_the_mesh() {
             .unwrap();
     assert_eq!(cleared.spec.texture, "");
     assert_eq!(cleared.spec.mesh, "pieta");
+}
+
+#[test]
+fn update_sets_and_clears_the_mesh() {
+    // SPEC 22.2: a patch can set the mesh by name, or clear it with an empty name.
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let id = create(&mut w, b, spec_at(Vec3::new(1.0, 1.0, 1.0)));
+
+    let set =
+        update(&mut w, b, id, ObjectPatch { mesh: Some("pieta".into()), ..Default::default() })
+            .unwrap();
+    assert_eq!(set.spec.mesh, "pieta");
+    let cleared =
+        update(&mut w, b, id, ObjectPatch { mesh: Some(String::new()), ..Default::default() })
+            .unwrap();
+    assert_eq!(cleared.spec.mesh, "");
+}
+
+#[test]
+fn update_refuses_a_bad_mesh_name_and_keeps_the_old_one() {
+    let mut w = world();
+    let b = join(&mut w, "b", Role::Builder);
+    let mut spec = spec_at(Vec3::new(1.0, 1.0, 1.0));
+    spec.mesh = "pieta".into();
+    let id = create(&mut w, b, spec);
+    let refused = w.apply(
+        b,
+        Command::ObjectUpdate {
+            id,
+            patch: ObjectPatch { mesh: Some("Bad Name".into()), ..Default::default() },
+        },
+        T0,
+    );
+    assert!(refused.is_err());
+    assert_eq!(w.object(id).unwrap().spec.mesh, "pieta");
 }
 
 #[test]
