@@ -2,7 +2,7 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). Open: M1 and M2, which need hardware and a second machine. Requirements and baseline are in
+0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). Open: M1 and M2, which need hardware and a second machine; they use the package rebuilt at `149cef7` on 2026-12-08 (sha256 `e7a9b268…`, under M1). Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -240,6 +240,12 @@ Tick an item only after its acceptance evidence is recorded.
 
 - [ ] **M1 Verify physical touchpad controls**
   - Depends on the Z1 package. Covers R7.2.
+  - Package for M1 and M2 (rebuilt 2026-12-08 after Z1, with the warning fixes and the worktree
+    packaging fix): `scripts/package-linux.sh` at `149cef7` (clean tree; `REVISION` agrees),
+    `tinyverse-linux-x86_64.tar.gz`, 80,949,681 bytes, sha256
+    `e7a9b268885f7f703fc9d3fb411a8e8e3e921a35e0fc2de1f7949d9f6bd47af6`, kept at `tmp/m2-package/`
+    with `SHA256SUMS` (scratch, not committed). Player build 0 errors, 0 warnings. Packaged host on a
+    scratch world: `tv-cli smoke --owner-token-file …` 23 passed, 0 failed, 0 skipped; clean exit 0.
   - [ ] On a real touchpad exercise orbit, face changes, zoom and reset while
     also checking movement, keyboard text entry and input suppression in panels.
   - [ ] Record device, desktop session, player revision, steps and results. If
@@ -247,7 +253,7 @@ Tick an item only after its acceptance evidence is recorded.
   - Done when the current player passes on real touchpad hardware.
 
 - [ ] **M2 Verify a fresh Linux host with a second machine**
-  - Depends on the Z1 package. Covers R7.3.
+  - Depends on the Z1 package. Covers R7.3. Use the `149cef7` package recorded under M1.
   - [ ] Unpack the recorded package on a fresh supported Linux machine and
     start a new scratch world through the packaged host.
   - [ ] Join from a separate machine, edit, reconnect and verify persistence
@@ -299,8 +305,8 @@ Tick an item only after its acceptance evidence is recorded.
       real server, not skipped.
     - Package: `scripts/package-linux.sh` at `d538706` (clean tree; `REVISION` agrees):
       `tinyverse-linux-x86_64.tar.gz`, 80,946,271 bytes, sha256
-      `985a57ff0522cca8dc5984b368f5c1d5f685bf6019d46ba0095c140b08807772`, kept for M1 and M2 at
-      `tmp/z1-package/` (scratch, not committed). Bundled release `tinyverse-server` 0.1.0 (sha256
+      `985a57ff0522cca8dc5984b368f5c1d5f685bf6019d46ba0095c140b08807772`. Superseded for M1 and M2
+      by the `149cef7` package (see M1) and deleted. Bundled release `tinyverse-server` 0.1.0 (sha256
       `ba53cdc5…d334fad`, identical to the player's `StreamingAssets` copy), `tv-cli`, `tv-mcp`. The
       player build had 0 errors and 1 warning, by inference UAC1001: `PrimData.Origin`
       (`PrimOrigin?`) is skipped by Unity serialization because the type is not `[Serializable]`.
