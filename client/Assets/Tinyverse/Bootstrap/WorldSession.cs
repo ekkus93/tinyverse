@@ -59,6 +59,7 @@ namespace Tinyverse.Bootstrap
         SeatGlue seats;
         readonly TouchscreenGlue touchscreen;
         readonly ScriptGlue scripts;
+        readonly BuildGlue buildGlue;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -150,7 +151,7 @@ namespace Tinyverse.Bootstrap
             touchscreen = new TouchscreenGlue(ui, camera, root.transform, this, subs, () => build);
             Objects.TextSettings.Camera = camera; // floating text faces and is sized for the view camera
             scripts = new ScriptGlue(conn, ui, camera, root.transform, this, Objects, Worn, subs, Toast, () => TouchAllowed, this.options.TouchInput, touchscreen);
-            WireBuild();
+            buildGlue = new BuildGlue(ui, camera, root.transform, conn, this, Objects, Environment, requests, subs, Toast, this.options.BuildInput, touchscreen, scripts, upload);
             seats = new SeatGlue(conn, ui, this, Objects, scripts.Touch, subs, Toast, scripts.ObjectLabel, sender.Reset, () => TouchAllowed);
             WireInventory();
         }
@@ -237,6 +238,23 @@ namespace Tinyverse.Bootstrap
         /// <summary>A short sentence for a refused touch.</summary>
         public static string TouchRefusal(P.ErrorCode code, string serverMessage, string objectName) => ScriptGlue.TouchRefusal(code, serverMessage, objectName);
 
+        /// <summary>The build tools; null without a camera.</summary>
+        public Tinyverse.Building.BuildController Build => buildGlue?.Controller;
+
+        public bool BuildMode => buildGlue.BuildMode;
+
+        /// <summary>Turns build mode on or off (the B key and the build button call this).</summary>
+        public void SetBuildMode(bool on) => buildGlue.SetBuildMode(on);
+
+        /// <summary>A person's name for a user id: you, someone present, or a short id.</summary>
+        public string OwnerName(string userId) => buildGlue.OwnerName(userId);
+
+        /// <summary>How long an unanswered guarded delete waits for the registry to settle before it is put back as "not known".</summary>
+        public TimeSpan GuardedDeleteSettleTimeout { get => buildGlue.Guarded.SettleTimeout; set => buildGlue.Guarded.SettleTimeout = value; }
+
+        /// <summary>What a refused history deletion tells the user (see <see cref="GuardedDeleteGlue.Refusal"/>).</summary>
+        public static string GuardedDeleteRefusal(P.ClientMessage.BodyOneofCase kind, P.ErrorCode code, string message) => GuardedDeleteGlue.Refusal(kind, code, message);
+
         /// <summary>The seat the own avatar sits on, 0 when standing.</summary>
         public ulong OwnSeat => seats.OwnSeat;
 
@@ -273,7 +291,7 @@ namespace Tinyverse.Bootstrap
         void RoleChanged()
         {
             hud.RoleChanged();
-            BuildRoleChanged();
+            buildGlue.RoleChanged();
         }
 
         void Subscribe()
@@ -322,7 +340,7 @@ namespace Tinyverse.Bootstrap
 
             scripts.Welcomed(w);
             seats.Welcomed();
-            BuildWelcomed(w);
+            buildGlue.Welcomed(w);
             hud.Welcomed(w);
             InventoryWelcomed(w);
             Debug.Log($"[Session] welcomed to '{w.World?.Name}' as avatar {w.AvatarId} ({w.Role}){(reconnect ? " after reconnecting" : "")}");
@@ -350,7 +368,7 @@ namespace Tinyverse.Bootstrap
                 if (inner == null) inner = ownedKeyboard = new KeyboardAvatarInput();
                 // Build chords (Ctrl+D, Ctrl+Z) must not also strafe or descend.
                 inner = touchscreen.WrapInput(inner);
-                LocalAvatar.InputSource = new ChordMaskedInput(inner, () => build != null && build.IsChordModifierHeld);
+                LocalAvatar.InputSource = new ChordMaskedInput(inner, () => Build != null && Build.IsChordModifierHeld);
                 LocalAvatar.Teleported += _ => sender.Reset();
                 LocalAvatar.StandRequested += seats.OnStandRequested;
             }
@@ -563,7 +581,7 @@ namespace Tinyverse.Bootstrap
         {
             if (m.Object == null) return;
             assets.Upsert(ProtoConvert.ToPrim(m.Object), smooth: false);
-            BuildObjectCreated(m, replyTo);
+            buildGlue.ObjectCreated(m, replyTo);
         }
 
         void OnObjectUpdated(P.ObjectUpdated m, uint replyTo)
@@ -572,14 +590,13 @@ namespace Tinyverse.Bootstrap
             // Smooth edits made by others; our own land where we put them.
             var updated = ProtoConvert.ToPrim(m.Object);
             assets.Upsert(updated, smooth: m.ByAvatarId != OwnAvatarId);
-            BuildObjectChanged(m.Object.Id);
+            buildGlue.ObjectChanged(m.Object.Id);
             seats.ObjectChanged(m.Object.Id);
         }
 
         void OnObjectDeleted(P.ObjectDeleted m, uint replyTo)
         {
             Objects.Remove(m.Id);
-            BuildObjectRemoved(m.Id);
             seats.ObjectChanged(m.Id);
         }
 
@@ -611,7 +628,9 @@ namespace Tinyverse.Bootstrap
 
             }
             Objects.Tick(dt);
-            BuildTick(dt);
+            buildGlue.Tick();
+            touchscreen.TickBuild();
+            demoBuild?.Tick(dt);
             scripts.Tick();
             seats.Tick();
             demoScript?.Tick(dt);
@@ -662,7 +681,8 @@ namespace Tinyverse.Bootstrap
             conn.Dispose();
             seats.Dispose();
             scripts.Dispose();
-            BuildDispose();
+            buildGlue.Dispose();
+            upload.Dispose();
             hud.Dispose();
             touchscreen.Dispose();
             InventoryDispose();
