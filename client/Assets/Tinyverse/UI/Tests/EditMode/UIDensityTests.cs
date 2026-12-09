@@ -102,6 +102,26 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void TouchscreenModeNeverShrinksTheUiBelowTheDensityScale()
+        {
+            // 400 dpi: density scale 2.5. At the 0.75 setting touchscreen mode stays at 2.5, so 48 points are 120 px = 48 dp.
+            Assert.That(UIDensity.ComputeScale(2400, 1080, 400f, 0.75f, true, true), Is.EqualTo(2.5f).Within(1e-5f));
+            Assert.That(UIDensity.ComputeScale(2400, 1080, 400f, 1f, true, true), Is.EqualTo(2.5f).Within(1e-5f));
+            Assert.That(UIDensity.ComputeScale(2400, 1080, 400f, 1.5f, true, true), Is.EqualTo(3.75f).Within(1e-5f));
+            Assert.That(UIDensity.ComputeScale(2400, 1080, 400f, 0.75f, true, false), Is.EqualTo(1.875f).Within(1e-5f), "mouse mode keeps the setting");
+            Assert.That(UIDensity.ComputeScale(1440, 810, 0f, 0.75f, false, true), Is.EqualTo(UIRoot.ComputeScale(1440, 810, 0.75f)), "the desktop is unchanged");
+        }
+
+        [Test]
+        public void TheDpScaleIsTheDensityScaleOrUnknown()
+        {
+            Assert.That(UIDensity.DpScale(true, 420f), Is.EqualTo(2.625f).Within(1e-5f));
+            Assert.That(UIDensity.DpScale(true, 160f), Is.EqualTo(1f));
+            Assert.That(UIDensity.DpScale(false, 420f), Is.EqualTo(0f));
+            Assert.That(UIDensity.DpScale(true, 0f), Is.EqualTo(0f));
+        }
+
+        [Test]
         public void KeyboardTopIsWhereTheKeyboardStarts()
         {
             // 1080 px tall, keyboard covers 540 px, scale 2.5: it starts 216 points down.

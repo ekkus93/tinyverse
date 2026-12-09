@@ -72,11 +72,21 @@ namespace Tinyverse.UI
         /// The panel scale. With density on and a known dpi it is <see cref="DensityScale"/> times the user's
         /// UI scale; otherwise the reference-resolution scale of the desktop.
         /// </summary>
-        public static float ComputeScale(int width, int height, float dpi, float uiScale, bool density)
+        public static float ComputeScale(int width, int height, float dpi, float uiScale, bool density, bool touchscreen = false)
         {
-            if (density && dpi > 0f) return DensityScale(dpi) * uiScale;
+            if (density && dpi > 0f) return DensityScale(dpi) * TouchUserScale(uiScale, touchscreen);
             return UIRoot.ComputeScale(width, height, uiScale);
         }
+
+        /// <summary>
+        /// The user's UI scale as applied in density mode. In touchscreen mode it never goes below 1, so the 48 dp
+        /// targets (48 points in Touch.uss) stay at least 48 physical dp at the smallest UI-scale setting; larger
+        /// settings still enlarge the UI. The desktop and mouse mode use the setting as it is.
+        /// </summary>
+        public static float TouchUserScale(float uiScale, bool touchscreen) => touchscreen ? Mathf.Max(1f, uiScale) : uiScale;
+
+        /// <summary>Pixels per dp: <see cref="DensityScale"/> where density applies and the dpi is known; else 0 (unknown).</summary>
+        public static float DpScale(bool density, float dpi) => density && dpi > 0f ? DensityScale(dpi) : 0f;
 
         /// <summary>The screen's height in dp; 0 when the dpi is unknown.</summary>
         public static float HeightDp(int heightPixels, float dpi) => dpi > 0f ? heightPixels * DpiPerDp / dpi : 0f;
