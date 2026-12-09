@@ -31,8 +31,9 @@ A2 movement ──┴──> A3 build by finger ──────────�
     needed, `Editor/BuildScript.cs` (`BuildAndroid`),
     `scripts/package-android.sh`, `Bootstrap/link.xml`, and the Bootstrap
     and Host glue that hides hosting on Android.
-  - [ ] Get the application id and the phone's model and Android version from
-    the host.
+  - [ ] Read the phone's Android version with `adb` once the host says the
+    phone is free. The application id is `net.tinyverse.app`; the phone is a
+    Galaxy A54 (SPEC_ANDROID 2 and 13).
   - [ ] Player settings: IL2CPP, `arm64-v8a`, minimum API 26, newest target
     API, landscape only, Vulkan then GLES3, `INTERNET` permission
     (sections 2, 7).
