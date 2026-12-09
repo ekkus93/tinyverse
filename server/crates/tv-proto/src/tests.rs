@@ -150,6 +150,7 @@ fn client_bodies() -> Vec<C> {
             seat: None,
             water: Some(true),
             texture: None,
+            mesh: None,
         }),
         C::ObjectDelete(ObjectDelete { id: 7 }),
         C::Observe(Observe { radius: 30.0 }),

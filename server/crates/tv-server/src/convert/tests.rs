@@ -283,6 +283,7 @@ fn object_update_patch() {
         seat: Some(true),
         water: Some(false),
         texture: None,
+        mesh: None,
     };
     let Command::ObjectUpdate { id, patch } = command_from(&C::ObjectUpdate(u.clone())).unwrap()
     else {
@@ -305,6 +306,7 @@ fn object_update_patch() {
             seat: Some(true),
             water: Some(false),
             texture: None,
+            mesh: None,
         }
     );
     let err = command_from(&C::ObjectUpdate(v1::ObjectUpdate { shape: Some(0), ..u })).unwrap_err();
@@ -325,6 +327,16 @@ fn object_update_patch() {
         panic!()
     };
     assert_eq!(patch.texture.as_deref(), Some("frame-art"));
+    // The mesh is set by name, or cleared with an empty name (SPEC 22.2).
+    let Command::ObjectUpdate { patch, .. } = command_from(&C::ObjectUpdate(v1::ObjectUpdate {
+        id: 1,
+        mesh: Some("pieta".into()),
+        ..Default::default()
+    }))
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(patch.mesh.as_deref(), Some("pieta"));
     assert_eq!(
         command_from(&C::ObjectDelete(v1::ObjectDelete { id: 9 })).unwrap(),
         Command::ObjectDelete { id: 9 }

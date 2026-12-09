@@ -379,6 +379,7 @@ namespace Tinyverse.Bootstrap
             if (current.Water != next.Water) u.Water = next.Water;
             if ((current.Text ?? "") != (next.Text ?? "")) u.Text = next.Text ?? "";
             if ((current.Texture ?? "") != (next.Texture ?? "")) u.Texture = next.Texture ?? "";
+            if ((current.Mesh ?? "") != (next.Mesh ?? "")) u.Mesh = next.Mesh ?? "";
             return u;
         }
 
@@ -399,6 +400,7 @@ namespace Tinyverse.Bootstrap
             Water = d.Water,
             Text = d.Text ?? "",
             Texture = d.Texture ?? "",
+            Mesh = d.Mesh ?? "",
         };
 
         // ---------------------------------------------------------------- scripts

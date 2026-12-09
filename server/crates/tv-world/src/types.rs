@@ -394,6 +394,8 @@ pub struct ObjectPatch {
     pub water: Option<bool>,
     /// `Some("")` removes the picture (SPEC 21.2).
     pub texture: Option<String>,
+    /// `Some("")` removes the mesh, back to the primitive shape (SPEC 22.2).
+    pub mesh: Option<String>,
 }
 
 /// One line of chat.

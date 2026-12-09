@@ -125,7 +125,7 @@ namespace Tinyverse.Bootstrap
                 {
                     bool loaded = MeshAssets.Put(name, bytes, out string why);
                     panel.SetUploadStatus(loaded
-                        ? $"Uploaded {name}."
+                        ? $"Uploaded {name}. Type {name} in Mesh to show it on the selected object."
                         : $"The server stored {name}, but this client cannot read it ({why}). Upload it again.", error: !loaded);
                 }
                 else
