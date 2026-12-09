@@ -122,6 +122,8 @@
                 <ui:VisualElement class="tv-row tv-inspector__line">
                     <ui:Label text="File" class="tv-inspector__key" />
                     <ui:TextField name="uploadPath" class="tv-inspector__name" tooltip="A PNG or JPEG file on this computer, up to 512 KiB and 1024 by 1024 pixels." />
+                    <ui:Button name="uploadChoose" text="Choose..." class="tv-inspector__choose" />
+                    <ui:Label name="uploadChosen" class="tv-hint-text tv-inspector__chosen" />
                 </ui:VisualElement>
                 <ui:VisualElement class="tv-row tv-inspector__line">
                     <ui:Label text="Name" class="tv-inspector__key" />
