@@ -284,6 +284,11 @@ Tick an item only after its acceptance evidence is recorded.
 - [ ] **M2 Verify a fresh Linux host with a second machine**
   - Depends on the Z1 package. Covers R7.3. Rebuild the package from a revision with `window-fit`
     (M1) and record it here; the `149cef7` package under M1 opens too big a window.
+  - Package status (2026-12-08): neither earlier archive qualifies. The Z1 archive (`d538706`,
+    sha256 `985a57ff…`) and the `149cef7` archive (sha256 `e7a9b268…`, used for M1) both predate
+    `window-fit`, and both were deleted. The two-machine run uses the I1 package of
+    [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md), which contains `window-fit`; its
+    results are recorded there under M2 and linked here.
   - [ ] Unpack the recorded package on a fresh supported Linux machine and
     start a new scratch world through the packaged host.
   - [ ] Join from a separate machine, edit, reconnect and verify persistence
@@ -358,3 +363,7 @@ Tick an item only after its acceptance evidence is recorded.
       - A7 (acceptance): G1 met and confirmed on 2026-12-08 (plain means 9.65–9.72 ms, see G1);
         M1 (physical touchpad) and M2 (fresh host plus a second machine) are not performed and stay
         open, to be run with the package above.
+        - Later (2026-12-08, after Z1 sign-off): M1 accepted by the host from a Dell Chromebook 11
+          touchpad over RDP, run with the `149cef7` package; the window and chat checks it failed were
+          repeated and passed with `window-fit` (merged at `1eb89ce`). See M1. M2 stays open; its
+          package must contain `window-fit` (see M2).
