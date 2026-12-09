@@ -208,6 +208,16 @@ namespace Tinyverse.Avatars
             Orbit(new Vector2(pixels.x, InvertY ? pixels.y : -pixels.y) * OrbitSensitivity);
 
         /// <summary>
+        /// A two-finger pinch: <paramref name="ratio"/> is the new distance between the fingers over the old, so above 1
+        /// (spreading) zooms in and below 1 zooms out, by the same factor per notch as the scroll wheel.
+        /// </summary>
+        public void PinchBy(float ratio)
+        {
+            if (ratio <= 0f || float.IsNaN(ratio) || float.IsInfinity(ratio) || Mathf.Approximately(ratio, 1f)) return;
+            ZoomBy(Mathf.Log(ratio) / Mathf.Log(ZoomFactor));
+        }
+
+        /// <summary>
         /// Swings the view, eased, to look at the pivot from <paramref name="direction"/> (world space): a view-cube
         /// face, edge or corner. See <see cref="CameraView.LookFrom"/>.
         /// </summary>
