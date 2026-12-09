@@ -8,6 +8,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Temporary files go in the repo's own tmp/ (git-ignored), not the system /tmp.
 export TMPDIR="$root/tmp"
 mkdir -p "$TMPDIR"
+# No incremental compilation cache: it is about half of server/target (6 GB and
+# more) and only speeds up repeated small edits, not these full checks.
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 
 echo "== cargo fmt"
 cargo fmt --manifest-path "$root/server/Cargo.toml" --all -- --check
