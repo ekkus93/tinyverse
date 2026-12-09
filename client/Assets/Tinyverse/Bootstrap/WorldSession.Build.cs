@@ -355,7 +355,7 @@ namespace Tinyverse.Bootstrap
                 return;
             }
             uint seq = message.Seq;
-            handledSeqs.Add(seq);
+            requests.Handled.Add(seq);
             // A refusal that arrives after the timeout is still the answer; the generic error toast stays quiet for it.
             P.Error late = null;
             Action<P.Error, uint> onLate = (e, replyTo) => { if (replyTo == seq) late = e; };
@@ -408,7 +408,7 @@ namespace Tinyverse.Bootstrap
             finally
             {
                 conn.Error -= onLate;
-                handledSeqs.Remove(seq);
+                requests.Handled.Remove(seq);
             }
         }
 

@@ -19,7 +19,7 @@ namespace Tinyverse.Bootstrap
             var message = new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } };
             var task = conn.RequestAsync(message, cancellationToken: cancellation);
             uint seq = message.Seq;
-            if (seq != 0) handledSeqs.Add(seq);
+            if (seq != 0) requests.Handled.Add(seq);
             AssetPayload payload = default;
             AssetFetchFailure? failure = null;
             try
@@ -29,7 +29,7 @@ namespace Tinyverse.Bootstrap
                 else payload = new AssetPayload(reply.AssetData.Data.ToByteArray());
             }
             catch (Exception e) when (FailureOf(e).HasValue) { failure = FailureOf(e); }
-            finally { handledSeqs.Remove(seq); }
+            finally { requests.Handled.Remove(seq); }
             if (disposed) return;
             // Every path settles the request, so the scheduler can free its slot (a stale result is discarded there).
             if (failure.HasValue) failed(failure.Value);
@@ -114,7 +114,7 @@ namespace Tinyverse.Bootstrap
 
             var message = new P.ClientMessage { AssetPut = new P.AssetPut { Name = name, Data = ByteString.CopyFrom(bytes) } };
             uint seq = message.Seq;
-            if (seq != 0) handledSeqs.Add(seq);
+            if (seq != 0) requests.Handled.Add(seq);
             panel.SetUploadBusy(true);
             panel.SetUploadStatus($"Uploading {name}...");
             try
@@ -151,7 +151,7 @@ namespace Tinyverse.Bootstrap
             }
             finally
             {
-                handledSeqs.Remove(seq);
+                requests.Handled.Remove(seq);
                 if (!disposed) panel.SetUploadBusy(false);
             }
         }

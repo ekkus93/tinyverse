@@ -57,7 +57,7 @@ namespace Tinyverse.Bootstrap
             controls.FlyPressed += fly;
             controls.UpChanged += up;
             controls.DownChanged += down;
-            unsubscribe.Add(() =>
+            subs.Add(() =>
             {
                 controls.FlyPressed -= fly;
                 controls.UpChanged -= up;
