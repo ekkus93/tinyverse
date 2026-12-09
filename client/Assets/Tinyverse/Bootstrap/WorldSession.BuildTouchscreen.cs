@@ -36,7 +36,7 @@ namespace Tinyverse.Bootstrap
             UIOn<Action<bool>>(h => panel.MultiSelectChanged += h, h => panel.MultiSelectChanged -= h, on => build.MultiSelect = on);
             Action<bool> shown = on => panel.SetMultiSelect(on);
             build.MultiSelectChanged += shown;
-            unsubscribe.Add(() => build.MultiSelectChanged -= shown);
+            subs.Add(() => build.MultiSelectChanged -= shown);
             panel.SetMultiSelect(build.MultiSelect);
         }
 

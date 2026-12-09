@@ -42,16 +42,18 @@ namespace Tinyverse.Bootstrap
     /// The in-world wiring of one connection: builds the world on every Welcome, keeps avatars and
     /// objects in step with the server, reports the own avatar, and links chat, people, status and
     /// toasts to the UI. Main thread only; call <see cref="Tick"/> once per frame.
-    /// The HUD half lives in <c>WorldSession.Hud.cs</c>.
+    /// The areas around it (HUD, ...) are glue classes the session creates, ticks and disposes.
     /// </summary>
-    public sealed partial class WorldSession : IDisposable
+    public sealed partial class WorldSession : IDisposable, ISessionView
     {
         readonly TinyverseConnection conn;
         readonly UIRoot ui;
         readonly Camera camera;
         readonly SessionOptions options;
         readonly AvatarStateSender sender = new AvatarStateSender();
-        readonly List<Action> unsubscribe = new List<Action>();
+        readonly Subscriptions subs = new Subscriptions();
+        readonly SessionRequests requests;
+        readonly HudGlue hud;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -138,9 +140,10 @@ namespace Tinyverse.Bootstrap
             TextureAssets.Loaded += onImageLoaded;
             MeshAssets.Loaded += onMeshLoaded;
 
+            requests = new SessionRequests(conn, this, (t, k) => hud.Toast(t, k));
+            hud = new HudGlue(conn, ui, this, subs, requests);
             Subscribe();
-            if (ui != null) WireUI();
-            else WireBuild();
+            WireBuild();
             WireScripts();
             WireSeats();
             WireInventory();
@@ -157,10 +160,47 @@ namespace Tinyverse.Bootstrap
 
         // ---------------------------------------------------------------- events
 
-        void On<T>(Action<T> add, Action<T> remove, T handler)
+        void On<T>(Action<T> add, Action<T> remove, T handler) => subs.On(add, remove, handler);
+
+        void UIOn<T>(Action<T> add, Action<T> remove, T handler) => subs.On(add, remove, handler);
+
+        // Interim forwarders to the HUD glue, until the areas that call them have moved too.
+        void Toast(string text, ToastKind kind) => hud.Toast(text, kind);
+        void RefreshPeople() => hud.RefreshPeople();
+        void Request(P.ClientMessage message, Action<P.ServerMessage> onReply, Action<string> onError = null, Func<P.ErrorCode, string, string> describe = null) =>
+            requests.Request(message, onReply, onError, describe);
+
+        /// <summary>A system line in the chat panel.</summary>
+        public void AddSystem(string text) => hud.AddSystem(text);
+
+        /// <summary>Toasts and system lines shown so far, newest last (for tests and logs).</summary>
+        public List<string> Notices => hud.Notices;
+
+        public static Vector2 ViewCubeDragToScreen(Vector2 panelDelta, float panelScale) => HudGlue.ViewCubeDragToScreen(panelDelta, panelScale);
+
+        public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode, bool running = false, bool swimming = false) =>
+            HudGlue.StatusMoveMode(seated, mode, running, swimming);
+
+        bool ISessionView.IsDisposed => disposed;
+
+        void OnError(P.Error e, uint replyTo)
         {
-            add(handler);
-            unsubscribe.Add(() => remove(handler));
+            if (replyTo != 0 && requests.Handled.Remove(replyTo)) return;
+            if (replyTo != 0 && SeatsError(e, replyTo)) return;
+            if (replyTo != 0 && ScriptsError(e, replyTo)) return;
+            Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
+        }
+
+        void OnStateChanged(Net.ConnectionState s)
+        {
+            hud.ConnectionStateChanged(s);
+            if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected) ResetAssets(clearDecoded: false, newConnection: true);
+        }
+
+        void RoleChanged()
+        {
+            hud.RoleChanged();
+            BuildRoleChanged();
         }
 
         void Subscribe()
@@ -176,11 +216,8 @@ namespace Tinyverse.Bootstrap
             On<Action<P.ObjectCreated, uint>>(h => conn.ObjectCreated += h, h => conn.ObjectCreated -= h, (m, r) => OnObjectCreated(m, r));
             On<Action<P.ObjectUpdated, uint>>(h => conn.ObjectUpdated += h, h => conn.ObjectUpdated -= h, (m, r) => OnObjectUpdated(m, r));
             On<Action<P.ObjectDeleted, uint>>(h => conn.ObjectDeleted += h, h => conn.ObjectDeleted -= h, (m, r) => OnObjectDeleted(m, r));
-            On<Action<P.ChatMessage, uint>>(h => conn.ChatMessage += h, h => conn.ChatMessage -= h, (m, _) => OnChat(m.Entry));
-            On<Action<P.ChatHistory, uint>>(h => conn.ChatHistory += h, h => conn.ChatHistory -= h, (m, _) => OnChatHistory(m));
             On<Action<P.Error, uint>>(h => conn.Error += h, h => conn.Error -= h, OnError);
             On<Action<Net.ConnectionState>>(h => conn.StateChanged += h, h => conn.StateChanged -= h, OnStateChanged);
-            On<Action<int, TimeSpan>>(h => conn.ReconnectScheduled += h, h => conn.ReconnectScheduled -= h, OnReconnectScheduled);
             On<Action<string, bool>>(h => conn.Disconnected += h, h => conn.Disconnected -= h, OnDisconnected);
         }
 
@@ -212,7 +249,8 @@ namespace Tinyverse.Bootstrap
 
             ScriptsWelcomed(w);
             SeatsWelcomed();
-            HudWelcomed(w, reconnect);
+            BuildWelcomed(w);
+            hud.Welcomed(w);
             InventoryWelcomed(w);
             Debug.Log($"[Session] welcomed to '{w.World?.Name}' as avatar {w.AvatarId} ({w.Role}){(reconnect ? " after reconnecting" : "")}");
         }
@@ -258,7 +296,7 @@ namespace Tinyverse.Bootstrap
                 if (Orbit == null)
                 {
                     Orbit = OrbitCamera.Create(camera);
-                    Orbit.ViewApplied += OnViewApplied;
+                    Orbit.ViewApplied += hud.OnViewApplied;
                 }
                 Orbit.Follow(LocalAvatar);
                 // The demo walk steers in world space; its camera looks back at the spawn point (below).
@@ -542,7 +580,7 @@ namespace Tinyverse.Bootstrap
             demoSit?.Tick(dt);
             demoPond?.Tick(dt);
             demoInventory?.Tick(dt);
-            HudTick(dt);
+            hud.Tick(dt);
             TouchscreenTick();
             InventoryTick();
         }
@@ -589,17 +627,13 @@ namespace Tinyverse.Bootstrap
             MeshAssets.Loaded -= onMeshLoaded;
             if (disposed) return;
             disposed = true;
-            foreach (var u in unsubscribe)
-            {
-                try { u(); } catch (Exception e) { Debug.LogException(e); }
-            }
-            unsubscribe.Clear();
+            subs.UnsubscribeAll();
             assetFetch.Dispose();
             conn.Dispose();
             SeatsDispose();
             ScriptsDispose();
             BuildDispose();
-            HudDispose();
+            hud.Dispose();
             TouchscreenDispose();
             InventoryDispose();
             Objects.Clear();
@@ -614,7 +648,7 @@ namespace Tinyverse.Bootstrap
             waterSurface = null;
             if (Orbit != null)
             {
-                Orbit.ViewApplied -= OnViewApplied;
+                Orbit.ViewApplied -= hud.OnViewApplied;
                 Orbit.EndZoom();
                 Orbit.Follow(null);
                 UnityEngine.Object.Destroy(Orbit);
