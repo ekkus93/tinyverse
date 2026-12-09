@@ -613,6 +613,8 @@ namespace Tinyverse.Bootstrap
 
         public void SaveSettings() => settingsStore.Save();
 
+        public bool PickingFile => State == AppState.InWorld && Session != null && Session.FilePickerOpen;
+
         public Net.ConnectionState? ConnectionState => State == AppState.InWorld ? Session?.Connection?.State : null;
 
         public void ForceReconnect(string reason)

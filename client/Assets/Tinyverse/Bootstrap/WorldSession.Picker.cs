@@ -10,6 +10,9 @@ namespace Tinyverse.Bootstrap
         // The cache copy of the chosen file; Upload sends it and it is deleted afterwards, success or not.
         string chosenCopy;
 
+        /// <summary>Whether the system file picker is open (it pauses the app; see <see cref="AppLifecycle"/>).</summary>
+        public bool FilePickerOpen => pickerOpen;
+
         /// <summary>
         /// On Android the upload field is Choose... (SPEC_ANDROID 8): the system picker copies the document to the
         /// cache, Upload sends that copy through the usual upload path, and the copy is deleted. Elsewhere the panel

@@ -15,6 +15,8 @@ namespace Tinyverse.Bootstrap
         bool Rejoin();
         /// <summary>Whether the screen is kept awake.</summary>
         void SetKeepScreenOn(bool keepOn);
+        /// <summary>Whether the app's own file picker is open (it covers the app, which pauses it).</summary>
+        bool PickingFile { get; }
     }
 
     /// <summary>
@@ -30,9 +32,16 @@ namespace Tinyverse.Bootstrap
         /// <summary>A pause at least this long (seconds) is assumed to have killed the socket.</summary>
         public double MinAway = 3.0;
 
+        /// <summary>
+        /// The same for a pause that began while the app's own file picker was open: choosing a file takes a while
+        /// and is not leaving the app, so only a long absence is taken to have killed the socket.
+        /// </summary>
+        public double MinAwayWhilePicking = 60.0;
+
         readonly IAppLifecycleHost host;
         double pausedAt = -1;
         bool wasInWorld;
+        bool wasPicking;
 
         public AppLifecycle(IAppLifecycleHost host)
         {
@@ -54,6 +63,7 @@ namespace Tinyverse.Bootstrap
                 if (Paused) return;
                 pausedAt = now;
                 wasInWorld = host.State == AppState.InWorld;
+                wasPicking = host.PickingFile;
                 host.SaveSettings();
                 return;
             }
@@ -61,11 +71,13 @@ namespace Tinyverse.Bootstrap
             double away = now - pausedAt;
             pausedAt = -1;
             bool wasIn = wasInWorld;
+            double minAway = wasPicking ? MinAwayWhilePicking : MinAway;
             wasInWorld = false;
+            wasPicking = false;
             if (!Mobile || !wasIn) return;
             if (host.State == AppState.InWorld)
             {
-                if (host.ConnectionState == Net.ConnectionState.Connected && away >= MinAway)
+                if (host.ConnectionState == Net.ConnectionState.Connected && away >= minAway)
                     host.ForceReconnect($"The app was in the background for {away:0} s.");
             }
             else if (host.State == AppState.FrontEnd)

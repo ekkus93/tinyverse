@@ -14,6 +14,7 @@ namespace Tinyverse.Bootstrap.Tests
             public int Saves, Forced, Rejoins;
             public bool CanRejoin = true;
             public bool? KeepOn;
+            public bool PickingFile { get; set; }
             public void SaveSettings() => Saves++;
             public void ForceReconnect(string reason) => Forced++;
             public bool Rejoin() { Rejoins++; return CanRejoin; }
@@ -61,6 +62,26 @@ namespace Tinyverse.Bootstrap.Tests
             life.OnPause(false, 401);
             Assert.AreEqual(1, host.Forced);
             Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void PauseForTheFilePicker_DoesNotReconnect_UnlessVeryLong()
+        {
+            host.PickingFile = true;
+            life.OnPause(true, 100);
+            host.PickingFile = false; // the pick may have answered before the resume arrives
+            life.OnPause(false, 110);
+            Assert.AreEqual(0, host.Forced, "10 s in the picker keeps the connection");
+
+            host.PickingFile = true;
+            life.OnPause(true, 200);
+            life.OnPause(false, 200 + life.MinAwayWhilePicking);
+            Assert.AreEqual(1, host.Forced, "a very long absence is still taken to have killed the socket");
+
+            host.PickingFile = false;
+            life.OnPause(true, 300);
+            life.OnPause(false, 300 + life.MinAway);
+            Assert.AreEqual(2, host.Forced, "the next ordinary pause uses the short threshold again");
         }
 
         [Test]
