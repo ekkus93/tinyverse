@@ -1,0 +1,14 @@
+#!/bin/sh
+# Entry point of the Tinyverse AppImage. With no tool name it starts the player;
+# with one it runs the bundled command-line tool instead, for example:
+#   ./Tinyverse-x86_64.AppImage tinyverse-server init myworld
+#   ./Tinyverse-x86_64.AppImage tv-cli --url ws://host:7878/ws connect
+here="$(dirname "$(readlink -f "$0")")"
+case "${1:-}" in
+  tinyverse-server|tv-cli|tv-mcp)
+    tool="$1"
+    shift
+    exec "$here/tinyverse/bin/$tool" "$@"
+    ;;
+esac
+exec "$here/tinyverse/tinyverse.x86_64" "$@"

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Tinyverse icon: a small world with an orbit, on a night-sky tile. -->
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="40%" r="70%">
+      <stop offset="0" stop-color="#2b3f74"/>
+      <stop offset="1" stop-color="#121a33"/>
+    </radialGradient>
+    <radialGradient id="world" cx="38%" cy="34%" r="70%">
+      <stop offset="0" stop-color="#8fe0a0"/>
+      <stop offset="0.55" stop-color="#3fa86a"/>
+      <stop offset="1" stop-color="#1d6343"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#sky)"/>
+  <circle cx="58" cy="60" r="3" fill="#ffffff" opacity="0.8"/>
+  <circle cx="198" cy="48" r="2.5" fill="#ffffff" opacity="0.7"/>
+  <circle cx="210" cy="196" r="3" fill="#ffffff" opacity="0.6"/>
+  <circle cx="44" cy="190" r="2" fill="#ffffff" opacity="0.6"/>
+  <!-- back half of the orbit, behind the world -->
+  <path d="M 30 140 A 98 34 -18 0 1 226 116" fill="none" stroke="#ffd166" stroke-width="9" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="128" r="70" fill="url(#world)"/>
+  <!-- land: a few soft hills -->
+  <path d="M 66 150 Q 92 118 118 142 Q 140 120 166 140 Q 182 128 196 142 A 70 70 0 0 1 66 150 Z" fill="#2f8a55" opacity="0.9"/>
+  <!-- a tiny house on the world -->
+  <rect x="112" y="98" width="30" height="24" fill="#f4efe6"/>
+  <path d="M 106 100 L 127 82 L 148 100 Z" fill="#d9534f"/>
+  <rect x="123" y="108" width="9" height="14" fill="#6b4a33"/>
+  <!-- front half of the orbit, over the world -->
+  <path d="M 226 116 A 98 34 -18 0 1 30 140" fill="none" stroke="#ffd166" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="214" cy="104" r="11" fill="#ffd166"/>
+</svg>
