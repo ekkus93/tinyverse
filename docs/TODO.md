@@ -378,12 +378,17 @@ Done when: a builder can upload a PNG or JPEG from the panel and set it as an ob
 
 `WorldSession` (`Bootstrap/`) is one class of 2,655 lines in 10 partial files: the session core plus the glue for building, scripts, inventory, seats, the HUD, assets and uploads, the touchscreen and the file picker. The partial files hide its size; every area shares the class's fields, so any feature can reach another's state, and each task adds to it (three files on 2026-12-09 alone). The glue has to stay in `Bootstrap` (only it may use `Tinyverse.Proto`), but it need not be one class. No behaviour changes.
 
-- [ ] **M17.A Split the session into glue classes** (one agent, one worktree; any time, no phone needed)
+- [x] **M17.A Split the session into glue classes** (one agent, one worktree; any time, no phone needed)
   - Owns `Bootstrap/WorldSession*.cs` and new glue files in `Bootstrap/`, plus the tests that reach into the session's internals.
   - The core keeps the connection's events, the object registry, avatars and the per-frame tick. Each area becomes its own class that the session creates and disposes, given only what it uses (the connection or a narrow sender, the UI panel, the registry): for example `UploadGlue` (assets and the file picker), `TouchscreenGlue` (touch controls and build by finger), `SeatGlue`, `InventoryGlue`, `ScriptGlue`, `HudGlue`, `BuildGlue`.
   - Move one area per commit, so a failure points at one move. Keep the session's public surface that `App` and the tests use; forward from it where a test reaches into an area, rather than rewriting tests.
   - Frozen contracts are untouched: no proto, `tv-world` or `.asmdef` changes.
   - Done when `WorldSession.cs` is the only `WorldSession` file and under about 700 lines, no glue class is over about 500, EditMode and PlayMode pass with the same counts as before, `check.sh` passes, and a desktop and an Android-mode session (`ClientPlatform.Override`) behave as before.
+  - Done 2026-12-09 (nine commits, `11785a2` to `f64bcfd`):
+    - `WorldSession.cs` is one file of 681 lines. The glue classes are `BuildGlue` 445, `ScriptGlue` 351, `SeatGlue` 233, `InventoryGlue` 230, `UploadGlue` 208, `GuardedDeleteGlue` 199, `HudGlue` 199, `TouchscreenGlue` 166, `AssetGlue` 151 and `TerrainGlue` 109, plus `SessionSupport` 114 (`ISessionView`, `Subscriptions`, `SessionRequests`).
+    - The core keeps the connection's events, welcome and snapshot, objects, avatars (with worn items), the camera, the demos, the tick and disposal. `WorldSession` forwards the members `App` and the tests use; no test changed.
+    - EditMode 999/999; PlayMode 596 total, 575 passed, 21 skipped, the same as before, on the agent's run and on a second run; `check.sh` passes.
+    - Left: the glue classes still call each other directly (`BuildGlue` uses `ScriptGlue`, `TouchscreenGlue` and `UploadGlue`); decoupling them with events would be a further step.
 - [ ] **M17.B Optional, same pattern** — `BuildController` (2,091 lines in 5 partial files) if it keeps growing, and `tv-cli/src/cli.rs` (1,220 lines) split into one file per subcommand group.
 
 ## Decisions
