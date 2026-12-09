@@ -1,0 +1,61 @@
+/* On-screen touchscreen controls: floating joystick and the Fly, Up and Down buttons (SPEC_ANDROID 4.2). */
+
+.tv-touch {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.tv-touch__joystick {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.tv-touch__ring {
+    position: absolute;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.tv-touch__knob {
+    position: absolute;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.45);
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.7);
+}
+
+.tv-touch__cluster {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.tv-root .tv-touch__button {
+    width: 72px;
+    height: 72px;
+    margin: 6px 0 0 0;
+    padding: 0;
+    border-radius: 36px;
+    background-color: var(--tv-surface);
+    border-width: 2px;
+    border-color: var(--tv-edge-strong);
+    color: var(--tv-text);
+    -unity-font-style: bold;
+    font-size: 16px;
+    -unity-text-align: middle-center;
+}
+
+.tv-root .tv-touch__button--on {
+    background-color: var(--tv-accent-strong);
+    border-color: var(--tv-accent);
+}

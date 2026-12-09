@@ -1,0 +1,137 @@
+using NUnit.Framework;
+using Tinyverse.World;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+
+namespace Tinyverse.Bootstrap.Tests
+{
+    /// <summary>
+    /// A tap on a simulated touchscreen does what a left click does for <see cref="TouchController"/> (SPEC_ANDROID 4.2);
+    /// the mouse is unchanged. These live here because this test assembly can see the Input System.
+    /// </summary>
+    public class TouchscreenTapTests
+    {
+        Touchscreen screen;
+        InputSystemTouchInput input;
+        float now;
+
+        [SetUp]
+        public void SetUp()
+        {
+            screen = InputSystem.AddDevice<Touchscreen>();
+            now = 10f;
+            input = new InputSystemTouchInput { Device = screen, Clock = () => now, DpScaleOverride = 1f };
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            input.Dispose();
+            if (screen.added) InputSystem.RemoveDevice(screen);
+        }
+
+        void Touch(int id, TouchPhase phase, Vector2 position)
+        {
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = id, phase = phase, position = position, pressure = 1f });
+            InputSystem.Update();
+        }
+
+        [Test]
+        public void ATapIsAClickAtTheFingersPosition()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            var down = input.Poll();
+            Assert.That(down.PrimaryPressed, Is.False, "not on touch down");
+            now += 0.1f;
+            Touch(1, TouchPhase.Ended, new Vector2(402f, 301f));
+            var up = input.Poll();
+            Assert.That(up.PrimaryPressed, Is.True);
+            Assert.That(up.HasPointer, Is.True);
+            Assert.That(up.Pointer, Is.EqualTo(new Vector2(402f, 301f)));
+            Assert.That(input.Poll().PrimaryPressed, Is.False, "once");
+        }
+
+        [Test]
+        public void ThereIsNoHoverBetweenTaps()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Assert.That(input.Poll().HasPointer, Is.False, "a finger does not hover");
+        }
+
+        [Test]
+        public void ADragIsNotAClick()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            input.Poll();
+            Touch(1, TouchPhase.Moved, new Vector2(460f, 300f));
+            input.Poll();
+            now += 0.1f;
+            Touch(1, TouchPhase.Ended, new Vector2(460f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void ALongPressIsNotAClick()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            input.Poll();
+            now += 0.5f;
+            Touch(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void TwoFingersAreNotAClick()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            input.Poll();
+            Touch(2, TouchPhase.Began, new Vector2(900f, 300f));
+            input.Poll();
+            now += 0.1f;
+            Touch(2, TouchPhase.Ended, new Vector2(900f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+            Touch(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void ATapOnUIIsGatedLikeAClick()
+        {
+            var gated = new GatedTouchInput(input, false, p => p.x > 1800f);
+            Touch(1, TouchPhase.Began, new Vector2(1900f, 300f));
+            gated.Poll();
+            now += 0.1f;
+            Touch(1, TouchPhase.Ended, new Vector2(1900f, 300f));
+            var f = gated.Poll();
+            Assert.That(f.PrimaryPressed, Is.False);
+            Assert.That(f.HasPointer, Is.False);
+        }
+
+        [Test]
+        public void TheMouseStillHoversAndNeverFakesAClick()
+        {
+            InputSystem.RemoveDevice(screen); // a phone with a mouse attached has both; the mouse path is what is under test
+            input.Dispose();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            input = new InputSystemTouchInput(); // its actions bind to the mouse
+            try
+            {
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(120f, 80f) }.WithButton(MouseButton.Left));
+                InputSystem.Update();
+                var f = input.Poll();
+                Assert.That(f.HasPointer, Is.True);
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(130f, 80f) });
+                InputSystem.Update();
+                f = input.Poll();
+                Assert.That(f.HasPointer, Is.True, "hovering");
+                Assert.That(f.PrimaryPressed, Is.False);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+            }
+        }
+    }
+}

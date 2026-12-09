@@ -236,6 +236,7 @@ namespace Tinyverse.Bootstrap
                     : options.Input;
                 if (inner == null) inner = ownedKeyboard = new KeyboardAvatarInput();
                 // Build chords (Ctrl+D, Ctrl+Z) must not also strafe or descend.
+                inner = WrapTouchscreenInput(inner);
                 LocalAvatar.InputSource = new ChordMaskedInput(inner, () => build != null && build.IsChordModifierHeld);
                 LocalAvatar.Teleported += _ => sender.Reset();
                 LocalAvatar.StandRequested += OnStandRequested;
@@ -262,6 +263,7 @@ namespace Tinyverse.Bootstrap
                 if (demo != null) LocalAvatar.ViewYaw = () => 0f;
                 NameTag.ViewCamera = camera;
                 if (ui != null) Orbit.IsPointerOverUI = () => ui.IsPointerOverUI;
+                TouchscreenSetUp();
             }
         }
 
@@ -539,6 +541,7 @@ namespace Tinyverse.Bootstrap
             demoPond?.Tick(dt);
             demoInventory?.Tick(dt);
             HudTick(dt);
+            TouchscreenTick();
             InventoryTick();
         }
 
@@ -595,6 +598,7 @@ namespace Tinyverse.Bootstrap
             ScriptsDispose();
             BuildDispose();
             HudDispose();
+            TouchscreenDispose();
             InventoryDispose();
             Objects.Clear();
             // The images and meshes are this world's assets: another world may use the same names for others.
