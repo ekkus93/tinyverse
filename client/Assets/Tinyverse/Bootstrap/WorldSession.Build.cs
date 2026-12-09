@@ -64,8 +64,8 @@ namespace Tinyverse.Bootstrap
             build.LinkGroupOf = LinkGroupOf;
             build.Refused += msg => Toast(msg, ToastKind.Warning);
             // Undoing the deletion of a scripted object gives the script back (its stored data is lost).
-            build.ScriptSource = KnownScriptSource;
-            build.ScriptRestoreRequested += RestoreScript;
+            build.ScriptSource = scripts.KnownScriptSource;
+            build.ScriptRestoreRequested += scripts.RestoreScript;
 
             if (ui == null) return;
             var panel = ui.Build;
@@ -160,8 +160,11 @@ namespace Tinyverse.Bootstrap
 
         void BuildWelcomed(P.Welcome w)
         {
-            if (build == null) return;
             var limits = w.Limits;
+            int maxText = limits != null && limits.MaxTextChars > 0 ? (int)limits.MaxTextChars : BuildController.DefaultMaxTextLength;
+            if (build != null) build.MaxTextLength = maxText;
+            if (ui != null) ui.Build.MaxFloatingTextLength = maxText;
+            if (build == null) return;
             build.SetLimits(ProtoConvert.ToVector3(w.World?.BoundsMin), ProtoConvert.ToVector3(w.World?.BoundsMax),
                 limits != null && limits.MinScale > 0 ? limits.MinScale : 0.01f,
                 limits != null && limits.MaxScale > 0 ? limits.MaxScale : 64f);
@@ -305,7 +308,7 @@ namespace Tinyverse.Bootstrap
         void OnBuildDelete(ulong id)
         {
             // The server deletes the whole group of any member it is given: fetch the scripts of all of them first.
-            foreach (var member in build.MembersOf(id)) BeforeObjectDelete(member);
+            foreach (var member in build.MembersOf(id)) scripts.BeforeObjectDelete(member);
             Request(new P.ClientMessage { ObjectDelete = new P.ObjectDelete { Id = id } }, null, error =>
             {
                 build?.NotifyRefused(id, error);
@@ -327,7 +330,7 @@ namespace Tinyverse.Bootstrap
                 build?.NotifyGuardedDeleteRefused(anchor, "Nothing was deleted: the undo history lost track of these objects.");
                 return;
             }
-            foreach (var member in expected) BeforeObjectDelete(member);
+            foreach (var member in expected) scripts.BeforeObjectDelete(member);
             SendGuardedDelete(anchor, new List<ulong>(expected));
         }
 

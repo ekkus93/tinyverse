@@ -58,6 +58,7 @@ namespace Tinyverse.Bootstrap
         readonly UploadGlue upload;
         SeatGlue seats;
         readonly TouchscreenGlue touchscreen;
+        readonly ScriptGlue scripts;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -147,9 +148,10 @@ namespace Tinyverse.Bootstrap
             upload = new UploadGlue(conn, this, requests, subs, this.options.FilePicker);
             Subscribe();
             touchscreen = new TouchscreenGlue(ui, camera, root.transform, this, subs, () => build);
+            Objects.TextSettings.Camera = camera; // floating text faces and is sized for the view camera
+            scripts = new ScriptGlue(conn, ui, camera, root.transform, this, Objects, Worn, subs, Toast, () => TouchAllowed, this.options.TouchInput, touchscreen);
             WireBuild();
-            WireScripts();
-            seats = new SeatGlue(conn, ui, this, Objects, touch, subs, Toast, ObjectLabel, sender.Reset, () => TouchAllowed);
+            seats = new SeatGlue(conn, ui, this, Objects, scripts.Touch, subs, Toast, scripts.ObjectLabel, sender.Reset, () => TouchAllowed);
             WireInventory();
         }
 
@@ -201,6 +203,40 @@ namespace Tinyverse.Bootstrap
         /// <summary>Whether the on-screen touchscreen controls are shown, when set; null uses the default rule (the UI's input mode).</summary>
         public Func<bool> TouchscreenModeOverride { get => touchscreen.ModeOverride; set => touchscreen.ModeOverride = value; }
 
+        /// <summary>Clicking touchable objects outside build mode; null without a camera.</summary>
+        public TouchController Touch => scripts.Touch;
+
+        /// <summary>The host has scripting switched on in this world (from the latest Welcome).</summary>
+        public bool ScriptsEnabled => scripts.ScriptsEnabled;
+
+        /// <summary>Touches sent to the server so far.</summary>
+        public int TouchesSent => scripts.TouchesSent;
+
+        /// <summary>Script requests (get, save, remove) still waiting for their answer.</summary>
+        public int PendingScriptRequests => scripts.PendingScriptRequests;
+
+        /// <summary>Failures of running scripts pushed by the server so far.</summary>
+        public int ScriptFailuresPushed => scripts.ScriptFailuresPushed;
+
+        /// <summary>The script source of an object as last fetched or saved by this client, or null.</summary>
+        public string KnownScriptSource(ulong id) => scripts.KnownScriptSource(id);
+
+        /// <summary>The name to show for an object: its name, or "object N".</summary>
+        public string ObjectLabel(ulong id) => scripts.ObjectLabel(id);
+
+        /// <summary>
+        /// Whether clicking objects may touch them now: connected, the world loaded, the own avatar present,
+        /// and not in build mode (where a click selects).
+        /// </summary>
+        public bool TouchAllowed =>
+            !disposed && conn.State == Net.ConnectionState.Connected && SnapshotComplete && LocalAvatar != null && !BuildMode;
+
+        /// <summary>The notice for a pushed ScriptInfo, or null when there is nothing to say.</summary>
+        public static string ScriptNotice(string objectName, ScriptState state, string error, int line) => ScriptGlue.ScriptNotice(objectName, state, error, line);
+
+        /// <summary>A short sentence for a refused touch.</summary>
+        public static string TouchRefusal(P.ErrorCode code, string serverMessage, string objectName) => ScriptGlue.TouchRefusal(code, serverMessage, objectName);
+
         /// <summary>The seat the own avatar sits on, 0 when standing.</summary>
         public ulong OwnSeat => seats.OwnSeat;
 
@@ -224,7 +260,7 @@ namespace Tinyverse.Bootstrap
         {
             if (replyTo != 0 && requests.Handled.Remove(replyTo)) return;
             if (replyTo != 0 && seats.HandleError(e, replyTo)) return;
-            if (replyTo != 0 && ScriptsError(e, replyTo)) return;
+            if (replyTo != 0 && scripts.HandleError(e, replyTo)) return;
             Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
         }
 
@@ -284,7 +320,7 @@ namespace Tinyverse.Bootstrap
             TerrainWelcomed(w);
             if (w.Avatar != null) people[w.Avatar.Id] = w.Avatar;
 
-            ScriptsWelcomed(w);
+            scripts.Welcomed(w);
             seats.Welcomed();
             BuildWelcomed(w);
             hud.Welcomed(w);
@@ -576,7 +612,7 @@ namespace Tinyverse.Bootstrap
             }
             Objects.Tick(dt);
             BuildTick(dt);
-            ScriptsTick();
+            scripts.Tick();
             seats.Tick();
             demoScript?.Tick(dt);
             demoSit?.Tick(dt);
@@ -625,7 +661,7 @@ namespace Tinyverse.Bootstrap
             assets.Dispose();
             conn.Dispose();
             seats.Dispose();
-            ScriptsDispose();
+            scripts.Dispose();
             BuildDispose();
             hud.Dispose();
             touchscreen.Dispose();
