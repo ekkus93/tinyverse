@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="net.tinyverse.picker">
+    <application>
+        <!-- A see-through activity that shows the system file picker and hands the chosen file back (SPEC_ANDROID 8). -->
+        <activity
+            android:name="net.tinyverse.picker.PickerActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density|uiMode" />
+    </application>
+</manifest>
