@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tinyverse
+Comment=A small self-hosted virtual world: host one, invite friends and AI agents
+Exec=tinyverse
+Icon=tinyverse
+Terminal=false
+Categories=Game;
