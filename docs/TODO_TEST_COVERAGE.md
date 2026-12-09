@@ -14,35 +14,56 @@ before checking off each item.
 
 ## T1 — People-list admin glue
 
-- [ ] **T1 Test the kick, ban and role glue in the session**
+- [x] **T1 Test the kick, ban and role glue in the session**
   - Owns new Bootstrap PlayMode tests, and fake-peer harness additions if
     they are needed.
-  - [ ] Kick and ban: raising the people-list event sends one `Admin` message
+  - [x] Kick and ban: raising the people-list event sends one `Admin` message
     with the right body, user id and reason. A success reply shows the
     toast naming the person, and an error reply shows the refusal without
     it.
-  - [ ] Role change: one `SetRole` per change, with the converted role. Check
+  - [x] Role change: one `SetRole` per change, with the converted role. Check
     each role, the success toast, and the error reply.
-  - [ ] Guard cases: a change to the current role sends nothing, and nothing is
+  - [x] Guard cases: a change to the current role sends nothing, and nothing is
     sent after the session ends.
-  - [ ] Confirm the tests fail when a subscription is removed or sends the
+  - [x] Confirm the tests fail when a subscription is removed or sends the
     wrong body. Run both Unity suites.
   - Done when the glue is covered and EditMode and PlayMode pass.
+  - Evidence (2026-12-09, `t1-admin-glue` `9dd658c`, merged at `fe1d81d`): new
+    `Bootstrap/Tests/PlayMode/AdminGlueSessionTests.cs` (11 tests, 12 runs) on `FakeSessionHarness`,
+    driven through the people list, `PersonActionsMenu` and the confirm dialog as the owner would:
+    kick and ban each send one `Admin` with the user id and fixed reason and toast "<name> was
+    kicked/banned." only after the `Ack`; a `PermissionDenied` reply shows the refusal and no success
+    toast; kick then ban send two distinct messages; role changes (visitor to builder and owner,
+    builder to visitor) send one `SetRole` with the converted role and toast "<name> is now <role>.";
+    a refused role change shows the refusal; choosing the current role sends nothing; after
+    `Dispose` nothing is sent and a late reply adds nothing and throws nothing. Mutation check (kick
+    subscription removed, ban reason changed, role hard-coded to builder): 7 of 12 runs failed; the
+    refusal tests do not check bodies and the builder case cannot see a builder hard-code. No bug
+    found. Re-run on the branch: EditMode 890 passed; PlayMode 478, 457 passed, 0 failed, 21 skipped;
+    no compile warnings.
 
 ## T2 — `tv-mcp` argument and refusal paths
 
-- [ ] **T2 Audit and fill the tool error paths**
+- [x] **T2 Audit and fill the tool error paths**
   - Owns new tests in `server/crates/tv-mcp/tests/` and this checklist's
     audit table.
-  - [ ] For each of the 33 tools, list its argument rules and server
+  - [x] For each of the 32 tools, list its argument rules and server
     refusals, and mark which ones existing tests already exercise.
-  - [ ] Add tests for the real gaps: a violating call per untested rule, and a
+  - [x] Add tests for the real gaps: a violating call per untested rule, and a
     readable tool error per untested refusal.
-  - [ ] Record any tool that accepts what it should refuse as a finding. Do
+  - [x] Record any tool that accepts what it should refuse as a finding. Do
     not change it here.
-  - [ ] Run `scripts/check.sh`.
+  - [x] Run `scripts/check.sh`.
   - Done when the audit table is complete, every gap is covered or recorded
     with a reason, and `check.sh` passes.
+  - Evidence (2026-12-09, `t2-mcp-errors` `20c38e5`, merged at `e926108`): the audit below covers
+    all 32 tools (the survey's 33 was a miscount; `TOOLS: [&str; 32]` in `tests/mcp.rs`). Before T2,
+    15 of 26 request-making tools had a refusal test and inventory arguments were well covered;
+    `tests/errors.rs` adds 8 tests with about 130 violating calls, visitor-role and scripting-off
+    checks, 16 untested refusal call sites checked for their exact readable text, script-code
+    hints, and wrong-reply-kind cases. No findings: no tool accepts what it should refuse and every
+    refusal is readable. Gaps left are limits the server enforces (listed below). No production
+    code changed. `scripts/check.sh` (re-run on the branch): 1027 passed, 0 failed, 4 ignored.
 
   Audit (branch `t2-mcp-errors`). There are 32 tools, not 33: 19 in
   `src/tools/` plus 13 inventory tools. New tests are in
