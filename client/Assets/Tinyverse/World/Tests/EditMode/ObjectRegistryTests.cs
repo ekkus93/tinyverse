@@ -43,6 +43,31 @@ namespace Tinyverse.World.Tests
             Solid = solid,
         };
 
+        [Test]
+        public void AnUpdateThatSetsOrClearsTheMesh_DrawsTheObjectAgain()
+        {
+            MeshAssets.Clear();
+            try
+            {
+                Assert.IsTrue(MeshAssets.Put("statue", TestGlb.Build(TestGlb.Triangle)));
+                reg.Upsert(Prim(1));
+                var filter = reg.GetGameObject(1).GetComponent<MeshFilter>();
+                Assert.That(filter.sharedMesh, Is.SameAs(PrimMeshes.Get(PrimShape.Box)));
+
+                var withMesh = Prim(1);
+                withMesh.Mesh = "statue";
+                reg.Upsert(withMesh);
+                Assert.That(filter.sharedMesh, Is.SameAs(MeshAssets.Get("statue")), "the same shape, now drawn as the mesh");
+
+                reg.Upsert(Prim(1));
+                Assert.That(filter.sharedMesh, Is.SameAs(PrimMeshes.Get(PrimShape.Box)), "cleared, back to the box");
+            }
+            finally
+            {
+                MeshAssets.Clear();
+            }
+        }
+
         static Vector4 ColourOf(GameObject go)
         {
             var block = new MaterialPropertyBlock();

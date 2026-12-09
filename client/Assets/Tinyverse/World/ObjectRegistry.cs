@@ -154,13 +154,15 @@ namespace Tinyverse.World
             var old = e.Data;
             e.Data = data;
 
-            if (old.Shape != data.Shape)
+            // A new shape or a new mesh (an update may set or clear it, SPEC 22.2) is drawn from a different mesh.
+            bool drawnChanged = old.Shape != data.Shape || old.Mesh != data.Mesh;
+            if (drawnChanged)
             {
                 e.Filter.sharedMesh = MeshFor(data);
                 if (e.Outline != null) e.Outline.sharedMesh = e.Filter.sharedMesh;
-                if (texts != null) texts.SetShape(data.Id, data.Shape);
+                if (texts != null && old.Shape != data.Shape) texts.SetShape(data.Id, data.Shape);
             }
-            UpdateCollider(e, old.Shape != data.Shape);
+            UpdateCollider(e, drawnChanged);
             if (old.Blocks != data.Blocks)
                 e.Collider.isTrigger = !data.Blocks;
             if (old.Water != data.Water)

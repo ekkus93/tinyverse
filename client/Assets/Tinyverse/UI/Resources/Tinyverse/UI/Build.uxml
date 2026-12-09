@@ -86,6 +86,10 @@
                         <ui:TextField name="inspectorTexture" class="tv-inspector__name" tooltip="The name of an uploaded picture (see Pictures below). Empty for none." />
                     </ui:VisualElement>
                     <ui:VisualElement class="tv-row tv-inspector__line">
+                        <ui:Label text="Mesh" class="tv-inspector__key" />
+                        <ui:TextField name="inspectorMesh" class="tv-inspector__name" tooltip="The name of an uploaded mesh (a GLB, see Pictures and meshes below). Empty for the plain shape." />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="tv-row tv-inspector__line">
                         <ui:Label text="Position" class="tv-inspector__key" />
                         <ui:VisualElement name="inspectorPosition" class="tv-vec" />
                     </ui:VisualElement>

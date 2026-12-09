@@ -334,3 +334,57 @@ async fn an_ack_is_followed_by_the_committed_bytes() {
     }
     server.shutdown().await.unwrap();
 }
+
+/// Sends an update of one object's mesh and returns the mesh of the `ObjectUpdated` that answers, or the refusal.
+async fn set_mesh(s: &mut Session, id: u64, mesh: &str) -> Result<String, v1::Error> {
+    let seq = s
+        .send(C::ObjectUpdate(v1::ObjectUpdate {
+            id,
+            mesh: Some(mesh.into()),
+            ..Default::default()
+        }))
+        .await;
+    let msg = s
+        .recv_where("ObjectUpdated or Error", |m| {
+            m.reply_to == seq && matches!(m.body, Some(S::ObjectUpdated(_) | S::Error(_)))
+        })
+        .await;
+    match msg.body {
+        Some(S::ObjectUpdated(u)) => Ok(u.object.unwrap().spec.unwrap().mesh),
+        Some(S::Error(e)) => Err(e),
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test]
+async fn an_update_sets_and_clears_the_mesh_and_it_survives_a_restart() {
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "sculptor").await;
+    put(&mut a, "pieta", glb(4096)).await.unwrap();
+    let seq = a.send(C::ObjectCreate(v1::ObjectCreate { spec: Some(box_at(0.0, 0.5, 4.0)) })).await;
+    let created = a
+        .recv_where("ObjectCreated", |m| {
+            m.reply_to == seq && matches!(m.body, Some(S::ObjectCreated(_)))
+        })
+        .await;
+    let Some(S::ObjectCreated(c)) = created.body else { unreachable!() };
+    let id = c.object.unwrap().id;
+
+    assert_eq!(set_mesh(&mut a, id, "pieta").await.unwrap(), "pieta");
+    let e = set_mesh(&mut a, id, "Bad Name").await.unwrap_err();
+    assert_eq!(code(&e), ErrorCode::InvalidArgument);
+    let token = a.welcome.session_token.clone();
+    server.shutdown().await.unwrap();
+
+    let server = world.start().await;
+    let mut a = join_with(&server, tv_proto::Encoding::Json, with_token("sculptor", &token)).await;
+    let kept = a.snapshot_objects().into_iter().find(|o| o.id == id).unwrap();
+    assert_eq!(
+        kept.spec.unwrap().mesh,
+        "pieta",
+        "set and stored, the refused name changed nothing"
+    );
+    assert_eq!(set_mesh(&mut a, id, "").await.unwrap(), "");
+    server.shutdown().await.unwrap();
+}

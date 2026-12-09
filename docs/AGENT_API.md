@@ -1033,6 +1033,7 @@ Change some fields of an object. Fields you leave out stay as they are.
 | `seat` | bool, optional | Make it a seat or not. Clearing it stands up whoever sits on it; moving, turning or resizing a seat carries its occupant along. |
 | `water` | bool, optional | Make it water or not (a script can drain and fill a pool the same way). |
 | `texture` | string, optional | Name of an uploaded picture (SPEC 21); `""` removes it. Checked like `ObjectSpec.texture`: a bad name is refused and the old picture stays. |
+| `mesh` | string, optional | Name of an uploaded mesh (SPEC 22); `""` removes it, back to the primitive shape. Checked like `ObjectSpec.mesh`: a bad name is refused and the old mesh stays. |
 
 Who may: visitors never ("permission denied: visitors cannot change objects");
 builders may change their own objects and unlocked objects of others ("the
