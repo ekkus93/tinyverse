@@ -255,7 +255,7 @@ namespace Tinyverse.UI
             _texture.RegisterCallback<FocusOutEvent>(_ => CommitTexture(_texture.value));
 
             _uploadPath = Q<TextField>("uploadPath");
-            _uploadPath.textEdition.placeholder = "/path/to/picture.png";
+            _uploadPath.textEdition.placeholder = "/path/to/picture.png or model.glb";
             _uploadName = Q<TextField>("uploadName");
             _uploadName.maxLength = Validation.MaxPictureNameLength;
             _uploadName.textEdition.placeholder = "file name";
