@@ -55,6 +55,7 @@ namespace Tinyverse.Bootstrap
         readonly SessionRequests requests;
         readonly HudGlue hud;
         readonly AssetGlue assets;
+        readonly UploadGlue upload;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -141,6 +142,7 @@ namespace Tinyverse.Bootstrap
             requests = new SessionRequests(conn, this, (t, k) => hud.Toast(t, k));
             hud = new HudGlue(conn, ui, this, subs, requests);
             assets = new AssetGlue(conn, this, requests, Objects);
+            upload = new UploadGlue(conn, this, requests, subs, this.options.FilePicker);
             Subscribe();
             WireBuild();
             WireScripts();
@@ -177,6 +179,15 @@ namespace Tinyverse.Bootstrap
 
         /// <summary>How a failed asset request is reported; null for an exception that is not a request outcome.</summary>
         public static AssetFetchFailure? FailureOf(Exception e) => AssetGlue.FailureOf(e);
+
+        /// <summary>Whether the system file picker is open (it pauses the app; see <see cref="AppLifecycle"/>).</summary>
+        public bool FilePickerOpen => upload.PickerOpen;
+
+        /// <summary>Uploads a picture or a mesh from this computer into the build panel's world (SPEC 21.1, 22.1).</summary>
+        public void UploadImage(string path, string name, BuildPanel panel) => upload.UploadImage(path, name, panel);
+
+        /// <summary>The same upload, as a task that completes when the upload has ended.</summary>
+        public System.Threading.Tasks.Task UploadImageAsync(string path, string name, BuildPanel panel) => upload.UploadImageAsync(path, name, panel);
 
         public static Vector2 ViewCubeDragToScreen(Vector2 panelDelta, float panelScale) => HudGlue.ViewCubeDragToScreen(panelDelta, panelScale);
 
@@ -362,6 +373,15 @@ namespace Tinyverse.Bootstrap
 
         /// <summary>The world's terrain is on its way: the local avatar waits for it.</summary>
         public bool TerrainPending { get; private set; }
+
+        void TerrainFailed(string name, string reason)
+        {
+            string message = $"Terrain {name} could not be loaded: {reason} Try joining again.";
+            Debug.LogWarning("[Session] " + message);
+            // Keep WaitingForGround set. The app ends the session and offers the connect screen.
+            assets.Reset(clearDecoded: false, newConnection: true);
+            OnDisconnected(message, false);
+        }
 
         void OnSnapshot(P.Snapshot chunk, uint _)
         {
