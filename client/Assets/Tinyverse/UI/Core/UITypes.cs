@@ -160,6 +160,8 @@ namespace Tinyverse.UI
         public MaterialKind Material;
         /// <summary>The name of the picture on the object's surface (SPEC 21); empty for none.</summary>
         public string Texture;
+        /// <summary>The name of the mesh the object is drawn as (SPEC 22.2); empty for its primitive shape.</summary>
+        public string Mesh;
         public bool Solid;
         public bool Locked;
         /// <summary>Avatars can sit on it.</summary>

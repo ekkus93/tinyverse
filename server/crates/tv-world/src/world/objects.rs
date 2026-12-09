@@ -54,11 +54,11 @@ pub(super) fn not_found(id: EntityId) -> WorldError {
     WorldError::NotFound(format!("object {id}"))
 }
 
-/// `old` with the changes of `patch`. A patch cannot set the mesh (SPEC 22)
-/// or the link group: they are kept. The picture can be set (SPEC 21.2).
+/// `old` with the changes of `patch`. A patch cannot set the link group: it is
+/// kept. The picture (SPEC 21.2) and the mesh (SPEC 22.2) can be set.
 fn merge_patch(old: &ObjectSpec, patch: ObjectPatch) -> ObjectSpec {
     ObjectSpec {
-        mesh: old.mesh.clone(),
+        mesh: patch.mesh.unwrap_or_else(|| old.mesh.clone()),
         texture: patch.texture.unwrap_or_else(|| old.texture.clone()),
         name: patch.name.unwrap_or_else(|| old.name.clone()),
         shape: patch.shape.unwrap_or(old.shape),

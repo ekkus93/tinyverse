@@ -825,6 +825,7 @@ pub fn update_message(a: &UpdateArgs) -> ObjectUpdate {
         seat: a.seat,
         water: a.water,
         texture: None,
+        mesh: None,
     }
 }
 
