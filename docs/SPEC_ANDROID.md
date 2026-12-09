@@ -131,10 +131,11 @@ and changes only how it is driven:
 
 ## 6. Phone-sized UI
 
-- **Scaling:** the UI scales by screen density, not pixels. UI Toolkit's
-  `PanelSettings` move from `ConstantPixelSize` to a density-based scale so
-  one UI point is about one Android dp; the desktop keeps its current size
-  (scale 1 at 96 dpi).
+- **Scaling:** on a phone the UI scales by screen density, not pixels: the
+  panel scale is `clamp(dpi/160, 0.75, 4)` times the user's UI-scale
+  setting, so one UI point is about one Android dp. The desktop keeps its
+  existing 1440×810 reference-resolution scale unchanged. Density scaling
+  also applies on the desktop when forced with `--ui-dpi`, for testing.
 - **Touch targets:** anything tappable is at least 48 dp square in
   touchscreen mode.
 - **Safe area:** the HUD and panels stay inside `Screen.safeArea` (notches
