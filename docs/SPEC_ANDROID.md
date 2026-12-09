@@ -171,6 +171,28 @@ stays as it is. The copy is deleted after the upload. The picker is a small
 Java class under `Bootstrap/Plugins/Android/` with a C# wrapper in
 `Bootstrap`; no third-party package.
 
+**Meshes are not uploadable from the build panel yet, on any platform**
+(found in A4). The panel's upload path handles pictures only: it refuses a
+file over 512 KB, and a GLB under that is stored by the server but cannot be
+shown, because the client hands it to the picture cache. The panel also has
+no way to give an object a mesh (`ObjectSpec.mesh`, SPEC 22.2), so today
+meshes come only from `tv-cli` (SPEC 22.3). The protocol, the server's checks
+and the client's GLB reader (`MeshAssets`) already exist, so the fix is
+client-only:
+
+- Uploading: a file that starts with the GLB magic (`glTF`) is a mesh. It is
+  limited to `Limits.max_mesh_bytes` (1 MiB) instead of 512 KB, and on Ack it
+  joins the mesh cache instead of the picture cache. Names follow the same
+  rules. The picker copy is already capped just over 1 MiB, so oversize
+  meshes still get the size error.
+- Using: the build panel gets a Mesh field next to Texture, listing the
+  world's mesh assets and None (a primitive shape), and editing it sets the
+  selected objects' `mesh` with undo, like Texture.
+- Linux keeps its path field; Android uses Choose… (above). Both reach the
+  same upload code.
+
+Task A7 in the TODO.
+
 ## 9. Networking under IL2CPP
 
 IL2CPP strips code it cannot see used. A `link.xml` keeps Google.Protobuf and

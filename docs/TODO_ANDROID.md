@@ -8,7 +8,8 @@ Planned on December 9, 2026 at `9ec9c90`. Requirements are in
 ```
 A0 bare APK ──> A4 uploads, A5 lifecycle, A6 performance ──┐
 A1 phone UI ──┐                                            ├──> AI integration
-A2 movement ──┴──> A3 build by finger ─────────────────────┘
+A2 movement ──┴──> A3 build by finger ─────────────────────┤
+A4 uploads ──> A7 mesh uploads ────────────────────────────┘
 ```
 
 - A0, A1 and A2 can start in parallel. A1 and A2 are tested in the editor
@@ -198,26 +199,85 @@ A2 movement ──┴──> A3 build by finger ──────────�
   - Owns `Bootstrap/Plugins/Android/` (the Java picker), its C# wrapper in
     `Bootstrap/`, and the Android branch of the upload field in
     `UI/Build/BuildPanel.cs`.
-  - [ ] Choose… opens the picker for PNG, JPEG and GLB; the file is copied to
+  - [x] Choose… opens the picker for PNG, JPEG and GLB; the file is copied to
     the cache, uploaded through the existing path, then deleted
     (section 8).
-  - [ ] Cancelling the picker does nothing; an unreadable or oversize file
+  - [x] Cancelling the picker does nothing; an unreadable or oversize file
     shows the existing error.
-  - [ ] On the phone: upload a picture and a mesh, and see both on the phone
-    and on a Linux client.
+  - [ ] On the phone: upload a picture, and see it on the phone and on a
+    Linux client. (Meshes need A7 first: the panel's upload path is
+    picture-only on every platform.)
   - Done when the phone check passes and the Linux path field is unchanged.
+  - Progress (2026-12-09, `e5f911f`, merged at `12fa425`). Built and tested
+    in the editor; the phone check is still open.
+    - Java: `TinyversePicker.androidlib` with its own manifest, so no
+      `ProjectSettings` change. `TinyversePicker.pick` starts a translucent,
+      unexported `PickerActivity`, which runs `ACTION_OPEN_DOCUMENT` for
+      image/png, image/jpeg, model/gltf-binary and application/octet-stream.
+    - The copy goes to `cache/tv-picked/<uuid>/<display name>` on a worker
+      thread, capped at 1 MiB + 1 byte. `cleanStale` removes copies left by
+      an earlier run.
+    - C#: `IFilePicker` and `AndroidFilePicker` in `Bootstrap/`. The
+      `AndroidJavaProxy` callback is posted to the main thread.
+    - `WorldSession.Picker.cs` deletes the copy after every outcome: success,
+      a refusal before or after sending, and the session ending. A second
+      Choose… while the picker is open is ignored.
+    - `BuildPanel.SetFilePickerMode` shows Choose… in place of the path
+      field on Android only.
+    - APK built from `e5f911f`: 0 errors and 0 warnings. `aapt` shows
+      `net.tinyverse.picker.PickerActivity` (not exported), and the dex holds
+      the picker classes. Build a fresh APK from master for the phone.
+    - 14 PlayMode tests with a fake picker.
+    - The phone check must also cover:
+      - a picture from Downloads and from a cloud provider such as Drive;
+      - cancelling, and a file over 512 KB;
+      - `cache/tv-picked` empty after the upload;
+      - rotating or switching apps while the picker is open;
+      - a GLB offered as application/octet-stream being listed.
+    - Found: mesh uploads from the panel do not work on any platform; see
+      A7.
 
 ## A5 — Background and resume
 
 - [ ] **A5 Survive the app going to the background** (after A0)
   - Owns the pause and resume glue in `Bootstrap/`.
-  - [ ] Save settings on pause; reconnect on resume without asking again
+  - [x] Save settings on pause; reconnect on resume without asking again
     (section 7).
-  - [ ] No screen sleep while in a world.
+  - [x] No screen sleep while in a world.
   - [ ] On the phone: switch apps for 10 seconds and for 5 minutes, lock and
     unlock the screen, and rotate between the two landscape directions; it
     comes back in the world each time.
   - Done when the phone check passes.
+  - Progress (2026-12-09, `5d494f5` and `8546275`, merged at `12fa425`).
+    Built and tested in the editor; the phone check is still open.
+    - `AppLifecycle` in `Bootstrap/`; `Bootstrap.cs` forwards
+      `OnApplicationPause` and `OnApplicationFocus` to it.
+    - Pause: settings are saved, on every platform. Focus loss only saves;
+      it never disconnects.
+    - Resume, on a phone only:
+      - in a world, after a pause of 3 s or more (`MinAway`, measured on the
+        wall clock), the connection is forced to reconnect with its token,
+        through the existing reconnect path;
+      - if the connection gave up while away, `App.Rejoin` joins the last
+        world again, but not after a kick or a Leave.
+      - No prompts unless the certificate changed or the token was refused.
+    - `Net`: one added method, `TinyverseConnection.ForceReconnect`.
+    - Screen: `NeverSleep` in a world, `SystemSetting` elsewhere, on a phone
+      only.
+    - A pause that begins while the file picker is open needs 60 s
+      (`MinAwayWhilePicking`) before it forces a reconnect.
+    - Tests: 12 EditMode and 7 PlayMode (real server, acting as Android).
+    - Open:
+      - A forced reconnect waits the first 1 s backoff, so the avatar blinks
+        out and back.
+      - A pending reconnect backoff (up to 30 s) is not cut short on resume.
+      - Tune both thresholds on the phone.
+    - The phone check must also cover:
+      - the screen staying on in a world;
+      - killing the app while paused, then relaunching;
+      - Wi-Fi off while away until the reconnect gives up (about 2 min).
+  - Linux, after merging A4 and A5: EditMode 993/993; PlayMode 578 total,
+    557 passed, 21 skipped; `check.sh` passes.
 
 ## A6 — Performance
 
@@ -230,6 +290,26 @@ A2 movement ──┴──> A3 build by finger ──────────�
   - [ ] Measure `town` and the 10,000-object benchmark on the phone; record
     fps, and report any budget missed.
   - Done when the measurements are recorded and nothing renders wrongly.
+
+## A7 — Mesh uploads from the build panel
+
+- [ ] **A7 Upload GLB meshes and give objects a mesh, on Linux and Android**
+  (after A4)
+  - Found during A4: the build panel's upload is picture-only, and nothing
+    in the panel sets `ObjectSpec.mesh` (section 8, SPEC 22).
+  - Owns the upload code in `Bootstrap/WorldSession.Assets.cs`, the Mesh
+    field in `UI/Build/` and its glue in `Bootstrap/`. Uses `World`'s
+    `MeshAssets` as it is; no proto, server or assembly changes.
+  - [ ] A file with the GLB magic uploads as a mesh: the 1 MiB limit, the
+    mesh cache on Ack, the same naming rules and errors.
+  - [ ] A Mesh field beside Texture lists the world's meshes and None; it
+    sets the selected objects' mesh, with undo and redo.
+  - [ ] Tests on the fake server: a GLB upload under and over 1 MiB, a
+    broken GLB, and setting, clearing and undoing an object's mesh.
+  - [ ] On the phone, after A4's device check: choose a GLB, upload it, put
+    it on an object, and see it on the phone and on a Linux client.
+  - Done when both suites pass, Linux can upload and use a mesh from the
+    panel, and the phone check passes.
 
 ## AI — Integration and release
 
