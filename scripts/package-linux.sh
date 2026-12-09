@@ -6,6 +6,7 @@
 #     README.txt
 #     REVISION                      the git revision built and whether the tree was clean
 # Usage: scripts/package-linux.sh
+# Honours CARGO_TARGET_DIR (for example a shared target dir when run from a git worktree).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,6 +14,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export TMPDIR="$root/tmp"
 mkdir -p "$TMPDIR"
 dist="$root/dist"
+# Where cargo puts the release binaries; the player build is told to bundle the server from there.
+target_dir="${CARGO_TARGET_DIR:-$root/server/target}"
+case "$target_dir" in /*) ;; *) target_dir="$root/server/$target_dir" ;; esac
+release="$target_dir/release"
 stage="$dist/stage"
 name="tinyverse-linux-x86_64"
 pkg="$stage/tinyverse"
@@ -28,22 +33,23 @@ fi
 echo "== packaging revision $revision ($tree)"
 
 echo "== building the server (release)"
-(cd "$root/server" && cargo build --release --workspace --bins)
+(cd "$root/server" && CARGO_TARGET_DIR="$target_dir" cargo build --release --workspace --bins)
 for b in tinyverse-server tv-cli tv-mcp; do
-  [ -x "$root/server/target/release/$b" ] || { echo "missing server/target/release/$b" >&2; exit 1; }
+  [ -x "$release/$b" ] || { echo "missing $release/$b" >&2; exit 1; }
 done
 
 echo "== building the player"
 rm -rf "$stage"
 mkdir -p "$pkg"
-TINYVERSE_BUILD_OUTPUT="$pkg/tinyverse.x86_64" "$root/scripts/unity.sh" build
+TINYVERSE_BUILD_OUTPUT="$pkg/tinyverse.x86_64" TINYVERSE_BUNDLE_SERVER="$release/tinyverse-server" \
+  "$root/scripts/unity.sh" build
 [ -x "$pkg/tinyverse.x86_64" ] || { echo "the player build failed; see client/Logs/build.log" >&2; exit 1; }
-cmp -s "$root/server/target/release/tinyverse-server" "$pkg/tinyverse_Data/StreamingAssets/server/tinyverse-server" \
+cmp -s "$release/tinyverse-server" "$pkg/tinyverse_Data/StreamingAssets/server/tinyverse-server" \
   || { echo "the bundled server is not the release build" >&2; exit 1; }
 rm -rf "$pkg"/*_BackUpThisFolder_ButDontShipItWithYourGame "$pkg"/*_BurstDebugInformation_DoNotShip
 
 mkdir -p "$pkg/bin"
-cp "$root/server/target/release/"{tinyverse-server,tv-cli,tv-mcp} "$pkg/bin/"
+cp "$release/"{tinyverse-server,tv-cli,tv-mcp} "$pkg/bin/"
 version="$(sed -n 's/^  bundleVersion: //p' "$root/client/ProjectSettings/ProjectSettings.asset")"
 cat >"$pkg/README.txt" <<EOF
 Tinyverse ${version} for Linux x86_64
