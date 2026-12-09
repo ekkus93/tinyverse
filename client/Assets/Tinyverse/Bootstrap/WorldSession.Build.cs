@@ -356,10 +356,23 @@ namespace Tinyverse.Bootstrap
             try
             {
                 GuardedDeleteOutcome unanswered;
+                bool answered = false;
                 try
                 {
                     await task;
-                    return; // the objects' deletion arrives as events and settles the history
+                    if (disposed || build == null) return;
+                    // The objects' deletion arrives as events and settles the history once all are gone.
+                    if (build.NotifyGuardedDeleteAnswered(anchor)) return;
+                    // Its removals are still on their way: wait for them, bounded.
+                    var wait = System.Diagnostics.Stopwatch.StartNew();
+                    while (!disposed && build != null && wait.Elapsed < GuardedDeleteSettleTimeout)
+                    {
+                        await Task.Delay(50);
+                        if (disposed || build == null) return;
+                        if (build.NotifyGuardedDeleteAnswered(anchor)) return;
+                    }
+                    answered = true;
+                    unanswered = GuardedDeleteOutcome.NoAnswer;
                 }
                 catch (TinyverseServerException e)
                 {
@@ -376,14 +389,14 @@ namespace Tinyverse.Bootstrap
                     return;
                 }
                 if (disposed || build == null || !build.NotifyGuardedDeleteUnanswered(anchor)) return;
-                Debug.Log($"[Session] guarded delete of {anchor} unanswered ({unanswered}); waiting for the registry to settle");
+                Debug.Log($"[Session] guarded delete of {anchor} {(answered ? "answered, removals missing" : "unanswered")} ({unanswered}); waiting for the registry to settle");
 
                 var outcome = await SettleGuardedDelete(expected, welcome);
                 if (disposed || build == null) return;
-                if (late != null)
+                if (late != null && !answered)
                     build.NotifyGuardedDeleteRefused(anchor, GuardedDeleteRefusal(P.ClientMessage.BodyOneofCase.ObjectDeleteGuarded, late.Code, late.Message));
                 // After a refusal the steps are already back and this does nothing; otherwise it decides.
-                build.NotifyGuardedDeleteSettled(anchor, outcome);
+                build.NotifyGuardedDeleteSettled(anchor, outcome, answered);
             }
             finally
             {
