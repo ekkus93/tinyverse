@@ -56,6 +56,7 @@ namespace Tinyverse.Bootstrap
         readonly HudGlue hud;
         readonly AssetGlue assets;
         readonly UploadGlue upload;
+        SeatGlue seats;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -146,7 +147,7 @@ namespace Tinyverse.Bootstrap
             Subscribe();
             WireBuild();
             WireScripts();
-            WireSeats();
+            seats = new SeatGlue(conn, ui, this, Objects, touch, subs, Toast, ObjectLabel, sender.Reset, () => TouchAllowed);
             WireInventory();
         }
 
@@ -189,6 +190,18 @@ namespace Tinyverse.Bootstrap
         /// <summary>The same upload, as a task that completes when the upload has ended.</summary>
         public System.Threading.Tasks.Task UploadImageAsync(string path, string name, BuildPanel panel) => upload.UploadImageAsync(path, name, panel);
 
+        /// <summary>The seat the own avatar sits on, 0 when standing.</summary>
+        public ulong OwnSeat => seats.OwnSeat;
+
+        /// <summary>Sits sent to the server so far.</summary>
+        public int SitsSent => seats.SitsSent;
+
+        /// <summary>Stands sent to the server so far.</summary>
+        public int StandsSent => seats.StandsSent;
+
+        /// <summary>A short sentence for a refused Sit.</summary>
+        public static string SitRefusal(P.ErrorCode code, string serverMessage, string objectName) => SeatGlue.SitRefusal(code, serverMessage, objectName);
+
         public static Vector2 ViewCubeDragToScreen(Vector2 panelDelta, float panelScale) => HudGlue.ViewCubeDragToScreen(panelDelta, panelScale);
 
         public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode, bool running = false, bool swimming = false) =>
@@ -199,7 +212,7 @@ namespace Tinyverse.Bootstrap
         void OnError(P.Error e, uint replyTo)
         {
             if (replyTo != 0 && requests.Handled.Remove(replyTo)) return;
-            if (replyTo != 0 && SeatsError(e, replyTo)) return;
+            if (replyTo != 0 && seats.HandleError(e, replyTo)) return;
             if (replyTo != 0 && ScriptsError(e, replyTo)) return;
             Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
         }
@@ -261,7 +274,7 @@ namespace Tinyverse.Bootstrap
             if (w.Avatar != null) people[w.Avatar.Id] = w.Avatar;
 
             ScriptsWelcomed(w);
-            SeatsWelcomed();
+            seats.Welcomed();
             BuildWelcomed(w);
             hud.Welcomed(w);
             InventoryWelcomed(w);
@@ -292,7 +305,7 @@ namespace Tinyverse.Bootstrap
                 inner = WrapTouchscreenInput(inner);
                 LocalAvatar.InputSource = new ChordMaskedInput(inner, () => build != null && build.IsChordModifierHeld);
                 LocalAvatar.Teleported += _ => sender.Reset();
-                LocalAvatar.StandRequested += OnStandRequested;
+                LocalAvatar.StandRequested += seats.OnStandRequested;
             }
             else
             {
@@ -441,7 +454,7 @@ namespace Tinyverse.Bootstrap
                 if (e.AvatarId == OwnAvatarId)
                 {
                     // Server-driven only: seating us (and moving us with the seat), standing us up, a MoveTo.
-                    OwnStateFromServer(e.Transform);
+                    seats.OwnStateFromServer(e.Transform);
                     continue;
                 }
                 if (remotes.TryGetValue(e.AvatarId, out var remote) && remote != null && e.Transform != null)
@@ -492,7 +505,7 @@ namespace Tinyverse.Bootstrap
                 remote.SetLook(ProtoConvert.ToLook(a.Appearance, a.UserId));
                 remote.SetAgent(ProtoConvert.IsAgent(a.Kind));
             }
-            SeatFromInfo(a);
+            seats.FromInfo(a);
             if (old != null && old.Name != a.Name) AddSystem($"{old.Name} is now called {a.Name}.");
             RefreshPeople();
         }
@@ -513,14 +526,14 @@ namespace Tinyverse.Bootstrap
             var updated = ProtoConvert.ToPrim(m.Object);
             assets.Upsert(updated, smooth: m.ByAvatarId != OwnAvatarId);
             BuildObjectChanged(m.Object.Id);
-            SeatObjectChanged(m.Object.Id);
+            seats.ObjectChanged(m.Object.Id);
         }
 
         void OnObjectDeleted(P.ObjectDeleted m, uint replyTo)
         {
             Objects.Remove(m.Id);
             BuildObjectRemoved(m.Id);
-            SeatObjectChanged(m.Id);
+            seats.ObjectChanged(m.Id);
         }
 
         // ---------------------------------------------------------------- per frame
@@ -553,7 +566,7 @@ namespace Tinyverse.Bootstrap
             Objects.Tick(dt);
             BuildTick(dt);
             ScriptsTick();
-            SeatsTick();
+            seats.Tick();
             demoScript?.Tick(dt);
             demoSit?.Tick(dt);
             demoPond?.Tick(dt);
@@ -600,7 +613,7 @@ namespace Tinyverse.Bootstrap
             subs.UnsubscribeAll();
             assets.Dispose();
             conn.Dispose();
-            SeatsDispose();
+            seats.Dispose();
             ScriptsDispose();
             BuildDispose();
             hud.Dispose();
