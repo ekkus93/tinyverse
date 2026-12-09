@@ -146,6 +146,16 @@
     margin-top: var(--tv-space-1);
 }
 
+/* Multi-select, and Duplicate and Delete within a thumb's reach (touchscreen only) */
+
+.tv-build__quick {
+    margin-top: var(--tv-space-2);
+}
+
+.tv-root.tv-desktop .tv-build__quick-action {
+    display: none;
+}
+
 /* Snap */
 
 .tv-build__snap {

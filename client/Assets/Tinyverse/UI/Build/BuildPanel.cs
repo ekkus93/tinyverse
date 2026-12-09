@@ -25,6 +25,7 @@ namespace Tinyverse.UI
         readonly Dictionary<BuildTool, Button> _toolButtons = new Dictionary<BuildTool, Button>();
         readonly Dictionary<MaterialKind, Button> _materialButtons = new Dictionary<MaterialKind, Button>();
         readonly Button _undo, _redo, _close, _duplicate, _delete, _link, _unlink;
+        readonly Button _multi, _quickDuplicate, _quickDelete;
         readonly Toggle _snap;
         readonly TextField _snapStep;
         readonly VisualElement _disabled;
@@ -86,12 +87,15 @@ namespace Tinyverse.UI
         public event Action UnlinkRequested;
         public event Action UndoRequested;
         public event Action RedoRequested;
+        /// <summary>The Multi toggle changed: taps add to and remove from the selection (what Shift+click does).</summary>
+        public event Action<bool> MultiSelectChanged;
         /// <summary>The panel's close button; UIRoot turns it into BuildModeToggled.</summary>
         public event Action CloseRequested;
 
         public ShapeKind Shape { get; private set; } = ShapeKind.Box;
         public BuildTool Tool { get; private set; } = BuildTool.Place;
         public bool SnapEnabled => _snap.value;
+        public bool MultiSelect { get; private set; }
         public float SnapStep { get; private set; } = 0.25f;
         public Color Color => ColorPicker.Color;
         public MaterialKind Material { get; private set; } = MaterialKind.Matte;
@@ -155,6 +159,29 @@ namespace Tinyverse.UI
                 _toolButtons[tool] = b;
                 toolRow.Add(b);
             }
+
+            // Multi replaces Shift+click; Duplicate and Delete are the keys' buttons within reach of a thumb (the inspector
+            // has them too, further down). The two actions show on a touchscreen only (Build.uss).
+            var quick = new VisualElement();
+            quick.AddToClassList("tv-segments");
+            quick.AddToClassList("tv-build__quick");
+            quick.name = "buildQuickRow";
+            _multi = IconButton(IconKind.Plus, "Multi", "tv-segment");
+            _multi.name = "buildMulti";
+            _multi.tooltip = "Multi-select: taps add objects to the selection and remove them (Shift+click)";
+            _multi.clicked += () => { SetMultiSelect(!MultiSelect); MultiSelectChanged?.Invoke(MultiSelect); };
+            _quickDuplicate = IconButton(IconKind.Duplicate, "Duplicate", "tv-segment");
+            _quickDuplicate.name = "buildQuickDuplicate";
+            _quickDuplicate.AddToClassList("tv-build__quick-action");
+            _quickDuplicate.clicked += () => { if (HasSelection && _duplicate.enabledSelf) DuplicateRequested?.Invoke(); };
+            _quickDelete = IconButton(IconKind.Trash, "Delete", "tv-segment");
+            _quickDelete.name = "buildQuickDelete";
+            _quickDelete.AddToClassList("tv-build__quick-action");
+            _quickDelete.clicked += () => { if (HasSelection && !IsInspectorReadOnly) DeleteRequested?.Invoke(); };
+            quick.Add(_multi);
+            quick.Add(_quickDuplicate);
+            quick.Add(_quickDelete);
+            toolRow.parent.Insert(toolRow.parent.IndexOf(toolRow) + 1, quick);
 
             _snap = Q<Toggle>("buildSnap");
             _snapStep = Q<TextField>("buildSnapStep");
@@ -260,7 +287,7 @@ namespace Tinyverse.UI
             _delete.Insert(0, new Icon(IconKind.Trash));
             _duplicate.clicked += () => { if (HasSelection) DuplicateRequested?.Invoke(); };
             _delete.clicked += () => { if (HasSelection && !IsInspectorReadOnly) DeleteRequested?.Invoke(); };
-            _link = LinkButton("Link", "Link the picked objects into one group (Shift+click picks more).");
+            _link = LinkButton("Link", "Link the picked objects into one group (Shift+click, or the Multi toggle, picks more).");
             _unlink = LinkButton("Unlink", "Break the selected group into separate objects.");
             _link.clicked += () => { if (HasSelection && !IsInspectorReadOnly) LinkRequested?.Invoke(); };
             _unlink.clicked += () => { if (HasSelection && !IsInspectorReadOnly) UnlinkRequested?.Invoke(); };
@@ -289,6 +316,20 @@ namespace Tinyverse.UI
         {
             Tool = tool;
             foreach (var kv in _toolButtons) UIUtil.SetClass(kv.Value, "tv-segment--active", kv.Key == tool);
+        }
+
+        /// <summary>Shows the Multi toggle on or off, without raising <see cref="MultiSelectChanged"/>.</summary>
+        public void SetMultiSelect(bool on)
+        {
+            MultiSelect = on;
+            UIUtil.SetClass(_multi, "tv-segment--active", on);
+        }
+
+        void RefreshQuickActions()
+        {
+            if (_quickDuplicate == null) return;
+            _quickDuplicate.SetEnabled(HasSelection && _duplicate.enabledSelf);
+            _quickDelete.SetEnabled(HasSelection && !IsInspectorReadOnly && BuildAllowed);
         }
 
         /// <summary>Selects a tool as the user would (button or number key); raises <see cref="ToolSelected"/>.</summary>
@@ -380,6 +421,7 @@ namespace Tinyverse.UI
             _duplicate.tooltip = canDuplicate ? "Duplicate (Ctrl+D)" : "The creator does not allow copying this selection.";
             Script.SetObject(info.Id, editable);
             RefreshSelectionBar();
+            RefreshQuickActions();
         }
 
         /// <summary>Updates only the transform, for live changes while a gizmo is dragged. Fields being typed in are left alone.</summary>
@@ -406,6 +448,7 @@ namespace Tinyverse.UI
             SetInspectorReadOnly(false);
             Script.SetObject(null, false);
             RefreshSelectionBar();
+            RefreshQuickActions();
         }
 
         // ------------------------------------------------------------------ selection bar
@@ -524,6 +567,7 @@ namespace Tinyverse.UI
         public void SetInspectorReadOnly(bool readOnly)
         {
             IsInspectorReadOnly = readOnly;
+            RefreshQuickActions();
             _name.isReadOnly = readOnly;
             _name.focusable = !readOnly;
             UIUtil.SetClass(_name, "tv-field--readonly", readOnly);
@@ -624,6 +668,9 @@ namespace Tinyverse.UI
         internal Button CloseButton => _close;
         internal Button DuplicateButton => _duplicate;
         internal Button DeleteButton => _delete;
+        internal Button MultiButton => _multi;
+        internal Button QuickDuplicateButton => _quickDuplicate;
+        internal Button QuickDeleteButton => _quickDelete;
         internal Button LinkButtonElement => _link;
         internal Button UnlinkButtonElement => _unlink;
         internal Toggle SnapToggle => _snap;

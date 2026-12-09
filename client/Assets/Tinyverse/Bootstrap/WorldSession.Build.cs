@@ -67,6 +67,7 @@ namespace Tinyverse.Bootstrap
 
             if (ui == null) return;
             var panel = ui.Build;
+            WireBuildTouchscreen(panel);
 
             // Controller → panel.
             build.ToolChanged += t => panel.SetTool((UIBuildTool)(int)t);
@@ -493,6 +494,7 @@ namespace Tinyverse.Bootstrap
                 else build.Select(null);
                 ui.HotkeysEnabled = false; // for this frame only: UIRoot updates after the session
             }
+            BuildTouchscreenTick();
             demoBuild?.Tick(dt);
         }
 
@@ -566,6 +568,7 @@ namespace Tinyverse.Bootstrap
             {
                 f.KeysPressed = BuildKeys.None;
                 f.PrimaryPressed = false;
+                f.Tapped = false;
                 f.HasPointer = false;
             }
             return f;
