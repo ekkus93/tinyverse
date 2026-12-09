@@ -22,6 +22,8 @@ namespace Tinyverse.UI
         const string EmptyText = "Nothing here yet. In build mode, select an object and press Take into inventory.";
         readonly ScrollView _list;
         VisualElement _topBarButton;
+        UIRoot _ui;
+        Action _onRequested;
         VisualElement _takeBox;
         Button _take;
         Label _takeNote;
@@ -113,14 +115,9 @@ namespace Tinyverse.UI
         {
             _confirm = confirm;
             root.name = "inventoryPanel";
+            // Its place (beside the people list, 440 wide) is in Hud.uss; on a small screen it is a side sheet.
             root.AddToClassList("tv-panel");
-            var s = root.style;
-            s.position = Position.Absolute;
-            s.top = 60;
-            s.left = 332;
-            s.width = 440;
-            s.maxHeight = new Length(60, LengthUnit.Percent);
-            s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = 10;
+            root.AddToClassList("tv-inventory");
 
             var header = new VisualElement();
             header.AddToClassList("tv-row");
@@ -178,6 +175,11 @@ namespace Tinyverse.UI
         {
             var panel = new InventoryPanel(new VisualElement(), ui.Confirm);
             ui.Hud.Root.Add(panel.Root);
+            panel._ui = ui;
+            ui.Sheets.Register(panel);
+            panel._onRequested = panel.Toggle;
+            ui.InventoryRequested += panel._onRequested;
+            panel.VisibilityChanged += ui.SetInventoryOpen;
 
             var buttons = ui.StatusBar.Root.Q(className: "tv-status__buttons");
             if (buttons != null)
@@ -198,7 +200,7 @@ namespace Tinyverse.UI
             {
                 var box = new VisualElement { name = "inventoryTake" };
                 var take = new Button(() => panel.TakeRequested?.Invoke()) { name = "inventoryTakeButton", text = "Take into inventory" };
-                take.style.minHeight = 28;
+                take.AddToClassList("tv-take-button");
                 var note = UIUtil.Label("", "tv-hint-text");
                 note.name = "inventoryTakeNote";
                 note.style.whiteSpace = WhiteSpace.Normal;
@@ -216,6 +218,14 @@ namespace Tinyverse.UI
         /// <summary>Takes the panel, the top-bar button and the Take action out of the UI.</summary>
         public void Detach()
         {
+            if (_ui != null)
+            {
+                _ui.InventoryRequested -= _onRequested;
+                VisibilityChanged -= _ui.SetInventoryOpen;
+                _ui.SetInventoryOpen(false);
+                _ui.Sheets.Unregister(this);
+                _ui = null;
+            }
             Root.RemoveFromHierarchy();
             _topBarButton?.RemoveFromHierarchy();
             _takeBox?.RemoveFromHierarchy();
