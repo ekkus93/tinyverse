@@ -130,8 +130,23 @@ namespace Tinyverse.Building
         public int Capacity { get; }
         public int UndoCount => undo.Count;
         public int RedoCount => redo.Count;
-        public bool CanUndo => undo.Count > 0;
-        public bool CanRedo => redo.Count > 0;
+        /// <summary>True if there is a step to undo and its unit is not waiting for a guarded delete to settle.</summary>
+        public bool CanUndo => undo.Count > 0 && !TopInFlight(undo);
+        /// <summary>True if there is a step to redo and its unit is not waiting for a guarded delete to settle.</summary>
+        public bool CanRedo => redo.Count > 0 && !TopInFlight(redo);
+
+        /// <summary>True if the run of steps on top of the stack (one step, or its batch) has a guarded delete open.</summary>
+        bool TopInFlight(List<UndoStep> stack)
+        {
+            int batch = stack[stack.Count - 1].Batch;
+            for (int i = stack.Count - 1; i >= 0; i--)
+            {
+                if (batch != 0 && stack[i].Batch != batch) break;
+                if (IsInFlight(stack[i])) return true;
+                if (batch == 0) break;
+            }
+            return false;
+        }
 
         /// <summary>The steps, oldest first (for inspection and tests).</summary>
         public IReadOnlyList<UndoStep> UndoSteps => undo;
@@ -243,7 +258,7 @@ namespace Tinyverse.Building
             for (int i = from.Count - 1; i >= 0; i--)
             {
                 if (batch != 0 && from[i].Batch != batch) break;
-                if (from[i].PendingToken != 0 || IsUnanswered(from[i])) return UndoResult.Busy;
+                if (from[i].PendingToken != 0 || IsInFlight(from[i])) return UndoResult.Busy;
                 run.Add(from[i]);
                 if (batch == 0) break;
             }
@@ -335,6 +350,11 @@ namespace Tinyverse.Building
             /// meanwhile do not decide it: a reconnect empties the registry too.
             /// </summary>
             public bool Unanswered;
+            /// <summary>The server's success reply came (<see cref="NotifyDeleteAnswered"/>); the removals may still be on their way.</summary>
+            public bool Answered;
+            /// <summary>The expected objects seen removed from the registry so far.</summary>
+            public readonly HashSet<ulong> Gone = new HashSet<ulong>();
+            public bool Complete => Answered && Gone.IsSupersetOf(Ids);
         }
 
         /// <summary>Guarded deletes sent and not yet seen to succeed or fail.</summary>
@@ -356,8 +376,41 @@ namespace Tinyverse.Building
             return true;
         }
 
-        /// <summary>The prim is gone: a guarded delete that took it succeeded (one left unanswered waits for <see cref="ResolveUnanswered"/>).</summary>
-        public void NotifyDeleted(ulong id) => inFlight.RemoveAll(f => !f.Unanswered && f.Ids.Contains(id));
+        /// <summary>
+        /// The prim is gone from the registry. A guarded delete that was answered with success settles once all of its
+        /// expected objects are gone; one not yet answered stays open, whatever disappears (an unrelated removal, or
+        /// a registry reset). One left unanswered waits for <see cref="ResolveUnanswered"/>.
+        /// </summary>
+        public void NotifyDeleted(ulong id)
+        {
+            bool changed = false;
+            foreach (var f in inFlight.ToArray())
+            {
+                if (f.Unanswered || !f.Ids.Contains(id)) continue;
+                f.Gone.Add(id);
+                if (!f.Complete) continue;
+                inFlight.Remove(f);
+                changed = true;
+            }
+            if (changed) Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// The server answered the guarded delete asked for with this anchor with success. True if the request is
+        /// settled (all its objects were already seen removed) or no such request is open any more; false if it still
+        /// waits for removals.
+        /// </summary>
+        public bool NotifyDeleteAnswered(ulong anchor)
+        {
+            var flight = inFlight.Find(f => f.Anchor == anchor);
+            if (flight == null) return true;
+            if (flight.Unanswered) return false;
+            flight.Answered = true;
+            if (!flight.Complete) return false;
+            inFlight.Remove(flight);
+            Changed?.Invoke();
+            return true;
+        }
 
         /// <summary>
         /// The guarded delete asked for with this anchor got no answer (it timed out, or the connection dropped after
@@ -394,10 +447,11 @@ namespace Tinyverse.Building
             return true;
         }
 
-        bool IsUnanswered(UndoStep step)
+        /// <summary>True while a guarded delete that moved this step is open: the step cannot be replayed either way.</summary>
+        bool IsInFlight(UndoStep step)
         {
             foreach (var f in inFlight)
-                if (f.Unanswered && f.Steps.Contains(step)) return true;
+                if (f.Steps.Contains(step)) return true;
             return false;
         }
 

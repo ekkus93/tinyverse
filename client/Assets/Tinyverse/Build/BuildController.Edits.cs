@@ -449,6 +449,12 @@ namespace Tinyverse.Building
         }
 
         /// <summary>
+        /// The server answered a guarded delete with success. The history unit stays unavailable until the registry
+        /// shows all its objects gone; true if that is already so (the request is settled).
+        /// </summary>
+        public bool NotifyGuardedDeleteAnswered(ulong anchor) => history.NotifyDeleteAnswered(anchor);
+
+        /// <summary>
         /// A guarded delete asked for by an undo or redo got no answer (timeout or dropped connection). Nothing is
         /// decided yet: the steps stay put and cannot be replayed until <see cref="NotifyGuardedDeleteSettled"/>. False
         /// if the deletion was already seen to succeed (nothing to settle).
@@ -461,11 +467,12 @@ namespace Tinyverse.Building
         /// succeeded; anything else puts the steps back (when it is not known, a later undo or redo that finds the
         /// objects gone is dropped).
         /// </summary>
-        public void NotifyGuardedDeleteSettled(ulong anchor, GuardedDeleteOutcome outcome)
+        public void NotifyGuardedDeleteSettled(ulong anchor, GuardedDeleteOutcome outcome, bool answered = false)
         {
             bool deleted = outcome == GuardedDeleteOutcome.Deleted;
             if (!history.ResolveUnanswered(anchor, deleted, out bool wasUndo)) return;
             string what = wasUndo ? "undo" : "redo";
+            if (answered && deleted) return; // the server said it succeeded: nothing to report
             switch (outcome)
             {
                 case GuardedDeleteOutcome.Deleted:
