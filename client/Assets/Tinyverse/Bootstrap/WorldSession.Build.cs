@@ -38,7 +38,7 @@ namespace Tinyverse.Bootstrap
         {
             if (camera == null) return;
             var ownedBuildInput = options.BuildInput == null ? new InputSystemBuildInput() : null;
-            tapBuildInput = ownedBuildInput;
+            touchscreen.TapBuildInput = ownedBuildInput;
             buildInput = new GatedBuildInput(options.BuildInput ?? ownedBuildInput, options.BuildInput == null,
                 () => ui != null && (ui.IsModalOpen || ui.IsTextInputFocused));
             build = BuildController.Create(Objects, camera, buildInput);
@@ -69,7 +69,7 @@ namespace Tinyverse.Bootstrap
 
             if (ui == null) return;
             var panel = ui.Build;
-            WireBuildTouchscreen(panel);
+            touchscreen.WireBuild(build, panel);
 
             // Controller → panel.
             build.ToolChanged += t => panel.SetTool((UIBuildTool)(int)t);
@@ -499,7 +499,7 @@ namespace Tinyverse.Bootstrap
                 else build.Select(null);
                 ui.HotkeysEnabled = false; // for this frame only: UIRoot updates after the session
             }
-            BuildTouchscreenTick();
+            touchscreen.TickBuild();
             demoBuild?.Tick(dt);
         }
 

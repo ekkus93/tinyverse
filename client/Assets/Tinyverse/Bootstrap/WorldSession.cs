@@ -57,6 +57,7 @@ namespace Tinyverse.Bootstrap
         readonly AssetGlue assets;
         readonly UploadGlue upload;
         SeatGlue seats;
+        readonly TouchscreenGlue touchscreen;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -145,6 +146,7 @@ namespace Tinyverse.Bootstrap
             assets = new AssetGlue(conn, this, requests, Objects);
             upload = new UploadGlue(conn, this, requests, subs, this.options.FilePicker);
             Subscribe();
+            touchscreen = new TouchscreenGlue(ui, camera, root.transform, this, subs, () => build);
             WireBuild();
             WireScripts();
             seats = new SeatGlue(conn, ui, this, Objects, touch, subs, Toast, ObjectLabel, sender.Reset, () => TouchAllowed);
@@ -189,6 +191,15 @@ namespace Tinyverse.Bootstrap
 
         /// <summary>The same upload, as a task that completes when the upload has ended.</summary>
         public System.Threading.Tasks.Task UploadImageAsync(string path, string name, BuildPanel panel) => upload.UploadImageAsync(path, name, panel);
+
+        /// <summary>The finger controller (joystick, look, pinch), once the local avatar and camera exist.</summary>
+        public TouchscreenController Touchscreen => touchscreen.Controller;
+
+        /// <summary>What the joystick and buttons set, which the avatar adds to the keyboard.</summary>
+        public ExternalAvatarControls TouchscreenControls => touchscreen.Controls;
+
+        /// <summary>Whether the on-screen touchscreen controls are shown, when set; null uses the default rule (the UI's input mode).</summary>
+        public Func<bool> TouchscreenModeOverride { get => touchscreen.ModeOverride; set => touchscreen.ModeOverride = value; }
 
         /// <summary>The seat the own avatar sits on, 0 when standing.</summary>
         public ulong OwnSeat => seats.OwnSeat;
@@ -302,7 +313,7 @@ namespace Tinyverse.Bootstrap
                     : options.Input;
                 if (inner == null) inner = ownedKeyboard = new KeyboardAvatarInput();
                 // Build chords (Ctrl+D, Ctrl+Z) must not also strafe or descend.
-                inner = WrapTouchscreenInput(inner);
+                inner = touchscreen.WrapInput(inner);
                 LocalAvatar.InputSource = new ChordMaskedInput(inner, () => build != null && build.IsChordModifierHeld);
                 LocalAvatar.Teleported += _ => sender.Reset();
                 LocalAvatar.StandRequested += seats.OnStandRequested;
@@ -329,7 +340,7 @@ namespace Tinyverse.Bootstrap
                 if (demo != null) LocalAvatar.ViewYaw = () => 0f;
                 NameTag.ViewCamera = camera;
                 if (ui != null) Orbit.IsPointerOverUI = () => ui.IsPointerOverUI;
-                TouchscreenSetUp();
+                touchscreen.SetUp();
             }
         }
 
@@ -572,7 +583,7 @@ namespace Tinyverse.Bootstrap
             demoPond?.Tick(dt);
             demoInventory?.Tick(dt);
             hud.Tick(dt);
-            TouchscreenTick();
+            touchscreen.Tick();
             InventoryTick();
         }
 
@@ -617,7 +628,7 @@ namespace Tinyverse.Bootstrap
             ScriptsDispose();
             BuildDispose();
             hud.Dispose();
-            TouchscreenDispose();
+            touchscreen.Dispose();
             InventoryDispose();
             Objects.Clear();
             // The images and meshes are this world's assets: another world may use the same names for others.
