@@ -11,62 +11,6 @@ namespace Tinyverse.Bootstrap
 {
     public sealed partial class WorldSession
     {
-        readonly AssetFetchScheduler assetFetch;
-
-        async void FetchAsset(string name, CancellationToken cancellation,
-            Action<AssetPayload> ready, Action<AssetFetchFailure> failed)
-        {
-            var message = new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } };
-            var task = conn.RequestAsync(message, cancellationToken: cancellation);
-            uint seq = message.Seq;
-            if (seq != 0) requests.Handled.Add(seq);
-            AssetPayload payload = default;
-            AssetFetchFailure? failure = null;
-            try
-            {
-                var reply = await task;
-                if (reply.AssetData == null) failure = new AssetFetchFailure("The server did not return asset data.");
-                else payload = new AssetPayload(reply.AssetData.Data.ToByteArray());
-            }
-            catch (Exception e) when (FailureOf(e).HasValue) { failure = FailureOf(e); }
-            finally { requests.Handled.Remove(seq); }
-            if (disposed) return;
-            // Every path settles the request, so the scheduler can free its slot (a stale result is discarded there).
-            if (failure.HasValue) failed(failure.Value);
-            else ready(payload);
-        }
-
-        /// <summary>How a failed asset request is reported; null for an exception that is not a request outcome.</summary>
-        public static AssetFetchFailure? FailureOf(Exception e)
-        {
-            switch (e)
-            {
-                case TinyverseServerException s:
-                    return new AssetFetchFailure(ErrorText.Describe(s.Code, s.ServerMessage), s.Code == P.ErrorCode.RateLimited);
-                case TimeoutException _:
-                    return new AssetFetchFailure("The server did not answer in time.", retryable: true);
-                case OperationCanceledException _:
-                    return new AssetFetchFailure("The request was cancelled.");
-                case TinyverseConnectionException _:
-                    return new AssetFetchFailure("The connection was lost before the server answered.", retryable: true);
-                default:
-                    return null;
-            }
-        }
-
-        /// <summary>
-        /// A Welcome arrives on the same connection, so the requests in flight and the pacing budget carry over
-        /// (SPEC_REVIEW_FIXES 4.2). Reconnecting or disconnected means the connection is gone: start afresh.
-        /// The caller says which, because the connection's own state may already have moved on.
-        /// </summary>
-        void ResetAssets(bool clearDecoded, bool newConnection)
-        {
-            assetFetch.Reset(newConnection);
-            if (!clearDecoded) return;
-            TextureAssets.Clear();
-            MeshAssets.Clear();
-        }
-
         /// <summary>
         /// Uploads a picture or a mesh from this computer (SPEC 21.1, 22.1). A file that starts with the GLB magic is a
         /// mesh, anything else a picture. The name and the file are checked here, before anything is sent. The server
@@ -161,7 +105,7 @@ namespace Tinyverse.Bootstrap
             string message = $"Terrain {name} could not be loaded: {reason} Try joining again.";
             Debug.LogWarning("[Session] " + message);
             // Keep WaitingForGround set. The app ends the session and offers the connect screen.
-            assetFetch.Reset(newConnection: true);
+            assets.Reset(clearDecoded: false, newConnection: true);
             OnDisconnected(message, false);
         }
     }
