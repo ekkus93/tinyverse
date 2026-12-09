@@ -60,6 +60,7 @@ namespace Tinyverse.Bootstrap
         readonly TouchscreenGlue touchscreen;
         readonly ScriptGlue scripts;
         readonly BuildGlue buildGlue;
+        readonly InventoryGlue inventory;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -148,12 +149,13 @@ namespace Tinyverse.Bootstrap
             assets = new AssetGlue(conn, this, requests, Objects);
             upload = new UploadGlue(conn, this, requests, subs, this.options.FilePicker);
             Subscribe();
-            touchscreen = new TouchscreenGlue(ui, camera, root.transform, this, subs, () => build);
+            WireWorn();
+            touchscreen = new TouchscreenGlue(ui, camera, root.transform, this, subs, () => Build);
             Objects.TextSettings.Camera = camera; // floating text faces and is sized for the view camera
             scripts = new ScriptGlue(conn, ui, camera, root.transform, this, Objects, Worn, subs, Toast, () => TouchAllowed, this.options.TouchInput, touchscreen);
             buildGlue = new BuildGlue(ui, camera, root.transform, conn, this, Objects, Environment, requests, subs, Toast, this.options.BuildInput, touchscreen, scripts, upload);
             seats = new SeatGlue(conn, ui, this, Objects, scripts.Touch, subs, Toast, scripts.ObjectLabel, sender.Reset, () => TouchAllowed);
-            WireInventory();
+            inventory = ui != null ? new InventoryGlue(conn, ui, this, requests, subs, Toast, Build) : null;
         }
 
         /// <summary>The <c>--demo-script</c> sequence, or null.</summary>
@@ -166,6 +168,26 @@ namespace Tinyverse.Bootstrap
         public DemoPond DemoPond => demoPond;
 
         // ---------------------------------------------------------------- events
+
+        /// <summary>What every avatar wears and the shapes drawn for it (SPEC 19.5).</summary>
+        public WornAvatars Worn { get; } = new WornAvatars();
+
+        void WireWorn()
+        {
+            Worn.Resolve = id => id == OwnAvatarId
+                ? (LocalAvatar != null ? LocalAvatar.Attachments : null)
+                : (remotes.TryGetValue(id, out var r) && r != null ? r.Attachments : null);
+            subs.On<Action<P.AvatarWorn, uint>>(h => conn.AvatarWorn += h, h => conn.AvatarWorn -= h, (m, _) => Worn.Set(m.AvatarId, m.Items));
+            // The owner's own list also follows what the inventory says, as the brief asks; both agree.
+            subs.On<Action<P.InventoryUpdated, uint>>(h => conn.InventoryUpdated += h, h => conn.InventoryUpdated -= h, (m, _) =>
+            {
+                if (OwnAvatarId != 0 && m.Item != null) Worn.Update(OwnAvatarId, m.Item);
+            });
+            subs.On<Action<P.InventoryRemoved, uint>>(h => conn.InventoryRemoved += h, h => conn.InventoryRemoved -= h, (m, _) =>
+            {
+                if (OwnAvatarId != 0) Worn.RemoveItem(OwnAvatarId, m.ItemId);
+            });
+        }
 
         void On<T>(Action<T> add, Action<T> remove, T handler) => subs.On(add, remove, handler);
 
@@ -255,6 +277,15 @@ namespace Tinyverse.Bootstrap
         /// <summary>What a refused history deletion tells the user (see <see cref="GuardedDeleteGlue.Refusal"/>).</summary>
         public static string GuardedDeleteRefusal(P.ClientMessage.BodyOneofCase kind, P.ErrorCode code, string message) => GuardedDeleteGlue.Refusal(kind, code, message);
 
+        /// <summary>The inventory panel; null without a UI.</summary>
+        public InventoryPanel Inventory => inventory?.Panel;
+
+        /// <summary>InventoryRequests sent so far.</summary>
+        public int InventoryRequestsSent => inventory?.RequestsSent ?? 0;
+
+        /// <summary>A refused take: the server's explanation for an invalid group, not the generic text for the code.</summary>
+        public static string TakeRefusal(P.ErrorCode code, string serverMessage) => InventoryGlue.TakeRefusal(code, serverMessage);
+
         /// <summary>The seat the own avatar sits on, 0 when standing.</summary>
         public ulong OwnSeat => seats.OwnSeat;
 
@@ -342,7 +373,8 @@ namespace Tinyverse.Bootstrap
             seats.Welcomed();
             buildGlue.Welcomed(w);
             hud.Welcomed(w);
-            InventoryWelcomed(w);
+            Worn.Set(w.AvatarId, w.Avatar?.Worn);
+            inventory?.Welcomed(w);
             Debug.Log($"[Session] welcomed to '{w.World?.Name}' as avatar {w.AvatarId} ({w.Role}){(reconnect ? " after reconnecting" : "")}");
         }
 
@@ -489,7 +521,7 @@ namespace Tinyverse.Bootstrap
                 remotes[a.Id] = remote;
             }
             remote.SnapTo(ProtoConvert.ToPose(a.Transform));
-            WornJoined(a);
+            Worn.Set(a.Id, a.Worn);
             if (announce)
             {
                 AddSystem($"{a.Name} joined{(ProtoConvert.IsAgent(a.Kind) ? " (AI agent)" : "")}.");
@@ -639,7 +671,7 @@ namespace Tinyverse.Bootstrap
             demoInventory?.Tick(dt);
             hud.Tick(dt);
             touchscreen.Tick();
-            InventoryTick();
+            inventory?.Tick();
         }
 
         /// <summary>
@@ -685,7 +717,8 @@ namespace Tinyverse.Bootstrap
             upload.Dispose();
             hud.Dispose();
             touchscreen.Dispose();
-            InventoryDispose();
+            Worn.Clear();
+            inventory?.Dispose();
             Objects.Clear();
             // The images and meshes are this world's assets: another world may use the same names for others.
             // Replies still on their way are dropped (Request checks `disposed`), so nothing refills the caches.
