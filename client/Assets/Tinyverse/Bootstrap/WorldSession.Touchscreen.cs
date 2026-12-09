@@ -43,7 +43,9 @@ namespace Tinyverse.Bootstrap
             touchscreen.Controls = TouchscreenControls;
             touchscreen.Orbit = Orbit;
             if (ui == null) return;
-            touchscreen.IsOverUI = ui.IsPointerOverUIAt;
+            // A finger that lands on UI, or on a build handle or the Place tool, is not the camera's or the joystick's.
+            touchscreen.IsOverUI = p => ui.IsPointerOverUIAt(p) || (build != null && build.ClaimsFinger(p));
+            touchscreen.Suspended = () => build != null && build.IsFingerGestureActive;
             touchscreen.Active = () => ui.Screen == UIScreen.Hud && !ui.IsTextInputFocused && !ui.IsModalOpen;
             var controls = ui.Hud.Touch;
             touchscreen.Changed += () =>

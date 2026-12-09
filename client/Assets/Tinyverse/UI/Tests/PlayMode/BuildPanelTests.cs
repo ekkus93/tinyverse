@@ -26,6 +26,49 @@ namespace Tinyverse.UI.Tests
         };
 
         [Test]
+        public void TheMultiToggleReplacesShiftClick()
+        {
+            var got = new List<bool>();
+            B.MultiSelectChanged += got.Add;
+            Assert.That(B.MultiSelect, Is.False);
+            Click(B.MultiButton);
+            Assert.That(B.MultiSelect, Is.True);
+            Assert.That(B.MultiButton.ClassListContains("tv-segment--active"), Is.True);
+            Click(B.MultiButton);
+            Assert.That(B.MultiSelect, Is.False);
+            Assert.That(got, Is.EqualTo(new[] { true, false }));
+            B.SetMultiSelect(true); // the glue shows it without raising
+            Assert.That(got.Count, Is.EqualTo(2));
+            Assert.That(B.MultiButton.ClassListContains("tv-segment--active"), Is.True);
+        }
+
+        [Test]
+        public void TheQuickDuplicateAndDeleteButtonsActOnTheSelection()
+        {
+            int dup = 0, del = 0;
+            B.DuplicateRequested += () => dup++;
+            B.DeleteRequested += () => del++;
+            Assert.That(B.QuickDuplicateButton.enabledSelf, Is.False, "nothing selected");
+            Assert.That(B.QuickDeleteButton.enabledSelf, Is.False);
+            Click(B.QuickDeleteButton);
+            Assert.That(del, Is.EqualTo(0));
+
+            B.SetSelection(Sample);
+            Assert.That(B.QuickDuplicateButton.enabledSelf, Is.True);
+            Assert.That(B.QuickDeleteButton.enabledSelf, Is.True);
+            Click(B.QuickDuplicateButton);
+            Click(B.QuickDeleteButton);
+            Assert.That((dup, del), Is.EqualTo((1, 1)));
+
+            B.SetSelection(Sample, editable: false);
+            Assert.That(B.QuickDeleteButton.enabledSelf, Is.False, "read-only");
+            B.SetSelection(Sample, canDuplicate: false);
+            Assert.That(B.QuickDuplicateButton.enabledSelf, Is.False, "the creator forbids copies");
+            B.ClearSelection();
+            Assert.That(B.QuickDeleteButton.enabledSelf, Is.False);
+        }
+
+        [Test]
         public void APictureNameRaisesOnceAndClearingItRaisesNone()
         {
             var got = new List<string>();
