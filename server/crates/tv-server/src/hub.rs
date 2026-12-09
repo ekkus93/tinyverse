@@ -469,6 +469,9 @@ pub struct Hub {
     /// hung store has not confirmed at shutdown.
     flushing: Flushing,
     last_flush: u64,
+    /// A periodic save came due while a transition was pending and was left
+    /// for [`Hub::transition_resolved`] (see [`Hub::flush`]).
+    flush_deferred: bool,
 }
 
 /// A take, place or give that moves scripts, previewed against the world and
@@ -662,6 +665,7 @@ impl Hub {
             last_job: 0,
             flushing: Default::default(),
             last_flush: 0,
+            flush_deferred: false,
         }
     }
 
@@ -886,7 +890,17 @@ impl Hub {
         };
         log_transition(started.elapsed(), preview_time, avatar, result.is_ok());
         self.resolve(preview, avatar, seq, result);
+        self.transition_resolved();
+    }
+
+    /// The pending transition is settled (stored, refused or given up on):
+    /// the repairs of late commits run, then the periodic save that came due
+    /// meanwhile is taken from the live world as it is now.
+    fn transition_resolved(&mut self) {
         self.run_deferred_repairs();
+        if std::mem::take(&mut self.flush_deferred) {
+            self.flush();
+        }
     }
 
     /// Commits the pending transition's preview after the store committed
@@ -964,7 +978,7 @@ impl Hub {
                 "the server took too long to store the change; nothing was changed, try again",
             ),
         );
-        self.run_deferred_repairs();
+        self.transition_resolved();
     }
 
     /// A late answer to a transition the hub gave up on. A failure changed
@@ -1485,11 +1499,17 @@ impl Hub {
     }
 
     /// Hands the changes to the store thread without waiting for the disk,
-    /// with the scripts whose last write failed.
+    /// with the scripts whose last write failed. While a transition is
+    /// pending nothing is taken: a batch captured from the world before the
+    /// move would queue behind the move's transaction and write the old rows
+    /// over it. The dirty ids (and any failed batch put back into them) wait
+    /// for [`Hub::transition_resolved`].
     fn flush(&mut self) {
-        if self.transition.is_none() {
-            self.scripts.resave_unsaved(&self.store);
+        if self.transition.is_some() {
+            self.flush_deferred = true;
+            return;
         }
+        self.scripts.resave_unsaved(&self.store);
         self.flush_world();
     }
 
@@ -1908,3 +1928,6 @@ mod stale_tests;
 
 #[cfg(test)]
 mod store_wait_tests;
+
+#[cfg(test)]
+mod save_order_tests;
