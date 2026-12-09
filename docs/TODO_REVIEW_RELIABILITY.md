@@ -81,24 +81,44 @@ off each item.
 
 ## R3 — Retry failed late asset repairs
 
-- [ ] **R3 Keep disk and the acknowledged asset cache consistent at shutdown**
+- [x] **R3 Keep disk and the acknowledged asset cache consistent at shutdown**
   - Owns the server hub asset queue, store job outcomes and shutdown
     diagnostics, plus focused server and CLI tests.
-  - [ ] Reproduce late committed first uploads and replacements with a failed
+  - [x] Reproduce late committed first uploads and replacements with a failed
     compensating write. Check the matching timeout reply and current live
     `AssetGet` while the fault is active.
-  - [ ] Track repair outcomes per name. Keep failed repairs pending and retry
+  - [x] Track repair outcomes per name. Keep failed repairs pending and retry
     from the latest acknowledged cache state at a bounded cadence. Exercise
     ordering with a newer successful put of the same name.
-  - [ ] Include unresolved late writes and repairs in the bounded final save.
+  - [x] Include unresolved late writes and repairs in the bounded final save.
     Confirm persistent failure and a hung store produce a nonzero shutdown
     with unresolved asset names.
-  - [ ] Remove the temporary faults and verify clean shutdown and restart.
+  - [x] Remove the temporary faults and verify clean shutdown and restart.
     Check that a refused new asset is absent, a refused replacement preserves
     acknowledged bytes, owner and content type, and a newer successful put
     survives. Run the existing upload and shutdown fault suites.
   - Done when a clean shutdown confirms reconciliation and ordinary upload
     success still follows the matching database commit.
+  - Evidence (2026-12-08, `r3-asset-repairs` `841a4ef`, merged at `1c544ef`): the hub
+    removed a name from `asset_repairs` before queueing a fire-and-forget repair write, so a rejected
+    repair was only logged, never retried, and shutdown exited 0 with the refused row on disk. Now
+    `asset_repairs` maps each name to `Waiting`, `InFlight(job)` or `Retry(at)` and keeps it until the
+    store confirms a write; `plan_repair` runs only when no put of the name is on the store thread
+    and reads the cache then (absent: delete the row; present: current bytes, owner, content type), so
+    an older repair cannot overwrite a newer put; failures retry after `HubTiming::repair_retry`
+    (`REPAIR_RETRY`, 1 s) from the cache as it is then; superseded answers are ignored. `final_save`
+    retries every failed repair each pass and returns Ok only when no repair or upload write is
+    unsettled; otherwise it ends at the existing deadline, exits nonzero, and `ShutdownLoss.assets`
+    names the unresolved assets. Commit-before-`Ack`, the upload watchdog and R1's deferred saves
+    are unchanged. `tests/asset_repairs.rs` (6, real SQLite triggers and a held `BEGIN IMMEDIATE`
+    lock in scratch worlds): retried-until-rows-match (refused first upload and refused replacement
+    with a different owner and content type; live `AssetGet` during the fault; rows and `AssetGet`
+    after restart), final-save retry, persistent repair failure, hung repair and unanswered late write
+    (bounded nonzero exit naming the assets) failed before the fix; a newer successful put during
+    failing repairs guards the ordering (it passed before too). `scripts/check.sh` (re-run on the
+    branch): 1019 passed, 0 failed, 4 ignored; `images`, `store_waits`, `inventory_faults`, stale-commit
+    repair and R1 `save_order_tests` pass. Note: three tests wait about 300 ms for the first repair
+    attempt; on a very loaded machine they could pass without exercising it, but cannot fail wrongly.
 
 ## R4 — Reconcile M1 and M2 status
 
