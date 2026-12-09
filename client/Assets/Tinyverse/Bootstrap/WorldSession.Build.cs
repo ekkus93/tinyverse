@@ -108,8 +108,7 @@ namespace Tinyverse.Bootstrap
             UIOn<Action<string>>(h => panel.FloatingTextChanged += h, h => panel.FloatingTextChanged -= h, t => build.SetSelectedText(t));
             UIOn<Action<string>>(h => panel.TextureChanged += h, h => panel.TextureChanged -= h, t => EditSelected(d => d.Texture = t));
             UIOn<Action<string>>(h => panel.MeshChanged += h, h => panel.MeshChanged -= h, m => EditSelected(d => d.Mesh = m));
-            UIOn<Action<string, string>>(h => panel.ImageUploadRequested += h, h => panel.ImageUploadRequested -= h, (path, name) => UploadFromPanel(path, name, panel));
-            WireFilePicker(panel);
+            upload.WirePanel(panel);
             UIOn<Action<Vector3>>(h => panel.PositionChanged += h, h => panel.PositionChanged -= h, v => EditSelected(d => d.Position = v));
             UIOn<Action<Vector3>>(h => panel.RotationChanged += h, h => panel.RotationChanged -= h, v => EditSelected(d => d.Rotation = Quaternion.Euler(v)));
             UIOn<Action<Vector3>>(h => panel.ScaleChanged += h, h => panel.ScaleChanged -= h, v => EditSelected(d => d.Scale = v));
@@ -514,7 +513,7 @@ namespace Tinyverse.Bootstrap
             }
             buildInput?.Dispose();
             buildInput = null;
-            PickerDispose();
+            upload.Dispose();
             ui?.SetBuildMode(false);
         }
     }
