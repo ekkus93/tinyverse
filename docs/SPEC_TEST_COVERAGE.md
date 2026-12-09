@@ -31,7 +31,7 @@ reachability instead.
 | `tv-store` | 549 | 72 | 131 |
 
 The low-density areas were checked by hand and are mostly sound:
-- **`tv-mcp`:** every one of its 33 tools is called in at least one test, and
+- **`tv-mcp`:** every one of its 32 tools is called in at least one test, and
   about a dozen tests cover errors.
 - **`tv-cli`:** mostly the `smoke` checker and debugging commands.
 - **Unity `Net`:** 29 connection tests cover the handshake, timeouts,
@@ -96,7 +96,7 @@ for real gaps, grouped by tool module, following the style of the existing
 accepts a value it should refuse) is a finding to report, not a change to
 make here.
 
-**Acceptance.** The audit table is complete for all 33 tools, every gap it
+**Acceptance.** The audit table is complete for all 32 tools, every gap it
 lists is either covered by a new test or recorded with a reason, and
 `scripts/check.sh` passes.
 
