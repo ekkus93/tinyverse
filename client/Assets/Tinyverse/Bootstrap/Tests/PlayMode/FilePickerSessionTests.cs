@@ -98,7 +98,9 @@ namespace Tinyverse.Bootstrap.Tests
         {
             Click(Choose);
             Assert.That(picker.IsOpen, "the picker is shown");
+            Assert.That(h.Session.FilePickerOpen, "the session knows the picker covers the app");
             picker.Complete(PickResult.Picked(new PickedFile(path, displayName)));
+            Assert.That(h.Session.FilePickerOpen, Is.False, "the picker has answered");
         }
 
         [Test]
