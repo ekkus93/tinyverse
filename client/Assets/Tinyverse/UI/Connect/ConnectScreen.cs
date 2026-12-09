@@ -99,6 +99,17 @@ namespace Tinyverse.UI
         public void SetPassword(string password) => _password.SetValueWithoutNotify(password ?? "");
         public void SetVersionText(string text) => _version.text = text ?? "";
 
+        /// <summary>Shows or hides the "No world to join? Host a world" row; a phone cannot host (SPEC_ANDROID 1).</summary>
+        public void SetHostAvailable(bool available)
+        {
+            var row = _host.parent ?? _host;
+            // Clear the inline style when available, so the stylesheets' own rules (small touch screens) still apply.
+            row.style.display = available ? new StyleEnum<DisplayStyle>(StyleKeyword.Null) : DisplayStyle.None;
+        }
+
+        /// <summary>Whether the host row is shown.</summary>
+        public bool HostAvailable => (_host.parent ?? _host).style.display != DisplayStyle.None;
+
         public void ShowError(string message)
         {
             _error.text = message ?? "";

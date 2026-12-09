@@ -104,6 +104,7 @@ namespace Tinyverse.Bootstrap
             UI.Connect.ConnectRequested += r => Connect(r.Address, r.DisplayName, r.Password);
             UI.Connect.CancelRequested += CancelConnect;
             UI.Connect.HostRequested += ShowHostScreen;
+            UI.Connect.SetHostAvailable(ClientPlatform.CanHost(ClientPlatform.Current));
             UI.Connect.RecentWorldRemoved += w => tokens.Remove(w.Address);
             UI.Menu.ResumeRequested += () => UI.CloseMenu();
             UI.Menu.DisconnectRequested += RequestDisconnect;
@@ -137,6 +138,7 @@ namespace Tinyverse.Bootstrap
 
         public void ShowHostScreen()
         {
+            if (!ClientPlatform.CanHost(ClientPlatform.Current)) return;
             if (!hosting.IsActive)
             {
                 UI.Host.SetDefaults(HostingController.Defaults(profile, LastName()));
@@ -530,6 +532,7 @@ namespace Tinyverse.Bootstrap
         /// <summary>Hosts the world in a directory (the <c>--host</c> option).</summary>
         public void HostFromCommandLine(string directory, int? port)
         {
+            if (!ClientPlatform.CanHost(ClientPlatform.Current)) return;
             var d = HostingController.Defaults(profile, LastName());
             d.WorldFolder = System.IO.Path.GetFullPath(directory);
             // A new world from a template takes the template's own name: an empty name leaves it to the server.
@@ -567,7 +570,8 @@ namespace Tinyverse.Bootstrap
             appliedOrbit = orbit;
             int q = Mathf.Clamp(s.QualityIndex, 0, Math.Max(0, QualitySettings.names.Length - 1));
             if (QualitySettings.GetQualityLevel() != q) QualitySettings.SetQualityLevel(q, true);
-            if (!Application.isBatchMode && !Application.isEditor) ApplyWindowMode(s.Fullscreen);
+            if (!Application.isBatchMode && !Application.isEditor && ClientPlatform.HasWindow(ClientPlatform.Current))
+                ApplyWindowMode(s.Fullscreen);
             AudioListener.volume = s.MasterVolume;
             UI.UIScale = s.UIScale;
             UI.ViewCube.SetVisible(!s.HideViewCube);
