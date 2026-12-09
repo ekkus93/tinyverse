@@ -29,7 +29,7 @@ namespace Tinyverse.Bootstrap
     /// The application: front end, connecting, in world and hosting. Owns the camera, the UI, the
     /// stores, the hosting controller and the current <see cref="WorldSession"/>. Main thread only.
     /// </summary>
-    public sealed class App : IDisposable
+    public sealed class App : IDisposable, IAppLifecycleHost
     {
         readonly CommandLine args;
         readonly string profile;
@@ -41,6 +41,8 @@ namespace Tinyverse.Bootstrap
         Tinyverse.Avatars.OrbitCamera appliedOrbit;
         bool hostedSession;
         bool shutDown;
+        (string address, string name, string password)? rejoin;
+        (string address, string name, string password) lastJoin;
 
         public AppState State { get; private set; } = AppState.FrontEnd;
         public UIRoot UI { get; }
@@ -48,6 +50,8 @@ namespace Tinyverse.Bootstrap
         public WorldSession Session { get; private set; }
         public HostingController Hosting => hosting;
         public AppearanceController Appearance { get; }
+        /// <summary>Pause and resume (the Bootstrap object forwards Unity's callbacks to it).</summary>
+        public AppLifecycle Lifecycle { get; }
         public CommandLine Args => args;
         public string ProfileDirectory => profile;
 
@@ -72,7 +76,10 @@ namespace Tinyverse.Bootstrap
             WireHosting();
             Appearance = new AppearanceController(UI, settingsStore, () => Session);
             ApplySettings(settingsStore.Current.client);
+            Lifecycle = new AppLifecycle(this);
+            StateChanged += Lifecycle.OnStateChanged;
             ShowConnectScreen(null);
+            Lifecycle.OnStateChanged(State);
         }
 
         static Camera CreateCamera(Transform parent)
@@ -279,6 +286,7 @@ namespace Tinyverse.Bootstrap
             // Joined with a pin (pasted, or accepted earlier): this certificate is the one for this address now.
             if (pin != null) settingsStore.Current.RememberPin(url, pin);
             settingsStore.Save();
+            if (!hosted) lastJoin = (address, displayName, password);
             StartSession(conn, hosted);
         }
 
@@ -408,6 +416,7 @@ namespace Tinyverse.Bootstrap
         void StartSession(TinyverseConnection conn, bool hosted)
         {
             hostedSession = hosted;
+            rejoin = hosted ? null : lastJoin;
             Session = new WorldSession(conn, UI, Camera, new SessionOptions
             {
                 DemoWalk = args.DemoWalk,
@@ -431,6 +440,7 @@ namespace Tinyverse.Bootstrap
 
         void OnSessionEnded(string reason, bool kicked)
         {
+            if (kicked) rejoin = null;
             EndSession();
             ShowConnectScreen(kicked ? $"You were removed from the world: {reason}" : $"Disconnected: {reason}");
         }
@@ -462,6 +472,7 @@ namespace Tinyverse.Bootstrap
         /// <summary>Leaves the world for the Connect screen (the hosted server, if any, keeps running).</summary>
         public void Leave()
         {
+            rejoin = null;
             EndSession();
             if (hosting.IsActive) UI.Connect.SetAddress(hosting.Current?.LocalJoinUrl ?? UI.Connect.Address);
             ShowConnectScreen(null);
@@ -596,6 +607,39 @@ namespace Tinyverse.Bootstrap
                 var fit = WindowFit.Fit(area);
                 Screen.SetResolution(fit.x, fit.y, FullScreenMode.Windowed);
             }
+        }
+
+        // ---------------------------------------------------------------- pause and resume
+
+        public void SaveSettings() => settingsStore.Save();
+
+        public bool PickingFile => State == AppState.InWorld && Session != null && Session.FilePickerOpen;
+
+        public Net.ConnectionState? ConnectionState => State == AppState.InWorld ? Session?.Connection?.State : null;
+
+        public void ForceReconnect(string reason)
+        {
+            if (Session?.Connection != null && Session.Connection.ForceReconnect(reason))
+                Debug.Log("[App] reconnecting after the background: " + reason);
+        }
+
+        /// <summary>Joins the world of the last session again, with the stored token (no prompt unless it must be asked).</summary>
+        public bool Rejoin()
+        {
+            if (rejoin == null || State != AppState.FrontEnd || shutDown) return false;
+            var r = rejoin.Value;
+            Debug.Log("[App] rejoining " + r.address);
+            Connect(r.address, r.name, r.password);
+            return true;
+        }
+
+        /// <summary>Whether the screen is kept awake (the editor ignores <see cref="Screen.sleepTimeout"/>, so tests read this).</summary>
+        public bool KeepScreenOn { get; private set; }
+
+        public void SetKeepScreenOn(bool keepOn)
+        {
+            KeepScreenOn = keepOn;
+            Screen.sleepTimeout = keepOn ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
         }
 
         // ---------------------------------------------------------------- frame and shutdown

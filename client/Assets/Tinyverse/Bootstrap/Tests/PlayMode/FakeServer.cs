@@ -178,6 +178,8 @@ namespace Tinyverse.Bootstrap.Tests
         public readonly Building.ScriptedBuildInput BuildInput = new Building.ScriptedBuildInput { HasPointer = false };
         /// <summary>How long a request waits for its reply; tests of timeouts shorten it.</summary>
         public TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
+        /// <summary>The file picker used when the session acts as Android (SPEC_ANDROID 8); null uses the real one.</summary>
+        public IFilePicker FilePicker;
         public UIRoot UI;
         public Camera Camera;
         public WorldSession Session;
@@ -201,7 +203,7 @@ namespace Tinyverse.Bootstrap.Tests
             });
             var task = Conn.ConnectAsync(new ConnectOptions { Url = "ws://fake.invalid/ws", DisplayName = "Tester" });
             yield return Wait.Task(task, 10f, "Welcome");
-            Session = new WorldSession(Conn, UI, Camera, new SessionOptions { Input = Input, BuildInput = BuildInput, TouchInput = TouchInput });
+            Session = new WorldSession(Conn, UI, Camera, new SessionOptions { Input = Input, BuildInput = BuildInput, TouchInput = TouchInput, FilePicker = FilePicker });
             UI.ShowScreen(UIScreen.Hud);
             driver.OnUpdate = dt => Session?.Tick(dt);
             driver.OnLateUpdate = () => Session?.LateTick();

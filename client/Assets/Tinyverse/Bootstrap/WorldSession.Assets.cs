@@ -72,7 +72,10 @@ namespace Tinyverse.Bootstrap
         /// is read or sent. The server checks the upload again (role, format, size) and answers Ack; only then does the
         /// picture join this client's cache. Any refusal is shown in the panel, and the panel is never left busy.
         /// </summary>
-        public async void UploadImage(string path, string name, Tinyverse.UI.BuildPanel panel)
+        public async void UploadImage(string path, string name, Tinyverse.UI.BuildPanel panel) => await UploadImageAsync(path, name, panel);
+
+        /// <summary>The same upload, as a task that completes when the upload has ended (for the file picker's cleanup).</summary>
+        public async System.Threading.Tasks.Task UploadImageAsync(string path, string name, Tinyverse.UI.BuildPanel panel)
         {
             if (string.IsNullOrEmpty(name)) name = ImageUploadRules.NameFromFile(path);
             string problem = string.IsNullOrEmpty(path) ? "Choose a PNG or JPEG file first." : ImageUploadRules.CheckName(name);
