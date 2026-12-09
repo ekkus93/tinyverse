@@ -113,6 +113,9 @@ namespace Tinyverse.UI
         /// <summary>True when the UI is scaled by screen density (a phone), not by window size.</summary>
         public bool UsesDensityScale { get; private set; }
 
+        /// <summary>Screen pixels per dp (the density scale, without the UI-scale setting); 0 when density scaling is not in use.</summary>
+        public float DpScale => UIDensity.DpScale(UIDensity.DensityEnabled, UIDensity.CurrentDpi);
+
         /// <summary>The safe-area insets the layers keep to, in UI points.</summary>
         public SafeInsets Insets => _insets;
 
@@ -284,11 +287,23 @@ namespace Tinyverse.UI
             else panel.Hide();
         }
 
+        static readonly string[] CompensationClasses = { "tv-touch-s75", "tv-touch-s80", "tv-touch-s85", "tv-touch-s90", "tv-touch-s95" };
+
+        /// <summary>In touchscreen mode below UI scale 1 puts the class that keeps touch targets at 48 dp (Theme.uss).</summary>
+        void ApplyTouchCompensation()
+        {
+            if (_root == null) return;
+            string want = _inputMode == UIInputMode.Touchscreen ? UIDensity.TouchCompensationClass(_uiScale) : null;
+            foreach (var c in CompensationClasses) UIUtil.SetClass(_root, c, c == want);
+        }
+
         void ApplyInputModeClasses()
         {
             if (_root == null) return;
             UIUtil.SetClass(_root, "tv-touch", _inputMode == UIInputMode.Touchscreen);
             UIUtil.SetClass(_root, "tv-desktop", _inputMode == UIInputMode.Desktop);
+            ApplyTouchCompensation();
+            Hud?.Hint.SetSuppressed(_inputMode == UIInputMode.Touchscreen);
         }
 
         void RefreshSheetClasses()
@@ -472,7 +487,9 @@ namespace Tinyverse.UI
             _lastDensity = density;
             UsesDensityScale = density && dpi > 0f;
             _scale = UIDensity.ComputeScale(size.x, size.y, dpi, _uiScale, density);
+            ApplyTouchCompensation();
             _panelSettings.scale = _scale;
+            Hud?.Touch.SetDpPoints(UsesDensityScale ? UIDensity.DensityScale(dpi) / _scale : 0f);
             _insets = safeOverride.HasValue
                 ? UIDensity.InsetsFromMargins(safeOverride.Value, _scale)
                 : UIDensity.Insets(safe, size.x, size.y, _scale);

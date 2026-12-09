@@ -137,7 +137,11 @@ and changes only how it is driven:
   existing 1440×810 reference-resolution scale unchanged. Density scaling
   also applies on the desktop when forced with `--ui-dpi`, for testing.
 - **Touch targets:** anything tappable is at least 48 dp square in
-  touchscreen mode.
+  touchscreen mode, whatever the UI-scale setting. Below 1 the setting
+  shrinks text and icons, but the minimum sizes grow to 48 / setting points
+  (a `tv-touch-sNN` class on the root sets `--tv-touch-min`), so hit areas
+  stay 48 dp. The joystick, the Fly, Up and Down buttons and the tap slop
+  are sized in dp, using the same density scale.
 - **Safe area:** the HUD and panels stay inside `Screen.safeArea` (notches
   and rounded corners).
 - **Panels:** on a screen less than 600 dp tall, panels open as full-height

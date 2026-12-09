@@ -1,6 +1,8 @@
 using System;
 using Tinyverse.Avatars;
+using Tinyverse.Building;
 using Tinyverse.UI;
+using Tinyverse.World;
 using UnityEngine;
 
 namespace Tinyverse.Bootstrap
@@ -38,11 +40,23 @@ namespace Tinyverse.Bootstrap
             panel.SetMultiSelect(build.MultiSelect);
         }
 
+        InputSystemBuildInput tapBuildInput;
+        InputSystemTouchInput tapTouchInput;
+
+        /// <summary>
+        /// Pixels per dp for every touch size (joystick radius, tap slop, build hit areas): the density scale the UI
+        /// itself uses (<c>clamp(dpi/160, 0.75, 4)</c>, with <c>--ui-dpi</c> honoured), so a dp is one physical size
+        /// everywhere. Without a UI, or on a desktop with no density mode, the screen's own dpi.
+        /// </summary>
+        float TouchDpScale() => ui != null && ui.DpScale > 0f ? ui.DpScale : TouchscreenController.ScreenDpScale();
+
         void BuildTouchscreenTick()
         {
             if (build == null) return;
-            // The same dp the UI is scaled by when it is forced (--ui-dpi), else the screen's.
-            build.DpScale = UIDensity.DpiOverride > 0f ? Mathf.Max(1f, UIDensity.DpiOverride / 160f) : TouchscreenController.ScreenDpScale();
+            float dp = TouchDpScale();
+            build.DpScale = dp;
+            if (tapBuildInput != null) tapBuildInput.DpScaleOverride = dp;
+            if (tapTouchInput != null) tapTouchInput.DpScaleOverride = dp;
         }
     }
 }

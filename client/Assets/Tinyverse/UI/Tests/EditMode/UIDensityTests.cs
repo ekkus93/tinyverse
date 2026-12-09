@@ -102,6 +102,36 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void TheUiScaleSettingScalesThePhoneUiAsItIs()
+        {
+            Assert.That(UIDensity.ComputeScale(2400, 1080, 400f, 0.75f, true), Is.EqualTo(1.875f).Within(1e-5f));
+            Assert.That(UIDensity.ComputeScale(2400, 1080, 400f, 1.5f, true), Is.EqualTo(3.75f).Within(1e-5f));
+            Assert.That(UIDensity.ComputeScale(1440, 810, 0f, 0.75f, false), Is.EqualTo(UIRoot.ComputeScale(1440, 810, 0.75f)), "the desktop is unchanged");
+        }
+
+        [Test]
+        public void TheCompensationClassFollowsTheSettingBelowOne()
+        {
+            Assert.That(UIDensity.TouchCompensationClass(0.75f), Is.EqualTo("tv-touch-s75"));
+            Assert.That(UIDensity.TouchCompensationClass(0.8f), Is.EqualTo("tv-touch-s80"));
+            Assert.That(UIDensity.TouchCompensationClass(0.85f), Is.EqualTo("tv-touch-s85"));
+            Assert.That(UIDensity.TouchCompensationClass(0.9f), Is.EqualTo("tv-touch-s90"));
+            Assert.That(UIDensity.TouchCompensationClass(0.95f), Is.EqualTo("tv-touch-s95"));
+            Assert.That(UIDensity.TouchCompensationClass(0.77f), Is.EqualTo("tv-touch-s75"), "in between rounds down");
+            Assert.That(UIDensity.TouchCompensationClass(1f), Is.Null);
+            Assert.That(UIDensity.TouchCompensationClass(1.5f), Is.Null);
+        }
+
+        [Test]
+        public void TheDpScaleIsTheDensityScaleOrUnknown()
+        {
+            Assert.That(UIDensity.DpScale(true, 420f), Is.EqualTo(2.625f).Within(1e-5f));
+            Assert.That(UIDensity.DpScale(true, 160f), Is.EqualTo(1f));
+            Assert.That(UIDensity.DpScale(false, 420f), Is.EqualTo(0f));
+            Assert.That(UIDensity.DpScale(true, 0f), Is.EqualTo(0f));
+        }
+
+        [Test]
         public void KeyboardTopIsWhereTheKeyboardStarts()
         {
             // 1080 px tall, keyboard covers 540 px, scale 2.5: it starts 216 points down.

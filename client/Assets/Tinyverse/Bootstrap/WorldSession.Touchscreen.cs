@@ -71,6 +71,7 @@ namespace Tinyverse.Bootstrap
         {
             if (ui == null || touchscreen == null) return;
             var controls = ui.Hud.Touch;
+            touchscreen.DpScaleOverride = TouchDpScale();
             controls.SetVisible(TouchscreenControlsShown);
             controls.SetFlying(LocalAvatar != null && LocalAvatar.IsFlying);
         }

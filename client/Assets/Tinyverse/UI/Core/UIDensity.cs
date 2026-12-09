@@ -78,6 +78,19 @@ namespace Tinyverse.UI
             return UIRoot.ComputeScale(width, height, uiScale);
         }
 
+        /// <summary>
+        /// The Theme.uss class that raises the touch-target minimum for a UI-scale setting below 1 (null at 1 or more).
+        /// The setting moves in steps of 0.05; one in between rounds down, which only compensates more.
+        /// </summary>
+        public static string TouchCompensationClass(float uiScale)
+        {
+            int step = Mathf.FloorToInt(uiScale * 20f + 1e-3f) * 5;
+            return step >= 100 ? null : "tv-touch-s" + Mathf.Max(75, step);
+        }
+
+        /// <summary>Pixels per dp: <see cref="DensityScale"/> where density applies and the dpi is known; else 0 (unknown).</summary>
+        public static float DpScale(bool density, float dpi) => density && dpi > 0f ? DensityScale(dpi) : 0f;
+
         /// <summary>The screen's height in dp; 0 when the dpi is unknown.</summary>
         public static float HeightDp(int heightPixels, float dpi) => dpi > 0f ? heightPixels * DpiPerDp / dpi : 0f;
 

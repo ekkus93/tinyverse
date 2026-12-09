@@ -37,7 +37,9 @@ namespace Tinyverse.Bootstrap
         void WireBuild()
         {
             if (camera == null) return;
-            buildInput = new GatedBuildInput(options.BuildInput ?? new InputSystemBuildInput(), options.BuildInput == null,
+            var ownedBuildInput = options.BuildInput == null ? new InputSystemBuildInput() : null;
+            tapBuildInput = ownedBuildInput;
+            buildInput = new GatedBuildInput(options.BuildInput ?? ownedBuildInput, options.BuildInput == null,
                 () => ui != null && (ui.IsModalOpen || ui.IsTextInputFocused));
             build = BuildController.Create(Objects, camera, buildInput);
             build.transform.SetParent(root.transform, false);
