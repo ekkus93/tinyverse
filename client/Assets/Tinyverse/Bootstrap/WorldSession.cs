@@ -54,6 +54,7 @@ namespace Tinyverse.Bootstrap
         readonly Subscriptions subs = new Subscriptions();
         readonly SessionRequests requests;
         readonly HudGlue hud;
+        readonly AssetGlue assets;
         readonly Dictionary<ulong, RemoteAvatar> remotes = new Dictionary<ulong, RemoteAvatar>();
         readonly Dictionary<ulong, P.AvatarInfo> people = new Dictionary<ulong, P.AvatarInfo>();
         readonly DemoWalk demo;
@@ -136,12 +137,10 @@ namespace Tinyverse.Bootstrap
             objectsRoot.SetParent(root.transform, false);
             Environment = new WorldEnvironment(root.transform);
             Objects = new ObjectRegistry(objectsRoot);
-            assetFetch = new AssetFetchScheduler(() => Time.realtimeSinceStartupAsDouble, FetchAsset);
-            TextureAssets.Loaded += onImageLoaded;
-            MeshAssets.Loaded += onMeshLoaded;
 
             requests = new SessionRequests(conn, this, (t, k) => hud.Toast(t, k));
             hud = new HudGlue(conn, ui, this, subs, requests);
+            assets = new AssetGlue(conn, this, requests, Objects);
             Subscribe();
             WireBuild();
             WireScripts();
@@ -176,6 +175,9 @@ namespace Tinyverse.Bootstrap
         /// <summary>Toasts and system lines shown so far, newest last (for tests and logs).</summary>
         public List<string> Notices => hud.Notices;
 
+        /// <summary>How a failed asset request is reported; null for an exception that is not a request outcome.</summary>
+        public static AssetFetchFailure? FailureOf(Exception e) => AssetGlue.FailureOf(e);
+
         public static Vector2 ViewCubeDragToScreen(Vector2 panelDelta, float panelScale) => HudGlue.ViewCubeDragToScreen(panelDelta, panelScale);
 
         public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode, bool running = false, bool swimming = false) =>
@@ -194,7 +196,7 @@ namespace Tinyverse.Bootstrap
         void OnStateChanged(Net.ConnectionState s)
         {
             hud.ConnectionStateChanged(s);
-            if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected) ResetAssets(clearDecoded: false, newConnection: true);
+            if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected) assets.Reset(clearDecoded: false, newConnection: true);
         }
 
         void RoleChanged()
@@ -232,7 +234,7 @@ namespace Tinyverse.Bootstrap
             SnapshotComplete = false;
 
             // Rebuild from scratch: nothing from the previous connection survives.
-            ResetAssets(clearDecoded: true, newConnection: false);
+            assets.Reset(clearDecoded: true, newConnection: false);
             Objects.Clear();
             Worn.Clear();
             foreach (var r in remotes.Values) if (r != null) UnityEngine.Object.Destroy(r.gameObject);
@@ -340,7 +342,7 @@ namespace Tinyverse.Bootstrap
             if (LocalAvatar != null) LocalAvatar.WaitingForGround = TerrainPending;
             if (!TerrainPending) return;
             float size = Environment.Current.GroundSize;
-            assetFetch.Queue(name, true,
+            assets.Queue(name, true,
                 payload =>
                 {
                     if (welcome != WelcomeCount) return;
@@ -361,52 +363,10 @@ namespace Tinyverse.Bootstrap
         /// <summary>The world's terrain is on its way: the local avatar waits for it.</summary>
         public bool TerrainPending { get; private set; }
 
-        /// <summary>Puts an object into the registry, asking for its image if it names one not yet loaded (SPEC 21).</summary>
-        void UpsertObject(PrimData d)
-        {
-            Objects.Upsert(d);
-            RequestImage(d.Texture);
-            RequestMesh(d.Mesh);
-        }
-
-        void RequestMesh(string name)
-        {
-            if (!MeshAssets.NeedsRequest(name)) return;
-            assetFetch.Queue(name, false,
-                payload =>
-                {
-                    if (MeshAssets.Put(name, payload.Bytes, out string reason)) return;
-                    MeshAssets.FailedPermanently(name);
-                    Debug.LogWarning($"[Session] mesh {name} could not be read: {reason}");
-                },
-                failure =>
-                {
-                    MeshAssets.FailedPermanently(name);
-                    Debug.LogWarning($"[Session] mesh {name} not fetched: {failure.Message}");
-                });
-        }
-
-        void RequestImage(string name)
-        {
-            if (!TextureAssets.NeedsRequest(name)) return;
-            assetFetch.Queue(name, false,
-                payload =>
-                {
-                    if (TextureAssets.Put(name, payload.Bytes)) return;
-                    TextureAssets.FailedPermanently(name);
-                    Debug.LogWarning($"[Session] image {name} could not be read");
-                },
-                failure =>
-                {
-                    TextureAssets.FailedPermanently(name);
-                    Debug.LogWarning($"[Session] image {name} not fetched: {failure.Message}");
-                });
-        }
-
         void OnSnapshot(P.Snapshot chunk, uint _)
         {
             foreach (var a in chunk.Avatars) OnAvatarJoined(a, announce: false);
-            foreach (var o in chunk.Objects) UpsertObject(ProtoConvert.ToPrim(o));
+            foreach (var o in chunk.Objects) assets.Upsert(ProtoConvert.ToPrim(o), smooth: false);
         }
 
         void OnSnapshotComplete()
@@ -522,7 +482,7 @@ namespace Tinyverse.Bootstrap
         void OnObjectCreated(P.ObjectCreated m, uint replyTo)
         {
             if (m.Object == null) return;
-            UpsertObject(ProtoConvert.ToPrim(m.Object));
+            assets.Upsert(ProtoConvert.ToPrim(m.Object), smooth: false);
             BuildObjectCreated(m, replyTo);
         }
 
@@ -531,9 +491,7 @@ namespace Tinyverse.Bootstrap
             if (m.Object == null) return;
             // Smooth edits made by others; our own land where we put them.
             var updated = ProtoConvert.ToPrim(m.Object);
-            Objects.Upsert(updated, smooth: m.ByAvatarId != OwnAvatarId);
-            RequestImage(updated.Texture);
-            RequestMesh(updated.Mesh);
+            assets.Upsert(updated, smooth: m.ByAvatarId != OwnAvatarId);
             BuildObjectChanged(m.Object.Id);
             SeatObjectChanged(m.Object.Id);
         }
@@ -553,7 +511,7 @@ namespace Tinyverse.Bootstrap
             if (disposed) return;
             conn.Pump();
             if (disposed || ended) return;
-            if (conn.State == Net.ConnectionState.Connected) assetFetch.Tick();
+            if (conn.State == Net.ConnectionState.Connected) assets.Tick();
             if (disposed || ended) return;
 
             if (LocalAvatar != null)
@@ -615,20 +573,12 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>Closes the connection and destroys everything this session created.</summary>
-        /// <summary>An image arrived: the objects that show it are drawn again (SPEC 21).</summary>
-        void onImageLoaded(string name) => Objects?.RefreshTexture(name);
-
-        /// <summary>A mesh arrived: the objects that use it are drawn with it (SPEC 22).</summary>
-        void onMeshLoaded(string name) => Objects?.RefreshMesh(name);
-
         public void Dispose()
         {
-            TextureAssets.Loaded -= onImageLoaded;
-            MeshAssets.Loaded -= onMeshLoaded;
             if (disposed) return;
             disposed = true;
             subs.UnsubscribeAll();
-            assetFetch.Dispose();
+            assets.Dispose();
             conn.Dispose();
             SeatsDispose();
             ScriptsDispose();
