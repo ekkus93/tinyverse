@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Tinyverse.Net;
 using Tinyverse.UI;
 using Tinyverse.World;
 using UnityEngine;
@@ -7,9 +8,11 @@ using P = Tinyverse.Proto;
 
 namespace Tinyverse.Bootstrap
 {
-    // The scripting half of the session: touching objects, the script editor ⇄ network, and notices
-    // about scripts that failed while running.
-    public sealed partial class WorldSession
+    /// <summary>
+    /// Touching objects and scripting: clicking touchable objects outside build mode, the script editor ⇄ network, and
+    /// notices about scripts that failed while running.
+    /// </summary>
+    internal sealed class ScriptGlue
     {
         /// <summary>
         /// An outstanding ScriptGet or ScriptSet: the object it is about, whether it changes the script, and whether
@@ -29,6 +32,14 @@ namespace Tinyverse.Bootstrap
             }
         }
 
+        readonly TinyverseConnection conn;
+        readonly UIRoot ui;
+        readonly ISessionView view;
+        readonly ObjectRegistry objects;
+        readonly WornAvatars worn;
+        readonly Action<string, ToastKind> toast;
+        readonly Func<bool> touchAllowed;
+
         /// <summary>
         /// Script sources by object id, as the server last answered our own requests. Kept after an object is
         /// deleted (ids are never reused) so undoing the deletion can give the script back.
@@ -43,11 +54,51 @@ namespace Tinyverse.Bootstrap
         TouchController touch;
         GatedTouchInput touchInput;
 
+        public ScriptGlue(TinyverseConnection conn, UIRoot ui, Camera camera, Transform root, ISessionView view, ObjectRegistry objects,
+            WornAvatars worn, Subscriptions subs, Action<string, ToastKind> toast, Func<bool> touchAllowed,
+            Tinyverse.World.ITouchInput inputOverride, TouchscreenGlue touchscreen)
+        {
+            this.conn = conn;
+            this.ui = ui;
+            this.view = view;
+            this.objects = objects;
+            this.worn = worn;
+            this.toast = toast;
+            this.touchAllowed = touchAllowed;
+            subs.On<Action<P.ScriptInfo, uint>>(h => conn.ScriptInfo += h, h => conn.ScriptInfo -= h, OnScriptInfo);
+            subs.On<Action<P.ServerMessage>>(h => conn.MessageReceived += h, h => conn.MessageReceived -= h, OnAnyMessage);
+
+            if (camera != null)
+            {
+                var ownedTouchInput = inputOverride == null ? new InputSystemTouchInput() : null;
+                touchscreen.TapTouchInput = ownedTouchInput;
+                touchInput = new GatedTouchInput(inputOverride ?? ownedTouchInput, inputOverride == null,
+                    p => ui != null && ui.IsPointerOverUIAt(p));
+                touch = TouchController.Create(objects, camera, touchInput);
+                touch.transform.SetParent(root, false);
+                touch.ReferencePosition = () => view.LocalAvatar != null ? view.LocalAvatar.transform.position : camera.transform.position;
+                touch.IsPointerBlocked = () => ui != null && (ui.IsTextInputFocused || ui.IsModalOpen || ui.Screen != UIScreen.Hud);
+                touch.Touched += OnTouched;
+                touch.WornTouched += OnWornTouched;
+                touch.WornResolver = worn.TryResolve;
+                touch.enabled = false;
+            }
+
+            if (ui == null) return;
+            var editor = ui.Build.Script;
+            subs.On<Action<ulong>>(h => editor.ScriptRequested += h, h => editor.ScriptRequested -= h,
+                id => SendScriptRequest(id, new P.ClientMessage { ScriptGet = new P.ScriptGet { ObjectId = id } }, false));
+            subs.On<Action<ulong, string>>(h => editor.SaveRequested += h, h => editor.SaveRequested -= h,
+                (id, source) => SendScriptRequest(id, new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = id, Source = source ?? "" } }, true));
+            subs.On<Action<ulong>>(h => editor.RemoveRequested += h, h => editor.RemoveRequested -= h,
+                id => SendScriptRequest(id, new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = id, Source = "" } }, true));
+        }
+
         /// <summary>Clicking touchable objects outside build mode; null without a camera.</summary>
         public TouchController Touch => touch;
 
         /// <summary>The host has scripting switched on in this world (from the latest Welcome).</summary>
-        public bool ScriptsEnabled => Welcome?.World?.ScriptsEnabled ?? false;
+        public bool ScriptsEnabled => view.Welcome?.World?.ScriptsEnabled ?? false;
 
         /// <summary>Touches sent to the server so far.</summary>
         public int TouchesSent { get; private set; }
@@ -61,48 +112,7 @@ namespace Tinyverse.Bootstrap
         /// <summary>The script source of an object as last fetched or saved by this client, or null.</summary>
         public string KnownScriptSource(ulong id) => scriptSources.TryGetValue(id, out var s) ? s : null;
 
-        void WireScripts()
-        {
-            On<Action<P.ScriptInfo, uint>>(h => conn.ScriptInfo += h, h => conn.ScriptInfo -= h, OnScriptInfo);
-            On<Action<P.ServerMessage>>(h => conn.MessageReceived += h, h => conn.MessageReceived -= h, OnAnyMessage);
-
-            // Floating text faces and is sized for the view camera.
-            Objects.TextSettings.Camera = camera;
-
-            if (camera != null)
-            {
-                var ownedTouchInput = options.TouchInput == null ? new InputSystemTouchInput() : null;
-                tapTouchInput = ownedTouchInput;
-                touchInput = new GatedTouchInput(options.TouchInput ?? ownedTouchInput, options.TouchInput == null,
-                    p => ui != null && ui.IsPointerOverUIAt(p));
-                touch = TouchController.Create(Objects, camera, touchInput);
-                touch.transform.SetParent(root.transform, false);
-                touch.ReferencePosition = () => LocalAvatar != null ? LocalAvatar.transform.position : camera.transform.position;
-                touch.IsPointerBlocked = () => ui != null && (ui.IsTextInputFocused || ui.IsModalOpen || ui.Screen != UIScreen.Hud);
-                touch.Touched += OnTouched;
-                touch.WornTouched += OnWornTouched;
-                touch.WornResolver = Worn.TryResolve;
-                touch.enabled = false;
-            }
-
-            if (ui == null) return;
-            var editor = ui.Build.Script;
-            UIOn<Action<ulong>>(h => editor.ScriptRequested += h, h => editor.ScriptRequested -= h,
-                id => SendScriptRequest(id, new P.ClientMessage { ScriptGet = new P.ScriptGet { ObjectId = id } }, false));
-            UIOn<Action<ulong, string>>(h => editor.SaveRequested += h, h => editor.SaveRequested -= h,
-                (id, source) => SendScriptRequest(id, new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = id, Source = source ?? "" } }, true));
-            UIOn<Action<ulong>>(h => editor.RemoveRequested += h, h => editor.RemoveRequested -= h,
-                id => SendScriptRequest(id, new P.ClientMessage { ScriptSet = new P.ScriptSet { ObjectId = id, Source = "" } }, true));
-        }
-
-        /// <summary>
-        /// Whether clicking objects may touch them now: connected, the world loaded, the own avatar present,
-        /// and not in build mode (where a click selects).
-        /// </summary>
-        public bool TouchAllowed =>
-            !disposed && conn.State == Net.ConnectionState.Connected && SnapshotComplete && LocalAvatar != null && !BuildMode;
-
-        void ScriptsWelcomed(P.Welcome w)
+        public void Welcomed(P.Welcome w)
         {
             // Answers to requests of the previous connection never come: forget them.
             scriptRequests.Clear();
@@ -110,10 +120,7 @@ namespace Tinyverse.Bootstrap
             var limits = w.Limits;
             if (touch != null)
                 touch.TouchDistance = limits != null && limits.TouchRadius > 0f ? limits.TouchRadius : TouchController.DefaultTouchDistance;
-            int maxText = limits != null && limits.MaxTextChars > 0 ? (int)limits.MaxTextChars : Building.BuildController.DefaultMaxTextLength;
-            if (build != null) build.MaxTextLength = maxText;
             if (ui == null) return;
-            ui.Build.MaxFloatingTextLength = maxText;
             var editor = ui.Build.Script;
             editor.MaxScriptBytes = limits != null ? (int)Math.Min(limits.MaxScriptBytes, int.MaxValue) : 0;
             editor.ScriptingEnabled = w.World?.ScriptsEnabled ?? false;
@@ -126,11 +133,11 @@ namespace Tinyverse.Bootstrap
         /// <summary>Sends a touch; for a worn item, <paramref name="member"/> is the member touched (SPEC 19.6.1).</summary>
         void SendTouch(ulong id, uint member)
         {
-            if (!TouchAllowed) return;
+            if (!touchAllowed()) return;
             uint seq = conn.TouchObject(id, member);
             if (seq == 0)
             {
-                Toast("Not connected: the touch was not sent.", ToastKind.Warning);
+                toast("Not connected: the touch was not sent.", ToastKind.Warning);
                 return;
             }
             touchRequests[seq] = id;
@@ -140,22 +147,22 @@ namespace Tinyverse.Bootstrap
         /// <summary>A click on a worn item: sent with the item's id, only if its script reacts to touches.</summary>
         void OnWornTouched(ulong itemId, uint member)
         {
-            if (!WornAvatars.CanTouch(Worn.FindWorn(itemId))) return;
+            if (!WornAvatars.CanTouch(worn.FindWorn(itemId))) return;
             SendTouch(itemId, member);
         }
 
         void OnAnyMessage(P.ServerMessage m)
         {
             if (m.ReplyTo == 0 || m.BodyCase != P.ServerMessage.BodyOneofCase.Ack) return;
-            if (!touchRequests.Remove(m.ReplyTo)) SeatsAck(m.ReplyTo);
+            touchRequests.Remove(m.ReplyTo);
         }
 
         /// <summary>The name to show for an object: its name, or "object N".</summary>
         public string ObjectLabel(ulong id)
         {
-            if (Objects.TryGet(id, out var d) && !string.IsNullOrWhiteSpace(d.Name)) return d.Name.Trim();
-            var worn = Worn.FindWorn(id);
-            return worn != null && !string.IsNullOrWhiteSpace(worn.Name) ? worn.Name.Trim() : $"object {id}";
+            if (objects.TryGet(id, out var d) && !string.IsNullOrWhiteSpace(d.Name)) return d.Name.Trim();
+            var item = worn.FindWorn(id);
+            return item != null && !string.IsNullOrWhiteSpace(item.Name) ? item.Name.Trim() : $"object {id}";
         }
 
         // ---------------------------------------------------------------- scripts
@@ -178,17 +185,17 @@ namespace Tinyverse.Bootstrap
         /// Called just before a delete of the object is sent: a scripted object's source is fetched first (the server
         /// answers in order, so the answer comes before the deletion) and kept for undo.
         /// </summary>
-        void BeforeObjectDelete(ulong id)
+        public void BeforeObjectDelete(ulong id)
         {
             // Scripted, or one whose script we set ourselves (the server's flag may not have arrived yet).
-            if ((Objects.TryGet(id, out var d) && d.Scripted) || scriptSources.ContainsKey(id))
+            if ((objects.TryGet(id, out var d) && d.Scripted) || scriptSources.ContainsKey(id))
                 SendScriptRequest(id, new P.ClientMessage { ScriptGet = new P.ScriptGet { ObjectId = id } }, false, background: true);
             else
                 scriptSources.Remove(id);
         }
 
         /// <summary>An undo or redo recreated a scripted object: give it its script again.</summary>
-        void RestoreScript(ulong id, string source)
+        public void RestoreScript(ulong id, string source)
         {
             if (string.IsNullOrEmpty(source)) return;
             scriptSources[id] = source;
@@ -223,7 +230,7 @@ namespace Tinyverse.Bootstrap
                          editor.ShowScript(info.ObjectId, info.Source, state, info.Error, (int)info.ErrorLine);
             if (shown && state == ScriptState.Failed) return;
             string notice = ScriptNotice(ObjectLabel(info.ObjectId), state, info.Error, (int)info.ErrorLine);
-            if (notice != null) Toast(notice, ToastKind.Warning);
+            if (notice != null) toast(notice, ToastKind.Warning);
         }
 
         /// <summary>The notice for a pushed ScriptInfo, or null when there is nothing to say.</summary>
@@ -238,12 +245,12 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>Handles an Error answering a touch or script request; false if it answers neither.</summary>
-        bool ScriptsError(P.Error e, uint replyTo)
+        public bool HandleError(P.Error e, uint replyTo)
         {
             if (touchRequests.TryGetValue(replyTo, out var touched))
             {
                 touchRequests.Remove(replyTo);
-                Toast(TouchRefusal(e.Code, e.Message, ObjectLabel(touched)), ToastKind.Warning);
+                toast(TouchRefusal(e.Code, e.Message, ObjectLabel(touched)), ToastKind.Warning);
                 return true;
             }
             if (scriptRequests.TryGetValue(replyTo, out var r))
@@ -254,12 +261,12 @@ namespace Tinyverse.Bootstrap
                 {
                     // A fetch before a delete may be refused (not allowed to read it): undo then brings the object
                     // back without its script. A refused restore is worth saying.
-                    if (r.IsSet) Toast($"The script of {ObjectLabel(r.ObjectId)} could not be restored: {text}", ToastKind.Warning);
+                    if (r.IsSet) toast($"The script of {ObjectLabel(r.ObjectId)} could not be restored: {text}", ToastKind.Warning);
                     return true;
                 }
                 bool shown = ui != null && ui.Build.Script.ShowRefusal(r.ObjectId, text);
                 // A refused save for an object no longer in the editor would otherwise go unnoticed.
-                if (!shown && r.IsSet) Toast($"The script of {ObjectLabel(r.ObjectId)} was not saved: {text}", ToastKind.Warning);
+                if (!shown && r.IsSet) toast($"The script of {ObjectLabel(r.ObjectId)} was not saved: {text}", ToastKind.Warning);
                 return true;
             }
             return false;
@@ -281,14 +288,14 @@ namespace Tinyverse.Bootstrap
             }
         }
 
-        void ScriptsTick()
+        public void Tick()
         {
             if (touch == null) return;
-            bool on = TouchAllowed;
+            bool on = touchAllowed();
             if (touch.enabled != on) touch.enabled = on;
         }
 
-        void ScriptsDispose()
+        public void Dispose()
         {
             if (touch != null)
             {

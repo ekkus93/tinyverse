@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Tinyverse.Avatars;
+using Tinyverse.Net;
 using Tinyverse.UI;
 using Tinyverse.World;
 using UnityEngine;
@@ -8,10 +9,43 @@ using P = Tinyverse.Proto;
 
 namespace Tinyverse.Bootstrap
 {
-    // Sitting (SPEC 15): a click on a seat sends Sit; the server seats the avatar through AvatarStates (SeatedOn);
-    // movement stands it up locally and sends Stand.
-    public sealed partial class WorldSession
+    /// <summary>
+    /// Sitting (SPEC 15): a click on a seat sends Sit; the server seats the avatar through AvatarStates (SeatedOn);
+    /// movement stands it up locally and sends Stand.
+    /// </summary>
+    internal sealed class SeatGlue
     {
+        readonly TinyverseConnection conn;
+        readonly UIRoot ui;
+        readonly ISessionView view;
+        readonly ObjectRegistry objects;
+        readonly TouchController touch;
+        readonly Action<string, ToastKind> toast;
+        readonly Func<ulong, string> label;
+        readonly Action resetSender;
+        readonly Func<bool> touchAllowed;
+
+        public SeatGlue(TinyverseConnection conn, UIRoot ui, ISessionView view, ObjectRegistry objects, TouchController touch,
+            Subscriptions subs, Action<string, ToastKind> toast, Func<ulong, string> label, Action resetSender, Func<bool> touchAllowed)
+        {
+            this.conn = conn;
+            this.ui = ui;
+            this.view = view;
+            this.objects = objects;
+            this.touch = touch;
+            this.toast = toast;
+            this.label = label;
+            this.resetSender = resetSender;
+            this.touchAllowed = touchAllowed;
+            subs.On<Action<P.ServerMessage>>(h => conn.MessageReceived += h, h => conn.MessageReceived -= h, m =>
+            {
+                if (m.ReplyTo != 0 && m.BodyCase == P.ServerMessage.BodyOneofCase.Ack) Ack(m.ReplyTo);
+            });
+            if (touch == null) return;
+            touch.SitRequested += OnSitRequested;
+            touch.CurrentSeat = () => OwnSeat;
+        }
+
         /// <summary>How long after standing up an own state at the old seat point is taken as the server's echo, seconds.</summary>
         public const double StandEchoWindow = 3.0;
 
@@ -34,16 +68,9 @@ namespace Tinyverse.Bootstrap
         public int StandsSent { get; private set; }
 
         /// <summary>The seat the own avatar sits on, 0 when standing.</summary>
-        public ulong OwnSeat => LocalAvatar != null ? LocalAvatar.SeatedOn : 0;
+        public ulong OwnSeat => view.LocalAvatar != null ? view.LocalAvatar.SeatedOn : 0;
 
-        void WireSeats()
-        {
-            if (touch == null) return;
-            touch.SitRequested += OnSitRequested;
-            touch.CurrentSeat = () => OwnSeat;
-        }
-
-        void SeatsWelcomed()
+        public void Welcomed()
         {
             // Answers to requests of the previous connection never come; the server freed our seat when we left.
             sitRequests.Clear();
@@ -55,11 +82,11 @@ namespace Tinyverse.Bootstrap
 
         void OnSitRequested(ulong id)
         {
-            if (!TouchAllowed || id == OwnSeat) return;
+            if (!touchAllowed() || id == OwnSeat) return;
             uint seq = conn.Sit(id);
             if (seq == 0)
             {
-                Toast("Not connected: you did not sit down.", ToastKind.Warning);
+                toast("Not connected: you did not sit down.", ToastKind.Warning);
                 return;
             }
             sitRequests[seq] = id;
@@ -67,14 +94,14 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>The local avatar left its seat on movement input: tell the server.</summary>
-        void OnStandRequested(ulong seat)
+        public void OnStandRequested(ulong seat)
         {
             stoodAt = Time.unscaledTimeAsDouble;
             standingFrom = seat;
             standSeq = conn.Stand();
             if (standSeq != 0) StandsSent++;
             // The first report away from the seat stands us up anyway, should the Stand not get there.
-            sender.Reset();
+            resetSender();
         }
 
         // ---------------------------------------------------------------- server → client
@@ -82,57 +109,57 @@ namespace Tinyverse.Bootstrap
         /// <summary>
         /// An own entry of AvatarStates (server-driven: sitting, the seat moving, standing up, a MoveTo).
         /// </summary>
-        void OwnStateFromServer(P.AvatarTransform t)
+        public void OwnStateFromServer(P.AvatarTransform t)
         {
-            if (LocalAvatar == null || t == null) return;
+            if (view.LocalAvatar == null || t == null) return;
             var pose = ProtoConvert.ToPose(t);
             if (pose.SeatedOn != 0)
             {
                 // Entries sent before the server got our Stand would sit us down again.
                 if (standSeq != 0 && pose.SeatedOn == standingFrom) return;
-                LocalAvatar.SitOn(pose.SeatedOn, pose);
+                view.LocalAvatar.SitOn(pose.SeatedOn, pose);
                 return;
             }
-            if (LocalAvatar.IsSeated)
+            if (view.LocalAvatar.IsSeated)
             {
                 // The server stood us up: the seat went away or stopped being one (at the seat point), or a MoveTo.
-                if (Vector3.Distance(pose.Position, LocalAvatar.LastSeatPoint) <= StandEchoDistance) LocalAvatar.LeaveSeat();
-                else LocalAvatar.Teleport(pose);
+                if (Vector3.Distance(pose.Position, view.LocalAvatar.LastSeatPoint) <= StandEchoDistance) view.LocalAvatar.LeaveSeat();
+                else view.LocalAvatar.Teleport(pose);
                 return;
             }
             // Standing already (we got up ourselves): the server's record of that, at the seat point, is no move.
             if (Time.unscaledTimeAsDouble - stoodAt < StandEchoWindow &&
-                Vector3.Distance(pose.Position, LocalAvatar.LastSeatPoint) <= StandEchoDistance)
+                Vector3.Distance(pose.Position, view.LocalAvatar.LastSeatPoint) <= StandEchoDistance)
                 return;
             // Only while the server moves us (MoveTo), which this client never asks for.
-            LocalAvatar.Teleport(pose);
+            view.LocalAvatar.Teleport(pose);
         }
 
         /// <summary>A changed AvatarInfo of the own avatar or a remote one: only its seat is taken from it.</summary>
-        void SeatFromInfo(P.AvatarInfo a)
+        public void FromInfo(P.AvatarInfo a)
         {
             if (a?.Transform == null) return;
             var pose = ProtoConvert.ToPose(a.Transform);
-            if (a.Id == OwnAvatarId)
+            if (a.Id == view.OwnAvatarId)
             {
-                if (LocalAvatar == null) return;
-                if (pose.SeatedOn != 0 && pose.SeatedOn != LocalAvatar.SeatedOn && !(standSeq != 0 && pose.SeatedOn == standingFrom))
-                    LocalAvatar.SitOn(pose.SeatedOn, pose);
-                else if (pose.SeatedOn == 0 && LocalAvatar.IsSeated && standSeq == 0) LocalAvatar.LeaveSeat();
+                if (view.LocalAvatar == null) return;
+                if (pose.SeatedOn != 0 && pose.SeatedOn != view.LocalAvatar.SeatedOn && !(standSeq != 0 && pose.SeatedOn == standingFrom))
+                    view.LocalAvatar.SitOn(pose.SeatedOn, pose);
+                else if (pose.SeatedOn == 0 && view.LocalAvatar.IsSeated && standSeq == 0) view.LocalAvatar.LeaveSeat();
                 return;
             }
-            if (remotes.TryGetValue(a.Id, out var remote) && remote != null && remote.CurrentPose.SeatedOn != pose.SeatedOn)
+            if (view.RemoteAvatars.TryGetValue(a.Id, out var remote) && remote != null && remote.CurrentPose.SeatedOn != pose.SeatedOn)
                 remote.SnapTo(pose);
         }
 
         /// <summary>An object changed or went: if it was our seat and is no longer one, stand up (the server will say so too).</summary>
-        void SeatObjectChanged(ulong id)
+        public void ObjectChanged(ulong id)
         {
-            if (LocalAvatar == null || !LocalAvatar.IsSeated || LocalAvatar.SeatedOn != id) return;
-            if (!Objects.TryGet(id, out var d) || !d.Seat) LocalAvatar.LeaveSeat();
+            if (view.LocalAvatar == null || !view.LocalAvatar.IsSeated || view.LocalAvatar.SeatedOn != id) return;
+            if (!objects.TryGet(id, out var d) || !d.Seat) view.LocalAvatar.LeaveSeat();
         }
 
-        bool SeatsAck(uint replyTo)
+        bool Ack(uint replyTo)
         {
             if (sitRequests.Remove(replyTo)) return true;
             if (standSeq != 0 && replyTo == standSeq)
@@ -145,12 +172,12 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>Handles an Error answering a Sit or Stand; false if it answers neither.</summary>
-        bool SeatsError(P.Error e, uint replyTo)
+        public bool HandleError(P.Error e, uint replyTo)
         {
             if (sitRequests.TryGetValue(replyTo, out var seat))
             {
                 sitRequests.Remove(replyTo);
-                Toast(SitRefusal(e.Code, e.Message, ObjectLabel(seat)), ToastKind.Warning);
+                toast(SitRefusal(e.Code, e.Message, label(seat)), ToastKind.Warning);
                 return true;
             }
             if (standSeq != 0 && replyTo == standSeq)
@@ -180,7 +207,7 @@ namespace Tinyverse.Bootstrap
             }
         }
 
-        void SeatsTick()
+        public void Tick()
         {
             // A Stand that is never answered (lost with the connection) does not block sitting there again.
             if (standSeq != 0 && Time.unscaledTimeAsDouble - stoodAt > 10.0)
@@ -196,7 +223,7 @@ namespace Tinyverse.Bootstrap
             }
         }
 
-        void SeatsDispose()
+        public void Dispose()
         {
             if (touch != null) touch.SitRequested -= OnSitRequested;
             sitRequests.Clear();
