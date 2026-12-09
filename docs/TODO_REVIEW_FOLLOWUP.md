@@ -2,7 +2,7 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). Open: M1 and M2, which need hardware and a second machine; they use the package rebuilt at `149cef7` on 2026-12-08 (sha256 `e7a9b268…`, under M1). Requirements and baseline are in
+0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). M1 done on 2026-12-08 over RDP from a Chromebook touchpad; it found the windowed player too big for the screen, fixed by `window-fit`. Open: M2, which needs a second machine; rebuild its package from a revision with `window-fit` first (the `149cef7` package under M1 predates the fix). Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -238,7 +238,7 @@ Tick an item only after its acceptance evidence is recorded.
     means 10.68–10.77 ms, 4 of 2,700 frames over 16.7 ms (max 17.8 ms, all in the first run), 390 draw
     calls. Within 1–2% of the 2026-12-07 result. Evidence: TODO_FOLLOWUP_FINDINGS Z1.
 
-- [ ] **M1 Verify physical touchpad controls**
+- [x] **M1 Verify physical touchpad controls**
   - Depends on the Z1 package. Covers R7.2.
   - Package for M1 and M2 (rebuilt 2026-12-08 after Z1, with the warning fixes and the worktree
     packaging fix): `scripts/package-linux.sh` at `149cef7` (clean tree; `REVISION` agrees),
@@ -246,14 +246,44 @@ Tick an item only after its acceptance evidence is recorded.
     `e7a9b268885f7f703fc9d3fb411a8e8e3e921a35e0fc2de1f7949d9f6bd47af6`, kept at `tmp/m2-package/`
     with `SHA256SUMS` (scratch, not committed). Player build 0 errors, 0 warnings. Packaged host on a
     scratch world: `tv-cli smoke --owner-token-file …` 23 passed, 0 failed, 0 skipped; clean exit 0.
-  - [ ] On a real touchpad exercise orbit, face changes, zoom and reset while
+  - [x] On a real touchpad exercise orbit, face changes, zoom and reset while
     also checking movement, keyboard text entry and input suppression in panels.
-  - [ ] Record device, desktop session, player revision, steps and results. If
+  - [x] Record device, desktop session, player revision, steps and results. If
     a control fails, fix the issue and repeat the affected physical check.
   - Done when the current player passes on real touchpad hardware.
+  - Evidence (2026-12-08, the host's own run, accepted by the host as closing M1):
+    - Device: Dell Chromebook 11 3180 touchpad; tap-to-click on, reverse ("Australian") scrolling.
+      The host reported the Chrome Remote Desktop app; the dev machine's session was xrdp
+      (`Xorg :10`, display `rdp0`, 1366 by 768, X11, a 27 px top panel), so the player saw the
+      touchpad as remote pointer, button and wheel events, not as a local touchpad device. A run on a
+      laptop running Linux natively remains optional, not required.
+    - Player: the `149cef7` package above, unpacked and run with `--host` on a scratch world and a
+      fresh profile; the window-size recheck ran the `window-fit` player build (0 errors, 0 warnings).
+    - Steps and results, all passed: cube drag turns and tilts the view, stops at the tilt limits and
+      never goes under the ground, and stays put on release; N, E, S, W, Top and edge clicks ease to
+      their views; plus and minus step and, held, zoom to first person and to the maximum distance;
+      two-finger scroll zooms; the home button and the Home key reset; cube, face clicks, zoom
+      buttons and Q, E, plus and minus all work while walking; with chat open, `qe+-` types into chat
+      and the camera does not move; menu, settings, people and build panels block the camera keys
+      and the cube moves left of the build panel; "Show the view cube" hides and restores it; taps
+      click the cube and home; a two-finger drag in the world orbits. `player.log`: no errors or
+      exceptions. Not tested: Page Up, Page Down and Home while typing (the Chromebook has no such
+      keys; the RDP app did not provide them).
+    - Found and fixed: in windowed mode (the default) the player kept the full-screen size,
+      1366 by 768, so under the panel and title bar its bottom 56 px, with the chat box, were off
+      the screen, and the window could not be resized. Fullscreen worked around it. `window-fit`:
+      `Bootstrap/WindowFit.cs` sizes a window to 90% of the display's work area (the display if the
+      work area is unknown) when leaving full screen or when a window is too big at start, leaves a
+      smaller or maximised window alone, and `resizableWindow` is on; `WindowFitTests` (5). Checks on
+      `window-fit`: EditMode 882, 874 passed, 0 failed, 8 skipped (the real-server tests, no server
+      build in the worktree); PlayMode 457, 436 passed, 0 failed, 21 skipped (a first run under
+      load 25–39 failed `WearingSessionTests.AWornItemAppears…` once on timing; it passed on the rerun). Rechecked
+      on the same setup with that build: the whole window is on the screen, the chat box is visible,
+      `qe+-` types into chat without moving the camera, and the window resizes.
 
 - [ ] **M2 Verify a fresh Linux host with a second machine**
-  - Depends on the Z1 package. Covers R7.3. Use the `149cef7` package recorded under M1.
+  - Depends on the Z1 package. Covers R7.3. Rebuild the package from a revision with `window-fit`
+    (M1) and record it here; the `149cef7` package under M1 opens too big a window.
   - [ ] Unpack the recorded package on a fresh supported Linux machine and
     start a new scratch world through the packaged host.
   - [ ] Join from a separate machine, edit, reconnect and verify persistence
