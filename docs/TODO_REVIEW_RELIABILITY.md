@@ -13,40 +13,71 @@ off each item.
 
 ## R1 — Order inventory moves and periodic saves
 
-- [ ] **R1 Preserve acknowledged scripted inventory moves through restart**
+- [x] **R1 Preserve acknowledged scripted inventory moves through restart**
   - Owns the server hub, dirty-batch ordering and focused server and store tests.
-  - [ ] Add a regression with a dirty scripted source and a controlled store
+  - [x] Add a regression with a dirty scripted source and a controlled store
     hold that spans a periodic save. Verify the save ordering with a store
     barrier and inspect or reopen the database before a later save can mask
     the result.
-  - [ ] Defer dirty-row snapshots during the pending transition. Retain dirty
+  - [x] Defer dirty-row snapshots during the pending transition. Retain dirty
     work and failed flush batches, and flush from the resolved live state.
     Preserve the order of previously queued writes.
-  - [ ] Cover a scripted take and a dirty source item for move-style place or
+  - [x] Cover a scripted take and a dirty source item for move-style place or
     give. Assert one destination, the expected source removal, preserved
     member scripts and values, and a matching acknowledgement.
-  - [ ] Run the existing transition, store-wait and inventory-fault tests.
+  - [x] Run the existing transition, store-wait and inventory-fault tests.
     Check rollback, retry and late-result reconciliation after watchdog expiry.
   - Done when no pre-move flush can overwrite the committed move and the
     focused regression passes across reopen.
+  - Evidence (2026-12-08, `r1-inventory-saves` `9e29c24`, merged at `5ca7d85`): `Hub::flush`
+    captured dirty rows from the pre-move world while a scripted take, place or give waited on the
+    store; that batch queued behind the move's transaction and wrote the old rows back. Now, while a
+    transition is pending, `flush` only sets `flush_deferred`; dirty ids and failed batches stay
+    queued, and `transition_resolved()` (after success, refusal or watchdog expiry) runs the deferred
+    repairs and then the save from the live world. Earlier queued saves keep their place (the store
+    runs jobs in order); `final_save` calls `flush_world` directly, so shutdown is unaffected.
+    `hub/save_order_tests.rs` (6) holds the store thread and reads the database through a fresh
+    `Store::open` after a barrier: take, failed saves during a take, place and give failed before the
+    fix; refused move and watchdog-then-late-commit guard existing behaviour. `scripts/check.sh`
+    (re-run on the branch): 1013 passed, 0 failed, 4 ignored; transition, store-wait and
+    inventory-fault suites pass. Not added: a full-server restart test (handlers driven directly).
 
 ## R2 — Settle guarded deletes before replay
 
-- [ ] **R2 Block premature Undo and Redo**
+- [x] **R2 Block premature Undo and Redo**
   - Owns Unity Build, Bootstrap guarded-delete glue and their tests.
-  - [ ] Add delayed-reply reproductions for Undo-create followed by Redo and
+  - [x] Add delayed-reply reproductions for Undo-create followed by Redo and
     Redo-delete followed by Undo. Exercise buttons and history entry points
     while the original request is still within its reply window.
-  - [ ] Mark the affected unit pending before send. Match replies and deletion
+  - [x] Mark the affected unit pending before send. Match replies and deletion
     events to the request, and release the unit after confirmation or
     reconciled outcome. Preserve refusal messages and restore stack order.
-  - [ ] Test solo and grouped success and refusal, unrelated removal,
+  - [x] Test solo and grouped success and refusal, unrelated removal,
     mixed-result batches, and confirmed ID remapping. Assert that premature
     actions send no create or delete and that eligible replay resumes.
-  - [ ] Run the bounded timeout, reconnect and older-server cases. Confirm no
+  - [x] Run the bounded timeout, reconnect and older-server cases. Confirm no
     fallback to ordinary Delete and no double settlement from late replies.
   - Done when both Unity suites pass and delayed replies cannot create a
     duplicate or an incorrect history entry.
+  - Evidence (2026-12-08, `r2-guarded-history` `11801a2`, merged at `5e417c2`): Undo or Redo moved
+    the unit to the other stack on sending the guard and only unanswered requests blocked replay;
+    `CanUndo`/`CanRedo` counted steps; any one expected id leaving the registry (a reset, another
+    user's removal) settled the request. Now any open guarded request makes its unit (or batch)
+    unavailable in both directions, buttons and shortcuts alike; a request settles only when the
+    success reply has come (`NotifyDeleteAnswered`) and every expected id has left the registry;
+    after the reply the glue waits for the removals (bounded, `GuardedDeleteSettleTimeout` 15 s), then
+    falls back to the existing `Observe`/reconnect reconciliation; refusal restores the steps in order;
+    history still sends `ObjectDeleteGuarded`, with no fallback to `ObjectDelete`. New tests, all
+    failing before the fix: `GuardedHistorySettleTests` (8, EditMode: both directions held, refusal,
+    unrelated removal, registry reset, partial group removals, mixed batch, unanswered) and
+    `GuardedHistoryPendingSessionTests` (9, PlayMode on the fake server: early Redo and Undo with
+    success or refusal and no create or extra delete sent, group with unrelated and partial removals,
+    member removed before the reply, old-server `BadRequest`, timeout with late reply, reconnect).
+    Confirmed ID remapping stays covered by the existing `UndoHistoryTests` and guarded-undo suites.
+    Re-run on the branch: EditMode 890 passed, 0 failed; PlayMode 466, 445 passed, 0 failed,
+    21 skipped; no compile warnings. Known limits: a refusal arriving after a request fully settled
+    shows the generic error toast; a success whose removals never arrive reports "did not answer"
+    after the bound.
 
 ## R3 — Retry failed late asset repairs
 
