@@ -150,10 +150,17 @@ before checking off each item.
 
 ## Integration
 
-- [ ] **I1 Verify and record**
-  - [ ] Run `scripts/check.sh`, both Unity suites against the built server,
+- [x] **I1 Verify and record**
+  - [x] Run `scripts/check.sh`, both Unity suites against the built server,
     and the three Python suites.
-  - [ ] Record the new counts against the baseline (check 1019, EditMode 890,
+  - [x] Record the new counts against the baseline (check 1019, EditMode 890,
     PlayMode 445 with 21 skipped), the new tests by name, and any findings
     from T1 to T3.
   - Done when every suite passes at the recorded revision.
+  - Evidence (2026-12-09, master `4ad7ff4`, clean tree; T1 and T2 merged, T3 and T4 open):
+    `scripts/check.sh` 1027 passed, 0 failed, 4 ignored (baseline 1019, plus T2's 8 in
+    `tv-mcp/tests/errors.rs`); debug server built. EditMode 890 passed, 0 failed; PlayMode 478, 457
+    passed, 0 failed, 21 skipped (baseline 445, plus T1's 12 `AdminGlueSessionTests` runs); no
+    compiler warnings. Python (offline venv, `TINYVERSE_SERVER` set): `tvagent` 128 passed; greeter
+    36 passed, 4 skipped; scripter 98 passed; the `test_claude_offline.py` files wait for T4.
+    Findings from T1 and T2: none. Rerun this check after T3 or T4 if they add tests.
