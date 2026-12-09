@@ -188,10 +188,7 @@
 
 /* ---------- Touchscreen details ---------- */
 
-/* The key hints are for a keyboard. */
-.tv-root.tv-touch .tv-hint {
-    visibility: hidden;
-}
+/* The key hints are for a keyboard: HintLine.SetSuppressed (UIRoot) takes its text and close button out of the layout, so they take no taps. */
 
 /* Below the shortcut row. */
 .tv-root.tv-touch .tv-viewcube {

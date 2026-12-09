@@ -71,7 +71,9 @@ namespace Tinyverse.Bootstrap
 
             if (camera != null)
             {
-                touchInput = new GatedTouchInput(options.TouchInput ?? new InputSystemTouchInput(), options.TouchInput == null,
+                var ownedTouchInput = options.TouchInput == null ? new InputSystemTouchInput() : null;
+                tapTouchInput = ownedTouchInput;
+                touchInput = new GatedTouchInput(options.TouchInput ?? ownedTouchInput, options.TouchInput == null,
                     p => ui != null && ui.IsPointerOverUIAt(p));
                 touch = TouchController.Create(Objects, camera, touchInput);
                 touch.transform.SetParent(root.transform, false);
