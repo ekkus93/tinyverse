@@ -1,0 +1,143 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+
+namespace Tinyverse.Avatars
+{
+    /// <summary>
+    /// Reads the touchscreen and moves the avatar and the camera with it (SPEC_ANDROID 4.2): the joystick finger
+    /// feeds <see cref="Controls"/> (which a <see cref="LayeredAvatarInput"/> adds to the keyboard), a looking finger
+    /// orbits the <see cref="Orbit"/> camera as a right-drag does, two looking fingers zoom it. Which finger does what
+    /// is <see cref="TouchGestures"/>' business; a finger that starts on UI is left to the UI. The glue sets
+    /// <see cref="IsOverUI"/>, <see cref="Orbit"/> and <see cref="Controls"/> and shows the joystick from
+    /// <see cref="Changed"/>.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    [DisallowMultipleComponent]
+    public sealed class TouchscreenController : MonoBehaviour
+    {
+        public TouchGestures Gestures { get; } = new TouchGestures();
+
+        /// <summary>Where the joystick and its buttons put their values.</summary>
+        public ExternalAvatarControls Controls { get; set; } = new ExternalAvatarControls();
+
+        /// <summary>The camera that looks and zooms. Null: the fingers still move the avatar.</summary>
+        public OrbitCamera Orbit { get; set; }
+
+        /// <summary>When set and false, fingers are ignored and let go of (typing, menus, controls hidden).</summary>
+        public Func<bool> Active { get; set; }
+
+        /// <summary>The touchscreen read; null reads <see cref="Touchscreen.current"/>.</summary>
+        public Touchscreen Device { get; set; }
+
+        /// <summary>Raised when the joystick appeared, moved or went away.</summary>
+        public event Action Changed;
+
+        /// <summary>The pixel size of the screen; zero (the default) reads <see cref="Screen"/>. For tests.</summary>
+        public Vector2 ScreenSizeOverride { get; set; }
+
+        /// <summary>Pixels per dp; zero (the default) derives it from the screen's dpi. For tests.</summary>
+        public float DpScaleOverride { get; set; }
+
+        /// <summary>True once any finger has been seen.</summary>
+        public bool SeenTouch { get; private set; }
+
+        bool wasActive;
+        bool wasJoystick;
+        Vector2 lastOrigin, lastThumb;
+
+        public Func<Vector2, bool> IsOverUI
+        {
+            get => Gestures.IsOverUI;
+            set => Gestures.IsOverUI = value;
+        }
+
+        /// <summary>Pixels per density-independent pixel on this screen (1 or more).</summary>
+        public static float ScreenDpScale() => Mathf.Max(1f, Screen.dpi / 160f);
+
+        void Update() => Step();
+
+        /// <summary>Reads the device once and applies it. Update calls this; tests may too.</summary>
+        public void Step()
+        {
+            var ts = Device ?? Touchscreen.current;
+            bool active = ts != null && (Active == null || Active());
+            if (!active)
+            {
+                if (wasActive) Release();
+                wasActive = false;
+                return;
+            }
+            wasActive = true;
+            Gestures.ScreenSize = ScreenSizeOverride != Vector2.zero ? ScreenSizeOverride : new Vector2(Screen.width, Screen.height);
+            Gestures.DpScale = DpScaleOverride > 0f ? DpScaleOverride : ScreenDpScale();
+
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                var t = touches[i];
+                var phase = t.phase.ReadValue();
+                if (phase == TouchPhase.None) continue;
+                SeenTouch = true;
+                int id = t.touchId.ReadValue();
+                var pos = t.position.ReadValue();
+                switch (phase)
+                {
+                    case TouchPhase.Began:
+                        Gestures.FingerDown(id, pos);
+                        break;
+                    case TouchPhase.Moved:
+                    case TouchPhase.Stationary:
+                        Gestures.FingerMove(id, pos); // a finger that began while we were off stays unknown, so ignored
+                        break;
+                    case TouchPhase.Ended:
+                    case TouchPhase.Canceled:
+                        Gestures.FingerMove(id, pos);
+                        Gestures.FingerUp(id);
+                        break;
+                }
+            }
+
+            Controls.Move = Gestures.Move;
+            Controls.Run = Gestures.Run;
+
+            if (Orbit != null && Orbit.InputEnabled)
+            {
+                Orbit.OrbitByPointer(Gestures.TakeLookDelta());
+                float ratio = Gestures.TakePinchRatio();
+                if (ratio != 1f) Orbit.PinchBy(ratio);
+            }
+            else
+            {
+                Gestures.TakeLookDelta();
+                Gestures.TakePinchRatio();
+            }
+            NotifyChanged();
+        }
+
+        void Release()
+        {
+            Gestures.Reset();
+            Controls.Move = Vector2.zero;
+            Controls.Run = false;
+            NotifyChanged();
+        }
+
+        void NotifyChanged()
+        {
+            bool joystick = Gestures.JoystickActive;
+            if (joystick == wasJoystick && (!joystick || (Gestures.JoystickOrigin == lastOrigin && Gestures.JoystickThumb == lastThumb))) return;
+            wasJoystick = joystick;
+            lastOrigin = Gestures.JoystickOrigin;
+            lastThumb = Gestures.JoystickThumb;
+            Changed?.Invoke();
+        }
+
+        void OnDisable()
+        {
+            if (wasActive) Release();
+            wasActive = false;
+        }
+    }
+}

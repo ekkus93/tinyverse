@@ -11,6 +11,8 @@ namespace Tinyverse.UI
         public BuildPanel Build { get; }
         public HintLine Hint { get; }
         public ViewCube ViewCube { get; }
+        /// <summary>The touchscreen joystick and fly buttons (A2); hidden until the glue shows them.</summary>
+        public TouchControls Touch { get; }
 
         internal Hud(VisualElement root, VisualElement buildRoot, ConfirmDialog confirm) : base(root)
         {
@@ -24,6 +26,8 @@ namespace Tinyverse.UI
             buildSlot.Add(buildRoot);
             Build = new BuildPanel(buildRoot, confirm);
             People.VisibilityChanged += StatusBar.SetPeopleOpen;
+            Touch = new TouchControls();
+            root.Add(Touch.Root);
 
             // The view cube sits in the top right corner, left of the build panel while that is open (it widens for scripts).
             ViewCube = new ViewCube(Q<VisualElement>("viewCube"));
