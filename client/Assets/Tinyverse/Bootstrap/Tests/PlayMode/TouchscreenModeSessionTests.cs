@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
 using Tinyverse.UI;
 
@@ -35,6 +36,24 @@ namespace Tinyverse.Bootstrap.Tests
 
             h.UI.InputMode = UIInputMode.Desktop;
             yield return Wait.For(() => !h.UI.Hud.Touch.IsVisible, 5f, "hidden again after switching back");
+        }
+
+        [TearDown]
+        public void ResetDensity() => UIDensity.DpiOverride = 0f;
+
+        [UnityTest]
+        public IEnumerator TheJoystickAndTheTapSlopUseTheUiDpScale()
+        {
+            h.UI.InputMode = UIInputMode.Touchscreen;
+            foreach (float dpi in new[] { 160f, 420f })
+            {
+                UIDensity.DpiOverride = dpi;
+                float dp = dpi / 160f;
+                yield return Wait.For(() => Mathf.Approximately(h.Session.Touchscreen.DpScaleOverride, dp), 5f, "the joystick follows the UI dp scale at " + dpi);
+                Assert.That(h.UI.DpScale, Is.EqualTo(dp).Within(1e-4f));
+                // The controller applies this to the gestures on each finger frame (Step); the radius is dp times it.
+                Assert.That(h.Session.Touchscreen.Gestures.JoystickRadiusDp * h.Session.Touchscreen.DpScaleOverride, Is.EqualTo(56f * dp).Within(1e-3f), "56 dp at " + dpi);
+            }
         }
 
         [UnityTest]

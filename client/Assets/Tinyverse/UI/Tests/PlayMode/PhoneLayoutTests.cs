@@ -99,6 +99,78 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator TargetsStayFortyEightDpAtEveryUiScale()
+        {
+            UIDensity.DpiOverride = 320f; // 2 pixels per dp
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenMenu();
+            foreach (float setting in new[] { 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1f, 1.5f })
+            {
+                UI.UIScale = setting;
+                yield return Settle();
+                Assert.That(UI.Scale, Is.EqualTo(UIDensity.DensityScale(320f) * setting).Within(1e-4f), "the setting scales the UI at " + setting);
+                var small = new List<string>();
+                foreach (var b in UI.RootElement.Query<Button>().ToList())
+                {
+                    if (!Shown(b) || float.IsNaN(b.layout.height) || b.layout.width <= 0f) continue;
+                    float dpW = b.layout.width * UI.Scale / UI.DpScale, dpH = b.layout.height * UI.Scale / UI.DpScale;
+                    if (dpH < 47.5f || dpW < 47.5f) small.Add($"{b.name}/{b.text} {dpW}x{dpH} dp");
+                }
+                Assert.That(small, Is.Empty, "buttons under 48 dp at UI scale " + setting);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TouchButtonsAreSeventyTwoDpOnAnyScreen()
+        {
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.Hud.Touch.Show();
+            foreach (float dpi in new[] { 160f, 420f })
+            foreach (float setting in new[] { 0.75f, 1.5f })
+            {
+                UIDensity.DpiOverride = dpi;
+                UI.UIScale = setting;
+                yield return Settle();
+                float dp = dpi / 160f;
+                foreach (var b in new[] { UI.Hud.Touch.FlyButton, UI.Hud.Touch.UpButton })
+                {
+                    Assert.That(b.layout.width * UI.Scale, Is.EqualTo(TouchControls.ButtonDp * dp).Within(0.5f), $"{b.name} width px at {dpi} dpi, setting {setting}");
+                    Assert.That(b.layout.height * UI.Scale, Is.EqualTo(TouchControls.ButtonDp * dp).Within(0.5f), $"{b.name} height px at {dpi} dpi, setting {setting}");
+                }
+                // The joystick ring is drawn at exactly the pixel radius it is hit-tested with.
+                float radiusPx = 56f * dp;
+                UI.Hud.Touch.SetJoystick(true, new Vector2(300f, 300f), new Vector2(300f, 300f), radiusPx);
+                yield return Frames(2);
+                Assert.That(UI.Hud.Touch.JoystickElement.Q("touchJoystickRing").layout.width * UI.Scale, Is.EqualTo(2f * radiusPx).Within(0.5f), $"ring at {dpi} dpi");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ASuppressedKeyHintAndItsCloseButtonTakeNoTaps()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.Hint.Show();
+            yield return Settle();
+            var close = UI.Hint.Root.Q<Button>("hintClose");
+            var panel = UI.RootElement.panel;
+            var at = close.worldBound.center;
+            Assert.That(panel.Pick(at), Is.Not.Null.And.Matches<VisualElement>(e => close == e || close.Contains(e)), "desktop: the close button works");
+
+            UI.InputMode = UIInputMode.Touchscreen;
+            yield return Settle();
+            Assert.That(UI.Hint.Suppressed, Is.True);
+            Assert.That(Shown(close), Is.False);
+            var hit = panel.Pick(at);
+            Assert.That(hit == null || (hit != close && !close.Contains(hit) && !UI.Hint.Root.Contains(hit) ), Is.True, "a tap there reaches what is underneath, not the hint");
+
+            UI.InputMode = UIInputMode.Desktop;
+            yield return Settle();
+            Assert.That(Shown(close), Is.True, "the hint is back with the keyboard");
+        }
+
+        [UnityTest]
         public IEnumerator TheDesktopKeepsItsSmallControls()
         {
             UI.ShowScreen(UIScreen.Hud);

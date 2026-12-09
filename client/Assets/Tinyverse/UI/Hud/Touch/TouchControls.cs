@@ -97,6 +97,26 @@ namespace Tinyverse.UI
             return b;
         }
 
+        /// <summary>The Fly, Up and Down buttons are this many dp square (the USS gives the same number in points).</summary>
+        public const float ButtonDp = 72f;
+
+        /// <summary>
+        /// Sizes the buttons in dp: <paramref name="pointsPerDp"/> is panel points per dp (dp scale / panel scale, 1 when
+        /// the UI-scale setting is 1 in density mode). Zero or less leaves the USS size (a desktop with no density scale).
+        /// </summary>
+        public void SetDpPoints(float pointsPerDp)
+        {
+            if (pointsPerDp <= 0f) return;
+            float size = ButtonDp * pointsPerDp;
+            foreach (var b in new[] { _fly, _up, _down })
+            {
+                b.style.width = size;
+                b.style.height = size;
+                b.style.borderTopLeftRadius = b.style.borderTopRightRadius = size * 0.5f;
+                b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = size * 0.5f;
+            }
+        }
+
         /// <summary>Fly is on: the button lights up and Down appears.</summary>
         public void SetFlying(bool flying)
         {

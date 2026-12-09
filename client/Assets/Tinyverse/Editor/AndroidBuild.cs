@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -19,12 +20,53 @@ namespace Tinyverse.Editor
         public const string ApplicationId = "net.tinyverse.app";
         public const string DefaultOutput = "Builds/Android/tinyverse.apk";
 
+        /// <summary>The launcher icon's two adaptive layers, drawn from scripts/appimage/tinyverse.svg.</summary>
+        public const string IconFolder = "Assets/Tinyverse/Bootstrap/Icons/";
+        public const string IconBackground = IconFolder + "android-icon-background.png";
+        public const string IconForeground = IconFolder + "android-icon-foreground.png";
+
         /// <summary>Release signing: the keystore file, and the environment variables holding its passwords.</summary>
         public static readonly string ReleaseKeystore =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "tinyverse", "android-release.keystore");
         public const string KeystorePassVariable = "TINYVERSE_ANDROID_KEYSTORE_PASS";
         public const string KeyAliasVariable = "TINYVERSE_ANDROID_KEY_ALIAS";
         public const string KeyPassVariable = "TINYVERSE_ANDROID_KEY_PASS";
+
+        /// <summary>
+        /// The launcher icon, adaptive (sky behind, the world in front): every Android from 8 on uses it, and Unity 6.6
+        /// has no other kind. The pictures are imported uncompressed so the icon stays sharp.
+        /// </summary>
+        static void SetIcons(NamedBuildTarget android)
+        {
+            var background = IconTexture(IconBackground);
+            var foreground = IconTexture(IconForeground);
+            SetKind(android, AndroidPlatformIconKind.Adaptive, icon =>
+            {
+                icon.SetTexture(background, 0);
+                icon.SetTexture(foreground, 1);
+            });
+        }
+
+        static void SetKind(NamedBuildTarget android, PlatformIconKind kind, Action<PlatformIcon> set)
+        {
+            var icons = PlayerSettings.GetPlatformIcons(android, kind);
+            foreach (var icon in icons) set(icon);
+            PlayerSettings.SetPlatformIcons(android, kind, icons);
+        }
+
+        static Texture2D IconTexture(string path)
+        {
+            if (AssetImporter.GetAtPath(path) is TextureImporter importer &&
+                (importer.textureCompression != TextureImporterCompression.Uncompressed || importer.mipmapEnabled))
+            {
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.mipmapEnabled = false;
+                importer.SaveAndReimport();
+            }
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (texture == null) throw new FileNotFoundException("the Android icon is missing", path);
+            return texture;
+        }
 
         /// <summary>
         /// The Android versionCode for a version name: major*10000 + minor*100 + patch (0.2.0 is 200, 1.4.12 is 10412).
@@ -62,6 +104,8 @@ namespace Tinyverse.Editor
             // Vulkan first, OpenGL ES 3 as the fallback.
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLES3 });
+
+            SetIcons(android);
 
             EditorUserBuildSettings.buildAppBundle = false;
             AssetDatabase.SaveAssets();
