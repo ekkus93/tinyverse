@@ -14,6 +14,8 @@ namespace Tinyverse.Bootstrap
         /// <summary>The key that opens and closes the inventory panel.</summary>
         public const Key InventoryKey = Key.I;
 
+        BuildController build => buildGlue.Controller;
+
         InventoryPanel inventory;
         TakeAvailability shownTake = (TakeAvailability)(-1);
         /// <summary>The last point build mode would have placed something at, while its preview showed.</summary>
