@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -24,6 +25,8 @@ namespace Tinyverse.UI
         PanelSettings _panelSettings;
         VisualElement _root;
         VisualElement _screenLayer;
+        VisualElement _hudLayer;
+        VisualElement _overlayLayer;
         float _uiScale = 1f;
         Vector2Int _lastScreen;
         bool _textFocused;
@@ -31,6 +34,15 @@ namespace Tinyverse.UI
         bool _settingsFromMenu;
         bool _buildMode;
         bool _modalOpen;
+        UIInputMode _inputMode = UIInputMode.Desktop;
+        float _scale = 1f;
+        SafeInsets _insets;
+        VisualElement _lifted;
+        float _lift;
+        float _lastDpi;
+        Rect _lastSafe;
+        bool _lastDensity;
+        Vector4? _lastSafeOverride;
 
         public UIDocument Document => _document;
         public PanelSettings PanelSettings => _panelSettings;
@@ -73,6 +85,58 @@ namespace Tinyverse.UI
 
         public event Action<UIScreen> ScreenChanged;
 
+        /// <summary>
+        /// Keyboard and mouse, or a finger (SPEC_ANDROID 4.1). The glue sets it from the last input used;
+        /// the UI only follows it: the root carries <c>tv-touch</c> or <c>tv-desktop</c>, touchscreen mode
+        /// has 48 dp targets and the shortcut row, and hover-only feedback is skipped.
+        /// </summary>
+        public UIInputMode InputMode
+        {
+            get => _inputMode;
+            set
+            {
+                if (_inputMode == value) return;
+                _inputMode = value;
+                ApplyInputModeClasses();
+                InputModeChanged?.Invoke(value);
+            }
+        }
+
+        public bool IsTouchscreen => _inputMode == UIInputMode.Touchscreen;
+
+        /// <summary>Raised when <see cref="InputMode"/> changes.</summary>
+        public event Action<UIInputMode> InputModeChanged;
+
+        /// <summary>The panel scale in use: points to pixels.</summary>
+        public float Scale => _scale;
+
+        /// <summary>True when the UI is scaled by screen density (a phone), not by window size.</summary>
+        public bool UsesDensityScale { get; private set; }
+
+        /// <summary>The safe-area insets the layers keep to, in UI points.</summary>
+        public SafeInsets Insets => _insets;
+
+        /// <summary>The side panels: they become one-at-a-time sheets on a small screen.</summary>
+        public SheetManager Sheets { get; private set; }
+
+        /// <summary>True when panels are laid out as side sheets (the screen is under 600 dp tall).</summary>
+        public bool IsSheetLayout => Sheets.SheetMode;
+
+        /// <summary>The inventory button of the shortcut row. The inventory panel is made by the glue and listens to this.</summary>
+        public event Action InventoryRequested;
+
+        /// <summary>
+        /// How many pixels of the screen's bottom the on-screen keyboard covers; 0 when none. The default
+        /// reads <c>TouchScreenKeyboard</c> (always 0 where there is no such keyboard); tests replace it.
+        /// </summary>
+        public Func<float> KeyboardCoverProvider { get; set; } = DefaultKeyboardCover;
+
+        static float DefaultKeyboardCover()
+        {
+            if (!TouchScreenKeyboard.isSupported || !TouchScreenKeyboard.visible) return 0f;
+            return Mathf.Max(0f, TouchScreenKeyboard.area.height);
+        }
+
         /// <summary>True when the mouse pointer is over interactive UI; 3D camera and build tools should ignore it.</summary>
         public bool IsPointerOverUI
         {
@@ -95,6 +159,7 @@ namespace Tinyverse.UI
             var settings = Instantiate(UIResources.Load<PanelSettings>(UIResources.PanelSettingsAsset));
             settings.name = "Tinyverse PanelSettings (runtime)";
             settings.themeStyleSheet = UIResources.Load<ThemeStyleSheet>(UIResources.Theme);
+            // The scale is set by ApplyScale: by screen density on a phone, by window size on a desktop.
             settings.scaleMode = PanelScaleMode.ConstantPixelSize;
             settings.scale = 1f;
             settings.sortingOrder = SortingOrder;
@@ -121,8 +186,8 @@ namespace Tinyverse.UI
             if (font != null) _root.style.unityFontDefinition = FontDefinition.FromFont(font);
 
             _screenLayer = Layer("tv-screen-layer");
-            var hudLayer = Layer("tv-hud-layer");
-            var overlay = UIResources.Clone(UIResources.Overlay);
+            var hudLayer = _hudLayer = Layer("tv-hud-layer");
+            var overlay = _overlayLayer = UIResources.Clone(UIResources.Overlay);
             overlay.pickingMode = PickingMode.Ignore;
 
             Confirm = new ConfirmDialog(UIUtil.Require<VisualElement>(overlay, "confirmDialog"));
@@ -142,6 +207,11 @@ namespace Tinyverse.UI
             _root.Add(hudLayer);
             _root.Add(overlay);
 
+            Sheets = new SheetManager(CloseSheet);
+            Sheets.Register(Hud.People);
+            Sheets.Register(Hud.Build, Hud.BuildSlot);
+            Sheets.Changed += RefreshSheetClasses;
+
             Wire();
             _root.RegisterCallback<FocusInEvent>(e => RefreshTextFocus(e.target as Focusable, true), TrickleDown.TrickleDown);
             _root.RegisterCallback<FocusOutEvent>(e => RefreshTextFocus(e.relatedTarget, true), TrickleDown.TrickleDown);
@@ -149,6 +219,7 @@ namespace Tinyverse.UI
             Hud.Root.RegisterCallback<PointerUpEvent>(_ => Hud.Root.schedule.Execute(BlurNonText), TrickleDown.TrickleDown);
 
             SetBuildMode(false);
+            ApplyInputModeClasses();
             ApplyScale(true);
             ShowScreen(UIScreen.Connect);
         }
@@ -178,6 +249,53 @@ namespace Tinyverse.UI
             StatusBar.PeopleClicked += TogglePeople;
             StatusBar.BuildClicked += () => BuildModeToggled?.Invoke();
             Build.CloseRequested += () => BuildModeToggled?.Invoke();
+            Hud.Shortcuts.Pressed += OnShortcut;
+            People.VisibilityChanged += v => Hud.Shortcuts.SetActive(Shortcut.People, v);
+            Build.VisibilityChanged += v => Hud.Shortcuts.SetActive(Shortcut.Build, v);
+            Menu.VisibilityChanged += v => Hud.Shortcuts.SetActive(Shortcut.Menu, v);
+            Chat.InputOpenChanged += v => Hud.Shortcuts.SetActive(Shortcut.Chat, v);
+        }
+
+        /// <summary>Marks the inventory button of the shortcut row; the inventory panel calls this when it opens or closes.</summary>
+        public void SetInventoryOpen(bool open) => Hud.Shortcuts.SetActive(Shortcut.Inventory, open);
+
+        /// <summary>A shortcut-row button: does what the key does (Enter, P, B, I, Esc).</summary>
+        void OnShortcut(Shortcut s)
+        {
+            if (Screen != UIScreen.Hud) return;
+            switch (s)
+            {
+                case Shortcut.Chat: if (Chat.IsInputOpen) Chat.CloseInput(); else OpenChat(); break;
+                case Shortcut.People: TogglePeople(); break;
+                case Shortcut.Build: BuildModeToggled?.Invoke(); break;
+                case Shortcut.Inventory: InventoryRequested?.Invoke(); break;
+                case Shortcut.Menu: if (Menu.IsVisible) Menu.Hide(); else OpenMenu(); break;
+            }
+        }
+
+        /// <summary>Closes a sheet another one replaces. Build mode closes as its X does, so the session turns it off.</summary>
+        void CloseSheet(UIPanel panel)
+        {
+            if (panel == Build)
+            {
+                BuildModeToggled?.Invoke();
+                if (Build.IsVisible) SetBuildMode(false);
+            }
+            else panel.Hide();
+        }
+
+        void ApplyInputModeClasses()
+        {
+            if (_root == null) return;
+            UIUtil.SetClass(_root, "tv-touch", _inputMode == UIInputMode.Touchscreen);
+            UIUtil.SetClass(_root, "tv-desktop", _inputMode == UIInputMode.Desktop);
+        }
+
+        void RefreshSheetClasses()
+        {
+            if (_root == null) return;
+            UIUtil.SetClass(_root, "tv-sheets", Sheets.SheetMode);
+            UIUtil.SetClass(_root, "tv-sheet-open", Sheets.SheetMode && Sheets.AnyOpen);
         }
 
         /// <summary>Switches between Connect, Host and the in-world HUD. Overlays close; toasts stay.</summary>
@@ -342,9 +460,109 @@ namespace Tinyverse.UI
         void ApplyScale(bool force)
         {
             var size = new Vector2Int(UnityEngine.Screen.width, UnityEngine.Screen.height);
-            if (!force && size == _lastScreen) return;
+            float dpi = UIDensity.CurrentDpi;
+            bool density = UIDensity.DensityEnabled;
+            Vector4? safeOverride = UIDensity.SafeAreaOverride;
+            Rect safe = safeOverride.HasValue ? default : UnityEngine.Screen.safeArea;
+            if (!force && size == _lastScreen && dpi == _lastDpi && density == _lastDensity && safeOverride == _lastSafeOverride && safe == _lastSafe) return;
             _lastScreen = size;
-            _panelSettings.scale = ComputeScale(size.x, size.y, _uiScale);
+            _lastDpi = dpi;
+            _lastSafe = safe;
+            _lastSafeOverride = safeOverride;
+            _lastDensity = density;
+            UsesDensityScale = density && dpi > 0f;
+            _scale = UIDensity.ComputeScale(size.x, size.y, dpi, _uiScale, density);
+            _panelSettings.scale = _scale;
+            _insets = safeOverride.HasValue
+                ? UIDensity.InsetsFromMargins(safeOverride.Value, _scale)
+                : UIDensity.Insets(safe, size.x, size.y, _scale);
+            ApplyInsets();
+            Sheets.SetSheetMode(UIDensity.UseSheets(density, size.y, dpi));
+            RefreshSheetClasses();
+        }
+
+
+
+        /// <summary>The HUD, the overlays and the front-end screens keep inside the safe area.</summary>
+        void ApplyInsets()
+        {
+            var i = _insets;
+            foreach (var layer in new[] { _hudLayer, _overlayLayer })
+            {
+                layer.style.left = i.Left;
+                layer.style.top = i.Top;
+                layer.style.right = i.Right;
+                layer.style.bottom = i.Bottom;
+            }
+            _screenLayer.style.paddingLeft = i.Left;
+            _screenLayer.style.paddingTop = i.Top;
+            _screenLayer.style.paddingRight = i.Right;
+            _screenLayer.style.paddingBottom = i.Bottom;
+        }
+
+        /// <summary>
+        /// While the on-screen keyboard is up and a text field has focus, moves the panel holding the
+        /// field so the field clears the keyboard: a sheet shrinks from the bottom, anything else slides up.
+        /// A no-op without a keyboard.
+        /// </summary>
+        void UpdateKeyboardAvoidance()
+        {
+            float covered = KeyboardCoverProvider != null ? KeyboardCoverProvider() : 0f;
+            VisualElement target = null;
+            VisualElement field = null;
+            if (covered > 0f && _textFocused)
+            {
+                field = _root.focusController?.focusedElement as VisualElement;
+                target = field != null ? PanelOf(field) : null;
+            }
+            if (target != _lifted)
+            {
+                ResetLift();
+                _lifted = target;
+            }
+            if (target == null || field == null) return;
+
+            float keyboardTop = UIDensity.KeyboardTop(UnityEngine.Screen.height, covered, _scale);
+            if (Sheets.SheetMode && target.ClassListContains(SheetManager.SheetClass))
+            {
+                // The sheet ends above the keyboard; its content scrolls.
+                _lift = covered / _scale;
+                target.style.bottom = _lift;
+                return;
+            }
+            // worldBound includes the translate as it is now (a transition may still be running); take it out
+            // to see where the field belongs.
+            float natural = field.worldBound.yMax - target.resolvedStyle.translate.y;
+            float lift = UIDensity.KeyboardLift(natural, keyboardTop);
+            if (!Mathf.Approximately(lift, _lift))
+            {
+                _lift = lift;
+                target.style.translate = new Translate(0f, -lift);
+            }
+        }
+
+        void ResetLift()
+        {
+            if (_lifted != null)
+            {
+                if (Sheets.SheetMode && _lifted.ClassListContains(SheetManager.SheetClass)) _lifted.style.bottom = StyleKeyword.Null;
+                else _lifted.style.translate = StyleKeyword.Null;
+            }
+            _lifted = null;
+            _lift = 0f;
+        }
+
+        /// <summary>The panel a field sits in: a registered sheet, or the element just below a layer.</summary>
+        VisualElement PanelOf(VisualElement field)
+        {
+            for (var e = field; e != null && e != _root; e = e.hierarchy.parent)
+            {
+                if (e.ClassListContains(SheetManager.SheetClass)) return e;
+                var parent = e.hierarchy.parent;
+                if (parent == _hudLayer || parent == _screenLayer || parent == _overlayLayer || parent == Hud.Root) return e;
+                if (parent != null && parent.ClassListContains("tv-scrim")) return e;
+            }
+            return null;
         }
 
         void Update()
@@ -352,6 +570,7 @@ namespace Tinyverse.UI
             if (_root == null) return;
             ApplyScale(false);
             RefreshTextFocus();
+            UpdateKeyboardAvoidance();
             float dt = Time.unscaledDeltaTime;
             Toasts.Tick(dt);
             Chat.Tick(dt);

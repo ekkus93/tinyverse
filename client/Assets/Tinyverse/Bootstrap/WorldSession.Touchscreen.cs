@@ -20,14 +20,15 @@ namespace Tinyverse.Bootstrap
         public ExternalAvatarControls TouchscreenControls => touchscreenControls ??= new ExternalAvatarControls();
 
         /// <summary>
-        /// INTEGRATION POINT: whether the on-screen touchscreen controls are shown. Default rule: on a phone, or after a
-        /// finger has been used. The integrator replaces this with the input mode of the UI (SPEC_ANDROID 4.1), where a key
-        /// press or mouse move switches back to desktop. Null uses the default rule.
+        /// Whether the on-screen touchscreen controls are shown, when set; null uses the default rule. The default is the
+        /// UI's input mode (SPEC_ANDROID 4.1: a finger switches to touchscreen, a key press or mouse move back to desktop,
+        /// set by <c>PhoneUiGlue</c>). Without a UI: on a phone, or after a finger has been used.
         /// </summary>
         public Func<bool> TouchscreenModeOverride { get; set; }
 
         bool TouchscreenControlsShown =>
             TouchscreenModeOverride != null ? TouchscreenModeOverride()
+            : ui != null ? ui.IsTouchscreen
             : Application.isMobilePlatform || (touchscreen != null && touchscreen.SeenTouch);
 
         /// <summary>The avatar's input with the joystick and buttons added; idle they change nothing.</summary>

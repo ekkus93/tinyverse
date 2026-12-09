@@ -568,3 +568,58 @@
 #inventoryBody2 .unity-button {
     margin: 3px 6px 3px 0;
 }
+
+/* ---------- Inventory panel (beside the people list; a side sheet on a small screen) ---------- */
+
+.tv-root .tv-inventory {
+    position: absolute;
+    top: 60px;
+    left: 332px;
+    width: 440px;
+    max-height: 60%;
+    padding: 10px;
+}
+
+.tv-root .tv-take-button {
+    min-height: 28px;
+}
+
+/* ---------- Touchscreen: the shortcut row replaces the status bar's buttons ---------- */
+
+.tv-pill.tv-shortcuts {
+    display: none;
+}
+
+.tv-root.tv-touch .tv-pill.tv-shortcuts {
+    display: flex;
+    height: 56px;
+    padding: 0 var(--tv-space-2);
+    margin-left: var(--tv-space-3);
+}
+
+.tv-root.tv-touch .tv-status__buttons {
+    display: none;
+}
+
+.tv-root.tv-touch .tv-shortcut {
+    margin: 0 var(--tv-space-1);
+}
+
+.tv-root.tv-touch .tv-shortcut--text {
+    width: auto;
+    padding: 0 var(--tv-space-4);
+}
+
+/* The status line gives way on a narrow screen. */
+.tv-root.tv-touch .tv-status__world {
+    max-width: 150px;
+}
+
+.tv-root.tv-touch .tv-status__position {
+    min-width: 0;
+}
+
+/* On a phone the people list is the first sheet; the rows are touch rows. */
+.tv-root.tv-touch .tv-person {
+    min-height: 48px;
+}

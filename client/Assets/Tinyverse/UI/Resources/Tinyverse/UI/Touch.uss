@@ -1,0 +1,220 @@
+/*
+ * Phone rules. UIResources.Clone adds this sheet last to every cloned UXML root, so it wins over the
+ * panel's own sheet (a rule in the theme sheet would lose to the panel sheets' more specific ones).
+ * tv-touch is on the root in touchscreen mode; tv-sheets when the screen is under 600 dp tall.
+ * One UI point is about one dp on a phone, so 48px is the 48 dp minimum touch target.
+ */
+
+/* ---------- Touchscreen mode ---------- */
+
+.tv-root.tv-touch .unity-button,
+.tv-root.tv-touch .tv-icon-button,
+.tv-root.tv-touch .tv-hud-button,
+.tv-root.tv-touch .tv-segment,
+.tv-root.tv-touch .tv-chip,
+.tv-root.tv-touch .tv-menu__button,
+.tv-root.tv-touch .tv-connect__busy .unity-button,
+.tv-root.tv-touch .tv-recent__remove {
+    min-height: 48px;
+}
+
+.tv-root.tv-touch .unity-button,
+.tv-root.tv-touch .tv-recent__remove {
+    min-width: 48px;
+}
+
+.tv-root.tv-touch .tv-icon-button,
+.tv-root.tv-touch .tv-hud-button--icon,
+.tv-root.tv-touch .tv-recent__remove {
+    width: 48px;
+    height: 48px;
+}
+
+.tv-root.tv-touch .unity-base-text-field__input,
+.tv-root.tv-touch .unity-base-popup-field__input {
+    min-height: 48px;
+}
+
+.tv-root.tv-touch .unity-toggle {
+    min-height: 48px;
+    margin: 0;
+    align-items: center;
+}
+
+.tv-root.tv-touch .unity-toggle__checkmark {
+    width: 26px;
+    height: 26px;
+}
+
+.tv-root.tv-touch .unity-base-slider {
+    min-height: 48px;
+    align-items: center;
+}
+
+.tv-root.tv-touch .unity-base-slider--horizontal .unity-base-slider__dragger {
+    width: 26px;
+    height: 26px;
+    margin-top: -13px;
+    border-radius: 13px;
+}
+
+.tv-root.tv-touch .unity-base-dropdown__item {
+    min-height: 48px;
+}
+
+.tv-root.tv-touch .tv-person,
+.tv-root.tv-touch .tv-setting,
+.tv-root.tv-touch .tv-recent {
+    min-height: 48px;
+}
+
+/* The key list is for a keyboard. */
+.tv-root.tv-touch .tv-settings__keys {
+    display: none;
+}
+
+/* ---------- Side sheets: a screen under 600 dp tall ---------- */
+/* Full-height panels at the right edge, one at a time; no floating windows. */
+
+.tv-root.tv-sheets .tv-sheet {
+    position: absolute;
+    left: auto;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    height: auto;
+    width: 380px;
+    max-width: 92%;
+    max-height: none;
+    border-radius: 0;
+    border-right-width: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+}
+
+.tv-root.tv-sheets .tv-build-slot--wide.tv-sheet {
+    width: 62%;
+    max-width: 62%;
+}
+
+/* The build slot is an empty frame around the build panel; only the panel is drawn. */
+.tv-root.tv-sheets .tv-build-slot.tv-sheet {
+    border-width: 0;
+    padding: 0;
+}
+
+.tv-root.tv-sheets .tv-build {
+    max-height: 100%;
+    flex-grow: 1;
+    border-radius: 0;
+}
+
+/* The view cube would sit under an open sheet. */
+.tv-root.tv-sheets.tv-sheet-open .tv-viewcube {
+    visibility: hidden;
+}
+
+/* Settings fills the screen. */
+.tv-root.tv-sheets .tv-settings {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+    padding: var(--tv-space-3) var(--tv-space-5);
+}
+
+.tv-root.tv-sheets .tv-setting__label {
+    width: 140px;
+}
+
+.tv-root.tv-sheets .tv-menu {
+    padding: var(--tv-space-4) var(--tv-space-6);
+}
+
+.tv-root.tv-sheets .tv-menu__title {
+    margin-bottom: var(--tv-space-2);
+}
+
+.tv-root.tv-sheets .tv-menu__button {
+    margin-top: var(--tv-space-2);
+}
+
+/* The Connect screen fits a short screen: no tagline, no host button (a phone only joins). */
+.tv-root.tv-sheets .tv-connect__frame {
+    width: 100%;
+    max-width: 100%;
+    padding: 0 var(--tv-space-4);
+}
+
+.tv-root.tv-sheets .tv-brand {
+    margin-bottom: var(--tv-space-2);
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.tv-root.tv-sheets .tv-wordmark {
+    font-size: 26px;
+}
+
+.tv-root.tv-sheets .tv-brand__tagline {
+    margin-left: var(--tv-space-4);
+}
+
+.tv-root.tv-sheets .tv-connect__alt {
+    display: none;
+}
+
+.tv-root.tv-sheets .tv-connect__form {
+    padding: var(--tv-space-4) var(--tv-space-5);
+}
+
+.tv-root.tv-sheets .tv-connect__form > .tv-title {
+    display: none;
+}
+
+.tv-root.tv-sheets .tv-connect__recent {
+    padding: var(--tv-space-4) var(--tv-space-4);
+    width: 260px;
+}
+
+.tv-root.tv-sheets .tv-connect__footer {
+    margin-top: var(--tv-space-1);
+}
+
+.tv-root.tv-sheets .tv-field-label {
+    margin-top: var(--tv-space-2);
+}
+
+/* ---------- Touchscreen details ---------- */
+
+/* The key hints are for a keyboard. */
+.tv-root.tv-touch .tv-hint {
+    visibility: hidden;
+}
+
+/* Below the shortcut row. */
+.tv-root.tv-touch .tv-viewcube {
+    top: 76px;
+}
+
+/* A sheet is opaque, so the status bar behind it does not show through. */
+.tv-root.tv-sheets .tv-people.tv-sheet,
+.tv-root.tv-sheets .tv-inventory.tv-sheet,
+.tv-root.tv-sheets .tv-appearance.tv-sheet {
+    background-color: rgb(16, 19, 27);
+}
+
+.tv-root.tv-sheets .tv-build {
+    background-color: rgb(16, 19, 27);
+}
+
+/* Taller controls must not squeeze the build header or the selection bar. */
+.tv-root.tv-touch .tv-build__header,
+.tv-root.tv-touch .tv-people__header {
+    flex-shrink: 0;
+}
+
+.tv-root.tv-touch .tv-build__selbar-button {
+    height: 48px;
+}

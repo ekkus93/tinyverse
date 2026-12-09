@@ -24,6 +24,8 @@ namespace Tinyverse.UI
         public const string Hud = Folder + "Hud";
         public const string Build = Folder + "Build";
         public const string Overlay = Folder + "Overlay";
+        /// <summary>The phone rules (touch targets, side sheets); <see cref="Clone"/> adds it last to every cloned root.</summary>
+        public const string Touch = Folder + "Touch";
 
         /// <summary>Every asset the UI loads, with the type it must load as.</summary>
         public static IReadOnlyList<(string path, Type type)> All { get; } = new List<(string, Type)>
@@ -41,6 +43,7 @@ namespace Tinyverse.UI
             (Build, typeof(StyleSheet)),
             (Overlay, typeof(VisualTreeAsset)),
             (Overlay, typeof(StyleSheet)),
+            (Touch, typeof(StyleSheet)),
         };
 
         public static T Load<T>(string path) where T : UnityEngine.Object
@@ -60,6 +63,7 @@ namespace Tinyverse.UI
             var root = tree[0];
             // Keep the style sheets the UXML linked: they live on the TemplateContainer.
             foreach (var sheet in StyleSheetsOf(tree)) root.styleSheets.Add(sheet);
+            root.styleSheets.Add(Load<StyleSheet>(Touch));
             root.RemoveFromHierarchy();
             return root;
         }
