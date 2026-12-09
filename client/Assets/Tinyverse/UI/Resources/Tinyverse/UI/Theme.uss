@@ -71,6 +71,17 @@
     --tv-icon-size: 16px;
 }
 
+/* ---------- Touch target minimum ---------- */
+
+/* 48 dp, in points. The UI-scale setting moves in steps of 0.05 and shrinks the points: at 0.75 a point is 0.75 dp, so
+   the minimum is 48 / 0.75 = 64 points. UIRoot sets one tv-touch-sNN class (NN = the setting in percent) in touchscreen mode. */
+.tv-root { --tv-touch-min: 48px; }
+.tv-root.tv-touch-s75 { --tv-touch-min: 64px; }
+.tv-root.tv-touch-s80 { --tv-touch-min: 60px; }
+.tv-root.tv-touch-s85 { --tv-touch-min: 56.5px; }
+.tv-root.tv-touch-s90 { --tv-touch-min: 53.4px; }
+.tv-root.tv-touch-s95 { --tv-touch-min: 50.6px; }
+
 /* ---------- Root and layers ---------- */
 
 .tv-root {

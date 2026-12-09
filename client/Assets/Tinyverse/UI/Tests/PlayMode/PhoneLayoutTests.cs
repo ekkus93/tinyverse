@@ -105,10 +105,11 @@ namespace Tinyverse.UI.Tests
             UI.InputMode = UIInputMode.Touchscreen;
             UI.ShowScreen(UIScreen.Hud);
             UI.OpenMenu();
-            foreach (float setting in new[] { 0.75f, 1f, 1.5f })
+            foreach (float setting in new[] { 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1f, 1.5f })
             {
                 UI.UIScale = setting;
                 yield return Settle();
+                Assert.That(UI.Scale, Is.EqualTo(UIDensity.DensityScale(320f) * setting).Within(1e-4f), "the setting scales the UI at " + setting);
                 var small = new List<string>();
                 foreach (var b in UI.RootElement.Query<Button>().ToList())
                 {

@@ -72,18 +72,21 @@ namespace Tinyverse.UI
         /// The panel scale. With density on and a known dpi it is <see cref="DensityScale"/> times the user's
         /// UI scale; otherwise the reference-resolution scale of the desktop.
         /// </summary>
-        public static float ComputeScale(int width, int height, float dpi, float uiScale, bool density, bool touchscreen = false)
+        public static float ComputeScale(int width, int height, float dpi, float uiScale, bool density)
         {
-            if (density && dpi > 0f) return DensityScale(dpi) * TouchUserScale(uiScale, touchscreen);
+            if (density && dpi > 0f) return DensityScale(dpi) * uiScale;
             return UIRoot.ComputeScale(width, height, uiScale);
         }
 
         /// <summary>
-        /// The user's UI scale as applied in density mode. In touchscreen mode it never goes below 1, so the 48 dp
-        /// targets (48 points in Touch.uss) stay at least 48 physical dp at the smallest UI-scale setting; larger
-        /// settings still enlarge the UI. The desktop and mouse mode use the setting as it is.
+        /// The Theme.uss class that raises the touch-target minimum for a UI-scale setting below 1 (null at 1 or more).
+        /// The setting moves in steps of 0.05; one in between rounds down, which only compensates more.
         /// </summary>
-        public static float TouchUserScale(float uiScale, bool touchscreen) => touchscreen ? Mathf.Max(1f, uiScale) : uiScale;
+        public static string TouchCompensationClass(float uiScale)
+        {
+            int step = Mathf.FloorToInt(uiScale * 20f + 1e-3f) * 5;
+            return step >= 100 ? null : "tv-touch-s" + Mathf.Max(75, step);
+        }
 
         /// <summary>Pixels per dp: <see cref="DensityScale"/> where density applies and the dpi is known; else 0 (unknown).</summary>
         public static float DpScale(bool density, float dpi) => density && dpi > 0f ? DensityScale(dpi) : 0f;
