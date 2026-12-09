@@ -276,6 +276,10 @@ namespace Tinyverse.Bootstrap
 
         void LateUpdate() => app.LateTick();
 
+        void OnApplicationPause(bool paused) => app?.Lifecycle.OnPause(paused, AppLifecycle.Now());
+
+        void OnApplicationFocus(bool focused) => app?.Lifecycle.OnFocus(focused);
+
         string Label()
         {
             switch (app.State)

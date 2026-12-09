@@ -443,6 +443,20 @@ namespace Tinyverse.Net
 
         // ---- loss and reconnect ------------------------------------------------------------
 
+        /// <summary>
+        /// Treats the current link as lost, as if the socket had died: the connection goes to Reconnecting and
+        /// rejoins with the session token. For a socket that may have died silently (the app was in the
+        /// background). Returns false when there is no live link (not connected, or already reconnecting).
+        /// </summary>
+        public bool ForceReconnect(string reason)
+        {
+            var l = link;
+            if (l == null) return false;
+            l.LostReason = reason;
+            ConnectionLost(l, reason);
+            return true;
+        }
+
         void ConnectionLost(Link l, string reason)
         {
             if (Interlocked.Exchange(ref l.Lost, 1) != 0) return;
