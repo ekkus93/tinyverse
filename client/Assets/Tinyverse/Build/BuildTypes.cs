@@ -96,6 +96,15 @@ namespace Tinyverse.Building
         public bool Ctrl;
         public bool Shift;
 
+        /// <summary>
+        /// The pointer is a finger (SPEC_ANDROID 5). It exists only while the finger is down: <see cref="PrimaryPressed"/>
+        /// is the finger landing, <see cref="PrimaryReleased"/> its lifting, and there is no hover in between.
+        /// </summary>
+        public bool Touch;
+
+        /// <summary>A finger lifted as a tap (down and up within 0.3 s and 10 dp, alone); at <see cref="Pointer"/>.</summary>
+        public bool Tapped;
+
         /// <summary>Keys that went down this frame.</summary>
         public BuildKeys KeysPressed;
     }

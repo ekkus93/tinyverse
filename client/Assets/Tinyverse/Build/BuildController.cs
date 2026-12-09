@@ -13,6 +13,14 @@ namespace Tinyverse.Building
     /// <para>Keys (build mode on, no text field focused): 1 Place, 2 Select, 3 Move, 4 Rotate, 5 Scale; G toggles
     /// snapping; Delete or Backspace deletes; Ctrl+D duplicates; Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes;
     /// Escape cancels a drag, else deselects. Left mouse button clicks and drags.</para>
+    /// <para>By finger (SPEC_ANDROID 5; <see cref="BuildInputFrame.Touch"/>): tap an object to select it, tap empty ground
+    /// to clear; the <see cref="MultiSelect"/> toggle makes taps add and remove (as Shift+click); a handle within
+    /// <see cref="GizmoGeometry.TouchPickRadiusDp"/> of the finger is grabbed and dragged as with the mouse; with the Place
+    /// tool the preview follows the finger and the object is placed when it lifts.</para>
+    /// <para>Key and modifier map for touchscreens: 1-5 the tool row; G the Snap toggle; Delete and Backspace the Delete
+    /// button; Ctrl+D the Duplicate button; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z the Undo and Redo buttons; Shift+click the
+    /// Multi toggle; Escape tap on empty ground (deselect) or lifting the finger (a drag ends, there is no cancel);
+    /// B and P the HUD shortcut row.</para>
     /// <para>The class is split by concern: this file holds its state, creation and per-frame step;
     /// BuildController.Placement, .Selection, .Drag and .Edits the rest.</para>
     /// </summary>
@@ -190,6 +198,7 @@ namespace Tinyverse.Building
             {
                 if (tool == value) return;
                 CancelDrag();
+                fingerPlacing = false;
                 tool = value;
                 ToolChanged?.Invoke(value);
             }
@@ -272,6 +281,68 @@ namespace Tinyverse.Building
         /// </summary>
         public bool IsChordModifierHeld => enabledFlag && ctrlHeld;
 
+        // ------------------------------------------------------------------ fingers
+
+        /// <summary>
+        /// The Multi toggle (SPEC_ANDROID 5): while on, a tap adds the object to the selection or removes it, as
+        /// Shift+click does, and a tap on nothing keeps the selection.
+        /// </summary>
+        public bool MultiSelect
+        {
+            get => multiSelect;
+            set
+            {
+                if (multiSelect == value) return;
+                multiSelect = value;
+                MultiSelectChanged?.Invoke(value);
+            }
+        }
+
+        public event Action<bool> MultiSelectChanged;
+
+        /// <summary>Whether a screen position is over UI, for a finger; null falls back to <see cref="IsPointerOverUI"/>.</summary>
+        public Func<Vector2, bool> IsPositionOverUI { get; set; }
+
+        /// <summary>Screen positions the Place tool leaves to other fingers (the joystick zone); null: none.</summary>
+        public Func<Vector2, bool> IsFingerReserved { get; set; }
+
+        /// <summary>Pixels per dp for the handles' touch radius; zero (the default) derives it from the screen's dpi.</summary>
+        public float DpScale { get; set; }
+
+        /// <summary>
+        /// True while a finger holds a gizmo handle or a placement: the glue suspends camera look, pinch and the
+        /// joystick for it (SPEC_ANDROID 5).
+        /// </summary>
+        public bool IsFingerGestureActive => (dragging && touchDrag) || fingerPlacing;
+
+        /// <summary>
+        /// Whether a finger landing here belongs to the build tools (a handle within reach, or the Place tool),
+        /// so the camera and joystick leave it alone. Valid for the layout of the last frame.
+        /// </summary>
+        public bool ClaimsFinger(Vector2 position)
+        {
+            if (!enabledFlag || registry == null || Camera == null || dragging || fingerPlacing) return false;
+            if (IsTextInputFocused?.Invoke() ?? false) return false;
+            if (IsPositionOverUI?.Invoke(position) ?? false) return false;
+            if (tool == BuildTool.Place) return CanBuild && !(IsFingerReserved?.Invoke(position) ?? false);
+            return gizmo != null && gizmo.Visible && PickHandleByScreen(position) != BuildHandle.None;
+        }
+
+        float TouchRadiusPx()
+        {
+            float dp = DpScale > 0f ? DpScale : Mathf.Max(1f, Screen.dpi / 160f);
+            return GizmoGeometry.TouchPickRadiusDp * dp;
+        }
+
+        /// <summary>The handle nearest a finger within 48 dp (scaled), by distance on the screen.</summary>
+        public BuildHandle PickHandleByScreen(Vector2 position)
+        {
+            var cam = Camera;
+            if (cam == null || gizmo == null || !gizmo.Visible) return BuildHandle.None;
+            return GizmoGeometry.PickScreen(gizmo.Mode, gizmoCenter, gizmoAxes, gizmoSize,
+                w => cam.WorldToScreenPoint(w), position, TouchRadiusPx(), gizmoHideY);
+        }
+
         // ------------------------------------------------------------------ fields
 
         ObjectRegistry registry;
@@ -294,6 +365,10 @@ namespace Tinyverse.Building
         readonly Dictionary<ulong, List<ulong>> pendingRelink = new Dictionary<ulong, List<ulong>>();
         ulong? pendingSelect;
         bool ctrlHeld;
+        bool multiSelect;
+        bool touchDrag;
+        bool fingerPlacing;
+        bool fingerPlaceArmed;
         BuildHandle hovered;
 
         TransformGizmo gizmo;
@@ -479,13 +554,20 @@ namespace Tinyverse.Building
                 return;
             }
 
-            bool overUI = IsPointerOverUI?.Invoke() ?? false;
+            bool touch = f.Touch;
+            bool overUI = touch && IsPositionOverUI != null ? IsPositionOverUI(f.Pointer) : IsPointerOverUI?.Invoke() ?? false;
             bool usable = hasRay && !overUI;
 
             if (tool == BuildTool.Place)
             {
                 gizmo.Hide();
                 hovered = BuildHandle.None;
+                if (touch)
+                {
+                    StepFingerPlace(f, ray, usable);
+                    return;
+                }
+                fingerPlacing = false;
                 if (usable)
                 {
                     UpdatePreview(ray);
@@ -498,25 +580,78 @@ namespace Tinyverse.Building
                 return;
             }
 
+            fingerPlacing = false;
             HidePreview();
             LayoutGizmo();
             hovered = BuildHandle.None;
+
+            if (touch)
+            {
+                // No hover under a finger. It grabs the nearest handle on landing, and selects when it lifts as a tap.
+                if (usable && f.PrimaryPressed && gizmo.Visible)
+                {
+                    var grabbed = PickHandleByScreen(f.Pointer);
+                    if (grabbed != BuildHandle.None)
+                    {
+                        touchDrag = true;
+                        BeginDrag(grabbed, ray, f.Pointer);
+                        if (!dragging) touchDrag = false;
+                    }
+                }
+                gizmo.SetHover(hovered);
+                if (usable && f.Tapped && !dragging) ApplyPick(PickPrim(ray), f);
+                return;
+            }
+
             if (usable && gizmo.Visible)
                 hovered = GizmoGeometry.Pick(gizmo.Mode, gizmoCenter, gizmoAxes, gizmoSize, ray, gizmoHideY);
             gizmo.SetHover(hovered);
 
             if (usable && f.PrimaryPressed)
             {
+                touchDrag = false;
                 if (hovered != BuildHandle.None)
                     BeginDrag(hovered, ray, f.Pointer);
                 else
-                {
-                    var picked = PickPrim(ray);
-                    // Shift+click adds to or removes from the picked set; Shift+click on nothing keeps it.
-                    if (f.Shift) { if (picked.HasValue) TogglePick(picked.Value); }
-                    else Select(picked);
-                }
+                    ApplyPick(PickPrim(ray), f);
             }
+        }
+
+        // Shift+click (or the Multi toggle) adds to or removes from the picked set; on nothing it keeps it.
+        void ApplyPick(ulong? picked, BuildInputFrame f)
+        {
+            if (f.Shift || multiSelect) { if (picked.HasValue) TogglePick(picked.Value); }
+            else Select(picked);
+        }
+
+        // The Place tool under a finger: the preview follows it while it is down, the object is placed where it lifts.
+        // Lifting over the UI, or after the finger left the world, places nothing.
+        void StepFingerPlace(BuildInputFrame f, Ray ray, bool usable)
+        {
+            if (!fingerPlacing)
+            {
+                HidePreview();
+                if (usable && f.PrimaryPressed && f.PrimaryHeld && !(IsFingerReserved?.Invoke(f.Pointer) ?? false))
+                {
+                    fingerPlacing = true;
+                    fingerPlaceArmed = true;
+                    UpdatePreview(ray);
+                    if (f.PrimaryReleased) FinishFingerPlace();
+                }
+                return;
+            }
+            fingerPlaceArmed = usable;
+            if (usable) UpdatePreview(ray);
+            else HidePreview();
+            if (f.PrimaryReleased || !f.PrimaryHeld) FinishFingerPlace();
+        }
+
+        void FinishFingerPlace()
+        {
+            fingerPlacing = false;
+            if (fingerPlaceArmed) TryPlace();
+            fingerPlaceArmed = false;
+            HidePreview();
         }
 
         static bool TryRay(Camera cam, Vector2 p, out Ray ray)
@@ -537,6 +672,7 @@ namespace Tinyverse.Building
             if ((k & BuildKeys.Escape) != 0)
             {
                 if (dragging) CancelDrag();
+                else if (fingerPlacing) { fingerPlacing = false; fingerPlaceArmed = false; HidePreview(); }
                 else Select(null);
                 return;
             }
@@ -565,6 +701,7 @@ namespace Tinyverse.Building
 
         void HideVisuals()
         {
+            fingerPlacing = false;
             gizmo?.Hide();
             HidePreview();
             hovered = BuildHandle.None;
