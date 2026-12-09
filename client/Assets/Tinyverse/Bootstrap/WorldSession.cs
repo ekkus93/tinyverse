@@ -34,6 +34,8 @@ namespace Tinyverse.Bootstrap
         public bool DemoPond;
         /// <summary>Open the inventory panel once the list has arrived, and take a shot (<c>--demo-inventory</c>).</summary>
         public bool DemoInventory;
+        /// <summary>Replaces the system file picker on Android (tests); null uses <see cref="AndroidFilePicker"/>.</summary>
+        public IFilePicker FilePicker;
     }
 
     /// <summary>

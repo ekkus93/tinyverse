@@ -38,6 +38,9 @@ namespace Tinyverse.UI
         readonly TextField _name;
         readonly TextField _text;
         readonly TextField _texture, _uploadPath, _uploadName;
+        readonly Button _uploadChoose;
+        readonly Label _uploadChosen;
+        string _chosenPath = "";
         readonly Button _uploadButton;
         readonly Label _uploadStatus;
         int _maxTextLength = DefaultMaxFloatingTextLength;
@@ -69,6 +72,8 @@ namespace Tinyverse.UI
         public event Action<string> TextureChanged;
         /// <summary>A picture to upload: its file path, and the name it is uploaded as (empty to take the file name).</summary>
         public event Action<string, string> ImageUploadRequested;
+        /// <summary>Choose... was pressed (phone only, see <see cref="SetFilePickerMode"/>).</summary>
+        public event Action ChooseFileRequested;
         public event Action<Vector3> PositionChanged;
         /// <summary>Euler angles in degrees.</summary>
         public event Action<Vector3> RotationChanged;
@@ -256,7 +261,11 @@ namespace Tinyverse.UI
             _uploadName.textEdition.placeholder = "file name";
             _uploadStatus = Q<Label>("uploadStatus");
             _uploadButton = Q<Button>("uploadImage");
-            _uploadButton.clicked += () => ImageUploadRequested?.Invoke(_uploadPath.value.Trim(), _uploadName.value.Trim());
+            _uploadChoose = Q<Button>("uploadChoose");
+            _uploadChosen = Q<Label>("uploadChosen");
+            _uploadChoose.clicked += () => ChooseFileRequested?.Invoke();
+            SetFilePickerMode(false);
+            _uploadButton.clicked += () => ImageUploadRequested?.Invoke(_filePickerMode ? _chosenPath : _uploadPath.value.Trim(), _uploadName.value.Trim());
 
             Script = new ScriptEditor(Q<VisualElement>("scriptSection"), confirm);
             Script.WideChanged += wide => UIUtil.SetClass(Root.parent ?? Root, "tv-build-slot--wide", wide);
@@ -642,6 +651,34 @@ namespace Tinyverse.UI
             TextureChanged?.Invoke(t);
         }
 
+        bool _filePickerMode;
+
+        /// <summary>
+        /// On a phone there is no path to type: a Choose... button and the chosen file's name replace the path field.
+        /// Upload then sends the path given to <see cref="SetChosenFile"/>.
+        /// </summary>
+        public void SetFilePickerMode(bool on)
+        {
+            _filePickerMode = on;
+            _uploadPath.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
+            _uploadChoose.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            _uploadChosen.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) SetChosenFile(null, null);
+        }
+
+        /// <summary>Whether Choose... replaces the path field.</summary>
+        public bool FilePickerMode => _filePickerMode;
+
+        /// <summary>Shows the file that Upload will send: <paramref name="path"/> goes to the glue, <paramref name="displayName"/> is shown. Null clears.</summary>
+        public void SetChosenFile(string path, string displayName)
+        {
+            _chosenPath = path ?? "";
+            _uploadChosen.text = string.IsNullOrEmpty(path) ? "No file chosen" : displayName ?? "";
+        }
+
+        /// <summary>The file Upload will send in file-picker mode; empty if none.</summary>
+        public string ChosenPath => _chosenPath;
+
         /// <summary>Shows the outcome of an upload under the Pictures section. An error is shown in red.</summary>
         public void SetUploadStatus(string text, bool error = false)
         {
@@ -657,6 +694,7 @@ namespace Tinyverse.UI
         {
             _uploadButton.SetEnabled(!busy);
             _uploadPath.SetEnabled(!busy);
+            _uploadChoose.SetEnabled(!busy);
             _uploadName.SetEnabled(!busy);
         }
 
