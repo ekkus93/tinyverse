@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
@@ -27,7 +28,7 @@ namespace Tinyverse.Bootstrap.Tests
                 return w;
             };
             yield return h.Join();
-            yield return FakeSessionHarness.Frames(2);
+            yield return Wait.For(() => h.Session.Inventory.MaxWorn == 3, 5f, "the welcome's worn limit");
         }
 
         [TearDown]
@@ -58,12 +59,16 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => h.Session.RemoteAvatars.ContainsKey(Other), 5f, "Sue present");
         }
 
-        IEnumerator Announce(ulong avatar, params P.InventoryItem[] items)
+        /// <summary>
+        /// Sends what <paramref name="avatar"/> wears and waits until <paramref name="applied"/> holds, rather than a
+        /// fixed number of frames: on a loaded machine the session can take longer to apply the message.
+        /// </summary>
+        IEnumerator Announce(ulong avatar, Func<bool> applied, string what, params P.InventoryItem[] items)
         {
             var m = new P.AvatarWorn { AvatarId = avatar };
             m.Items.AddRange(items);
             h.Server.Send(new P.ServerMessage { AvatarWorn = m });
-            yield return FakeSessionHarness.Frames(2);
+            yield return Wait.For(applied, 5f, what);
         }
 
         [UnityTest]
@@ -114,7 +119,8 @@ namespace Tinyverse.Bootstrap.Tests
             var remote = h.Session.RemoteAvatars[Other];
             Assert.IsNull(h.Session.Worn.HolderOf(Other, AttachPoint.Head));
 
-            yield return Announce(Other, Item(7, P.AttachPoint.Head));
+            yield return Announce(Other, () => h.Session.Worn.HolderOf(Other, AttachPoint.Head) != null, "drawn after AvatarWorn",
+                Item(7, P.AttachPoint.Head));
             var holder = h.Session.Worn.HolderOf(Other, AttachPoint.Head);
             Assert.IsNotNull(holder, "drawn after AvatarWorn");
             var bone = remote.Attachments.BoneOf(AttachPoint.Head);
@@ -122,13 +128,13 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreSame(bone, holder.parent, "under the head bone");
             StringAssert.Contains("head", bone.name.ToLowerInvariant());
             Assert.AreEqual(2, holder.childCount, "one shape per object");
-            Assert.AreEqual(0, holder.GetComponentsInChildren<Collider>(true).Length, "worn items have no colliders");
+            // The session disables a worn shape's colliders at once and destroys them at the end of the frame, so count the
+            // enabled ones: a disabled collider waiting to be destroyed touches nothing.
+            Assert.AreEqual(0, h.Session.Worn.DrawnColliders(Other, AttachPoint.Head), "worn items have no colliders");
             Assert.AreEqual(2, h.Session.Worn.DrawnShapes(Other, AttachPoint.Head));
 
-            yield return Announce(Other);
-            Assert.IsNull(h.Session.Worn.HolderOf(Other, AttachPoint.Head));
-            yield return FakeSessionHarness.Frames(2);
-            Assert.IsTrue(holder == null, "the holder is destroyed");
+            yield return Announce(Other, () => h.Session.Worn.HolderOf(Other, AttachPoint.Head) == null, "taken off");
+            yield return Wait.For(() => holder == null, 5f, "the holder is destroyed");
             Assert.AreEqual(0, h.Session.Worn.ItemsOf(Other).Count);
         }
 
@@ -137,7 +143,7 @@ namespace Tinyverse.Bootstrap.Tests
         {
             yield return AddOther();
             var remote = h.Session.RemoteAvatars[Other];
-            yield return Announce(Other,
+            yield return Announce(Other, () => AttachmentRules.All.All(p => h.Session.Worn.HolderOf(Other, p) != null), "all five drawn",
                 Item(1, P.AttachPoint.Head), Item(2, P.AttachPoint.LeftHand), Item(3, P.AttachPoint.RightHand),
                 Item(4, P.AttachPoint.Back), Item(5, P.AttachPoint.Chest));
             foreach (var point in AttachmentRules.All)
@@ -162,11 +168,13 @@ namespace Tinyverse.Bootstrap.Tests
         public IEnumerator ChangingTheFitMovesTheShapesWithoutRedrawingThem()
         {
             yield return AddOther();
-            yield return Announce(Other, Item(7, P.AttachPoint.Chest));
+            yield return Announce(Other, () => h.Session.Worn.HolderOf(Other, AttachPoint.Chest) != null, "drawn on the chest",
+                Item(7, P.AttachPoint.Chest));
             var holder = h.Session.Worn.HolderOf(Other, AttachPoint.Chest);
             var child = holder.GetChild(0);
             var before = holder.position;
-            yield return Announce(Other, Item(7, P.AttachPoint.Chest, fitPosition: new Vector3(0f, 0.5f, 0f)));
+            yield return Announce(Other, () => Vector3.Distance(before, holder.position) > 0.3f, "the new fit applied",
+                Item(7, P.AttachPoint.Chest, fitPosition: new Vector3(0f, 0.5f, 0f)));
             Assert.AreSame(holder, h.Session.Worn.HolderOf(Other, AttachPoint.Chest));
             Assert.AreSame(child, holder.GetChild(0), "the same shapes");
             Assert.That(Vector3.Distance(before, holder.position), Is.GreaterThan(0.3f));
