@@ -44,6 +44,63 @@ before checking off each item.
   - Done when the audit table is complete, every gap is covered or recorded
     with a reason, and `check.sh` passes.
 
+  Audit (branch `t2-mcp-errors`). There are 32 tools, not 33: 19 in
+  `src/tools/` plus 13 inventory tools. New tests are in
+  `server/crates/tv-mcp/tests/errors.rs`. "T" is tested before this task,
+  "A" is added here. Shared rules: unknown argument names are refused for
+  every tool (T for stop, stand_up, script_help, inventory_*; A for the rest); every
+  tool that waits for a reply turns an `Error` into `The world refused to
+  <what>: ERROR_CODE_X: message` through one function (`refused`), so the
+  refusal column only asks whether the tool's own call site was exercised.
+
+  | Tool | Argument rules | Refusals | New tests |
+  |---|---|---|---|
+  | look | radius number (A), radius >= 0 (T) | Internal (T); none else | look_move_and_chat_arguments... |
+  | move_to | x, z required (z T, x A), x/y number (x T, y A), mode enum (T), wait bool (A), timeout_s number, > 0 (A), <= 120 (T) | wait=true path (T); wait=false path (A) | look_move_and_chat_arguments..., refusals_of_the_remaining_tools... |
+  | stop | no arguments (T) | A | refusals_of_the_remaining_tools... |
+  | say | text required, non-empty, <= max chars (T), text string (A), channel enum (A) | RateLimited (T) | look_move_and_chat_arguments... |
+  | recent_chat | limit 1..300 (0 T; 301, 1.5, string A), since_last bool (A), include_events bool (A) | none: local | look_move_and_chat_arguments... |
+  | wait_for_chat | timeout_s > 0 (A), <= 120 (T), number (A) | none: local | look_move_and_chat_arguments... |
+  | who | no arguments (A) | none: local | look_move_and_chat_arguments... |
+  | world_info | no arguments (A) | none: local | look_move_and_chat_arguments... |
+  | list_objects | radius > 0 and number (A), limit 1..500 (A), owner enum (T), owner string (A) | none: local | look_move_and_chat_arguments... |
+  | create_object | shape, position required, shape enum, material enum, colour format, scale limits, bounds, name length, text length, solid bool (T); color+colour together, rotation shape, scale 0 / below min / wrong length, string types, locked, seat, water bools, y bound (A); visitor role (T) | LimitExceeded without the text checked (T); readable text for LimitExceeded and PermissionDenied (A) | object_and_script_arguments_gaps..., refusals_of_the_remaining_tools... |
+  | edit_object | id required and type, nothing to change, water bool (T); shape, material, colour, scale, bounds, name, text, bool, rotation, position shape, id 0 (A); visitor role (A) | PermissionDenied, NotFound (A) | object_and_script_arguments_gaps..., visitors_cannot_edit..., refusals_of_the_remaining_tools... |
+  | delete_object | id required, negative (T); string, 0, 1.5, unknown name (A) | PermissionDenied (T); NotFound (A) | object_and_script_arguments_gaps..., refusals_of_the_remaining_tools... |
+  | touch_object | id required (T); string, 0 (A) | too far, no on_touch (T); NotFound (A) | object_and_script_arguments_gaps..., refusals_of_the_remaining_tools... |
+  | sit_on | id required (T); negative, string (A) | too far, not a seat, taken (T); NotFound (A) | object_and_script_arguments_gaps..., refusals_of_the_remaining_tools... |
+  | stand_up | no arguments (T) | A | refusals_of_the_remaining_tools... |
+  | set_script | id and source required, empty source, length, string type (T); id string, id 0, unknown name (A); visitor role, scripting off (A) | Script code with host hint (T) | object_and_script_arguments_gaps..., visitors_cannot_edit..., set_script_says_when_scripting_is_off..., script_refusals_explain... |
+  | get_script | id required, string, 0 (A) | PermissionDenied (T); NotFound, Script code hint, wrong reply kind (A) | object_and_script_arguments_gaps..., refusals_of_the_remaining_tools..., script_refusals_explain..., an_answer_of_the_wrong_kind... |
+  | remove_script | id required, string, negative (A) | PermissionDenied, Script code hint, wrong reply kind (A) | same as get_script |
+  | script_help | no arguments (T) | none: no world | object_and_script_arguments_gaps... (id) |
+  | inventory_list | no arguments (T) | Internal, wrong reply kind (A) | refusals_of_the_remaining_tools..., an_answer_of_the_wrong_kind... |
+  | inventory_take | id required, negative, string, unknown name (T); 0, 1.5 (A) | PermissionDenied, InvalidArgument, LimitExceeded (T) | inventory_member_name_and_id_gaps... |
+  | inventory_place | item_id, position required, 0, bad vector, z bound (T); y bound (A); visitor role (T) | NotFound (T) | inventory_member_name_and_id_gaps... |
+  | inventory_rename | item_id and name required, empty name (T); name type, item_id string and 0, unknown name (A) | PermissionDenied (A) | inventory_member_name_and_id_gaps..., refusals_of_the_remaining_tools... |
+  | inventory_delete | item_id required (T); string, 0, unknown name (A) | NotFound (T) | inventory_member_name_and_id_gaps... |
+  | inventory_give | item_id, avatar_id required, 0, string item_id, unknown name (T); string and negative avatar_id (A) | PermissionDenied, NotFound, InvalidArgument (T) | inventory_member_name_and_id_gaps... |
+  | inventory_set_flags | all three required, types, negative id (T) | PermissionDenied (T) | none needed |
+  | inventory_wear | item_id, point required, point enum and type, id 0, unknown name (T) | InvalidArgument (T) | none needed |
+  | inventory_take_off | item_id required, negative, unknown name (T) | NotFound (T) | none needed |
+  | inventory_fit | all four required, vector shape, unknown field, scale NaN (T); item_id 0, position string (A) | InvalidArgument (T) | inventory_member_name_and_id_gaps... |
+  | inventory_script_get | item_id required, 0 (T); member -1, string, 1.5, unknown name (A) | PermissionDenied, wrong reply kind (A) | inventory_member_name_and_id_gaps..., refusals_of_the_remaining_tools..., an_answer_of_the_wrong_kind... |
+  | inventory_script_set | item_id, source required, source type (T); member -1 and string, unknown name (A) | PermissionDenied (T); wrong reply kind (A) | inventory_member_name_and_id_gaps..., an_answer_of_the_wrong_kind... |
+  | inventory_run_while_worn_set | item_id, run_while_worn required, type (T); item_id string, string value (A) | LimitExceeded (A) | inventory_member_name_and_id_gaps..., refusals_of_the_remaining_tools... |
+
+  Gaps left, with reasons (all decided by the server, so a client check would
+  duplicate its limits; the refusal is readable and tested):
+  - `look` radius above `max_observe_radius` is accepted; the server caps it
+    (AGENT_API). `inventory_fit` position range (-1..1) and scale limits, and
+    `inventory_rename` name length, `inventory_script_set` source length: the
+    tool sends them and the server refuses (fit and script refusals T).
+  - `create_object` and `edit_object` check name length client-side but
+    `inventory_rename` does not; not wrong by any documentation.
+  - A wrong-kind reply is only exercised where the tool inspects the body
+    (look, get_script, remove_script, inventory_list, inventory_script_get/set).
+  - Timeouts and lost connections while waiting are tested for say, create,
+    move_to and wait_for_chat only; they share `confirm` and `request`.
+
 ## T3 — Rust line coverage (needs approval)
 
 - [ ] **T3 Measure per-file line coverage**
