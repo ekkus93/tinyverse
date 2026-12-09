@@ -139,19 +139,46 @@ off each item.
 
 ## Integration and remaining acceptance
 
-- [ ] **I1 Verify the integrated revision**
-  - [ ] Run `scripts/check.sh` and build the Rust server. Run
+- [x] **I1 Verify the integrated revision**
+  - [x] Run `scripts/check.sh` and build the Rust server. Run
     `scripts/unity.sh test-edit` and `scripts/unity.sh test-play` with that
     server, all three Python suites, and the existing `scripts/compat.sh`
     checks. Record counts, skips and the new regressions that executed.
-  - [ ] Build a Linux package from the integrated revision with
+  - [x] Build a Linux package from the integrated revision with
     `scripts/package-linux.sh`. Record the `REVISION`, archive SHA-256,
     bundled server hash and build warnings. Verify both server copies match.
-  - [ ] Run packaged `tv-cli smoke --owner-token-file <file>` on a loopback
+  - [x] Run packaged `tv-cli smoke --owner-token-file <file>` on a loopback
     scratch world. Build the gallery with the packaged binaries and verify
     all five model references and bytes before and after a clean restart.
   - Done when the automated regressions and packaged checks pass for the
     recorded revision.
+  - Evidence (2026-12-09, master `d0e25a2`, clean tree; R1–R4 merged):
+    - `scripts/check.sh`: fmt, clippy, tests, generated C# current; 1019 passed, 0 failed,
+      4 ignored, including R1 `save_order_tests` (6) and R3 `asset_repairs` (6). Debug server and tools
+      built (`cargo build --workspace --bins`).
+    - Unity, against that server: EditMode 890 passed, 0 failed, 0 skipped (with `WindowFitTests` 5,
+      `GuardedHistorySettleTests` 8, `RealServerTests` 8 running); PlayMode 466, 445 passed, 0 failed,
+      21 skipped (with `GuardedHistoryPendingSessionTests` 9; the 3 `CompatibilityLiveTests` are
+      opt-in and ran under compat). No compiler warnings in either log.
+    - Python (offline venv, pytest 9.1.1, websockets 16.0, `TINYVERSE_SERVER` set): `tvagent` 128
+      passed; greeter 36 passed, 4 skipped (opt-in `test_compat`); scripter 98 passed. Not run: both
+      `test_claude_offline.py` files (need the `anthropic` SDK, not installable offline).
+    - `scripts/compat.sh`: old-agents, json-legacy, old-csharp (112 frames, 0 problems) and unity-old
+      (6 of 6) pass.
+    - Package: `scripts/package-linux.sh` at `d0e25a2` (`REVISION` agrees, tree clean),
+      `tinyverse-linux-x86_64.tar.gz`, 80,996,448 bytes, sha256
+      `3d88fd8114effe7c9a788f6c388b184444e6a0349ad7305690a181887d0d5293`, kept for M2 at
+      `tmp/m2-package/` with `SHA256SUMS` (scratch, not committed). Player build 0 errors, 0 warnings.
+      Bundled `tinyverse-server` 0.1.0 sha256 `d40b0f1a…98544eef`, identical in `bin/` and the
+      player's `StreamingAssets` and to `server/target/release`; `tv-cli` `223323db…`, `tv-mcp`
+      `46f2e01e…`. Contains `window-fit`.
+    - Packaged host, loopback scratch world: `/health` ok, `/info` protocol 1, server 0.1.0;
+      `tv-cli smoke --owner-token-file …` 23 passed, 0 failed, 0 skipped; clean exit 0.
+    - Gallery with the packaged binaries (`tools/gallery/new-world.sh`, `build.sh`): exit 0;
+      64 objects. Mesh refs guanyin 101, baboon 103, ting 105, owl 107, pieta-figure 119 →
+      `pieta-marble`, each fetched through the packaged `tv-cli` byte-identical to
+      `tools/gallery/meshes/*.glb`. After a clean stop (world saved, exit 0) and restart (64 objects,
+      31 assets loaded): the same 64 objects, ids and refs, and the five meshes again identical.
 
 - [ ] **G1 Record the missing benchmark percentiles**
   - [ ] Recover the original per-run results or run
@@ -164,7 +191,7 @@ off each item.
     a qualifying run.
 
 - [ ] **M2 Verify a fresh Linux host and separate client**
-  - [ ] Use the recorded I1 package with `window-fit` on a fresh supported
+  - [ ] Use the recorded I1 package with `window-fit` (`d0e25a2`, sha256 `3d88fd81…`, in `tmp/m2-package/`) on a fresh supported
     Linux machine and start a scratch world through the packaged host.
   - [ ] Join from a second machine, edit an object, reconnect, and verify the
     edit after restarting the host. Exercise a picture and scripted inventory
