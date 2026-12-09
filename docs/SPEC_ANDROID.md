@@ -48,9 +48,8 @@ named `tinyverse-unity/<version>` like the Linux one.
 - **Android versions:** minimum API 26 (Android 8.0, already in
   `ProjectSettings.asset`); target the newest API the Unity module supports.
 - **Orientation:** landscape only (both landscape directions).
-- **Application id:** to be confirmed by the host before the first signed
-  build. It cannot change later without breaking updates. Proposed:
-  `net.tinyverse.app`.
+- **Application id:** `net.tinyverse.app` (chosen by the host on December 9,
+  2026). It cannot change later without breaking updates.
 - **Graphics:** Vulkan first, OpenGL ES 3 as the fallback, both through URP.
 - **Permissions:** `INTERNET` only. The file picker needs no storage
   permission.
@@ -217,7 +216,9 @@ the generated `Tinyverse.Proto` types. A0 checks on a device that:
 - The Linux client must not change for keyboard and mouse users: both Unity
   suites, `check.sh`, the Linux package and smoke stay green at every merge.
 
-## 13. Open questions for the host
+## 13. Test device
 
-- The test phone's model and Android version.
-- The application id (section 2).
+The host's Samsung Galaxy A54: 64-bit ARM (Exynos 1380, Mali-G68, Vulkan),
+1080×2340 at about 400 dpi, connected to this PC over USB. Its Android
+version is read from the phone in A0. The phone is shared with other work,
+so device steps wait until the host says it is free.
