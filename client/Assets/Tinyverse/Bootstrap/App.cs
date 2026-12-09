@@ -566,12 +566,31 @@ namespace Tinyverse.Bootstrap
             appliedOrbit = orbit;
             int q = Mathf.Clamp(s.QualityIndex, 0, Math.Max(0, QualitySettings.names.Length - 1));
             if (QualitySettings.GetQualityLevel() != q) QualitySettings.SetQualityLevel(q, true);
-            if (!Application.isBatchMode && !Application.isEditor && Screen.fullScreen != s.Fullscreen)
-                Screen.fullScreenMode = s.Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            if (!Application.isBatchMode && !Application.isEditor) ApplyWindowMode(s.Fullscreen);
             AudioListener.volume = s.MasterVolume;
             UI.UIScale = s.UIScale;
             UI.ViewCube.SetVisible(!s.HideViewCube);
             Tinyverse.World.AmbientOcclusion.SetEnabled(s.AmbientOcclusion);
+        }
+
+        /// <summary>
+        /// Full screen at the display's size, or a window that fits the work area. Leaving full screen
+        /// keeps the full-screen size, and a window that size puts its bottom off a desktop with a panel;
+        /// a window left too big by an earlier run is shrunk too.
+        /// </summary>
+        static void ApplyWindowMode(bool fullscreen)
+        {
+            if (fullscreen)
+            {
+                if (!Screen.fullScreen) Screen.fullScreenMode = FullScreenMode.FullScreenWindow;
+                return;
+            }
+            var area = WindowFit.CurrentArea();
+            if (Screen.fullScreen || WindowFit.TooBig(Screen.width, Screen.height, area))
+            {
+                var fit = WindowFit.Fit(area);
+                Screen.SetResolution(fit.x, fit.y, FullScreenMode.Windowed);
+            }
         }
 
         // ---------------------------------------------------------------- frame and shutdown
