@@ -274,6 +274,7 @@ namespace Tinyverse.Bootstrap.Tests
             h.Server.Send(Refusal(fetch2.Seq, P.ErrorCode.PermissionDenied, "not yours"));
             h.Server.Send(new P.ServerMessage { ReplyTo = del2.Seq, ObjectDeleted = new P.ObjectDeleted { Id = 50, ByAvatarId = 7 } });
             yield return Wait.For(() => !S.Objects.Contains(50), 5f, "deleted again");
+            yield return Wait.For(() => S.Build.CanUndo, 5f, "the guarded delete settled");
             Assert.AreEqual(notices, S.Notices.Count, "a refused fetch is silent");
             S.Build.Undo();
             yield return CreateFromRequest(2, 51);
