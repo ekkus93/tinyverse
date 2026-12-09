@@ -343,6 +343,9 @@ pub const STORE_WAIT: Duration = Duration::from_secs(10);
 /// is logged and the server exits non-zero ([`ShutdownLoss`]).
 pub const FINAL_SAVE: Duration = Duration::from_secs(10);
 
+/// How long the hub waits before it tries a failed asset repair again (R3).
+pub const REPAIR_RETRY: Duration = Duration::from_secs(1);
+
 /// The first pause between two attempts of the final save; it doubles up to
 /// [`LAST_RETRY`].
 const FIRST_RETRY: Duration = Duration::from_millis(50);
@@ -357,6 +360,9 @@ pub struct HubTiming {
     pub store_wait: Duration,
     /// The bound on the final save: [`FINAL_SAVE`] by default.
     pub final_save: Duration,
+    /// The pause before a failed asset repair is tried again:
+    /// [`REPAIR_RETRY`] by default. Tests shorten it.
+    pub repair_retry: Duration,
 }
 
 impl Default for HubTiming {
@@ -366,6 +372,7 @@ impl Default for HubTiming {
             flush: Duration::from_secs(5),
             store_wait: STORE_WAIT,
             final_save: FINAL_SAVE,
+            repair_retry: REPAIR_RETRY,
         }
     }
 }
@@ -389,6 +396,10 @@ pub struct ShutdownLoss {
     pub next_entity_id: Option<EntityId>,
     /// The keys whose script rows (source and stored values) are not stored.
     pub scripts: Vec<EntityId>,
+    /// The assets whose stored row is not confirmed to match what the
+    /// server holds: a late upload write not answered, or a repair queued,
+    /// failed or hung (R3).
+    pub assets: Vec<String>,
 }
 
 impl std::fmt::Display for ShutdownLoss {
@@ -401,13 +412,14 @@ impl std::fmt::Display for ShutdownLoss {
             f,
             "the world was not saved at shutdown ({}); these changes are lost: objects to save \
              {:?}, objects to delete {:?}, items to save {:?}, items to delete {:?}, id counter \
-             {counter}, scripts {:?}",
+             {counter}, scripts {:?}, assets {:?}",
             self.cause,
             self.objects,
             self.deleted_objects,
             self.items,
             self.deleted_items,
-            self.scripts
+            self.scripts,
+            self.assets
         )
     }
 }
@@ -442,9 +454,15 @@ pub struct Hub {
     /// How many upload writes of each name are on the store thread (in
     /// flight or given up on), so a repair is queued only behind all of them.
     upload_jobs: HashMap<String, usize>,
-    /// Names whose stored row a late upload changed: saved again from
-    /// memory once no write of theirs is left on the store thread.
-    asset_repairs: BTreeSet<String>,
+    /// Names whose stored row may differ from the cache (a late upload
+    /// committed): each stays here until the store confirms a write of what
+    /// the cache holds now ([`Hub::repair_done`]).
+    asset_repairs: BTreeMap<String, AssetRepair>,
+    /// The store's answers to asset repairs: job id, name, result.
+    repair_tx: mpsc::UnboundedSender<(u64, String, Result<(), String>)>,
+    repair_rx: mpsc::UnboundedReceiver<(u64, String, Result<(), String>)>,
+    /// The pause before a failed repair is tried again.
+    repair_retry: Duration,
     /// An inventory move of scripted things that waits for its transaction
     /// (see [`Hub::transition`]). While it does, nothing writes the world: it
     /// neither ticks nor takes commands, and admin results and upload replies
@@ -554,6 +572,17 @@ fn log_transition(pause: Duration, preview: Duration, avatar: EntityId, stored: 
     }
 }
 
+/// Where the repair of one asset name stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AssetRepair {
+    /// To be planned once no put of the name is left on the store thread.
+    Waiting,
+    /// Its write, with this job id, is on the store thread.
+    InFlight(u64),
+    /// The last write failed; tried again at this time.
+    Retry(Instant),
+}
+
 /// An `AssetPut` waiting for the store.
 struct PendingUpload {
     avatar: EntityId,
@@ -637,6 +666,7 @@ impl Hub {
         let (checked_tx, checked_rx) = mpsc::unbounded_channel();
         let (stored_tx, stored_rx) = mpsc::unbounded_channel();
         let (transition_tx, transition_rx) = mpsc::unbounded_channel();
+        let (repair_tx, repair_rx) = mpsc::unbounded_channel();
         Hub {
             world,
             scripts,
@@ -655,7 +685,10 @@ impl Hub {
             stored_rx,
             late_uploads: HashMap::new(),
             upload_jobs: HashMap::new(),
-            asset_repairs: BTreeSet::new(),
+            asset_repairs: BTreeMap::new(),
+            repair_tx,
+            repair_rx,
+            repair_retry: REPAIR_RETRY,
             transition: None,
             transition_tx,
             transition_rx,
@@ -684,12 +717,14 @@ impl Hub {
         flush.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut last_tick = Instant::now();
         self.store_wait = timing.store_wait;
+        self.repair_retry = timing.repair_retry;
         loop {
             if *shutdown.borrow() {
                 break;
             }
             let transition_deadline = self.transition.as_ref().map(|t| t.deadline);
             let upload_deadline = self.upload.as_ref().map(|u| u.deadline);
+            let repair_due = self.next_repair_due();
             tokio::select! {
                 biased;
                 changed = shutdown.changed() => {
@@ -722,6 +757,11 @@ impl Hub {
                 Some((id, result)) = self.transition_rx.recv() => {
                     self.transition_stored(id, result)
                 }
+                // Asset repairs write no world state, so they never wait.
+                Some((id, name, result)) = self.repair_rx.recv() => {
+                    self.repair_done(id, name, result)
+                }
+                () = sleep_until(repair_due) => self.retry_repairs(false),
                 // The watchdogs, after the answers they wait for. The
                 // upload's refusal may drop its session, which writes the
                 // world, so it waits out a pending transition like the
@@ -769,6 +809,10 @@ impl Hub {
         }
         while let Ok(stored) = self.stored_rx.try_recv() {
             self.upload_stored(stored);
+            any = true;
+        }
+        while let Ok((id, name, result)) = self.repair_rx.try_recv() {
+            self.repair_done(id, name, result);
             any = true;
         }
         any
@@ -1328,7 +1372,7 @@ impl Hub {
                     asset = %name,
                     "an upload given up on was stored after all; putting back what the server holds"
                 );
-                self.asset_repairs.insert(name.clone());
+                self.need_repair(&name);
             }
         }
         self.upload_job_done(&name);
@@ -1349,24 +1393,117 @@ impl Hub {
             return;
         }
         self.upload_jobs.remove(name);
-        if !self.asset_repairs.remove(name) {
+        self.plan_repair(name);
+    }
+
+    /// A late commit changed the stored row of `name`: it stays in
+    /// `asset_repairs` until a write of the cache's state is confirmed. A
+    /// repair already on the store thread was queued before this commit, so
+    /// it does not cover it: the name is planned again.
+    fn need_repair(&mut self, name: &str) {
+        self.asset_repairs.insert(name.to_owned(), AssetRepair::Waiting);
+    }
+
+    /// Queues the write that makes the stored row of `name` what the cache
+    /// holds now, if the name is waiting for one and no put of it is left on
+    /// the store thread (the write is then behind every older one, so nothing
+    /// older overwrites it, and a put that starts after it queues behind it).
+    /// The cache is read here, at planning, so a retry never writes a state a
+    /// newer put has replaced.
+    fn plan_repair(&mut self, name: &str) {
+        if self.asset_repairs.get(name) != Some(&AssetRepair::Waiting)
+            || self.upload_jobs.contains_key(name)
+        {
             return;
         }
+        self.last_job += 1;
+        let id = self.last_job;
+        self.asset_repairs.insert(name.to_owned(), AssetRepair::InFlight(id));
+        let tx = self.repair_tx.clone();
+        let owned = name.to_owned();
+        let done = move |result: Result<Result<(), String>, crate::store::StoreFailed>| {
+            let _ = tx.send((id, owned, flatten(result)));
+        };
         let name = name.to_owned();
         match self.assets.get(&name).cloned() {
-            Some(asset) => self.store.submit(move |s| {
-                match s.save_asset(&name, &asset.owner, asset.content_type, &asset.data) {
-                    Ok(()) => {
-                        tracing::info!(asset = %name, "asset saved again as the server holds it")
-                    }
-                    Err(e) => tracing::error!(asset = %name, "cannot save an asset again: {e}"),
-                }
-            }),
-            None => self.store.submit(move |s| match s.delete_asset(&name) {
-                Ok(_) => tracing::info!(asset = %name, "asset removed: the server holds none"),
-                Err(e) => tracing::error!(asset = %name, "cannot remove an asset: {e}"),
-            }),
+            Some(asset) => {
+                tracing::info!(asset = %name, "saving an asset again as the server holds it");
+                self.store.submit_with(
+                    move |s| {
+                        s.save_asset(&name, &asset.owner, asset.content_type, &asset.data)
+                            .map_err(|e| e.to_string())
+                    },
+                    done,
+                )
+            }
+            None => {
+                tracing::info!(asset = %name, "removing an asset: the server holds none");
+                self.store.submit_with(
+                    move |s| s.delete_asset(&name).map(|_| ()).map_err(|e| e.to_string()),
+                    done,
+                )
+            }
         }
+    }
+
+    /// The store's answer to a repair write. A success settles the name; a
+    /// failure keeps it pending, to be tried again after
+    /// [`HubTiming::repair_retry`] from the cache as it is then. An answer to
+    /// a write the name has since been planned again after is ignored.
+    fn repair_done(&mut self, id: u64, name: String, result: Result<(), String>) {
+        if self.asset_repairs.get(&name) != Some(&AssetRepair::InFlight(id)) {
+            return;
+        }
+        match result {
+            Ok(()) => {
+                self.asset_repairs.remove(&name);
+                tracing::info!(asset = %name, "the stored asset matches the server again");
+            }
+            Err(e) => {
+                tracing::error!(
+                    asset = %name,
+                    retry_ms = self.repair_retry.as_millis() as u64,
+                    "cannot put an asset's stored row right, will retry: {e}"
+                );
+                let at = Instant::now() + self.repair_retry;
+                self.asset_repairs.insert(name, AssetRepair::Retry(at));
+            }
+        }
+    }
+
+    /// When the earliest failed repair is tried again.
+    fn next_repair_due(&self) -> Option<Instant> {
+        self.asset_repairs
+            .values()
+            .filter_map(|r| match r {
+                AssetRepair::Retry(at) => Some(*at),
+                _ => None,
+            })
+            .min()
+    }
+
+    /// Plans again the failed repairs that are due, or all of them if
+    /// `all` (the final save).
+    fn retry_repairs(&mut self, all: bool) {
+        let now = Instant::now();
+        let due: Vec<String> = self
+            .asset_repairs
+            .iter()
+            .filter(|(_, r)| matches!(r, AssetRepair::Retry(at) if all || *at <= now))
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in due {
+            self.asset_repairs.insert(name.clone(), AssetRepair::Waiting);
+            self.plan_repair(&name);
+        }
+    }
+
+    /// The assets whose stored row the server cannot confirm: repairs
+    /// pending, and uploads whose write has not answered.
+    fn unsettled_assets(&self) -> Vec<String> {
+        let mut names: BTreeSet<String> = self.asset_repairs.keys().cloned().collect();
+        names.extend(self.upload_jobs.keys().cloned());
+        names.into_iter().collect()
     }
 
     /// Sends one message outside the world's events; a session dropped on
@@ -1566,6 +1703,7 @@ impl Hub {
         let mut refused = false;
         let cause = loop {
             let late = self.settle_late();
+            self.retry_repairs(true);
             while let Ok(batch) = self.failed_rx.try_recv() {
                 self.dirty.restore(&batch, 0);
             }
@@ -1583,8 +1721,14 @@ impl Hub {
                 Err(_) => break "the store did not answer in time".to_owned(),
             }
             let failed = !self.failed_rx.is_empty() || self.scripts.has_failed_writes();
-            let late = !self.transition_rx.is_empty() || !self.stored_rx.is_empty();
-            if !failed {
+            let late = !self.transition_rx.is_empty()
+                || !self.stored_rx.is_empty()
+                || !self.repair_rx.is_empty();
+            // Every job queued before the barrier has answered, so what is
+            // still unsettled here is a failed repair (answers not yet
+            // handled are `late`).
+            let unsettled = !self.unsettled_assets().is_empty();
+            if !failed && (late || !unsettled) {
                 if !queued && !late {
                     return Ok(());
                 }
@@ -1630,6 +1774,7 @@ impl Hub {
             deleted_items: batch.as_ref().map(|b| b.item_deletes.clone()).unwrap_or_default(),
             next_entity_id: batch.as_ref().map(|b| b.next_entity_id),
             scripts: self.scripts.unconfirmed_keys().into_iter().collect(),
+            assets: self.unsettled_assets(),
         }
     }
 }
