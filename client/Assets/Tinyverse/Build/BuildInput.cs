@@ -1,12 +1,18 @@
 using System;
 using UnityEngine;
+using System.Collections.Generic;
+using Tinyverse.World;
 using UnityEngine.InputSystem;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace Tinyverse.Building
 {
     /// <summary>
     /// Mouse and keyboard through the Input System, with actions created in code. While the cursor is locked
     /// (the orbit camera's right-button mouse-look) the pointer is reported as absent.
+    /// <para>A touchscreen (SPEC_ANDROID 5) reports the first finger that lands alone as the pointer, for as long as it is
+    /// down, with <see cref="BuildInputFrame.Touch"/> set; its lifting as a tap sets <see cref="BuildInputFrame.Tapped"/>.
+    /// Between fingers there is no pointer. The mouse is unchanged.</para>
     /// </summary>
     public sealed class InputSystemBuildInput : IBuildInput, IDisposable
     {
@@ -16,6 +22,20 @@ namespace Tinyverse.Building
         readonly InputAction shift;
         readonly InputAction[] keys;
         readonly BuildKeys[] keyFlags;
+
+        readonly TapDetector taps = new TapDetector();
+        readonly HashSet<int> fingersDown = new HashSet<int>();
+        int buildFinger = -1;
+        Vector2 fingerPosition;
+
+        /// <summary>The touchscreen read; null reads <see cref="Touchscreen.current"/>. For tests.</summary>
+        public Touchscreen Device { get; set; }
+
+        /// <summary>The clock the taps are timed with, seconds; default real time. For tests.</summary>
+        public Func<float> Clock { get; set; } = () => Time.realtimeSinceStartup;
+
+        /// <summary>Pixels per dp; zero (the default) derives it from the screen's dpi. For tests.</summary>
+        public float DpScaleOverride { get; set; }
 
         public InputSystemBuildInput()
         {
@@ -59,11 +79,79 @@ namespace Tinyverse.Building
             return a;
         }
 
+        // One finger drives the build tools: the first to land with no other finger down. A second finger is the
+        // camera's or the joystick's (and makes the first no tap), so a pinch never selects anything.
+        bool PollTouchscreen(out BuildInputFrame f)
+        {
+            f = default;
+            var ts = Device ?? Touchscreen.current;
+            if (ts == null) return false;
+            taps.DpScale = DpScaleOverride > 0f ? DpScaleOverride : Mathf.Max(1f, Screen.dpi / 160f);
+            float now = Clock();
+            bool pressed = false, released = false, tapped = false;
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                var t = touches[i];
+                var phase = t.phase.ReadValue();
+                if (phase == TouchPhase.None) continue;
+                int id = t.touchId.ReadValue();
+                var pos = t.position.ReadValue();
+                switch (phase)
+                {
+                    case TouchPhase.Began:
+                        if (fingersDown.Add(id))
+                        {
+                            if (buildFinger < 0 && fingersDown.Count == 1)
+                            {
+                                buildFinger = id;
+                                fingerPosition = pos;
+                                pressed = true;
+                            }
+                        }
+                        taps.FingerDown(id, pos, now);
+                        break;
+                    case TouchPhase.Moved:
+                    case TouchPhase.Stationary:
+                        taps.FingerMove(id, pos);
+                        if (id == buildFinger) fingerPosition = pos;
+                        break;
+                    case TouchPhase.Ended:
+                    case TouchPhase.Canceled:
+                        fingersDown.Remove(id);
+                        bool tap = phase == TouchPhase.Ended ? taps.FingerUp(id, pos, now) : false;
+                        if (phase == TouchPhase.Canceled) taps.Cancel(id);
+                        if (id == buildFinger)
+                        {
+                            fingerPosition = pos;
+                            buildFinger = -1;
+                            released = true;
+                            tapped = tap;
+                        }
+                        break;
+                }
+            }
+            if (buildFinger < 0 && !released) return false;
+            f = new BuildInputFrame
+            {
+                HasPointer = true,
+                Pointer = fingerPosition,
+                PrimaryHeld = buildFinger >= 0,
+                PrimaryPressed = pressed,
+                PrimaryReleased = released,
+                Touch = true,
+                Tapped = tapped,
+            };
+            return true;
+        }
+
         public BuildInputFrame Poll()
         {
+            bool touching = PollTouchscreen(out var finger);
             var f = new BuildInputFrame
             {
-                HasPointer = Pointer.current != null && Cursor.lockState != CursorLockMode.Locked,
+                // A finger does not hover: while the touchscreen was the last pointer used there is none between touches.
+                HasPointer = Pointer.current != null && !(Pointer.current is Touchscreen) && Cursor.lockState != CursorLockMode.Locked,
                 Pointer = point.ReadValue<Vector2>(),
                 PrimaryHeld = primary.IsPressed(),
                 PrimaryPressed = primary.WasPressedThisFrame(),
@@ -73,6 +161,13 @@ namespace Tinyverse.Building
             };
             for (int i = 0; i < keys.Length; i++)
                 if (keys[i].WasPressedThisFrame()) f.KeysPressed |= keyFlags[i];
+            if (touching)
+            {
+                finger.Ctrl = f.Ctrl;
+                finger.Shift = f.Shift;
+                finger.KeysPressed = f.KeysPressed;
+                return finger;
+            }
             return f;
         }
 
@@ -92,7 +187,7 @@ namespace Tinyverse.Building
     /// </summary>
     public sealed class ScriptedBuildInput : IBuildInput
     {
-        bool pressQueued, releaseQueued;
+        bool pressQueued, releaseQueued, tapQueued;
         BuildKeys queuedKeys;
 
         public bool HasPointer { get; set; } = true;
@@ -100,6 +195,12 @@ namespace Tinyverse.Building
         public bool PrimaryHeld { get; private set; }
         public bool Ctrl { get; set; }
         public bool Shift { get; set; }
+
+        /// <summary>Frames are reported as a finger's (see <see cref="BuildInputFrame.Touch"/>).</summary>
+        public bool Touch { get; set; }
+
+        /// <summary>The next release counts as a tap (delivered with it).</summary>
+        public bool ReleaseIsTap { get; set; }
 
         /// <summary>Presses the primary button (delivered next poll); it stays held until <see cref="Release"/>.</summary>
         public void Press()
@@ -112,6 +213,7 @@ namespace Tinyverse.Building
         {
             PrimaryHeld = false;
             releaseQueued = true;
+            tapQueued = Touch && ReleaseIsTap;
         }
 
         /// <summary>Taps a key: it counts as pressed in the next poll only.</summary>
@@ -129,8 +231,10 @@ namespace Tinyverse.Building
                 Ctrl = Ctrl,
                 Shift = Shift,
                 KeysPressed = queuedKeys,
+                Touch = Touch,
+                Tapped = tapQueued,
             };
-            pressQueued = releaseQueued = false;
+            pressQueued = releaseQueued = tapQueued = false;
             queuedKeys = BuildKeys.None;
             return f;
         }

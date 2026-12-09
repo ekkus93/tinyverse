@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Tinyverse.Building
@@ -112,6 +113,151 @@ namespace Tinyverse.Building
                     break;
             }
             return best;
+        }
+
+        /// <summary>
+        /// A finger's grab radius in dp (SPEC_ANDROID 5): the handle nearest the finger within this distance on the
+        /// screen is picked, not the one a ray hits exactly.
+        /// </summary>
+        public const float TouchPickRadiusDp = 48f;
+
+        /// <summary>
+        /// A plane handle the finger is inside wins over the axes unless an axis is closer than this fraction of the
+        /// radius (the plane squares sit between the axes, so an axis is always some way off inside one).
+        /// </summary>
+        public const float PlaneInsideAxisBias = 0.35f;
+
+        /// <summary>The uniform-scale handle's screen distance is multiplied by this: it wins over axes beside it.</summary>
+        public const float UniformDistanceFactor = 0.5f;
+
+        /// <summary>
+        /// The handle nearest <paramref name="point"/> (screen pixels) within <paramref name="radiusPx"/>, by distance on the
+        /// screen: to the projected shaft of an axis, the projected ring, the projected square of a plane handle (only inside
+        /// it) or the projected centre (uniform scale). <paramref name="project"/> maps a world point to screen x, y and the
+        /// depth in z (zero or less: behind the camera, so the handle is not pickable). Same layout as <see cref="Pick"/>.
+        /// </summary>
+        public static BuildHandle PickScreen(BuildTool tool, Vector3 center, Quaternion axes, float size,
+            Func<Vector3, Vector3> project, Vector2 point, float radiusPx, bool hideScaleY = false)
+        {
+            var best = BuildHandle.None;
+            float bestD = radiusPx;
+            void Consider(BuildHandle h, float d)
+            {
+                if (d <= bestD)
+                {
+                    bestD = d;
+                    best = h;
+                }
+            }
+            bool Proj(Vector3 w, out Vector2 s)
+            {
+                var v = project(w);
+                s = new Vector2(v.x, v.y);
+                return v.z > 0f;
+            }
+            float Segment(Vector3 a, Vector3 b)
+            {
+                if (!Proj(a, out var sa) || !Proj(b, out var sb)) return float.PositiveInfinity;
+                return PointSegmentDistance(point, sa, sb);
+            }
+
+            switch (tool)
+            {
+                case BuildTool.Move:
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var a = axes * BuildMath.Axis(i);
+                        Consider(moveAxes[i], Segment(center + a * (ShaftStart * size), center + a * (ArrowLength * size)));
+                    }
+                    // A plane square is picked only with the finger inside it, and then unless an axis is right under the
+                    // finger. Of squares that overlap on the screen, the one nearer the camera.
+                    if (best == BuildHandle.None || bestD > radiusPx * PlaneInsideAxisBias)
+                    {
+                        BuildHandle inside = BuildHandle.None;
+                        float insideDepth = float.PositiveInfinity;
+                        for (int i = 0; i < 3; i++)
+                        {
+                            var u = axes * BuildMath.Axis((i + 1) % 3);
+                            var v = axes * BuildMath.Axis((i + 2) % 3);
+                            float lo = PlaneHandleMin * size, hi = PlaneHandleMax * size;
+                            if (!Proj(center + u * lo + v * lo, out var c0) || !Proj(center + u * hi + v * lo, out var c1)
+                                || !Proj(center + u * hi + v * hi, out var c2) || !Proj(center + u * lo + v * hi, out var c3)) continue;
+                            if (!InsideQuad(point, c0, c1, c2, c3)) continue;
+                            float depth = project(center + (u + v) * ((lo + hi) * 0.5f)).z;
+                            if (depth < insideDepth)
+                            {
+                                insideDepth = depth;
+                                inside = movePlanes[i];
+                            }
+                        }
+                        if (inside != BuildHandle.None) best = inside;
+                    }
+                    break;
+
+                case BuildTool.Rotate:
+                    for (int i = 0; i < 3; i++)
+                        Consider(rings[i], RingScreenDistance(center, axes * BuildMath.Axis(i), RingRadius * size, project, point));
+                    break;
+
+                case BuildTool.Scale:
+                    for (int i = 0; i < 3; i++)
+                    {
+                        if (i == 1 && hideScaleY) continue;
+                        var a = axes * BuildMath.Axis(i);
+                        Consider(scaleAxes[i], Segment(center + a * (ShaftStart * size), center + a * ((ScaleHandleDistance + ScaleCubeHalf) * size)));
+                    }
+                    // The centre handle counts as twice as near: the three axes all start beside it and a fingertip covers them.
+                    if (Proj(center, out var sc)) Consider(BuildHandle.ScaleUniform, (sc - point).magnitude * UniformDistanceFactor);
+                    break;
+            }
+            return best;
+        }
+
+        static float RingScreenDistance(Vector3 center, Vector3 axis, float radius, Func<Vector3, Vector3> project, Vector2 point)
+        {
+            var a = axis.normalized;
+            var u = Vector3.Cross(a, Mathf.Abs(a.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            var v = Vector3.Cross(a, u);
+            float best = float.PositiveInfinity;
+            var p0 = project(center + u * radius);
+            var prev = new Vector2(p0.x, p0.y);
+            bool prevOk = p0.z > 0f;
+            for (int k = 1; k <= RingPickSegments; k++)
+            {
+                float ang = k * (Mathf.PI * 2f / RingPickSegments);
+                var pk = project(center + (u * Mathf.Cos(ang) + v * Mathf.Sin(ang)) * radius);
+                var cur = new Vector2(pk.x, pk.y);
+                bool ok = pk.z > 0f;
+                if (ok && prevOk) best = Mathf.Min(best, PointSegmentDistance(point, prev, cur));
+                prev = cur;
+                prevOk = ok;
+            }
+            return best;
+        }
+
+        /// <summary>Distance from a point to a segment in 2D.</summary>
+        public static float PointSegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            float t = len2 > 1e-9f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2) : 0f;
+            return (p - (a + ab * t)).magnitude;
+        }
+
+        static bool InsideQuad(Vector2 p, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            bool pos = false, neg = false;
+            void Side(Vector2 s, Vector2 e)
+            {
+                float cross = (e.x - s.x) * (p.y - s.y) - (e.y - s.y) * (p.x - s.x);
+                if (cross > 0f) pos = true;
+                else if (cross < 0f) neg = true;
+            }
+            Side(a, b);
+            Side(b, c);
+            Side(c, d);
+            Side(d, a);
+            return !(pos && neg);
         }
 
         /// <summary>Distance from a ray to a ring (circle around <paramref name="axis"/>), with the ring point nearest the ray.</summary>

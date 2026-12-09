@@ -28,6 +28,13 @@ namespace Tinyverse.Avatars
         /// <summary>When set and false, fingers are ignored and let go of (typing, menus, controls hidden).</summary>
         public Func<bool> Active { get; set; }
 
+        /// <summary>
+        /// When set and true, fingers are ignored and let go of, as with <see cref="Active"/>: a build gesture holds a
+        /// handle or a placement (SPEC_ANDROID 5), so a slip must not move the view or the avatar. Fingers that are
+        /// down when it ends stay ignored until they lift.
+        /// </summary>
+        public Func<bool> Suspended { get; set; }
+
         /// <summary>The touchscreen read; null reads <see cref="Touchscreen.current"/>.</summary>
         public Touchscreen Device { get; set; }
 
@@ -62,7 +69,7 @@ namespace Tinyverse.Avatars
         public void Step()
         {
             var ts = Device ?? Touchscreen.current;
-            bool active = ts != null && (Active == null || Active());
+            bool active = ts != null && (Active == null || Active()) && !(Suspended?.Invoke() ?? false);
             if (!active)
             {
                 if (wasActive) Release();
