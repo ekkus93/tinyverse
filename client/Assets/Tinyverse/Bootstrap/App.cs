@@ -67,6 +67,7 @@ namespace Tinyverse.Bootstrap
 
             Camera = CreateCamera(parent);
             UI = UIRoot.Create(parent);
+            new PhoneUiGlue(UI, args);
             WireFrontEnd();
             WireHosting();
             Appearance = new AppearanceController(UI, settingsStore, () => Session);

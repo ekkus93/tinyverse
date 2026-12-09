@@ -26,6 +26,9 @@ namespace Tinyverse.Bootstrap
     /// --demo-camera                                         drive the view cube (drag, face clicks, zoom, reset, build panel, hidden) with a shot after each
     /// --token-file &lt;file&gt;                                with --connect: join with the token in that file (an owner.token)
     /// --fresh-profile &lt;dir&gt;                                use this instead of persistentDataPath
+    /// --input-mode desktop|touch                            fix the input mode (touch shows the phone controls)
+    /// --ui-dpi &lt;n&gt;                                         scale the UI by density as a phone of that dpi (160 = 1 point per dp)
+    /// --ui-safe-area "l,t,r,b"                              pretend the safe area leaves these pixel margins
     /// </code>
     /// </summary>
     public sealed class CommandLine
@@ -52,6 +55,9 @@ namespace Tinyverse.Bootstrap
         public bool DemoCamera;
         public string TokenFile;
         public string ProfileDirectory;
+        public Tinyverse.UI.UIInputMode? InputMode;
+        public float UiDpi;
+        public Vector4? UiSafeArea;
 
         /// <summary>Problems with the arguments, as sentences; the rest are still applied.</summary>
         public readonly List<string> Errors = new List<string>();
@@ -111,6 +117,17 @@ namespace Tinyverse.Bootstrap
                     case "--demo-camera": c.DemoCamera = true; break;
                     case "--token-file": c.TokenFile = Next(); break;
                     case "--fresh-profile": c.ProfileDirectory = Next(); break;
+                    case "--input-mode":
+                        {
+                            string v = Next();
+                            if (v == null) break;
+                            if (v == "desktop") c.InputMode = Tinyverse.UI.UIInputMode.Desktop;
+                            else if (v == "touch" || v == "touchscreen") c.InputMode = Tinyverse.UI.UIInputMode.Touchscreen;
+                            else c.Errors.Add($"--input-mode: \"{v}\" is not desktop or touch.");
+                            break;
+                        }
+                    case "--ui-dpi": c.UiDpi = Dpi(a, Next(), c); break;
+                    case "--ui-safe-area": SafeArea(Next(), c); break;
                 }
             }
             if (c.ConnectAddress != null && c.HostWorldDirectory != null)
@@ -132,6 +149,26 @@ namespace Tinyverse.Bootstrap
                 if (ok) c.ScreenshotViews.Add((new Vector3(f[0], f[1], f[2]), f[3], f[4]));
                 else c.Errors.Add($"--screenshot-views: \"{part.Trim()}\" is not x,y,z,yaw,pitch.");
             }
+        }
+
+        static float Dpi(string option, string v, CommandLine c)
+        {
+            if (v == null) return 0f;
+            if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float d) && d >= 40f && d <= 1000f) return d;
+            c.Errors.Add($"{option}: \"{v}\" is not a dpi between 40 and 1000.");
+            return 0f;
+        }
+
+        static void SafeArea(string v, CommandLine c)
+        {
+            if (v == null) return;
+            string[] n = v.Split(',');
+            var f = new float[4];
+            bool ok = n.Length == 4;
+            for (int i = 0; ok && i < 4; i++)
+                ok = float.TryParse(n[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out f[i]) && f[i] >= 0f && !float.IsInfinity(f[i]);
+            if (ok) c.UiSafeArea = new Vector4(f[0], f[1], f[2], f[3]);
+            else c.Errors.Add($"--ui-safe-area: \"{v}\" is not left,top,right,bottom in pixels.");
         }
 
         static float Seconds(string option, string v, CommandLine c)

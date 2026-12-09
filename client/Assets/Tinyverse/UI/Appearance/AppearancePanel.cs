@@ -112,11 +112,10 @@ namespace Tinyverse.UI
         public static AppearancePanel Attach(UIRoot ui)
         {
             var panel = new AppearancePanel(UIResources.Clone(AssetPath));
-            var root = ui.RootElement;
-            var overlay = root.Q<VisualElement>("overlay");
-            int index = overlay != null ? root.IndexOf(overlay) : -1;
-            if (index >= 0) root.Insert(index, panel.Root);
-            else root.Add(panel.Root);
+            // In the HUD layer (so it keeps inside the safe area), which lies under the overlays: the menu covers it.
+            var layer = ui.Hud.Root.parent ?? ui.RootElement;
+            layer.Add(panel.Root);
+            ui.Sheets.Register(panel);
 
             var settingsButton = ui.Menu.Root.Q<Button>("menuSettings");
             var open = new Button(() =>
