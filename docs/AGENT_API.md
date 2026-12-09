@@ -1,7 +1,7 @@
 # Tinyverse Agent API
 
 Reference for writing an AI agent that joins a Tinyverse world. Protocol
-version 1, server 0.1.0. The schema in `proto/tinyverse/v1/*.proto` is the
+version 1, server 0.2.0. The schema in `proto/tinyverse/v1/*.proto` is the
 source of truth; this document describes the JSON form of it and what the
 server actually does. Every example below was captured from a running
 `tinyverse-server`; ids, user ids and timestamps are from those runs.
@@ -102,7 +102,7 @@ password.
   e.g. `listening on wss://127.0.0.1:53377/ws`. Plain `ws://` sends tokens and
   passwords in clear text, so use it only on a network you trust.
 - `GET /info` returns, without authentication (over `https://` on a TLS server):
-  `{"name":"Doc World","description":"for docs","users":0,"max_users":16,"protocol_version":1,"server_version":"0.1.0","password_required":false}`
+  `{"name":"Doc World","description":"for docs","users":0,"max_users":16,"protocol_version":1,"server_version":"0.2.0","password_required":false}`
   (note: this HTTP endpoint uses snake_case keys).
 - `GET /health` returns `200 ok`.
 
@@ -360,7 +360,7 @@ are already in the world; this is the full output):
     },
     "tickRateHz": 20,
     "serverTimeMs": "1795765495153",
-    "serverVersion": "0.1.0",
+    "serverVersion": "0.2.0",
     "avatar": {
       "id": "45",
       "userId": "4769c8b8-dde4-418a-999f-40c84900e880",
@@ -1434,7 +1434,7 @@ Every server message is `{"replyTo": N, "<body>": {...}}`.
 | `limits` | Limits | The limits the server enforces (section 7, Limits). |
 | `tickRateHz` | uint32 | 20: how often `avatarStates` can arrive. |
 | `serverTimeMs` | int64 | The server's clock. |
-| `serverVersion` | string | e.g. "0.1.0". |
+| `serverVersion` | string | e.g. "0.2.0". |
 | `avatar` | AvatarInfo | Your own avatar, at the spawn point. |
 
 Example: section 4.
