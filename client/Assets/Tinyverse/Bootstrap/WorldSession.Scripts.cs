@@ -147,7 +147,7 @@ namespace Tinyverse.Bootstrap
         void OnAnyMessage(P.ServerMessage m)
         {
             if (m.ReplyTo == 0 || m.BodyCase != P.ServerMessage.BodyOneofCase.Ack) return;
-            if (!touchRequests.Remove(m.ReplyTo)) SeatsAck(m.ReplyTo);
+            touchRequests.Remove(m.ReplyTo);
         }
 
         /// <summary>The name to show for an object: its name, or "object N".</summary>
