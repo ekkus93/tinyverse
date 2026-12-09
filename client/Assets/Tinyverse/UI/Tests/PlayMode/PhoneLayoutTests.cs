@@ -1,0 +1,260 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace Tinyverse.UI.Tests
+{
+    /// <summary>The UI on a phone (SPEC_ANDROID 4.1, 4.3 and 6): input mode, touch targets, safe area, sheets, shortcut row, keyboard.</summary>
+    public class PhoneLayoutTests : UITestBase
+    {
+        [TearDown]
+        public void ResetOverrides()
+        {
+            UIDensity.DpiOverride = 0f;
+            UIDensity.SafeAreaOverride = null;
+        }
+
+        static IEnumerator Frames(int n = 3)
+        {
+            for (int i = 0; i < n; i++) yield return null;
+        }
+
+        /// <summary>Lets the theme's 0.12 s button transitions (and the chat's 0.6 s fade) finish.</summary>
+        static IEnumerator Settle()
+        {
+            yield return Frames(2);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Frames(2);
+        }
+
+        [Test]
+        public void TheDesktopStartsInDesktopMode()
+        {
+            Assert.That(UI.InputMode, Is.EqualTo(UIInputMode.Desktop));
+            Assert.That(UI.RootElement.ClassListContains("tv-desktop"), Is.True);
+            Assert.That(UI.RootElement.ClassListContains("tv-touch"), Is.False);
+        }
+
+        [Test]
+        public void TheInputModeSwitchSetsClassesAndRaisesOnce()
+        {
+            var seen = new List<UIInputMode>();
+            UI.InputModeChanged += seen.Add;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.InputMode = UIInputMode.Touchscreen;
+            Assert.That(seen, Is.EqualTo(new[] { UIInputMode.Touchscreen }));
+            Assert.That(UI.IsTouchscreen, Is.True);
+            Assert.That(UI.RootElement.ClassListContains("tv-touch"), Is.True);
+            Assert.That(UI.RootElement.ClassListContains("tv-desktop"), Is.False);
+            UI.InputMode = UIInputMode.Desktop;
+            Assert.That(seen, Is.EqualTo(new[] { UIInputMode.Touchscreen, UIInputMode.Desktop }));
+            Assert.That(UI.RootElement.ClassListContains("tv-touch"), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator TheDesktopScaleIsTheReferenceResolutionScale()
+        {
+            yield return Frames();
+            Assert.That(UI.UsesDensityScale, Is.False);
+            Assert.That(UI.IsSheetLayout, Is.False);
+            Assert.That(UI.PanelSettings.scale, Is.EqualTo(UIRoot.ComputeScale(Screen.width, Screen.height, 1f)).Within(1e-5f));
+            Assert.That(UI.Insets.IsNone, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator ADensityOverrideScalesByDpi()
+        {
+            UIDensity.DpiOverride = 400f;
+            yield return Frames();
+            Assert.That(UI.UsesDensityScale, Is.True);
+            Assert.That(UI.PanelSettings.scale, Is.EqualTo(2.5f).Within(1e-5f));
+            UI.UIScale = 1.2f;
+            yield return Frames();
+            Assert.That(UI.PanelSettings.scale, Is.EqualTo(3f).Within(1e-5f), "the user's UI scale still applies");
+            UIDensity.DpiOverride = 0f;
+            yield return Frames();
+            Assert.That(UI.UsesDensityScale, Is.False);
+            Assert.That(UI.PanelSettings.scale, Is.EqualTo(UIRoot.ComputeScale(Screen.width, Screen.height, 1.2f)).Within(1e-5f));
+        }
+
+        [UnityTest]
+        public IEnumerator TouchscreenModeHasFortyEightDpTargets()
+        {
+            UIDensity.DpiOverride = 160f; // one point per dp
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.People.Show();
+            UI.OpenMenu();
+            yield return Settle();
+            var small = new List<string>();
+            foreach (var b in UI.RootElement.Query<Button>().ToList())
+            {
+                if (!Shown(b) || float.IsNaN(b.layout.height) || b.layout.width <= 0f) continue;
+                if (b.layout.height < 47.5f || b.layout.width < 47.5f) small.Add($"{b.name}/{b.text} {b.layout.width}x{b.layout.height} min {b.resolvedStyle.minHeight.value}/{b.resolvedStyle.minWidth.value} h {b.resolvedStyle.height} scale {UI.Scale} cls {string.Join(".", b.GetClasses())}");
+            }
+            Assert.That(small, Is.Empty, "buttons under 48 dp");
+        }
+
+        [UnityTest]
+        public IEnumerator TheDesktopKeepsItsSmallControls()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Settle();
+            Assert.That(UI.StatusBar.MenuButton.layout.height, Is.LessThan(36f), "the desktop button keeps its small size, not 48");
+            Assert.That(UI.Hud.Shortcuts.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "the shortcut row is for touchscreens");
+        }
+
+        [UnityTest]
+        public IEnumerator TheShortcutRowShowsInTouchscreenModeInsteadOfTheStatusButtons()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.InputMode = UIInputMode.Touchscreen;
+            yield return Frames(4);
+            Assert.That(UI.Hud.Shortcuts.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(UI.StatusBar.Root.Q(className: "tv-status__buttons").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+            UI.InputMode = UIInputMode.Desktop;
+            yield return Frames(3);
+            Assert.That(UI.Hud.Shortcuts.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+            Assert.That(UI.StatusBar.Root.Q(className: "tv-status__buttons").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+        }
+
+        [UnityTest]
+        public IEnumerator ShortcutButtonsDoWhatTheKeysDo()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.InputMode = UIInputMode.Touchscreen;
+            yield return Frames(3);
+            var row = UI.Hud.Shortcuts;
+            int builds = 0, items = 0;
+            UI.BuildModeToggled += () => builds++;
+            UI.InventoryRequested += () => items++;
+
+            Click(row.ButtonFor(Shortcut.Chat));
+            Assert.That(UI.Chat.IsInputOpen, Is.True, "Enter opens the chat box");
+            UI.Chat.CloseInput();
+
+            Click(row.ButtonFor(Shortcut.People));
+            Assert.That(UI.People.IsVisible, Is.True, "P");
+            Assert.That(row.ButtonFor(Shortcut.People).ClassListContains("tv-toggle-button--on"), Is.True);
+            Click(row.ButtonFor(Shortcut.People));
+            Assert.That(UI.People.IsVisible, Is.False);
+
+            Click(row.ButtonFor(Shortcut.Build));
+            Assert.That(builds, Is.EqualTo(1), "B");
+
+            Click(row.ButtonFor(Shortcut.Inventory));
+            Assert.That(items, Is.EqualTo(1), "I");
+
+            Click(row.ButtonFor(Shortcut.Menu));
+            Assert.That(UI.Menu.IsVisible, Is.True, "Esc");
+            Click(row.ButtonFor(Shortcut.Menu));
+            Assert.That(UI.Menu.IsVisible, Is.False);
+        }
+
+        [Test]
+        public void TheBackButtonIsEscape()
+        {
+            // On Android the back button arrives as the Escape key; UIRoot's key handling closes the top panel, else opens the menu.
+            UI.ShowScreen(UIScreen.Hud);
+            Assert.That(UI.HandleKey(UnityEngine.InputSystem.Key.Escape), Is.True);
+            Assert.That(UI.Menu.IsVisible, Is.True, "back with nothing open opens the menu");
+            UI.HandleKey(UnityEngine.InputSystem.Key.Escape);
+            Assert.That(UI.Menu.IsVisible, Is.False);
+            UI.People.Show();
+            UI.HandleKey(UnityEngine.InputSystem.Key.Escape);
+            Assert.That(UI.People.IsVisible, Is.False, "back closes the top panel");
+            Assert.That(UI.Menu.IsVisible, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator OnASmallScreenPanelsAreSheetsOneAtATime()
+        {
+            UIDensity.DpiOverride = 1000f; // a screen this dense is well under 600 dp tall at any test resolution
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            Assert.That(UI.RootElement.ClassListContains("tv-sheets"), Is.True);
+
+            int builds = 0;
+            UI.BuildModeToggled += () => builds++;
+            UI.People.Show();
+            yield return Frames();
+            Assert.That(UI.People.Root.ClassListContains(SheetManager.SheetClass), Is.True);
+            Assert.That(UI.People.Root.resolvedStyle.position, Is.EqualTo(Position.Absolute));
+            Assert.That(UI.People.Root.layout.yMin, Is.EqualTo(0f).Within(0.5f), "a full-height sheet");
+            Assert.That(UI.People.Root.layout.height, Is.EqualTo(UI.Hud.Root.layout.height).Within(1f));
+            Assert.That(UI.People.Root.layout.xMax, Is.EqualTo(UI.Hud.Root.layout.width).Within(1f), "at the right edge");
+
+            UI.SetBuildMode(true);
+            Assert.That(UI.People.IsVisible, Is.False, "opening the build sheet closes the people sheet");
+            Assert.That(UI.Build.IsVisible, Is.True);
+
+            UI.People.Show();
+            Assert.That(builds, Is.EqualTo(1), "opening people asks for build mode to close, as its X does");
+            Assert.That(UI.Build.IsVisible, Is.False);
+            Assert.That(UI.People.IsVisible, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator OnALargeScreenPanelsStayFloatingAndTogether()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.False);
+            UI.People.Show();
+            UI.SetBuildMode(true);
+            Assert.That(UI.People.IsVisible && UI.Build.IsVisible, Is.True, "no one-at-a-time rule on a desktop");
+            yield return Frames();
+            Assert.That(UI.People.Root.resolvedStyle.width, Is.EqualTo(300f).Within(0.5f), "the floating people window is unchanged");
+        }
+
+        [UnityTest]
+        public IEnumerator TheHudKeepsInsideTheSafeArea()
+        {
+            UIDensity.DpiOverride = 160f;
+            UIDensity.SafeAreaOverride = new Vector4(40f, 12f, 30f, 20f);
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Frames(4);
+            Assert.That(UI.Insets, Is.EqualTo(new SafeInsets(40f, 12f, 30f, 20f)));
+            var hud = UI.Hud.Root.worldBound;
+            Assert.That(hud.xMin, Is.EqualTo(40f).Within(0.5f));
+            Assert.That(hud.yMin, Is.EqualTo(12f).Within(0.5f));
+            var panelSize = UI.RootElement.worldBound;
+            Assert.That(panelSize.xMax - hud.xMax, Is.EqualTo(30f).Within(0.5f));
+            Assert.That(panelSize.yMax - hud.yMax, Is.EqualTo(20f).Within(0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator TheChatBoxStaysAboveTheKeyboard()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Frames();
+            float scale = UI.PanelSettings.scale;
+            float covered = Screen.height * 0.45f;
+            UI.KeyboardCoverProvider = () => covered;
+            UI.OpenChat();
+            yield return Settle();
+            var input = UI.Chat.Root.Q<TextField>("chatInput");
+            Assert.That(UI.IsTextInputFocused, Is.True);
+            float keyboardTop = UIDensity.KeyboardTop(Screen.height, covered, scale);
+            Assert.That(input.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 0.5f), "the chat field clears the keyboard");
+            Assert.That(UI.Chat.Root.style.translate.value.y.value, Is.LessThan(0f), "by moving up");
+
+            UI.KeyboardCoverProvider = () => 0f;
+            yield return Settle();
+            Assert.That(UI.Chat.Root.style.translate.value.y.value, Is.EqualTo(0f), "it comes back down when the keyboard goes");
+        }
+
+        [UnityTest]
+        public IEnumerator WithoutAKeyboardNothingMoves()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenChat();
+            yield return Frames(4);
+            Assert.That(UI.Chat.Root.resolvedStyle.translate.y, Is.EqualTo(0f));
+        }
+    }
+}
