@@ -116,7 +116,8 @@ and changes only how it is driven:
 
 - **Select:** tap an object. Tap empty ground to clear the selection.
 - **Add to the selection:** a **Multi** toggle on the build toolbar replaces
-  Ctrl. While it is on, taps add and remove.
+  Shift+click (Ctrl is only the chord key for D, Z and Y). While it is on,
+  taps add and remove.
 - **Move, rotate, scale:** drag the gizmo handles as with the mouse. On a
   touchscreen the handles' hit areas are at least 48 dp, and the handle under
   the finger is picked by screen distance, not by an exact ray hit.
