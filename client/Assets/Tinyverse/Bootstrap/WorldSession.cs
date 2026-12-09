@@ -40,11 +40,16 @@ namespace Tinyverse.Bootstrap
 
     /// <summary>
     /// The in-world wiring of one connection: builds the world on every Welcome, keeps avatars and
-    /// objects in step with the server, reports the own avatar, and links chat, people, status and
-    /// toasts to the UI. Main thread only; call <see cref="Tick"/> once per frame.
-    /// The areas around it (HUD, ...) are glue classes the session creates, ticks and disposes.
+    /// objects in step with the server, and reports the own avatar. Main thread only; call <see cref="Tick"/>
+    /// once per frame.
+    /// The core keeps the connection's events, the object registry, the avatars (with what they wear) and the
+    /// per-frame tick. Each other area is a glue class this session creates, ticks and disposes:
+    /// <see cref="HudGlue"/>, <see cref="AssetGlue"/>, <see cref="TerrainGlue"/>, <see cref="UploadGlue"/>,
+    /// <see cref="TouchscreenGlue"/>, <see cref="ScriptGlue"/>, <see cref="BuildGlue"/>, <see cref="SeatGlue"/> and
+    /// <see cref="InventoryGlue"/>. The members that forward to them are what <see cref="App"/>, the demos and the
+    /// tests use.
     /// </summary>
-    public sealed partial class WorldSession : IDisposable, ISessionView
+    public sealed class WorldSession : IDisposable, ISessionView
     {
         readonly TinyverseConnection conn;
         readonly UIRoot ui;
@@ -55,8 +60,9 @@ namespace Tinyverse.Bootstrap
         readonly SessionRequests requests;
         readonly HudGlue hud;
         readonly AssetGlue assets;
+        readonly TerrainGlue terrain;
         readonly UploadGlue upload;
-        SeatGlue seats;
+        readonly SeatGlue seats;
         readonly TouchscreenGlue touchscreen;
         readonly ScriptGlue scripts;
         readonly BuildGlue buildGlue;
@@ -69,8 +75,6 @@ namespace Tinyverse.Bootstrap
         readonly DemoSit demoSit;
         readonly DemoPond demoPond;
         readonly DemoInventory demoInventory;
-        Func<Vector3, bool> waterTest;
-        Func<Vector3, float?> waterSurface;
 
         GameObject root;
         Transform avatarsRoot;
@@ -147,15 +151,16 @@ namespace Tinyverse.Bootstrap
             requests = new SessionRequests(conn, this, (t, k) => hud.Toast(t, k));
             hud = new HudGlue(conn, ui, this, subs, requests);
             assets = new AssetGlue(conn, this, requests, Objects);
+            terrain = new TerrainGlue(Environment, Objects, assets, this, () => Ready?.Invoke(), m => OnDisconnected(m, false));
             upload = new UploadGlue(conn, this, requests, subs, this.options.FilePicker);
             Subscribe();
             WireWorn();
             touchscreen = new TouchscreenGlue(ui, camera, root.transform, this, subs, () => Build);
             Objects.TextSettings.Camera = camera; // floating text faces and is sized for the view camera
-            scripts = new ScriptGlue(conn, ui, camera, root.transform, this, Objects, Worn, subs, Toast, () => TouchAllowed, this.options.TouchInput, touchscreen);
-            buildGlue = new BuildGlue(ui, camera, root.transform, conn, this, Objects, Environment, requests, subs, Toast, this.options.BuildInput, touchscreen, scripts, upload);
-            seats = new SeatGlue(conn, ui, this, Objects, scripts.Touch, subs, Toast, scripts.ObjectLabel, sender.Reset, () => TouchAllowed);
-            inventory = ui != null ? new InventoryGlue(conn, ui, this, requests, subs, Toast, Build) : null;
+            scripts = new ScriptGlue(conn, ui, camera, root.transform, this, Objects, Worn, subs, hud.Toast, () => TouchAllowed, this.options.TouchInput, touchscreen);
+            buildGlue = new BuildGlue(ui, camera, root.transform, conn, this, Objects, Environment, requests, subs, hud.Toast, this.options.BuildInput, touchscreen, scripts, upload);
+            seats = new SeatGlue(conn, ui, this, Objects, scripts.Touch, subs, hud.Toast, scripts.ObjectLabel, sender.Reset, () => TouchAllowed);
+            inventory = ui != null ? new InventoryGlue(conn, ui, this, requests, subs, hud.Toast, Build) : null;
         }
 
         /// <summary>The <c>--demo-script</c> sequence, or null.</summary>
@@ -188,16 +193,6 @@ namespace Tinyverse.Bootstrap
                 if (OwnAvatarId != 0) Worn.RemoveItem(OwnAvatarId, m.ItemId);
             });
         }
-
-        void On<T>(Action<T> add, Action<T> remove, T handler) => subs.On(add, remove, handler);
-
-        void UIOn<T>(Action<T> add, Action<T> remove, T handler) => subs.On(add, remove, handler);
-
-        // Interim forwarders to the HUD glue, until the areas that call them have moved too.
-        void Toast(string text, ToastKind kind) => hud.Toast(text, kind);
-        void RefreshPeople() => hud.RefreshPeople();
-        void Request(P.ClientMessage message, Action<P.ServerMessage> onReply, Action<string> onError = null, Func<P.ErrorCode, string, string> describe = null) =>
-            requests.Request(message, onReply, onError, describe);
 
         /// <summary>A system line in the chat panel.</summary>
         public void AddSystem(string text) => hud.AddSystem(text);
@@ -286,6 +281,9 @@ namespace Tinyverse.Bootstrap
         /// <summary>A refused take: the server's explanation for an invalid group, not the generic text for the code.</summary>
         public static string TakeRefusal(P.ErrorCode code, string serverMessage) => InventoryGlue.TakeRefusal(code, serverMessage);
 
+        /// <summary>The world's terrain is on its way: the local avatar waits for it.</summary>
+        public bool TerrainPending => terrain.Pending;
+
         /// <summary>The seat the own avatar sits on, 0 when standing.</summary>
         public ulong OwnSeat => seats.OwnSeat;
 
@@ -310,7 +308,7 @@ namespace Tinyverse.Bootstrap
             if (replyTo != 0 && requests.Handled.Remove(replyTo)) return;
             if (replyTo != 0 && seats.HandleError(e, replyTo)) return;
             if (replyTo != 0 && scripts.HandleError(e, replyTo)) return;
-            Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
+            hud.Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
         }
 
         void OnStateChanged(Net.ConnectionState s)
@@ -327,20 +325,20 @@ namespace Tinyverse.Bootstrap
 
         void Subscribe()
         {
-            On<Action<P.Welcome>>(h => conn.Welcomed += h, h => conn.Welcomed -= h, OnWelcomed);
-            On<Action<P.Snapshot, uint>>(h => conn.Snapshot += h, h => conn.Snapshot -= h, OnSnapshot);
-            On<Action<SnapshotState>>(h => conn.SnapshotComplete += h, h => conn.SnapshotComplete -= h, _ => OnSnapshotComplete());
-            On<Action<P.AvatarJoined, uint>>(h => conn.AvatarJoined += h, h => conn.AvatarJoined -= h, (m, _) => OnAvatarJoined(m.Avatar));
-            On<Action<P.AvatarLeft, uint>>(h => conn.AvatarLeft += h, h => conn.AvatarLeft -= h, (m, _) => OnAvatarLeft(m.AvatarId));
-            On<Action<P.AvatarStates, uint>>(h => conn.AvatarStates += h, h => conn.AvatarStates -= h, (m, _) => OnAvatarStates(m));
-            On<Action<P.AvatarCorrection, uint>>(h => conn.AvatarCorrection += h, h => conn.AvatarCorrection -= h, (m, _) => OnCorrection(m));
-            On<Action<P.AvatarUpdated, uint>>(h => conn.AvatarUpdated += h, h => conn.AvatarUpdated -= h, (m, _) => OnAvatarUpdated(m.Avatar));
-            On<Action<P.ObjectCreated, uint>>(h => conn.ObjectCreated += h, h => conn.ObjectCreated -= h, (m, r) => OnObjectCreated(m, r));
-            On<Action<P.ObjectUpdated, uint>>(h => conn.ObjectUpdated += h, h => conn.ObjectUpdated -= h, (m, r) => OnObjectUpdated(m, r));
-            On<Action<P.ObjectDeleted, uint>>(h => conn.ObjectDeleted += h, h => conn.ObjectDeleted -= h, (m, r) => OnObjectDeleted(m, r));
-            On<Action<P.Error, uint>>(h => conn.Error += h, h => conn.Error -= h, OnError);
-            On<Action<Net.ConnectionState>>(h => conn.StateChanged += h, h => conn.StateChanged -= h, OnStateChanged);
-            On<Action<string, bool>>(h => conn.Disconnected += h, h => conn.Disconnected -= h, OnDisconnected);
+            subs.On<Action<P.Welcome>>(h => conn.Welcomed += h, h => conn.Welcomed -= h, OnWelcomed);
+            subs.On<Action<P.Snapshot, uint>>(h => conn.Snapshot += h, h => conn.Snapshot -= h, OnSnapshot);
+            subs.On<Action<SnapshotState>>(h => conn.SnapshotComplete += h, h => conn.SnapshotComplete -= h, _ => OnSnapshotComplete());
+            subs.On<Action<P.AvatarJoined, uint>>(h => conn.AvatarJoined += h, h => conn.AvatarJoined -= h, (m, _) => OnAvatarJoined(m.Avatar));
+            subs.On<Action<P.AvatarLeft, uint>>(h => conn.AvatarLeft += h, h => conn.AvatarLeft -= h, (m, _) => OnAvatarLeft(m.AvatarId));
+            subs.On<Action<P.AvatarStates, uint>>(h => conn.AvatarStates += h, h => conn.AvatarStates -= h, (m, _) => OnAvatarStates(m));
+            subs.On<Action<P.AvatarCorrection, uint>>(h => conn.AvatarCorrection += h, h => conn.AvatarCorrection -= h, (m, _) => OnCorrection(m));
+            subs.On<Action<P.AvatarUpdated, uint>>(h => conn.AvatarUpdated += h, h => conn.AvatarUpdated -= h, (m, _) => OnAvatarUpdated(m.Avatar));
+            subs.On<Action<P.ObjectCreated, uint>>(h => conn.ObjectCreated += h, h => conn.ObjectCreated -= h, (m, r) => OnObjectCreated(m, r));
+            subs.On<Action<P.ObjectUpdated, uint>>(h => conn.ObjectUpdated += h, h => conn.ObjectUpdated -= h, (m, r) => OnObjectUpdated(m, r));
+            subs.On<Action<P.ObjectDeleted, uint>>(h => conn.ObjectDeleted += h, h => conn.ObjectDeleted -= h, (m, r) => OnObjectDeleted(m, r));
+            subs.On<Action<P.Error, uint>>(h => conn.Error += h, h => conn.Error -= h, OnError);
+            subs.On<Action<Net.ConnectionState>>(h => conn.StateChanged += h, h => conn.StateChanged -= h, OnStateChanged);
+            subs.On<Action<string, bool>>(h => conn.Disconnected += h, h => conn.Disconnected -= h, OnDisconnected);
         }
 
         // ---------------------------------------------------------------- welcome and snapshot
@@ -364,9 +362,9 @@ namespace Tinyverse.Bootstrap
             var environment = ProtoConvert.ToEnvironment(w.World);
             Environment.Apply(environment);
             Environment.SetTerrain(null);
-            SetUpWater();
+            terrain.SetUpWater();
             SetUpLocalAvatar(w);
-            TerrainWelcomed(w);
+            terrain.Welcomed(w);
             if (w.Avatar != null) people[w.Avatar.Id] = w.Avatar;
 
             scripts.Welcomed(w);
@@ -430,69 +428,6 @@ namespace Tinyverse.Bootstrap
             }
         }
 
-        /// <summary>
-        /// Where avatars swim (every avatar, from its position: bots report "walk"). On flat ground: in the sea of a
-        /// "water" ground, and in water objects (SPEC 18) at their surface, where the ground is land unless it is the
-        /// sea. Over terrain (SPEC 23.2): water objects with the terrain as land, and the sea's surface at y = 0 where
-        /// the terrain lies deep enough under it.
-        /// </summary>
-        void SetUpWater()
-        {
-            var terrain = Environment.Terrain;
-            bool sea = Environment.Current.Ground == OpenWater.WaterGround;
-            if (terrain == null)
-            {
-                waterTest = OpenWater.For(Environment.Current.Ground, Objects);
-                waterSurface = OpenWater.SurfaceFor(Objects, waterTest == null ? Environment.Ground : null);
-            }
-            else
-            {
-                waterTest = null;
-                waterSurface = OpenWater.SurfaceOverTerrain(Objects, terrain, sea, Environment.IsGround);
-            }
-            AvatarWater.Test = waterTest;
-            AvatarWater.Surface = waterSurface;
-        }
-
-        /// <summary>Fetch required terrain first and hold the avatar until its surface is ready.</summary>
-        void TerrainWelcomed(P.Welcome w)
-        {
-            string name = w.World?.Terrain ?? "";
-            int welcome = WelcomeCount;
-            TerrainPending = name.Length > 0;
-            if (LocalAvatar != null) LocalAvatar.WaitingForGround = TerrainPending;
-            if (!TerrainPending) return;
-            float size = Environment.Current.GroundSize;
-            assets.Queue(name, true,
-                payload =>
-                {
-                    if (welcome != WelcomeCount) return;
-                    if (!TerrainMap.TryDecode(payload.Bytes, size, out var map, out string error))
-                    {
-                        TerrainFailed(name, error);
-                        return;
-                    }
-                    Environment.SetTerrain(map);
-                    SetUpWater();
-                    TerrainPending = false;
-                    if (LocalAvatar != null) LocalAvatar.WaitingForGround = false;
-                    if (SnapshotComplete) Ready?.Invoke();
-                },
-                failure => TerrainFailed(name, failure.Message));
-        }
-
-        /// <summary>The world's terrain is on its way: the local avatar waits for it.</summary>
-        public bool TerrainPending { get; private set; }
-
-        void TerrainFailed(string name, string reason)
-        {
-            string message = $"Terrain {name} could not be loaded: {reason} Try joining again.";
-            Debug.LogWarning("[Session] " + message);
-            // Keep WaitingForGround set. The app ends the session and offers the connect screen.
-            assets.Reset(clearDecoded: false, newConnection: true);
-            OnDisconnected(message, false);
-        }
-
         void OnSnapshot(P.Snapshot chunk, uint _)
         {
             foreach (var a in chunk.Avatars) OnAvatarJoined(a, announce: false);
@@ -502,8 +437,8 @@ namespace Tinyverse.Bootstrap
         void OnSnapshotComplete()
         {
             SnapshotComplete = true;
-            RefreshPeople();
-            if (!TerrainPending) Ready?.Invoke();
+            hud.RefreshPeople();
+            if (!terrain.Pending) Ready?.Invoke();
         }
 
         // ---------------------------------------------------------------- avatars
@@ -525,7 +460,7 @@ namespace Tinyverse.Bootstrap
             if (announce)
             {
                 AddSystem($"{a.Name} joined{(ProtoConvert.IsAgent(a.Kind) ? " (AI agent)" : "")}.");
-                RefreshPeople();
+                hud.RefreshPeople();
             }
         }
 
@@ -540,7 +475,7 @@ namespace Tinyverse.Bootstrap
                 if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
             }
             if (info != null) AddSystem($"{info.Name} left.");
-            RefreshPeople();
+            hud.RefreshPeople();
         }
 
         void OnAvatarStates(P.AvatarStates batch)
@@ -574,7 +509,7 @@ namespace Tinyverse.Bootstrap
             }
             Debug.Log($"[Session] position corrected by the server: {c.Reason}; now {Time.unscaledTimeAsDouble:0.000}, " +
                       $"server kept {ProtoConvert.ToPose(c.Transform)}; recent reports: {string.Join(" | ", recentSent)}");
-            Toast($"The server moved you back ({(string.IsNullOrEmpty(c.Reason) ? "correction" : c.Reason)}).", ToastKind.Warning);
+            hud.Toast($"The server moved you back ({(string.IsNullOrEmpty(c.Reason) ? "correction" : c.Reason)}).", ToastKind.Warning);
         }
 
         void OnAvatarUpdated(P.AvatarInfo a)
@@ -592,7 +527,7 @@ namespace Tinyverse.Bootstrap
                 if (a.Role != Role)
                 {
                     Role = a.Role;
-                    Toast($"Your role is now {ProtoConvert.ToUI(a.Role).ToString().ToLowerInvariant()}.", ToastKind.Info);
+                    hud.Toast($"Your role is now {ProtoConvert.ToUI(a.Role).ToString().ToLowerInvariant()}.", ToastKind.Info);
                     RoleChanged();
                 }
             }
@@ -604,7 +539,7 @@ namespace Tinyverse.Bootstrap
             }
             seats.FromInfo(a);
             if (old != null && old.Name != a.Name) AddSystem($"{old.Name} is now called {a.Name}.");
-            RefreshPeople();
+            hud.RefreshPeople();
         }
 
         // ---------------------------------------------------------------- objects
@@ -725,10 +660,7 @@ namespace Tinyverse.Bootstrap
             TextureAssets.Clear();
             MeshAssets.Clear();
             Environment.Clear();
-            if (waterTest != null && AvatarWater.Test == waterTest) AvatarWater.Test = null;
-            waterTest = null;
-            if (waterSurface != null && AvatarWater.Surface == waterSurface) AvatarWater.Surface = null;
-            waterSurface = null;
+            terrain.Dispose();
             if (Orbit != null)
             {
                 Orbit.ViewApplied -= hud.OnViewApplied;
