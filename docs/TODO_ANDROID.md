@@ -50,39 +50,85 @@ A2 movement ──┴──> A3 build by finger ──────────�
 
 ## A1 — Phone-sized UI
 
-- [ ] **A1 Scale the UI by density and fit it to a phone**
+- [x] **A1 Scale the UI by density and fit it to a phone**
   - Owns `UI/Core/` (scaling, safe area, input-mode switch), the USS files,
     and the panel layout code in `UI/`. Shares `UI/Hud/Hud.cs` with A2: A1
     owns layout, A2 adds the control cluster.
-  - [ ] Density-based `PanelSettings` scale; the desktop stays at its current
+  - [x] Density-based `PanelSettings` scale; the desktop stays at its current
     size (section 6).
-  - [ ] The input-mode switch (section 4.1) as a UI-side state the glue sets.
-  - [ ] 48 dp minimum targets in touchscreen mode; safe-area insets.
-  - [ ] Side sheets on screens under 600 dp tall; one panel at a time.
-  - [ ] The HUD shortcut row (section 4.3) and the back button behaving as
+  - [x] The input-mode switch (section 4.1) as a UI-side state the glue sets.
+  - [x] 48 dp minimum targets in touchscreen mode; safe-area insets.
+  - [x] Side sheets on screens under 600 dp tall; one panel at a time.
+  - [x] The HUD shortcut row (section 4.3) and the back button behaving as
     Esc.
-  - [ ] The chat box and focused fields stay above the on-screen keyboard.
-  - [ ] Device Simulator screenshots of every panel at two phone sizes, and
+  - [x] The chat box and focused fields stay above the on-screen keyboard.
+  - [x] Device Simulator screenshots of every panel at two phone sizes, and
     Linux screenshots showing the desktop unchanged.
   - Done when every panel fits and is usable in the simulator at both
     sizes, the desktop screenshots match, and both suites pass.
+  - Evidence (2026-12-09, `a1530b2`, merged with A2 at `643f6ec`):
+    - Density mode applies on a phone (`Application.isMobilePlatform`) or when
+      forced with `--ui-dpi`. Its scale is `clamp(dpi/160, 0.75, 4) × UI-scale
+      setting`. Otherwise the scale is exactly the desktop's 1440×810
+      reference-resolution scale, proven equal by a unit test.
+    - `UIRoot.InputMode` is set by `PhoneUiGlue` from the last input device;
+      it puts `tv-touch` or `tv-desktop` on the root.
+    - `Touch.uss` gives 48 dp targets, tested.
+    - Safe-area insets go on the HUD, overlay and connect layers.
+    - `SheetManager` gives one-at-a-time sheets for people, build, inventory
+      and appearance; settings opens full screen.
+    - `ShortcutRow`: chat, people, build, Items, menu. Back goes through
+      `HandleEscape`, tested.
+    - Keyboard lift is a pure function, tested with a fake provider.
+    - New start-up options: `--input-mode`, `--ui-dpi`, `--ui-safe-area`.
+    - Screenshots were Linux player shots under Xvfb, not the Device
+      Simulator: 2400×1080 at 400 dpi, 1600×720 at 280 dpi with a safe area,
+      and 1366×768 desktop.
+    - Branch: EditMode 920/920; PlayMode 475 passed, 21 skipped.
+    - Open: targets drop below 48 dp at the 0.75 UI-scale setting; the
+      key-hint close button can still be tapped under the hidden hint; the
+      Host screen is not adapted (phones do not host).
 
 ## A2 — Moving and looking by finger
 
-- [ ] **A2 Joystick, look, pinch, fly buttons and tap**
+- [x] **A2 Joystick, look, pinch, fly buttons and tap**
   - Owns new touchscreen input in `Avatar/` (a move source the joystick
     feeds), `Avatar/OrbitCamera.cs` (finger look and pinch),
     `World/TouchInput.cs` (`<Pointer>/press` alongside the mouse button),
     the control widgets under `UI/Hud/`, and the Bootstrap glue.
-  - [ ] Floating joystick in the left 40%, running past 85% (section 4.2).
-  - [ ] One-finger look and two-finger pinch zoom, ignoring fingers that start
+  - [x] Floating joystick in the left 40%, running past 85% (section 4.2).
+  - [x] One-finger look and two-finger pinch zoom, ignoring fingers that start
     on UI.
-  - [ ] Fly, Up and Down buttons; tap to sit and to touch objects.
-  - [ ] Walking and looking at once with two fingers.
-  - [ ] Tests with a simulated `Touchscreen`: joystick vectors, run
+  - [x] Fly, Up and Down buttons; tap to sit and to touch objects.
+  - [x] Walking and looking at once with two fingers.
+  - [x] Tests with a simulated `Touchscreen`: joystick vectors, run
     threshold, look, pinch, tap versus drag, fingers on UI.
   - Done when the tests pass, both suites pass, and keyboard and mouse
     behave exactly as before.
+  - Evidence (2026-12-09, `786243d`, merged with A1 at `643f6ec`):
+    - Gesture logic is the pure `TouchGestures` class, driven by
+      `TouchscreenController`.
+    - `ExternalAvatarControls` and `LayeredAvatarInput` add the joystick and
+      buttons to the keyboard input without changing it.
+    - Fingers are assigned on landing: on UI it is UI's; otherwise the left
+      40% is the joystick and the rest look; two looking fingers pinch
+      (`OrbitCamera.PinchBy`).
+    - The joystick has a 56 dp radius, a 10% dead zone, and runs at 85%.
+    - `TouchControls` holds Fly, Up and Down; Down shows only while flying.
+    - Taps come from `TapDetector` (0.3 s, 10 dp) rather than
+      `<Pointer>/press`, which would sit or touch on every drag.
+    - The controls follow `UIRoot.InputMode` unless
+      `TouchscreenModeOverride` is set; `TouchscreenModeSessionTests` cover it.
+    - Branch: EditMode 917 passed, 8 skipped (0 skipped in my run); PlayMode
+      487 passed, 21 skipped.
+    - Open: the joystick and buttons are sized in pixels and have not been
+      looked at on a device.
+  - Combined run (`643f6ec`):
+    - EditMode 955/955.
+    - PlayMode 528 total: 506 passed, 21 skipped, 1 failed. The failure is
+      the flaky `WearingSessionTests.AWornItemAppears…`, which waits a fixed
+      2 frames; it failed the same way before A1 and A2. All 9
+      `WearingSessionTests` pass when run alone.
 
 ## A3 — Build mode by finger
 
