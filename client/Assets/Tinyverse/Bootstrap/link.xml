@@ -1,0 +1,8 @@
+<!--
+  IL2CPP strips code it cannot see used (SPEC_ANDROID 9). Google.Protobuf builds messages through reflection
+  over the generated types, so keep both assemblies whole.
+-->
+<linker>
+  <assembly fullname="Google.Protobuf" preserve="all" />
+  <assembly fullname="Tinyverse.Proto" preserve="all" />
+</linker>

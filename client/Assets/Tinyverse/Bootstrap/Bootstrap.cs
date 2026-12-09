@@ -24,7 +24,9 @@ namespace Tinyverse.Bootstrap
         void Awake()
         {
             Application.targetFrameRate = 120;
-            args = CommandLine.FromEnvironment();
+            args = ClientPlatform.ReadsCommandLine(ClientPlatform.Current)
+                ? CommandLine.FromEnvironment()
+                : CommandLine.Parse(System.Array.Empty<string>());
             Debug.Log("[Bootstrap] Tinyverse " + Application.version);
             app = new App(args, transform);
             Application.quitting += OnQuitting;
