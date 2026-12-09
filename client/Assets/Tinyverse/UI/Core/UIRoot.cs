@@ -98,7 +98,6 @@ namespace Tinyverse.UI
                 if (_inputMode == value) return;
                 _inputMode = value;
                 ApplyInputModeClasses();
-                if (_panelSettings != null) ApplyScale(true); // touchscreen mode keeps the scale at 1 or more
                 InputModeChanged?.Invoke(value);
             }
         }
@@ -288,11 +287,22 @@ namespace Tinyverse.UI
             else panel.Hide();
         }
 
+        static readonly string[] CompensationClasses = { "tv-touch-s75", "tv-touch-s80", "tv-touch-s85", "tv-touch-s90", "tv-touch-s95" };
+
+        /// <summary>In touchscreen mode below UI scale 1 puts the class that keeps touch targets at 48 dp (Theme.uss).</summary>
+        void ApplyTouchCompensation()
+        {
+            if (_root == null) return;
+            string want = _inputMode == UIInputMode.Touchscreen ? UIDensity.TouchCompensationClass(_uiScale) : null;
+            foreach (var c in CompensationClasses) UIUtil.SetClass(_root, c, c == want);
+        }
+
         void ApplyInputModeClasses()
         {
             if (_root == null) return;
             UIUtil.SetClass(_root, "tv-touch", _inputMode == UIInputMode.Touchscreen);
             UIUtil.SetClass(_root, "tv-desktop", _inputMode == UIInputMode.Desktop);
+            ApplyTouchCompensation();
             Hud?.Hint.SetSuppressed(_inputMode == UIInputMode.Touchscreen);
         }
 
@@ -476,7 +486,8 @@ namespace Tinyverse.UI
             _lastSafeOverride = safeOverride;
             _lastDensity = density;
             UsesDensityScale = density && dpi > 0f;
-            _scale = UIDensity.ComputeScale(size.x, size.y, dpi, _uiScale, density, _inputMode == UIInputMode.Touchscreen);
+            _scale = UIDensity.ComputeScale(size.x, size.y, dpi, _uiScale, density);
+            ApplyTouchCompensation();
             _panelSettings.scale = _scale;
             Hud?.Touch.SetDpPoints(UsesDensityScale ? UIDensity.DensityScale(dpi) / _scale : 0f);
             _insets = safeOverride.HasValue

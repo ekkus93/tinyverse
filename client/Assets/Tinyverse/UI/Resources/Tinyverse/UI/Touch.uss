@@ -2,7 +2,9 @@
  * Phone rules. UIResources.Clone adds this sheet last to every cloned UXML root, so it wins over the
  * panel's own sheet (a rule in the theme sheet would lose to the panel sheets' more specific ones).
  * tv-touch is on the root in touchscreen mode; tv-sheets when the screen is under 600 dp tall.
- * One UI point is about one dp on a phone, so 48px is the 48 dp minimum touch target.
+ * One UI point is about one dp at the UI-scale setting 1, so 48 points is the 48 dp minimum touch target.
+ * Below 1 the whole UI shrinks, so the minimum grows to 48 / setting points: --tv-touch-min (defined in
+ * Theme.uss, 48px, raised by the tv-touch-s75 .. tv-touch-s95 classes UIRoot puts on the root in touchscreen mode).
  */
 
 /* ---------- Touchscreen mode ---------- */
@@ -15,28 +17,28 @@
 .tv-root.tv-touch .tv-menu__button,
 .tv-root.tv-touch .tv-connect__busy .unity-button,
 .tv-root.tv-touch .tv-recent__remove {
-    min-height: 48px;
+    min-height: var(--tv-touch-min);
 }
 
 .tv-root.tv-touch .unity-button,
 .tv-root.tv-touch .tv-recent__remove {
-    min-width: 48px;
+    min-width: var(--tv-touch-min);
 }
 
 .tv-root.tv-touch .tv-icon-button,
 .tv-root.tv-touch .tv-hud-button--icon,
 .tv-root.tv-touch .tv-recent__remove {
-    width: 48px;
-    height: 48px;
+    width: var(--tv-touch-min);
+    height: var(--tv-touch-min);
 }
 
 .tv-root.tv-touch .unity-base-text-field__input,
 .tv-root.tv-touch .unity-base-popup-field__input {
-    min-height: 48px;
+    min-height: var(--tv-touch-min);
 }
 
 .tv-root.tv-touch .unity-toggle {
-    min-height: 48px;
+    min-height: var(--tv-touch-min);
     margin: 0;
     align-items: center;
 }
@@ -47,7 +49,7 @@
 }
 
 .tv-root.tv-touch .unity-base-slider {
-    min-height: 48px;
+    min-height: var(--tv-touch-min);
     align-items: center;
 }
 
@@ -59,13 +61,13 @@
 }
 
 .tv-root.tv-touch .unity-base-dropdown__item {
-    min-height: 48px;
+    min-height: var(--tv-touch-min);
 }
 
 .tv-root.tv-touch .tv-person,
 .tv-root.tv-touch .tv-setting,
 .tv-root.tv-touch .tv-recent {
-    min-height: 48px;
+    min-height: var(--tv-touch-min);
 }
 
 /* The key list is for a keyboard. */
@@ -213,5 +215,5 @@
 }
 
 .tv-root.tv-touch .tv-build__selbar-button {
-    height: 48px;
+    height: var(--tv-touch-min);
 }
