@@ -19,17 +19,17 @@
 .tv-touch__ring {
     position: absolute;
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: var(--tv-ghost);
     border-width: 2px;
-    border-color: rgba(255, 255, 255, 0.35);
+    border-color: var(--tv-ghost-edge);
 }
 
 .tv-touch__knob {
     position: absolute;
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.45);
+    background-color: var(--tv-ghost-knob);
     border-width: 2px;
-    border-color: rgba(255, 255, 255, 0.7);
+    border-color: var(--tv-ghost-knob-edge);
 }
 
 .tv-touch__cluster {
@@ -51,7 +51,7 @@
     border-color: var(--tv-edge-strong);
     color: var(--tv-text);
     -unity-font-style: bold;
-    font-size: 16px;
+    font-size: var(--tv-font-l);
     -unity-text-align: middle-center;
 }
 

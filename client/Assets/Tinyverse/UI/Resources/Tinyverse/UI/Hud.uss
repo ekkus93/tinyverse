@@ -191,7 +191,7 @@
     align-items: center;
     justify-content: center;
     margin-right: var(--tv-space-3);
-    background-color: rgba(102, 170, 255, 0.25);
+    background-color: var(--tv-accent-soft);
 }
 
 .tv-person__avatar--agent {
@@ -292,7 +292,7 @@
     border-radius: var(--tv-radius-l);
     background-color: var(--tv-surface-soft);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.05);
+    border-color: var(--tv-edge-faint);
     opacity: 1;
     transition-duration: 0.6s;
 }
@@ -305,7 +305,7 @@
 /* Idle: the frame fades but a light scrim stays behind the text, so it reads over sky and ground. */
 .tv-chat--idle {
     opacity: 0.85;
-    background-color: rgba(14, 17, 24, 0.32);
+    background-color: var(--tv-surface-faint);
     border-color: rgba(255, 255, 255, 0);
 }
 
@@ -329,11 +329,11 @@
     color: var(--tv-text-dim);
     padding: 0;
     margin: 2px var(--tv-space-3) 0 0;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    text-shadow: 0 1px 2px var(--tv-text-shadow);
 }
 
 .tv-chat-line__channel {
-    font-size: 10px;
+    font-size: var(--tv-font-xxs);
     -unity-font-style: bold;
     color: var(--tv-world);
     background-color: var(--tv-world-soft);
@@ -351,8 +351,8 @@
     -unity-font-style: bold;
     padding: 0;
     margin-right: var(--tv-space-2);
-    color: rgb(190, 214, 255);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    color: var(--tv-accent-light);
+    text-shadow: 0 1px 2px var(--tv-text-shadow);
 }
 
 .tv-chat-line__text {
@@ -362,7 +362,7 @@
     padding: 0;
     white-space: normal;
     color: var(--tv-text);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    text-shadow: 0 1px 2px var(--tv-text-shadow);
 }
 
 .tv-chat-line--world {
@@ -470,7 +470,7 @@
 .tv-hint__text {
     font-size: var(--tv-font-s);
     color: var(--tv-text);
-    background-color: rgba(14, 17, 24, 0.72);
+    background-color: var(--tv-surface);
     height: 22px;
     border-radius: var(--tv-radius-pill-m);
     padding: 0 var(--tv-space-4);
@@ -484,7 +484,7 @@
     min-height: 22px;
     margin-left: var(--tv-space-2);
     border-radius: 11px;
-    background-color: rgba(14, 17, 24, 0.72);
+    background-color: var(--tv-surface);
     color: var(--tv-text);
 }
 
@@ -546,12 +546,12 @@
     padding: 0;
     -unity-text-align: middle-center;
     -unity-font-style: bold;
-    font-size: 26px;
-    color: rgb(26, 31, 44);
+    font-size: var(--tv-font-title);
+    color: var(--tv-text-on-light);
 }
 
 .tv-viewcube__label--long {
-    font-size: 17px;
+    font-size: var(--tv-font-l);
 }
 
 /* The inventory panel: its hints and the search label are read on the panel, so they use the brighter dim text. */

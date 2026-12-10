@@ -124,7 +124,7 @@
 .tv-log {
     flex-grow: 1;
     height: 180px;
-    background-color: rgba(0, 0, 0, 0.35);
+    background-color: var(--tv-well-strong);
     border-radius: var(--tv-radius);
     border-width: 1px;
     border-color: var(--tv-edge);
