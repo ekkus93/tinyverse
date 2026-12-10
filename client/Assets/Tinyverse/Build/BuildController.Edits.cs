@@ -11,85 +11,12 @@ namespace Tinyverse.Building
     {
         // ------------------------------------------------------------------ edits from the glue
 
-        /// <summary>
-        /// Copies the selected prim, offset by one move-snap step along +X; the copy is selected when created. A group
-        /// (or several picks) is copied by one request per group: the server makes the copies and announces them.
-        /// </summary>
-        public void DuplicateSelection()
-        {
-            if (!Sel.Selected.HasValue || !TryGetShownData(Sel.Selected.Value, out var d)) return;
-            if (!CanBuild)
-            {
-                Refuse("You don't have permission to build here.");
-                return;
-            }
-            float step = MoveSnap > 0f ? MoveSnap : 0.5f;
-            if (!SelectionDuplicable)
-            {
-                Refuse("The creator does not allow copying one or more Sel.Selected objects.");
-                return;
-            }
-            float sign = 1f;
-            foreach (var id in Sel.Members)
-                if (registry.TryGet(id, out var m) && !BuildMath.InBounds(m.Position + Vector3.right * step, limits.BoundsMin, limits.BoundsMax))
-                    sign = -1f;
-            var offset = Vector3.right * (step * sign);
-            int batch = history.NextBatch();
-            var units = BuildGroups.Units(Sel.Members, GroupOfId);
-            foreach (var id in Sel.Members)
-                if (registry.TryGet(id, out var data) && !history.CanRecreate(data))
-                {
-                    // One copy of every member is expected back; the batch is forgotten when all have been seen, or
-                    // when the requests that would make them fail.
-                    var pending = new PendingDuplicateBatch { Left = Sel.Members.Count };
-                    foreach (var unit in units)
-                    {
-                        ulong g = GroupOfId(unit);
-                        int size = 0;
-                        foreach (var m in Sel.Members)
-                            if (m == unit || (g != 0 && GroupOfId(m) == g)) size++;
-                        pending.UnitSizes[unit] = size;
-                    }
-                    nonRestorableDuplicateBatches[batch] = pending;
-                    break;
-                }
-            foreach (var unit in units)
-                DuplicateRequested?.Invoke(unit, offset, batch);
-        }
-
-        /// <summary>
-        /// The duplicate request for this unit (as given to <see cref="DuplicateRequested"/>) failed or timed out: the
-        /// copies it would have made are not waited for any more.
-        /// </summary>
-        public void NotifyDuplicateFailed(int batch, ulong unit)
-        {
-            if (!nonRestorableDuplicateBatches.TryGetValue(batch, out var pending)) return;
-            if (!pending.UnitSizes.TryGetValue(unit, out int size)) return;
-            pending.UnitSizes.Remove(unit);
-            pending.Left -= size;
-            if (pending.Left <= 0 || pending.UnitSizes.Count == 0) nonRestorableDuplicateBatches.Remove(batch);
-        }
-
-        /// <summary>
-        /// A copy the server made for a duplicate action (batch from <see cref="DuplicateRequested"/>): recorded so
-        /// undo removes it with the rest of that action's copies.
-        /// </summary>
-        int lastSelectedDuplicateBatch, lastUnrecordedDuplicateBatch;
-        /// <summary>A duplicate action that cannot be undone: the copies still to arrive, and how many each request makes.</summary>
-        sealed class PendingDuplicateBatch
-        {
-            public int Left;
-            public readonly Dictionary<ulong, int> UnitSizes = new Dictionary<ulong, int>();
-        }
-
-        /// <summary>Duplicate batches that cannot be undone, with the copies still to arrive; emptied with the history.</summary>
-        readonly Dictionary<int, PendingDuplicateBatch> nonRestorableDuplicateBatches = new Dictionary<int, PendingDuplicateBatch>();
         /// <summary>Creates the server has answered before the registry has the object: id to the request's data.</summary>
         readonly Dictionary<ulong, PrimData> createsAwaitingObject = new Dictionary<ulong, PrimData>();
 
         void OnHistoryCleared()
         {
-            nonRestorableDuplicateBatches.Clear();
+            Dups.Clear();
             createsAwaitingObject.Clear();
         }
 
@@ -99,48 +26,6 @@ namespace Tinyverse.Building
             if (!createsAwaitingObject.TryGetValue(d.Id, out var requested)) return;
             createsAwaitingObject.Remove(d.Id);
             RecordCreated(requested, d);
-        }
-
-        /// <summary>
-        /// Without a <see cref="CanDuplicate"/> rule: the prim's copy permission, or being its creator, as
-        /// <c>Rules.CanDuplicate</c> says.
-        /// </summary>
-        bool CanDuplicateData(PrimData data)
-        {
-            if (CanDuplicate != null) return CanDuplicate(data);
-            var origin = data.EffectiveOrigin;
-            return origin.Copy || (!string.IsNullOrEmpty(origin.CreatorId) && origin.CreatorId == data.OwnerId);
-        }
-
-        public bool SelectionDuplicable
-        {
-            get
-            {
-                if (!CanBuild || !Sel.Selected.HasValue) return false;
-                foreach (var id in Sel.Members)
-                    if (registry.TryGet(id, out var data) && !CanDuplicateData(data)) return false;
-                return true;
-            }
-        }
-
-        public void NotifyDuplicated(int batch, PrimData copy)
-        {
-            bool nonRestorable = nonRestorableDuplicateBatches.TryGetValue(batch, out var pending);
-            if (nonRestorable && --pending.Left <= 0) nonRestorableDuplicateBatches.Remove(batch);
-            // The group the server put the copy in, as confirmed: undo may delete exactly that group's recorded members.
-            copy.LinkGroup = GroupOf(copy);
-            bool recorded = !nonRestorable && history.RecordCreate(copy, batch);
-            if (!recorded && lastUnrecordedDuplicateBatch != batch)
-            {
-                history.InvalidateRedo();
-                lastUnrecordedDuplicateBatch = batch;
-                Refuse("This copy keeps its creator and permissions and is not added to undo history.");
-            }
-            if (lastSelectedDuplicateBatch != batch)
-            {
-                lastSelectedDuplicateBatch = batch;
-                Select(copy.Id);
-            }
         }
 
         public void Undo()

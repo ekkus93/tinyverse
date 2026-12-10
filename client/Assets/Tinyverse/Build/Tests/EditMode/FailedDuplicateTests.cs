@@ -48,9 +48,11 @@ namespace Tinyverse.Building.Tests
 
         static int BatchCount(BuildController controller)
         {
-            var f = typeof(BuildController).GetField("nonRestorableDuplicateBatches",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            return ((System.Collections.ICollection)f.GetValue(controller)).Count;
+            // The batches are owned by the controller's BuildDuplicates helper.
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var dups = typeof(BuildController).GetField("Dups", flags).GetValue(controller);
+            var f = dups.GetType().GetField("nonRestorableDuplicateBatches", flags);
+            return ((System.Collections.ICollection)f.GetValue(dups)).Count;
         }
 
         [Test]

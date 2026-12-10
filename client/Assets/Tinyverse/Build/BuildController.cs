@@ -325,6 +325,24 @@ namespace Tinyverse.Building
         /// <summary>Dissolves the selected group. Its members stay selected, as separate objects.</summary>
         public void UnlinkSelection() => Edits.UnlinkSelection();
 
+        /// <summary>
+        /// Copies the selected prim, offset by one move-snap step along +X; the copy is selected when created. A group
+        /// (or several picks) is copied by one request per group: the server makes the copies and announces them.
+        /// </summary>
+        public void DuplicateSelection() => Dups.DuplicateSelection();
+
+        /// <summary>
+        /// The duplicate request for this unit (as given to <see cref="DuplicateRequested"/>) failed or timed out: the
+        /// copies it would have made are not waited for any more.
+        /// </summary>
+        public void NotifyDuplicateFailed(int batch, ulong unit) => Dups.NotifyDuplicateFailed(batch, unit);
+
+        /// <summary>The server made a copy for a duplicate action (batch from <see cref="DuplicateRequested"/>): recorded so undo removes it with the rest of that action's copies.</summary>
+        public void NotifyDuplicated(int batch, PrimData copy) => Dups.NotifyDuplicated(batch, copy);
+
+        /// <summary>Whether every selected prim may be copied (and the user may build).</summary>
+        public bool SelectionDuplicable => Dups.SelectionDuplicable;
+
         // ------------------------------------------------------------------ fingers
 
         /// <summary>
@@ -384,6 +402,7 @@ namespace Tinyverse.Building
         internal BuildDrag Drag;
         internal BuildPlacement Place;
         internal BuildEdits Edits;
+        internal BuildDuplicates Dups;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
@@ -429,6 +448,7 @@ namespace Tinyverse.Building
             Gz = new BuildGizmo(this, transform);
             Drag = new BuildDrag(this);
             Edits = new BuildEdits(this);
+            Dups = new BuildDuplicates(this);
             target = new Target(this);
             if (inp != null)
             {
