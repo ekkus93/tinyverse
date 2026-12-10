@@ -37,7 +37,7 @@ namespace Tinyverse.Building
         {
             if (id.HasValue && !c.registry.Contains(id.Value)) id = null;
             if (id == Selected && Picks.Count <= 1) return;
-            if (c.dragging) c.CancelDrag();
+            if (c.Drag.Dragging) c.CancelDrag();
             Picks.Clear();
             if (id.HasValue) Picks.Add(id.Value);
             PendingSelect = null;
@@ -51,7 +51,7 @@ namespace Tinyverse.Building
         internal void TogglePick(ulong id)
         {
             if (!c.registry.Contains(id)) return;
-            if (c.dragging) c.CancelDrag();
+            if (c.Drag.Dragging) c.CancelDrag();
             BuildGroups.TogglePick(Picks, id, c.GroupOfId);
             PendingSelect = null;
             c.Gz.Hovered = BuildHandle.None;

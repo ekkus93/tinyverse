@@ -48,7 +48,7 @@ namespace Tinyverse.Building
             Size = SizeAt(Center);
             HideY = data.Shape == PrimShape.Plane;
             Handles.Show(c.tool, Center, Axes, Size, HideY);
-            Handles.SetHover(c.dragging ? c.dragHandle : Hovered);
+            Handles.SetHover(c.Drag.Dragging ? c.Drag.Handle : Hovered);
         }
 
         internal float SizeAt(Vector3 p)

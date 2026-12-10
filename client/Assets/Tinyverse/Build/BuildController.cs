@@ -237,7 +237,7 @@ namespace Tinyverse.Building
         public List<ulong> MembersOf(ulong id) => BuildGroups.MembersOf(registry.All, GroupOf, id);
         /// <summary>True if something is selected and the user may edit it.</summary>
         public bool SelectionEditable => Sel.Selected.HasValue && registry.TryGet(Sel.Selected.Value, out var d) && Editable(d);
-        public bool IsDragging => dragging;
+        public bool IsDragging => Drag.Dragging;
 
         /// <summary>The shown state of the selected prim (see <see cref="TryGetShownData"/>), or null.</summary>
         public PrimData? SelectedData => Sel.Selected.HasValue && TryGetShownData(Sel.Selected.Value, out var d) ? d : (PrimData?)null;
@@ -250,7 +250,7 @@ namespace Tinyverse.Building
 
         /// <summary>True while the prim is held locally after an edit, waiting for the server's echo.</summary>
         public bool IsAwaitingEcho(ulong id) => Echoes.IsAwaiting(id);
-        public BuildHandle ActiveHandle => dragging ? dragHandle : BuildHandle.None;
+        public BuildHandle ActiveHandle => Drag.Dragging ? Drag.Handle : BuildHandle.None;
         public BuildHandle HoveredHandle => Gz.Hovered;
         public bool CanUndo => history.CanUndo;
         public bool CanRedo => history.CanRedo;
@@ -273,6 +273,9 @@ namespace Tinyverse.Building
 
         /// <summary>Shift+click: adds the prim (and its group) to the selection, or removes it if it is selected already.</summary>
         public void TogglePick(ulong id) => Sel.TogglePick(id);
+
+        /// <summary>Cancels a drag in progress and puts the prim back where it was (Escape).</summary>
+        public void CancelDrag() => Drag.Cancel();
 
         // ------------------------------------------------------------------ fingers
 
@@ -306,7 +309,7 @@ namespace Tinyverse.Building
         /// True while a finger holds a gizmo handle or a placement: the glue suspends camera look, pinch and the
         /// joystick for it (SPEC_ANDROID 5).
         /// </summary>
-        public bool IsFingerGestureActive => (dragging && touchDrag) || fingerPlacing;
+        public bool IsFingerGestureActive => (Drag.Dragging && Drag.TouchDrag) || fingerPlacing;
 
         /// <summary>
         /// Whether a finger landing here belongs to the build tools (a handle within reach, or the Place tool),
@@ -314,7 +317,7 @@ namespace Tinyverse.Building
         /// </summary>
         public bool ClaimsFinger(Vector2 position)
         {
-            if (!enabledFlag || registry == null || Camera == null || dragging || fingerPlacing) return false;
+            if (!enabledFlag || registry == null || Camera == null || Drag.Dragging || fingerPlacing) return false;
             if (IsTextInputFocused?.Invoke() ?? false) return false;
             if (IsPositionOverUI?.Invoke(position) ?? false) return false;
             if (tool == BuildTool.Place) return CanBuild && !(IsFingerReserved?.Invoke(position) ?? false);
@@ -330,6 +333,7 @@ namespace Tinyverse.Building
         internal BuildEchoes Echoes;
         internal BuildSelection Sel;
         internal BuildGizmo Gz;
+        internal BuildDrag Drag;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
@@ -343,7 +347,6 @@ namespace Tinyverse.Building
         readonly Dictionary<ulong, List<ulong>> pendingRelink = new Dictionary<ulong, List<ulong>>();
         bool ctrlHeld;
         bool multiSelect;
-        bool touchDrag;
         bool fingerPlacing;
         bool fingerPlaceArmed;
 
@@ -360,25 +363,6 @@ namespace Tinyverse.Building
         readonly Dictionary<int, PrimData> createTokens = new Dictionary<int, PrimData>();
 
         internal float now;
-
-        // Drag state.
-        internal bool dragging;
-        internal BuildHandle dragHandle;
-        internal ulong dragId;
-        PrimData dragStart, dragLive, lastSent;
-        // The other selected prims while a group is dragged: where each began and where each is now.
-        readonly List<PrimData> dragMemberStart = new List<PrimData>();
-        readonly List<PrimData> dragMemberLive = new List<PrimData>();
-        float lastSendTime;
-        bool sentAny;
-        Vector3 dragAxis;
-        float dragS0;
-        Vector3 dragHit0;
-        Vector3 ringPrev;
-        float ringAngle;
-        bool ringTangentMode;
-        Vector2 dragPointer0, tangentScreen;
-        float tangentPixelRadius;
 
         static readonly RaycastHit[] hitBuffer = new RaycastHit[256];
         static readonly IComparer<RaycastHit> byDistance = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
@@ -405,6 +389,7 @@ namespace Tinyverse.Building
             Echoes = new BuildEchoes(this);
             Sel = new BuildSelection(this);
             Gz = new BuildGizmo(this, transform);
+            Drag = new BuildDrag(this);
             target = new Target(this);
             block = new MaterialPropertyBlock();
             if (inp != null)
@@ -448,8 +433,8 @@ namespace Tinyverse.Building
                 registry.Added -= OnAdded;
                 registry.Changed -= OnChanged;
                 registry.Removed -= OnRemoved;
-                if (dragging) registry.SetLocallyControlled(dragId, false);
-                foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
+                if (Drag.Dragging) registry.SetLocallyControlled(Drag.Id, false);
+                foreach (var m in Drag.MemberStart) registry.SetLocallyControlled(m.Id, false);
                 Echoes.ReleaseAll();
                 foreach (var id in Sel.Members) registry.SetHighlighted(id, false);
             }
@@ -503,10 +488,10 @@ namespace Tinyverse.Building
             bool hasRay = f.HasPointer && cam != null && TryRay(cam, f.Pointer, out _);
             Ray ray = hasRay ? cam.ScreenPointToRay(f.Pointer) : default;
 
-            if (dragging)
+            if (Drag.Dragging)
             {
-                if (hasRay) UpdateDrag(ray, f);
-                if (dragging && (f.PrimaryReleased || !f.PrimaryHeld)) EndDrag();
+                if (hasRay) Drag.Update(ray, f);
+                if (Drag.Dragging && (f.PrimaryReleased || !f.PrimaryHeld)) Drag.End();
                 HidePreview();
                 Gz.Layout();
                 return;
@@ -551,13 +536,13 @@ namespace Tinyverse.Building
                     var grabbed = PickHandleByScreen(f.Pointer);
                     if (grabbed != BuildHandle.None)
                     {
-                        touchDrag = true;
-                        BeginDrag(grabbed, ray, f.Pointer);
-                        if (!dragging) touchDrag = false;
+                        Drag.TouchDrag = true;
+                        Drag.Begin(grabbed, ray, f.Pointer);
+                        if (!Drag.Dragging) Drag.TouchDrag = false;
                     }
                 }
                 Gz.Handles.SetHover(Gz.Hovered);
-                if (usable && f.Tapped && !dragging) ApplyPick(PickPrim(ray), f);
+                if (usable && f.Tapped && !Drag.Dragging) ApplyPick(PickPrim(ray), f);
                 return;
             }
 
@@ -567,9 +552,9 @@ namespace Tinyverse.Building
 
             if (usable && f.PrimaryPressed)
             {
-                touchDrag = false;
+                Drag.TouchDrag = false;
                 if (Gz.Hovered != BuildHandle.None)
-                    BeginDrag(Gz.Hovered, ray, f.Pointer);
+                    Drag.Begin(Gz.Hovered, ray, f.Pointer);
                 else
                     ApplyPick(PickPrim(ray), f);
             }
@@ -629,12 +614,12 @@ namespace Tinyverse.Building
 
             if ((k & BuildKeys.Escape) != 0)
             {
-                if (dragging) CancelDrag();
+                if (Drag.Dragging) CancelDrag();
                 else if (fingerPlacing) { fingerPlacing = false; fingerPlaceArmed = false; HidePreview(); }
                 else Select(null);
                 return;
             }
-            if (dragging) return;
+            if (Drag.Dragging) return;
 
             if (f.Ctrl)
             {
