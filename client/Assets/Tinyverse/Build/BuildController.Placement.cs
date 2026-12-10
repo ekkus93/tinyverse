@@ -16,17 +16,17 @@ namespace Tinyverse.Building
         float gizmoSize = 1f;
         bool gizmoHideY;
 
-        void LayoutGizmo()
+        internal void LayoutGizmo()
         {
             if (gizmo == null) return;
-            bool show = enabledFlag && selected.HasValue && Camera != null
+            bool show = enabledFlag && Sel.Selected.HasValue && Camera != null
                         && (tool == BuildTool.Move || tool == BuildTool.Rotate || tool == BuildTool.Scale);
             GameObject go = null;
             PrimData data = default;
             if (show)
             {
-                go = registry.GetGameObject(selected.Value);
-                show = go != null && registry.TryGet(selected.Value, out data) && Editable(data);
+                go = registry.GetGameObject(Sel.Selected.Value);
+                show = go != null && registry.TryGet(Sel.Selected.Value, out data) && Editable(data);
             }
             if (!show)
             {

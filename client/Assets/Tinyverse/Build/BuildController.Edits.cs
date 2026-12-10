@@ -30,21 +30,21 @@ namespace Tinyverse.Building
             }
             Echoes.LastRequested[id] = data;
             Echoes.Expect(id, data);
-            if (selected == id) SelectedDataChanged?.Invoke(data);
+            if (Sel.Selected == id) SelectedDataChanged?.Invoke(data);
             UpdateRequested?.Invoke(id, data);
         }
 
         bool TryEditableSelection(out PrimData data)
         {
             data = default;
-            if (!selected.HasValue || !registry.TryGet(selected.Value, out var stored)) return false;
+            if (!Sel.Selected.HasValue || !registry.TryGet(Sel.Selected.Value, out var stored)) return false;
             if (!Editable(stored))
             {
                 Refuse("You can't edit this object.");
                 return false;
             }
             // Edits build on the edits still waiting for their echo, so a second quick change keeps the first.
-            TryGetShownData(selected.Value, out data);
+            TryGetShownData(Sel.Selected.Value, out data);
             return true;
         }
 
@@ -52,14 +52,14 @@ namespace Tinyverse.Building
         public void ApplyColorToSelection()
         {
             if (!TryEditableSelection(out var d)) return;
-            if (members.Count > 1 && !AllMembersEditable())
+            if (Sel.Members.Count > 1 && !Sel.AllMembersEditable())
             {
                 Refuse("You can't edit all of these objects.");
                 return;
             }
             // A group is coloured as a whole.
-            int batch = members.Count > 1 ? history.NextBatch() : 0;
-            foreach (var id in members)
+            int batch = Sel.Members.Count > 1 ? history.NextBatch() : 0;
+            foreach (var id in Sel.Members)
             {
                 if (!TryGetShownData(id, out var m) || m.Color == CurrentColor) continue;
                 var after = m;
@@ -72,13 +72,13 @@ namespace Tinyverse.Building
         public void ApplyMaterialToSelection()
         {
             if (!TryEditableSelection(out var d)) return;
-            if (members.Count > 1 && !AllMembersEditable())
+            if (Sel.Members.Count > 1 && !Sel.AllMembersEditable())
             {
                 Refuse("You can't edit all of these objects.");
                 return;
             }
-            int batch = members.Count > 1 ? history.NextBatch() : 0;
-            foreach (var id in members)
+            int batch = Sel.Members.Count > 1 ? history.NextBatch() : 0;
+            foreach (var id in Sel.Members)
             {
                 if (!TryGetShownData(id, out var m) || m.Material == CurrentMaterial) continue;
                 var after = m;
@@ -126,16 +126,16 @@ namespace Tinyverse.Building
             if ((int)data.Shape < 0 || (int)data.Shape > (int)PrimShape.Plane) data.Shape = d.Shape;
             if ((int)data.Material < 0 || (int)data.Material > (int)PrimMaterial.Emissive) data.Material = d.Material;
             if (BuildMath.SameState(d, data)) return;
-            if (members.Count > 1)
+            if (Sel.Members.Count > 1)
             {
                 // Typed values of a group: every member takes the same change as the selected prim (moved, turned, sized).
-                if (!AllMembersEditable())
+                if (!Sel.AllMembersEditable())
                 {
                     Refuse("You can't edit all of these objects.");
                     return;
                 }
                 var edits = new List<(PrimData before, PrimData after)>();
-                foreach (var id in members)
+                foreach (var id in Sel.Members)
                 {
                     if (!TryGetShownData(id, out var m)) continue;
                     var after = data;
@@ -157,7 +157,7 @@ namespace Tinyverse.Building
         /// <summary>Sets the selected prim's floating text (undoable, like a name change). Empty removes it.</summary>
         public void SetSelectedText(string text)
         {
-            if (!selected.HasValue || !TryGetShownData(selected.Value, out var d)) return;
+            if (!Sel.Selected.HasValue || !TryGetShownData(Sel.Selected.Value, out var d)) return;
             d.Text = text ?? "";
             SetSelectedData(d);
         }
@@ -171,7 +171,7 @@ namespace Tinyverse.Building
         /// </summary>
         public void DuplicateSelection()
         {
-            if (!selected.HasValue || !TryGetShownData(selected.Value, out var d)) return;
+            if (!Sel.Selected.HasValue || !TryGetShownData(Sel.Selected.Value, out var d)) return;
             if (!CanBuild)
             {
                 Refuse("You don't have permission to build here.");
@@ -180,27 +180,27 @@ namespace Tinyverse.Building
             float step = MoveSnap > 0f ? MoveSnap : 0.5f;
             if (!SelectionDuplicable)
             {
-                Refuse("The creator does not allow copying one or more selected objects.");
+                Refuse("The creator does not allow copying one or more Sel.Selected objects.");
                 return;
             }
             float sign = 1f;
-            foreach (var id in members)
+            foreach (var id in Sel.Members)
                 if (registry.TryGet(id, out var m) && !BuildMath.InBounds(m.Position + Vector3.right * step, limits.BoundsMin, limits.BoundsMax))
                     sign = -1f;
             var offset = Vector3.right * (step * sign);
             int batch = history.NextBatch();
-            var units = BuildGroups.Units(members, GroupOfId);
-            foreach (var id in members)
+            var units = BuildGroups.Units(Sel.Members, GroupOfId);
+            foreach (var id in Sel.Members)
                 if (registry.TryGet(id, out var data) && !history.CanRecreate(data))
                 {
                     // One copy of every member is expected back; the batch is forgotten when all have been seen, or
                     // when the requests that would make them fail.
-                    var pending = new PendingDuplicateBatch { Left = members.Count };
+                    var pending = new PendingDuplicateBatch { Left = Sel.Members.Count };
                     foreach (var unit in units)
                     {
                         ulong g = GroupOfId(unit);
                         int size = 0;
-                        foreach (var m in members)
+                        foreach (var m in Sel.Members)
                             if (m == unit || (g != 0 && GroupOfId(m) == g)) size++;
                         pending.UnitSizes[unit] = size;
                     }
@@ -270,8 +270,8 @@ namespace Tinyverse.Building
         {
             get
             {
-                if (!CanBuild || !selected.HasValue) return false;
-                foreach (var id in members)
+                if (!CanBuild || !Sel.Selected.HasValue) return false;
+                foreach (var id in Sel.Members)
                     if (registry.TryGet(id, out var data) && !CanDuplicateData(data)) return false;
                 return true;
             }
@@ -306,8 +306,8 @@ namespace Tinyverse.Building
         {
             get
             {
-                if (!selected.HasValue || !registry.TryGet(selected.Value, out _)) return TakeBlock.NothingSelected;
-                foreach (var id in members)
+                if (!Sel.Selected.HasValue || !registry.TryGet(Sel.Selected.Value, out _)) return TakeBlock.NothingSelected;
+                foreach (var id in Sel.Members)
                 {
                     if (!registry.TryGet(id, out var d)) continue;
                     if (CanTake != null && !CanTake(d)) return TakeBlock.NotYours;
@@ -320,26 +320,26 @@ namespace Tinyverse.Building
         /// <summary>Asks the server to move the selected prim, with its group, into the inventory.</summary>
         public void TakeSelection()
         {
-            if (dragging || !selected.HasValue) return;
+            if (dragging || !Sel.Selected.HasValue) return;
             var block = SelectionTakeBlock;
             if (block != TakeBlock.None)
             {
                 Refuse(BuildTypes.TakeBlockText(block));
                 return;
             }
-            TakeRequested?.Invoke(selected.Value);
+            TakeRequested?.Invoke(Sel.Selected.Value);
         }
 
         public void DeleteSelection()
         {
             if (dragging) return;
             if (!TryEditableSelection(out _)) return;
-            if (members.Count > 1 && !AllMembersEditable())
+            if (Sel.Members.Count > 1 && !Sel.AllMembersEditable())
             {
                 Refuse("You can't edit all of these objects.");
                 return;
             }
-            var all = new List<ulong>(members);
+            var all = new List<ulong>(Sel.Members);
             var units = BuildGroups.Units(all, GroupOfId);
             int batch = all.Count > 1 ? history.NextBatch() : 0;
             bool restorable = true;
@@ -374,44 +374,34 @@ namespace Tinyverse.Building
         public void LinkSelection()
         {
             if (dragging) return;
-            if (members.Count < 2)
+            if (Sel.Members.Count < 2)
             {
                 Refuse("Pick two or more objects to link (Shift+click adds one).");
                 return;
             }
             if (SelectionIsGroup) return;
-            if (!AllMembersEditable())
+            if (!Sel.AllMembersEditable())
             {
                 Refuse("You can't edit all of these objects.");
                 return;
             }
-            KeepSelectionAsPicks();
-            history.RecordLink(members, true);
-            LinkRequested?.Invoke(new List<ulong>(members));
+            Sel.KeepSelectionAsPicks();
+            history.RecordLink(Sel.Members, true);
+            LinkRequested?.Invoke(new List<ulong>(Sel.Members));
         }
 
         /// <summary>Dissolves the selected group. Its members stay selected, as separate objects.</summary>
         public void UnlinkSelection()
         {
-            if (dragging || !selected.HasValue || !SelectionIsGroup) return;
-            if (!AllMembersEditable())
+            if (dragging || !Sel.Selected.HasValue || !SelectionIsGroup) return;
+            if (!Sel.AllMembersEditable())
             {
                 Refuse("You can't edit all of these objects.");
                 return;
             }
-            KeepSelectionAsPicks();
-            history.RecordLink(new List<ulong>(members), false);
-            UnlinkRequested?.Invoke(selected.Value);
-        }
-
-        /// <summary>Makes every selected prim a pick, so the selection survives a change of grouping.</summary>
-        void KeepSelectionAsPicks()
-        {
-            var primary = selected;
-            picks.Clear();
-            foreach (var id in members)
-                if (id != primary) picks.Add(id);
-            if (primary.HasValue) picks.Add(primary.Value);
+            Sel.KeepSelectionAsPicks();
+            history.RecordLink(new List<ulong>(Sel.Members), false);
+            UnlinkRequested?.Invoke(Sel.Selected.Value);
         }
 
         public void Undo()
@@ -523,7 +513,7 @@ namespace Tinyverse.Building
                 if (registry.TryGet(id, out var stored)) RecordCreated(d, stored);
                 else createsAwaitingObject[id] = d;
                 if (registry.Contains(id)) Select(id);
-                else pendingSelect = id;
+                else Sel.PendingSelect = id;
                 return;
             }
             history.NotifyCreated(requestToken, id);
@@ -564,7 +554,7 @@ namespace Tinyverse.Building
                 foreach (var other in taken)
                     if (other != id) history.DropLatest(other);
             }
-            if (selected == id && registry.TryGet(id, out var d)) SelectedDataChanged?.Invoke(d);
+            if (Sel.Selected == id && registry.TryGet(id, out var d)) SelectedDataChanged?.Invoke(d);
         }
 
         // ------------------------------------------------------------------ undo target

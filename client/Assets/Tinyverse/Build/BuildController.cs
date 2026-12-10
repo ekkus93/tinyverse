@@ -223,24 +223,24 @@ namespace Tinyverse.Building
         // ------------------------------------------------------------------ read-only state
 
         /// <summary>The primary selected prim: the last one picked (what the inspector and the gizmo show).</summary>
-        public ulong? SelectedId => selected;
+        public ulong? SelectedId => Sel.Selected;
         /// <summary>Every selected prim: the picked ones and all members of their groups.</summary>
-        public IReadOnlyList<ulong> SelectedIds => members;
+        public IReadOnlyList<ulong> SelectedIds => Sel.Members;
         /// <summary>The prims clicked, in order (a group counts by the member that was clicked).</summary>
-        public IReadOnlyList<ulong> PickedIds => picks;
+        public IReadOnlyList<ulong> PickedIds => Sel.Picks;
         /// <summary>The selection is exactly one linked group.</summary>
-        public bool SelectionIsGroup => BuildGroups.IsSingleGroup(members, GroupOfId);
+        public bool SelectionIsGroup => BuildGroups.IsSingleGroup(Sel.Members, GroupOfId);
         /// <summary>Two or more prims are selected that are not yet one group, and the user may edit all of them.</summary>
-        public bool CanLinkSelection => members.Count >= 2 && !SelectionIsGroup && AllMembersEditable();
+        public bool CanLinkSelection => Sel.Members.Count >= 2 && !SelectionIsGroup && Sel.AllMembersEditable();
 
         /// <summary>The prims that are selected with this one: its group, or just itself.</summary>
         public List<ulong> MembersOf(ulong id) => BuildGroups.MembersOf(registry.All, GroupOf, id);
         /// <summary>True if something is selected and the user may edit it.</summary>
-        public bool SelectionEditable => selected.HasValue && registry.TryGet(selected.Value, out var d) && Editable(d);
+        public bool SelectionEditable => Sel.Selected.HasValue && registry.TryGet(Sel.Selected.Value, out var d) && Editable(d);
         public bool IsDragging => dragging;
 
         /// <summary>The shown state of the selected prim (see <see cref="TryGetShownData"/>), or null.</summary>
-        public PrimData? SelectedData => selected.HasValue && TryGetShownData(selected.Value, out var d) ? d : (PrimData?)null;
+        public PrimData? SelectedData => Sel.Selected.HasValue && TryGetShownData(Sel.Selected.Value, out var d) ? d : (PrimData?)null;
 
         /// <summary>The state to show for a prim: the edit still awaiting its echo, else the registry's (see <see cref="BuildEchoes"/>).</summary>
         public bool TryGetShownData(ulong id, out PrimData data) => Echoes.TryGetShown(id, out data);
@@ -267,6 +267,12 @@ namespace Tinyverse.Building
         /// avatar's Ctrl (descend) and D (strafe) while this is true.
         /// </summary>
         public bool IsChordModifierHeld => enabledFlag && ctrlHeld;
+
+        /// <summary>Selects a prim (highlighting it), or clears the selection with null. Unknown ids clear it.</summary>
+        public void Select(ulong? id) => Sel.Select(id);
+
+        /// <summary>Shift+click: adds the prim (and its group) to the selection, or removes it if it is selected already.</summary>
+        public void TogglePick(ulong id) => Sel.TogglePick(id);
 
         // ------------------------------------------------------------------ fingers
 
@@ -334,30 +340,24 @@ namespace Tinyverse.Building
 
         internal ObjectRegistry registry;
         internal BuildEchoes Echoes;
+        internal BuildSelection Sel;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
         internal bool snap = true;
         internal BuildTool tool = BuildTool.Select;
         internal BuildLimits limits = BuildLimits.Default;
-        internal ulong? selected;
-        // The clicked prims, and the prims they select (picks plus group members); selected is the last pick.
-        readonly List<ulong> picks = new List<ulong>();
-        readonly List<ulong> members = new List<ulong>();
-        readonly Dictionary<ulong, ulong> seenGroup = new Dictionary<ulong, ulong>();
-        readonly HashSet<ulong> selectedGroups = new HashSet<ulong>();
         // Delete requests in flight: the request's id -> every prim it takes with it.
         readonly Dictionary<ulong, List<ulong>> pendingDeletes = new Dictionary<ulong, List<ulong>>();
         // Objects an undo restored and asked to be linked again, until the registry shows the group (or the link failed).
         // Each restored object maps to the set it is to be linked with.
         readonly Dictionary<ulong, List<ulong>> pendingRelink = new Dictionary<ulong, List<ulong>>();
-        ulong? pendingSelect;
         bool ctrlHeld;
         bool multiSelect;
         bool touchDrag;
         bool fingerPlacing;
         bool fingerPlaceArmed;
-        BuildHandle hovered;
+        internal BuildHandle hovered;
 
         TransformGizmo gizmo;
         GameObject preview;
@@ -416,6 +416,7 @@ namespace Tinyverse.Building
             registry = reg;
             Camera = cam;
             Echoes = new BuildEchoes(this);
+            Sel = new BuildSelection(this);
             target = new Target(this);
             block = new MaterialPropertyBlock();
             if (inp != null)
@@ -463,7 +464,7 @@ namespace Tinyverse.Building
                 if (dragging) registry.SetLocallyControlled(dragId, false);
                 foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
                 Echoes.ReleaseAll();
-                foreach (var id in members) registry.SetHighlighted(id, false);
+                foreach (var id in Sel.Members) registry.SetHighlighted(id, false);
             }
             if (ownsInput && input is IDisposable d) d.Dispose();
             input = null;
