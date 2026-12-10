@@ -563,6 +563,47 @@ namespace Tinyverse.UI
         }
 
         VisualElement _scrolledTo;
+        float _statusRight = -1f;
+
+        /// <summary>
+        /// With a sheet open, the status bar ends a little left of it instead of running underneath, so the
+        /// shortcut buttons stay reachable and the world name, connection and Walk/Fly readable (Touch.uss drops the
+        /// position meanwhile and wraps the shortcut buttons onto a second line).
+        /// </summary>
+        void UpdateStatusBarRoom()
+        {
+            var bar = Hud?.StatusBar?.Root;
+            var parent = bar?.hierarchy.parent;
+            if (parent == null) return;
+            var sheet = Sheets.SheetMode ? Sheets.OpenElement : null;
+            float right = -1f;
+            bool room = true;
+            if (sheet != null && sheet.panel != null && !float.IsNaN(sheet.worldBound.xMin))
+            {
+                right = Mathf.Max(0f, parent.worldBound.xMax - sheet.worldBound.xMin) + StatusGap;
+                // The widest line must fit: the shortcut buttons, or failing them the status itself.
+                var shortcuts = Hud.Shortcuts?.Root;
+                float needed = MinStatusRoom;
+                if (shortcuts != null && shortcuts.resolvedStyle.display == DisplayStyle.Flex && !float.IsNaN(shortcuts.layout.width))
+                    needed = Mathf.Max(needed, shortcuts.layout.width + 2f * StatusGap);
+                room = sheet.worldBound.xMin - parent.worldBound.xMin >= needed;
+            }
+            if (!Mathf.Approximately(right, _statusRight))
+            {
+                _statusRight = right;
+                bar.style.right = right < 0f ? new StyleLength(StyleKeyword.Null) : new StyleLength(right);
+            }
+            // Too narrow for even the world, the connection and Walk/Fly: the bar waits for the sheet to close.
+            var visibility = room ? new StyleEnum<Visibility>(StyleKeyword.Null) : new StyleEnum<Visibility>(Visibility.Hidden);
+            if (bar.style.visibility != visibility) bar.style.visibility = visibility;
+        }
+
+        /// <summary>Space between the status bar and an open sheet, in panel points.</summary>
+        const float StatusGap = 12f;
+
+        /// <summary>Points left of an open sheet below which the status bar hides until the sheet closes (more
+        /// if the shortcut row is wider).</summary>
+        const float MinStatusRoom = 200f;
 
         /// <summary>Scrolls the scroll view holding <paramref name="field"/> so the field shows, after the next layout.</summary>
         void ScrollSheetTo(VisualElement field)
@@ -605,6 +646,7 @@ namespace Tinyverse.UI
             ApplyScale(false);
             RefreshTextFocus();
             UpdateKeyboardAvoidance();
+            UpdateStatusBarRoom();
             float dt = Time.unscaledDeltaTime;
             Toasts.Tick(dt);
             Chat.Tick(dt);

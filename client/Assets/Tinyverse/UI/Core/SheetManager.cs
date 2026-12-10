@@ -77,6 +77,16 @@ namespace Tinyverse.UI
             }
         }
 
+        /// <summary>The element of the open sheet, or null (in sheet mode at most one is open).</summary>
+        public VisualElement OpenElement
+        {
+            get
+            {
+                foreach (var e in _entries) if (e.Panel.IsVisible) return e.Element;
+                return null;
+            }
+        }
+
         /// <summary>The registered panel containing <paramref name="element"/>, or null.</summary>
         public UIPanel Containing(VisualElement element)
         {
