@@ -75,8 +75,7 @@ namespace Tinyverse.Building
             }
 
             // Re-taking a prim that still waits for its last echo: keep local control, drop the wait.
-            for (int i = pendingReleases.Count - 1; i >= 0; i--)
-                if (pendingReleases[i].Id == data.Id) pendingReleases.RemoveAt(i);
+            Echoes.Unhold(data.Id);
 
             dragging = true;
             dragHandle = h;
@@ -92,8 +91,7 @@ namespace Tinyverse.Building
             foreach (var id in members)
             {
                 if (id == data.Id || !registry.TryGet(id, out var other)) continue;
-                for (int i = pendingReleases.Count - 1; i >= 0; i--)
-                    if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
+                Echoes.Unhold(id);
                 registry.SetLocallyControlled(id, true);
                 dragMemberStart.Add(other);
                 dragMemberLive.Add(other);
@@ -175,11 +173,11 @@ namespace Tinyverse.Building
             lastSent = dragLive;
             lastSendTime = now;
             sentAny = true;
-            lastRequested[dragId] = dragLive;
+            Echoes.LastRequested[dragId] = dragLive;
             UpdateRequested?.Invoke(dragId, dragLive);
             foreach (var m in dragMemberLive)
             {
-                lastRequested[m.Id] = m;
+                Echoes.LastRequested[m.Id] = m;
                 UpdateRequested?.Invoke(m.Id, m);
             }
         }
@@ -212,18 +210,18 @@ namespace Tinyverse.Building
             int batch = changed && dragMemberStart.Count > 0 ? history.NextBatch() : 0;
             if (changed || sentAny)
             {
-                pendingReleases.Add(new PendingRelease { Id = dragId, Target = dragLive, Deadline = now + ReleaseTimeout });
+                Echoes.Hold(dragId, dragLive);
                 if (changed) history.RecordModify(dragId, dragStart, dragLive, batch);
-                lastRequested[dragId] = dragLive;
-                Expect(dragId, dragLive);
+                Echoes.LastRequested[dragId] = dragLive;
+                Echoes.Expect(dragId, dragLive);
                 UpdateRequested?.Invoke(dragId, dragLive);
                 for (int i = 0; i < dragMemberStart.Count; i++)
                 {
                     var live = dragMemberLive[i];
-                    pendingReleases.Add(new PendingRelease { Id = live.Id, Target = live, Deadline = now + ReleaseTimeout });
+                    Echoes.Hold(live.Id, live);
                     if (changed) history.RecordModify(live.Id, dragMemberStart[i], live, batch);
-                    lastRequested[live.Id] = live;
-                    Expect(live.Id, live);
+                    Echoes.LastRequested[live.Id] = live;
+                    Echoes.Expect(live.Id, live);
                     UpdateRequested?.Invoke(live.Id, live);
                 }
             }
@@ -245,9 +243,9 @@ namespace Tinyverse.Building
             if (sentAny)
             {
                 // The server already has intermediate states: ask it for the original back.
-                pendingReleases.Add(new PendingRelease { Id = dragId, Target = dragStart, Deadline = now + ReleaseTimeout });
-                lastRequested[dragId] = dragStart;
-                Expect(dragId, dragStart);
+                Echoes.Hold(dragId, dragStart);
+                Echoes.LastRequested[dragId] = dragStart;
+                Echoes.Expect(dragId, dragStart);
                 UpdateRequested?.Invoke(dragId, dragStart);
             }
             else
@@ -259,9 +257,9 @@ namespace Tinyverse.Building
                 ApplyTransform(m);
                 if (sentAny)
                 {
-                    pendingReleases.Add(new PendingRelease { Id = m.Id, Target = m, Deadline = now + ReleaseTimeout });
-                    lastRequested[m.Id] = m;
-                    Expect(m.Id, m);
+                    Echoes.Hold(m.Id, m);
+                    Echoes.LastRequested[m.Id] = m;
+                    Echoes.Expect(m.Id, m);
                     UpdateRequested?.Invoke(m.Id, m);
                 }
                 else
@@ -283,41 +281,5 @@ namespace Tinyverse.Building
             tf.localScale = BuildMath.VisibleScale(d.Shape, d.Scale);
         }
 
-        void ProcessPendingTimeouts()
-        {
-            for (int i = pendingReleases.Count - 1; i >= 0; i--)
-            {
-                var p = pendingReleases[i];
-                if (now < p.Deadline) continue;
-                pendingReleases.RemoveAt(i);
-                if (!(dragging && dragId == p.Id)) registry.SetLocallyControlled(p.Id, false);
-            }
-            if (optimistic.Count == 0) return;
-            List<ulong> expired = null;
-            foreach (var kv in optimistic)
-                if (now >= kv.Value.Deadline) (expired ??= new List<ulong>()).Add(kv.Key);
-            if (expired == null) return;
-            foreach (var id in expired)
-            {
-                // No echo in time (refused silently, or changed by the server): show the server's state again.
-                optimistic.Remove(id);
-                if (selected == id && !(dragging && dragId == id) && registry.TryGet(id, out var d)) SelectedDataChanged?.Invoke(d);
-            }
-        }
-
-        /// <summary>Shows <paramref name="data"/> for the prim until the server echoes it (or the timeout).</summary>
-        void Expect(ulong id, PrimData data)
-        {
-            data.Id = id;
-            optimistic[id] = new Optimistic { Data = data, Deadline = now + OptimisticTimeout };
-        }
-
-        /// <summary>True while the prim is held locally after an edit, waiting for the server's echo.</summary>
-        public bool IsAwaitingEcho(ulong id)
-        {
-            foreach (var p in pendingReleases)
-                if (p.Id == id) return true;
-            return false;
-        }
     }
 }

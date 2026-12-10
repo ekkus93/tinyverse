@@ -231,6 +231,5 @@ namespace Tinyverse.Building
             return token;
         }
 
-        void Refuse(string message) => Refused?.Invoke(message);
     }
 }

@@ -25,12 +25,11 @@ namespace Tinyverse.Building
             {
                 registry.SetLocallyControlled(id, true);
                 ApplyTransform(data);
-                for (int i = pendingReleases.Count - 1; i >= 0; i--)
-                    if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
-                pendingReleases.Add(new PendingRelease { Id = id, Target = data, Deadline = now + ReleaseTimeout });
+                Echoes.Unhold(id);
+                Echoes.Hold(id, data);
             }
-            lastRequested[id] = data;
-            Expect(id, data);
+            Echoes.LastRequested[id] = data;
+            Echoes.Expect(id, data);
             if (selected == id) SelectedDataChanged?.Invoke(data);
             UpdateRequested?.Invoke(id, data);
         }
@@ -553,11 +552,10 @@ namespace Tinyverse.Building
         public void NotifyRefused(ulong id, string reason)
         {
             if (dragging && dragId == id) dragging = false;
-            for (int i = pendingReleases.Count - 1; i >= 0; i--)
-                if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
+            Echoes.Unhold(id);
             registry.SetLocallyControlled(id, false);
-            lastRequested.Remove(id);
-            optimistic.Remove(id);
+            Echoes.LastRequested.Remove(id);
+            Echoes.DropOptimistic(id);
             history.DropLatest(id);
             // A refused group delete: its other members' steps go too, or undo would recreate objects that still exist.
             if (pendingDeletes.TryGetValue(id, out var taken))
@@ -584,7 +582,7 @@ namespace Tinyverse.Building
             {
                 if (!c.registry.TryGet(id, out var cur)) return false;
                 if (BuildMath.SameState(cur, expected)) return true;
-                return c.lastRequested.TryGetValue(id, out var lr) && BuildMath.SameState(lr, expected);
+                return c.Echoes.LastRequested.TryGetValue(id, out var lr) && BuildMath.SameState(lr, expected);
             }
 
             public void RequestUpdate(ulong id, PrimData data) => c.RequestUpdate(id, data);
