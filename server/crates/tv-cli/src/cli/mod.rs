@@ -17,10 +17,10 @@ use crate::{
     format::{Roster, describe, error_context, object_line, observation_lines, script_status},
     parse::{parse_color, parse_material, parse_rotation, parse_scale, parse_shape, parse_vec3},
     repl::{HELP, Line, default_spec, parse_line},
-    smoke,
 };
 
 mod common;
+mod smoke;
 
 pub(crate) use common::emit;
 pub use common::{
@@ -28,6 +28,7 @@ pub use common::{
     random_appearance, read_token_file,
 };
 use common::{join, join_request, secs};
+pub use smoke::SmokeArgs;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -326,19 +327,6 @@ pub enum BotCommand {
     },
 }
 
-#[derive(Args, Debug, Clone)]
-pub struct SmokeArgs {
-    /// Token of a world owner, to also check set-role and kick.
-    #[arg(long, value_name = "PATH")]
-    pub owner_token_file: Option<PathBuf>,
-    /// Skip a check by name; repeatable. Names are listed in the output.
-    #[arg(long, value_name = "NAME")]
-    pub skip: Vec<String>,
-    /// Seconds to wait for each expected message.
-    #[arg(long, default_value_t = 5.0)]
-    pub timeout: f64,
-}
-
 fn parse_shape_arg(s: &str) -> Result<i32, String> {
     parse_shape(s).map(|v| v as i32)
 }
@@ -466,15 +454,7 @@ async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(
                 bots::wander(client, secs(*duration)?, *moveto, out).await
             }
         },
-        Command::Smoke(a) => {
-            let opts = smoke::SmokeOptions::from_cli(g, a)?;
-            let report = smoke::run(opts, out).await;
-            match report.exit_code() {
-                EXIT_OK => Ok(()),
-                EXIT_CONNECT => Err(Failure::Connect("smoke: could not join".into())),
-                _ => Err(Failure::Failed(format!("smoke: {} check(s) failed", report.failures()))),
-            }
-        }
+        Command::Smoke(a) => smoke::smoke(g, a, out).await,
     }
 }
 
