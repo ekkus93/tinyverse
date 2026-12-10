@@ -64,7 +64,16 @@ A4 uploads ──> A7 mesh uploads ───────────────
       26, target 37, `arm64-v8a`, `INTERNET`, label "Tinyverse".
     - The build had 0 errors and 0 warnings, with shaders for Vulkan and GLES3.
     - Linux: EditMode 981/981; PlayMode 536 passed, 21 skipped.
-    - No app icon yet.
+    - No app icon yet. Added later (2026-12-09, `70a2e89`, merged at
+      `c9ab4c8`): an adaptive icon drawn from `scripts/appimage/tinyverse.svg`,
+      the night sky behind and the world, house and orbit in front.
+      `AndroidBuild.Configure` sets it (Unity 6.6 has only the adaptive kind).
+      The APK holds `mipmap/ic_launcher_background` and `_foreground` at each
+      density.
+    - Latest APK (2026-12-09, from `c9ab4c8`, with A4, A5, A7, the touch
+      follow-ups and the icon): 58 MB, debug-signed, sha256 `69fcb207…`, in
+      the `a0-apk` worktree's `dist/`. Rebuild from master before the phone
+      test.
 
 ## A1 — Phone-sized UI
 
@@ -106,6 +115,18 @@ A4 uploads ──> A7 mesh uploads ───────────────
     - Open: targets drop below 48 dp at the 0.75 UI-scale setting; the
       key-hint close button can still be tapped under the hidden hint; the
       Host screen is not adapted (phones do not host).
+  - Follow-up (2026-12-09, `4f892ac` and `e535174`, merged at `c9ab4c8`):
+    - Targets stay at least 48 dp at every UI-scale setting. In touchscreen
+      mode below scale 1 the root gets `tv-touch-s75` to `tv-touch-s95`,
+      which set `--tv-touch-min` to 48 ÷ setting (64 points at 0.75);
+      `Touch.uss` uses the variable for every minimum. Text and icons still
+      shrink, so the setting keeps its effect. Section 6 says so.
+    - A hidden key hint and its close button take no taps
+      (`HintLine.SetSuppressed`); the hint comes back with the keyboard.
+    - Tested at every setting from 0.75 to 1.5. EditMode 999/999; PlayMode
+      575 passed, 21 skipped (with the icon, below).
+    - Phone check: at 0.75 nothing overflows a sheet, and targets feel as
+      easy to hit as at 1.
 
 ## A2 — Moving and looking by finger
 
@@ -141,6 +162,12 @@ A4 uploads ──> A7 mesh uploads ───────────────
       487 passed, 21 skipped.
     - Open: the joystick and buttons are sized in pixels and have not been
       looked at on a device.
+  - Follow-up (2026-12-09, `4f892ac`, merged at `c9ab4c8`): the joystick
+    (56 dp ring and hit area), Fly, Up and Down (72 dp) and the tap slop
+    (10 dp) now use the UI's own dp scale (`UIDensity.DpScale`, which
+    honours `--ui-dpi` and the 0.75–4 clamp) instead of `Screen.dpi`.
+    Tested at 160 and 420 dpi with settings 0.75 and 1.5. Still to judge on
+    the phone: how they feel.
   - Combined run (`643f6ec`):
     - EditMode 955/955.
     - PlayMode 528 total: 506 passed, 21 skipped, 1 failed. The failure is
@@ -299,17 +326,46 @@ A4 uploads ──> A7 mesh uploads ───────────────
     in the panel sets `ObjectSpec.mesh` (section 8, SPEC 22).
   - Owns the upload code in `Bootstrap/WorldSession.Assets.cs`, the Mesh
     field in `UI/Build/` and its glue in `Bootstrap/`. Uses `World`'s
-    `MeshAssets` as it is; no proto, server or assembly changes.
-  - [ ] A file with the GLB magic uploads as a mesh: the 1 MiB limit, the
+    `MeshAssets` as it is. Planned with no proto or server change; the
+    Mesh field turned out to need one (below), approved by the host.
+  - [x] A file with the GLB magic uploads as a mesh: the 1 MiB limit, the
     mesh cache on Ack, the same naming rules and errors.
-  - [ ] A Mesh field beside Texture lists the world's meshes and None; it
-    sets the selected objects' mesh, with undo and redo.
-  - [ ] Tests on the fake server: a GLB upload under and over 1 MiB, a
+  - [x] A Mesh field beside Texture sets the selected object's mesh (a name,
+    or empty for the primitive shape), with undo and redo. It is a text
+    field like Picture, not a list: the protocol has no way to list a
+    world's assets.
+  - [x] Tests on the fake server: a GLB upload under and over 1 MiB, a
     broken GLB, and setting, clearing and undoing an object's mesh.
   - [ ] On the phone, after A4's device check: choose a GLB, upload it, put
     it on an object, and see it on the phone and on a Linux client.
   - Done when both suites pass, Linux can upload and use a mesh from the
     panel, and the phone check passes.
+  - Progress (2026-12-09, `cd6e297` and `fe95dd3`, merged at `9aea476`).
+    Built and tested on Linux; the phone check is still open.
+    - Uploads: `ImageUploadRules.IsGlb` (the `glTF` magic) sends a mesh with
+      the 1 MiB limit (`MaxMeshBytes`); on Ack it goes to `MeshAssets`. A
+      file the client cannot read says so. The panel's wording now says
+      PNG, JPEG or GLB. Android's Choose… reaches the same code.
+    - Contract change, approved 2026-12-09: `ObjectUpdate.mesh = 15`
+      (added only); `tv-world`'s `ObjectPatch.mesh`, checked like the mesh
+      at create; stored and broadcast like `texture`. SPEC 21.2, 22.2, 22.3
+      and AGENT_API updated.
+    - Client: `ProtoConvert` and `BuildMath.SameState` carry the mesh; a
+      Mesh field beside Picture goes through `EditSelected`, so undo and
+      redo work as for Picture. `ObjectRegistry` now redraws an object, and
+      refreshes its collider, when its mesh changes, not only its shape:
+      before, a mesh could be set only at create, so a changed mesh was
+      never drawn.
+    - Tests: Rust (set, clear, a refused name, a restart); 9 upload and 4
+      Mesh-field PlayMode tests on the fake server; real-server tests that
+      upload a GLB, and that set it through the panel and see it drawn; an
+      `ObjectRegistry` test. `check.sh` passes; EditMode 996/996; PlayMode
+      571 passed, 21 skipped.
+    - Not done: `tv-cli update --mesh` (it has no `--texture` either).
+    - Phone check: a real `.glb` from Downloads and from Drive; one between
+      512 KB and 1 MiB is accepted; one over 1 MiB and a broken one show
+      errors; typing its name in Mesh changes the object, clearing it brings
+      the shape back, and undo and redo work.
 
 ## AI — Integration and release
 
