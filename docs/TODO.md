@@ -389,7 +389,12 @@ Done when: a builder can upload a PNG or JPEG from the panel and set it as an ob
     - The core keeps the connection's events, welcome and snapshot, objects, avatars (with worn items), the camera, the demos, the tick and disposal. `WorldSession` forwards the members `App` and the tests use; no test changed.
     - EditMode 999/999; PlayMode 596 total, 575 passed, 21 skipped, the same as before, on the agent's run and on a second run; `check.sh` passes.
     - Left: the glue classes still call each other directly (`BuildGlue` uses `ScriptGlue`, `TouchscreenGlue` and `UploadGlue`); decoupling them with events would be a further step.
-- [ ] **M17.B Optional, same pattern** — `BuildController` (2,091 lines in 5 partial files) if it keeps growing, and `tv-cli/src/cli.rs` (1,220 lines) split into one file per subcommand group.
+- [x] **M17.B Optional, same pattern** — `BuildController` (2,091 lines in 5 partial files) if it keeps growing, and `tv-cli/src/cli.rs` (1,220 lines) split into one file per subcommand group.
+  - Done 2026-12-09:
+    - `BuildController` (`cbe9289` to `5eed036`): one file of 638 lines and nine internal helpers, `BuildEchoes` 146, `BuildSelection` 111, `BuildGizmo` 77, `BuildDrag` 332, `BuildPlacement` 216, `BuildEdits` 287, `BuildDuplicates` 141, `BuildHistoryBridge` 284 and `BuildInputHandler` 207. Public members unchanged; two test helpers that read a moved private field by reflection now read it through the controller, with the same assertions. Every message string matches master's (`5eed036` restored four that a rename had changed).
+    - `tv-cli` (`edebda6` to `4e98a37`): `cli.rs` became `cli/` with `mod.rs` 221 and `common`, `objects`, `session`, `script`, `seat`, `asset`, `bot`, `smoke` and `tests`, none over 224 lines; old `cli::` paths are re-exported. The help and error text of all 20 command sections is byte-identical to before.
+    - Both together: EditMode 999/999; PlayMode 596 total, 575 passed, 21 skipped, the same as before; `check.sh` passes (1,030 Rust tests).
+    - Left: the build helpers read the controller's internal fields and call each other directly; `tv-cli`'s `format.rs` (547) and `client.rs` (594) are still over 400 lines.
 
 ## Decisions
 
