@@ -90,9 +90,12 @@ worktrees and record evidence before ticking each item.
     committed). They found the Appearance title squeezed over its choices on
     the short phone sheet; `1dae9fd` stops the header shrinking, with a test
     that fails without it. The desktop shots show the desktop layout
-    unchanged. Still open: on a phone the HUD status bar runs under an open
-    sheet, hiding its Walk/Fly label; the Device Simulator itself was not
-    used. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
+    unchanged. The captures also showed the HUD status bar running under an
+    open sheet on a phone, hiding Walk/Fly and the shortcut buttons; the
+    next commit on this branch keeps it left of the sheet (position hidden,
+    shortcut buttons wrapped onto a second line) and hides it when even the
+    shortcut buttons would not fit, with tests for both; retaken captures
+    show it at both phone sizes. The Device Simulator itself was not used. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
 
 ## Rendering and gestures
 
