@@ -3,9 +3,9 @@
 .tv-pill {
     flex-direction: row;
     align-items: center;
-    background-color: var(--tv-surface);
+    background-color: var(--tv-ink-85);
     border-width: 1px;
-    border-color: var(--tv-edge);
+    border-color: var(--tv-white-10);
     border-radius: var(--tv-radius-pill-l);
     padding: 0 var(--tv-space-4);
     height: 34px;
@@ -33,7 +33,7 @@
 .tv-status__sep {
     width: 1px;
     height: 16px;
-    background-color: var(--tv-edge-strong);
+    background-color: var(--tv-white-20);
     margin: 0 var(--tv-space-4);
 }
 
@@ -52,15 +52,15 @@
 }
 
 .tv-ping--good {
-    color: var(--tv-ok);
+    color: var(--tv-green);
 }
 
 .tv-ping--fair {
-    color: var(--tv-warn);
+    color: var(--tv-amber);
 }
 
 .tv-ping--poor {
-    color: var(--tv-error);
+    color: var(--tv-red);
 }
 
 .tv-status__position {
@@ -74,7 +74,7 @@
     font-size: var(--tv-font-xs);
     -unity-font-style: bold;
     color: var(--tv-text-dim);
-    background-color: var(--tv-raised);
+    background-color: var(--tv-white-5);
     height: 18px;
     border-radius: var(--tv-radius-pill-s);
     padding: 0 var(--tv-space-3);
@@ -83,23 +83,23 @@
 }
 
 .tv-mode--run {
-    color: var(--tv-world);
-    background-color: var(--tv-world-soft);
+    color: var(--tv-amber);
+    background-color: var(--tv-amber-20);
 }
 
 .tv-mode--fly {
-    color: var(--tv-accent);
-    background-color: var(--tv-accent-soft);
+    color: var(--tv-blue);
+    background-color: var(--tv-blue-20);
 }
 
 .tv-mode--swim {
-    color: var(--tv-water);
-    background-color: var(--tv-water-soft);
+    color: var(--tv-teal);
+    background-color: var(--tv-teal-20);
 }
 
 .tv-mode--sit {
-    color: var(--tv-system);
-    background-color: var(--tv-raised);
+    color: var(--tv-green);
+    background-color: var(--tv-white-5);
 }
 
 .tv-status__buttons {
@@ -120,7 +120,7 @@
 }
 
 .tv-root .tv-hud-button:hover {
-    background-color: var(--tv-hover);
+    background-color: var(--tv-white-10);
     color: var(--tv-text);
 }
 
@@ -138,12 +138,12 @@
 }
 
 .tv-root .tv-hud-button.tv-toggle-button--on {
-    background-color: var(--tv-accent-soft);
-    color: var(--tv-accent);
+    background-color: var(--tv-blue-20);
+    color: var(--tv-blue);
 }
 
 .tv-root .tv-hud-button.tv-toggle-button--on .tv-hud-button__label {
-    color: var(--tv-accent);
+    color: var(--tv-blue);
 }
 
 /* ---------- People ---------- */
@@ -181,7 +181,7 @@
 }
 
 .tv-person:hover {
-    background-color: var(--tv-raised);
+    background-color: var(--tv-white-5);
 }
 
 .tv-person__avatar {
@@ -191,11 +191,11 @@
     align-items: center;
     justify-content: center;
     margin-right: var(--tv-space-3);
-    background-color: var(--tv-accent-soft);
+    background-color: var(--tv-blue-20);
 }
 
 .tv-person__avatar--agent {
-    background-color: var(--tv-ai-soft);
+    background-color: var(--tv-purple-20);
 }
 
 .tv-person__initial {
@@ -233,9 +233,9 @@
 }
 
 .tv-popup {
-    background-color: var(--tv-surface-strong);
+    background-color: var(--tv-ink);
     border-width: 1px;
-    border-color: var(--tv-edge-strong);
+    border-color: var(--tv-white-20);
     border-radius: var(--tv-radius);
     padding: var(--tv-space-3);
 }
@@ -290,22 +290,22 @@
     max-width: 40%;
     padding: var(--tv-space-2);
     border-radius: var(--tv-radius-l);
-    background-color: var(--tv-surface-soft);
+    background-color: var(--tv-ink-60);
     border-width: 1px;
-    border-color: var(--tv-edge-faint);
+    border-color: var(--tv-white-5);
     opacity: 1;
     transition-duration: 0.6s;
 }
 
 .tv-chat--open {
-    background-color: var(--tv-surface);
-    border-color: var(--tv-edge);
+    background-color: var(--tv-ink-85);
+    border-color: var(--tv-white-10);
 }
 
 /* Idle: the frame fades but a light scrim stays behind the text, so it reads over sky and ground. */
 .tv-chat--idle {
     opacity: 0.85;
-    background-color: var(--tv-surface-faint);
+    background-color: var(--tv-ink-40);
     border-color: rgba(255, 255, 255, 0);
 }
 
@@ -329,14 +329,14 @@
     color: var(--tv-text-dim);
     padding: 0;
     margin: 2px var(--tv-space-3) 0 0;
-    text-shadow: 0 1px 2px var(--tv-text-shadow);
+    text-shadow: 0 1px 2px var(--tv-black-85);
 }
 
 .tv-chat-line__channel {
     font-size: var(--tv-font-xxs);
     -unity-font-style: bold;
-    color: var(--tv-world);
-    background-color: var(--tv-world-soft);
+    color: var(--tv-amber);
+    background-color: var(--tv-amber-20);
     border-radius: var(--tv-radius-s);
     padding: 1px var(--tv-space-2);
     margin: 2px var(--tv-space-2) 0 0;
@@ -351,8 +351,8 @@
     -unity-font-style: bold;
     padding: 0;
     margin-right: var(--tv-space-2);
-    color: var(--tv-accent-light);
-    text-shadow: 0 1px 2px var(--tv-text-shadow);
+    color: var(--tv-blue);
+    text-shadow: 0 1px 2px var(--tv-black-85);
 }
 
 .tv-chat-line__text {
@@ -362,23 +362,23 @@
     padding: 0;
     white-space: normal;
     color: var(--tv-text);
-    text-shadow: 0 1px 2px var(--tv-text-shadow);
+    text-shadow: 0 1px 2px var(--tv-black-85);
 }
 
 .tv-chat-line--world {
-    border-left-color: var(--tv-world);
+    border-left-color: var(--tv-amber);
 }
 
 .tv-chat-line--world .tv-chat-line__name {
-    color: var(--tv-world);
+    color: var(--tv-amber);
 }
 
 .tv-chat-line .tv-chat-line__name--object {
-    color: var(--tv-object);
+    color: var(--tv-orange);
 }
 
 .tv-chat-line--system .tv-chat-line__text {
-    color: var(--tv-system);
+    color: var(--tv-green);
     -unity-font-style: italic;
 }
 
@@ -391,9 +391,9 @@
     height: 24px;
     font-size: var(--tv-font-s);
     border-radius: 12px;
-    background-color: var(--tv-accent);
-    border-color: var(--tv-accent);
-    color: var(--tv-on-accent);
+    background-color: var(--tv-blue);
+    border-color: var(--tv-blue);
+    color: var(--tv-ink);
     -unity-font-style: bold;
 }
 
@@ -403,13 +403,13 @@
     margin-top: var(--tv-space-2);
     padding: var(--tv-space-1);
     border-radius: var(--tv-radius);
-    background-color: var(--tv-input);
+    background-color: var(--tv-black-40);
     border-width: 1px;
-    border-color: var(--tv-accent);
+    border-color: var(--tv-blue);
 }
 
 .tv-chat__input-row--world {
-    border-color: var(--tv-world);
+    border-color: var(--tv-amber);
 }
 
 .tv-root .tv-chip {
@@ -420,14 +420,14 @@
     border-radius: var(--tv-radius-s);
     font-size: var(--tv-font-s);
     -unity-font-style: bold;
-    background-color: var(--tv-accent-soft);
+    background-color: var(--tv-blue-20);
     border-color: rgba(0, 0, 0, 0);
-    color: var(--tv-accent);
+    color: var(--tv-blue);
 }
 
 .tv-root .tv-chip--world {
-    background-color: var(--tv-world-soft);
-    color: var(--tv-world);
+    background-color: var(--tv-amber-20);
+    color: var(--tv-amber);
 }
 
 .tv-chat__input {
@@ -452,7 +452,7 @@
 }
 
 .tv-chat__counter--full {
-    color: var(--tv-error);
+    color: var(--tv-red);
 }
 
 /* ---------- Hint line ---------- */
@@ -470,7 +470,7 @@
 .tv-hint__text {
     font-size: var(--tv-font-s);
     color: var(--tv-text);
-    background-color: var(--tv-surface);
+    background-color: var(--tv-ink-85);
     height: 22px;
     border-radius: var(--tv-radius-pill-m);
     padding: 0 var(--tv-space-4);
@@ -484,7 +484,7 @@
     min-height: 22px;
     margin-left: var(--tv-space-2);
     border-radius: 11px;
-    background-color: var(--tv-surface);
+    background-color: var(--tv-ink-85);
     color: var(--tv-text);
 }
 
@@ -509,9 +509,9 @@
     margin-top: var(--tv-space-3);
     margin-right: var(--tv-space-2);
     padding: var(--tv-space-1);
-    background-color: var(--tv-surface);
+    background-color: var(--tv-ink-85);
     border-width: 1px;
-    border-color: var(--tv-edge);
+    border-color: var(--tv-white-10);
     border-radius: var(--tv-radius-pill-l);
 }
 
@@ -547,7 +547,7 @@
     -unity-text-align: middle-center;
     -unity-font-style: bold;
     font-size: var(--tv-font-title);
-    color: var(--tv-text-on-light);
+    color: var(--tv-ink);
 }
 
 .tv-viewcube__label--long {

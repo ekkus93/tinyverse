@@ -19,17 +19,17 @@
 .tv-touch__ring {
     position: absolute;
     border-radius: 999px;
-    background-color: var(--tv-ghost);
+    background-color: var(--tv-white-10);
     border-width: 2px;
-    border-color: var(--tv-ghost-edge);
+    border-color: var(--tv-white-40);
 }
 
 .tv-touch__knob {
     position: absolute;
     border-radius: 999px;
-    background-color: var(--tv-ghost-knob);
+    background-color: var(--tv-white-60);
     border-width: 2px;
-    border-color: var(--tv-ghost-knob-edge);
+    border-color: var(--tv-white-85);
 }
 
 .tv-touch__cluster {
@@ -46,9 +46,9 @@
     margin: 6px 0 0 0;
     padding: 0;
     border-radius: 36px;
-    background-color: var(--tv-surface);
+    background-color: var(--tv-ink-85);
     border-width: 2px;
-    border-color: var(--tv-edge-strong);
+    border-color: var(--tv-white-20);
     color: var(--tv-text);
     -unity-font-style: bold;
     font-size: var(--tv-font-l);
@@ -56,6 +56,6 @@
 }
 
 .tv-root .tv-touch__button--on {
-    background-color: var(--tv-accent-strong);
-    border-color: var(--tv-accent);
+    background-color: var(--tv-blue-85);
+    border-color: var(--tv-blue);
 }
