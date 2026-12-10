@@ -97,20 +97,7 @@ namespace Tinyverse.Building
         {
             if (pendingRelink.TryGetValue(d.Id, out var relink) && RelinkLanded(relink))
                 foreach (var id in relink) pendingRelink.Remove(id); // seen linked: later changes are other builders'
-            if (lastRequested.TryGetValue(d.Id, out var lr) && BuildMath.SameState(lr, d))
-                lastRequested.Remove(d.Id);
-            // The echo of the latest edit: the registry shows it now. An echo of an older edit (two quick ticks)
-            // leaves the newer one shown.
-            if (optimistic.TryGetValue(d.Id, out var o) && BuildMath.SameState(o.Data, d))
-                optimistic.Remove(d.Id);
-
-            for (int i = pendingReleases.Count - 1; i >= 0; i--)
-            {
-                var p = pendingReleases[i];
-                if (p.Id != d.Id || !BuildMath.SameTransform(p.Target, d)) continue;
-                pendingReleases.RemoveAt(i);
-                registry.SetLocallyControlled(d.Id, false);
-            }
+            Echoes.OnChanged(d);
 
             // The server linked or unlinked something that touches the selection: select what its group is now.
             if (!dragging && members.Count > 0)
@@ -133,10 +120,9 @@ namespace Tinyverse.Building
         {
             if (dragging && dragId == id) EndDragState();
             else RemoveDragMember(id);
-            for (int i = pendingReleases.Count - 1; i >= 0; i--)
-                if (pendingReleases[i].Id == id) pendingReleases.RemoveAt(i);
-            lastRequested.Remove(id);
-            optimistic.Remove(id);
+            Echoes.Unhold(id);
+            Echoes.LastRequested.Remove(id);
+            Echoes.DropOptimistic(id);
             pendingDeletes.Remove(id);
             pendingRelink.Remove(id);
             history.NotifyDeleted(id);

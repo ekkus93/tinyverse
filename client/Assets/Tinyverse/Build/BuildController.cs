@@ -239,30 +239,17 @@ namespace Tinyverse.Building
         public bool SelectionEditable => selected.HasValue && registry.TryGet(selected.Value, out var d) && Editable(d);
         public bool IsDragging => dragging;
 
-        /// <summary>
-        /// The state to show for a prim: the latest edit this user requested while the server has not yet echoed it
-        /// (so a ticked checkbox stays ticked), else the registry's. False if the prim is unknown.
-        /// </summary>
-        public bool TryGetShownData(ulong id, out PrimData data)
-        {
-            if (!registry.TryGet(id, out data)) return false;
-            if (optimistic.TryGetValue(id, out var o) && now < o.Deadline)
-            {
-                var stored = data;
-                data = o.Data;
-                // The server's own flags are never guessed.
-                data.OwnerId = stored.OwnerId;
-                data.Scripted = stored.Scripted;
-                data.Touchable = stored.Touchable;
-            }
-            return true;
-        }
-
         /// <summary>The shown state of the selected prim (see <see cref="TryGetShownData"/>), or null.</summary>
         public PrimData? SelectedData => selected.HasValue && TryGetShownData(selected.Value, out var d) ? d : (PrimData?)null;
 
+        /// <summary>The state to show for a prim: the edit still awaiting its echo, else the registry's (see <see cref="BuildEchoes"/>).</summary>
+        public bool TryGetShownData(ulong id, out PrimData data) => Echoes.TryGetShown(id, out data);
+
         /// <summary>True while an edit of this prim waits for the server's echo.</summary>
-        public bool HasUnconfirmedEdit(ulong id) => optimistic.TryGetValue(id, out var o) && now < o.Deadline;
+        public bool HasUnconfirmedEdit(ulong id) => Echoes.HasUnconfirmed(id);
+
+        /// <summary>True while the prim is held locally after an edit, waiting for the server's echo.</summary>
+        public bool IsAwaitingEcho(ulong id) => Echoes.IsAwaiting(id);
         public BuildHandle ActiveHandle => dragging ? dragHandle : BuildHandle.None;
         public BuildHandle HoveredHandle => hovered;
         public bool CanUndo => history.CanUndo;
@@ -345,14 +332,15 @@ namespace Tinyverse.Building
 
         // ------------------------------------------------------------------ fields
 
-        ObjectRegistry registry;
+        internal ObjectRegistry registry;
+        internal BuildEchoes Echoes;
         IBuildInput input;
         bool ownsInput;
-        bool enabledFlag;
-        bool snap = true;
-        BuildTool tool = BuildTool.Select;
-        BuildLimits limits = BuildLimits.Default;
-        ulong? selected;
+        internal bool enabledFlag;
+        internal bool snap = true;
+        internal BuildTool tool = BuildTool.Select;
+        internal BuildLimits limits = BuildLimits.Default;
+        internal ulong? selected;
         // The clicked prims, and the prims they select (picks plus group members); selected is the last pick.
         readonly List<ulong> picks = new List<ulong>();
         readonly List<ulong> members = new List<ulong>();
@@ -379,35 +367,17 @@ namespace Tinyverse.Building
         bool previewValid;
         MaterialPropertyBlock block;
 
-        readonly UndoHistory history = new UndoHistory();
+        internal readonly UndoHistory history = new UndoHistory();
         Target target;
         int nextToken = 1;
         readonly Dictionary<int, PrimData> createTokens = new Dictionary<int, PrimData>();
-        readonly Dictionary<ulong, PrimData> lastRequested = new Dictionary<ulong, PrimData>();
 
-        struct PendingRelease
-        {
-            public ulong Id;
-            public PrimData Target;
-            public float Deadline;
-        }
-
-        readonly List<PendingRelease> pendingReleases = new List<PendingRelease>();
-        float now;
-
-        /// <summary>Edits requested and not yet echoed by the server: what the inspector shows meanwhile.</summary>
-        struct Optimistic
-        {
-            public PrimData Data;
-            public float Deadline;
-        }
-
-        readonly Dictionary<ulong, Optimistic> optimistic = new Dictionary<ulong, Optimistic>();
+        internal float now;
 
         // Drag state.
-        bool dragging;
+        internal bool dragging;
         BuildHandle dragHandle;
-        ulong dragId;
+        internal ulong dragId;
         PrimData dragStart, dragLive, lastSent;
         // The other selected prims while a group is dragged: where each began and where each is now.
         readonly List<PrimData> dragMemberStart = new List<PrimData>();
@@ -445,6 +415,7 @@ namespace Tinyverse.Building
         {
             registry = reg;
             Camera = cam;
+            Echoes = new BuildEchoes(this);
             target = new Target(this);
             block = new MaterialPropertyBlock();
             if (inp != null)
@@ -491,10 +462,9 @@ namespace Tinyverse.Building
                 registry.Removed -= OnRemoved;
                 if (dragging) registry.SetLocallyControlled(dragId, false);
                 foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
-                foreach (var p in pendingReleases) registry.SetLocallyControlled(p.Id, false);
+                Echoes.ReleaseAll();
                 foreach (var id in members) registry.SetHighlighted(id, false);
             }
-            pendingReleases.Clear();
             if (ownsInput && input is IDisposable d) d.Dispose();
             input = null;
             gizmo?.Destroy();
@@ -530,7 +500,7 @@ namespace Tinyverse.Building
         public void Step(BuildInputFrame f, float time)
         {
             now = time;
-            ProcessPendingTimeouts();
+            Echoes.ProcessTimeouts();
             ctrlHeld = f.Ctrl;
             if (!enabledFlag || registry == null)
             {
@@ -712,6 +682,19 @@ namespace Tinyverse.Building
             if (preview != null && preview.activeSelf) preview.SetActive(false);
         }
 
-        bool Editable(in PrimData d) => CanEdit == null || CanEdit(d);
+        // The events can only be raised here; the classes that own the logic call these.
+        internal void RaiseCreateRequested(PrimData d, int token) => CreateRequested?.Invoke(d, token);
+        internal void RaiseUpdateRequested(ulong id, PrimData d) => UpdateRequested?.Invoke(id, d);
+        internal void RaiseDeleteRequested(ulong id) => DeleteRequested?.Invoke(id);
+        internal void RaiseGuardedDeleteRequested(ulong id, IReadOnlyList<ulong> expected) => GuardedDeleteRequested?.Invoke(id, expected);
+        internal void RaiseTakeRequested(ulong id) => TakeRequested?.Invoke(id);
+        internal void RaiseLinkRequested(IReadOnlyList<ulong> ids) => LinkRequested?.Invoke(ids);
+        internal void RaiseUnlinkRequested(ulong id) => UnlinkRequested?.Invoke(id);
+        internal void RaiseDuplicateRequested(ulong id, Vector3 offset, int batch) => DuplicateRequested?.Invoke(id, offset, batch);
+        internal void RaiseSelectionChanged(PrimData? d) => SelectionChanged?.Invoke(d);
+        internal void RaiseSelectedDataChanged(PrimData d) => SelectedDataChanged?.Invoke(d);
+        internal void Refuse(string message) => Refused?.Invoke(message);
+
+        internal bool Editable(in PrimData d) => CanEdit == null || CanEdit(d);
     }
 }
