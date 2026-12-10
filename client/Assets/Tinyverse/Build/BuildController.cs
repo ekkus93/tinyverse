@@ -292,6 +292,39 @@ namespace Tinyverse.Building
         /// </summary>
         public int PlaceInFrontOfAvatar() => Place.PlaceInFrontOfAvatar();
 
+        /// <summary>Applies <see cref="CurrentColor"/> to the selected prim.</summary>
+        public void ApplyColorToSelection() => Edits.ApplyColorToSelection();
+
+        /// <summary>Applies <see cref="CurrentMaterial"/> to the selected prim.</summary>
+        public void ApplyMaterialToSelection() => Edits.ApplyMaterialToSelection();
+
+        /// <summary>
+        /// The inspector edited the selected prim (any fields: transform, name, flags, colour, material, shape).
+        /// Validated against the limits; refused values raise <see cref="Refused"/> and change nothing.
+        /// </summary>
+        public void SetSelectedData(PrimData data) => Edits.SetSelectedData(data);
+
+        /// <summary>Sets the selected prim's floating text (undoable, like a name change). Empty removes it.</summary>
+        public void SetSelectedText(string text) => Edits.SetSelectedText(text);
+
+        /// <summary>Why the selection can not be taken into the inventory, or <see cref="TakeBlock.None"/>.</summary>
+        public TakeBlock SelectionTakeBlock => Edits.SelectionTakeBlock;
+
+        /// <summary>Asks the server to move the selected prim, with its group, into the inventory.</summary>
+        public void TakeSelection() => Edits.TakeSelection();
+
+        /// <summary>
+        /// Deletes the selected prims (undoable): one request per group or loose prim, and every member is recorded for
+        /// undo. The selection clears when the server removes them.
+        /// </summary>
+        public void DeleteSelection() => Edits.DeleteSelection();
+
+        /// <summary>Links the selected prims (two or more, not already one group) into a group.</summary>
+        public void LinkSelection() => Edits.LinkSelection();
+
+        /// <summary>Dissolves the selected group. Its members stay selected, as separate objects.</summary>
+        public void UnlinkSelection() => Edits.UnlinkSelection();
+
         // ------------------------------------------------------------------ fingers
 
         /// <summary>
@@ -350,14 +383,13 @@ namespace Tinyverse.Building
         internal BuildGizmo Gz;
         internal BuildDrag Drag;
         internal BuildPlacement Place;
+        internal BuildEdits Edits;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
         internal bool snap = true;
         internal BuildTool tool = BuildTool.Select;
         internal BuildLimits limits = BuildLimits.Default;
-        // Delete requests in flight: the request's id -> every prim it takes with it.
-        readonly Dictionary<ulong, List<ulong>> pendingDeletes = new Dictionary<ulong, List<ulong>>();
         // Objects an undo restored and asked to be linked again, until the registry shows the group (or the link failed).
         // Each restored object maps to the set it is to be linked with.
         readonly Dictionary<ulong, List<ulong>> pendingRelink = new Dictionary<ulong, List<ulong>>();
@@ -396,6 +428,7 @@ namespace Tinyverse.Building
             Sel = new BuildSelection(this);
             Gz = new BuildGizmo(this, transform);
             Drag = new BuildDrag(this);
+            Edits = new BuildEdits(this);
             target = new Target(this);
             if (inp != null)
             {
