@@ -57,7 +57,7 @@ namespace Tinyverse.Building
             Echoes.Unhold(id);
             Echoes.LastRequested.Remove(id);
             Echoes.DropOptimistic(id);
-            pendingDeletes.Remove(id);
+            Edits.PendingDeletes.Remove(id);
             pendingRelink.Remove(id);
             history.NotifyDeleted(id);
             if (Sel.PendingSelect == id) Sel.PendingSelect = null;

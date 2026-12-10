@@ -11,160 +11,6 @@ namespace Tinyverse.Building
     {
         // ------------------------------------------------------------------ edits from the glue
 
-        /// <summary>Requests a change of the selected prim with undo, showing transform changes at once.</summary>
-        void RequestEdit(PrimData before, PrimData after, int batch = 0)
-        {
-            history.RecordModify(before.Id, before, after, batch);
-            RequestUpdate(before.Id, after);
-        }
-
-        void RequestUpdate(ulong id, PrimData data)
-        {
-            data.Id = id;
-            if (registry.TryGet(id, out var stored) && !BuildMath.SameTransform(stored, data))
-            {
-                registry.SetLocallyControlled(id, true);
-                Drag.ApplyTransform(data);
-                Echoes.Unhold(id);
-                Echoes.Hold(id, data);
-            }
-            Echoes.LastRequested[id] = data;
-            Echoes.Expect(id, data);
-            if (Sel.Selected == id) SelectedDataChanged?.Invoke(data);
-            UpdateRequested?.Invoke(id, data);
-        }
-
-        bool TryEditableSelection(out PrimData data)
-        {
-            data = default;
-            if (!Sel.Selected.HasValue || !registry.TryGet(Sel.Selected.Value, out var stored)) return false;
-            if (!Editable(stored))
-            {
-                Refuse("You can't edit this object.");
-                return false;
-            }
-            // Edits build on the edits still waiting for their echo, so a second quick change keeps the first.
-            TryGetShownData(Sel.Selected.Value, out data);
-            return true;
-        }
-
-        /// <summary>Applies <see cref="CurrentColor"/> to the selected prim.</summary>
-        public void ApplyColorToSelection()
-        {
-            if (!TryEditableSelection(out var d)) return;
-            if (Sel.Members.Count > 1 && !Sel.AllMembersEditable())
-            {
-                Refuse("You can't edit all of these objects.");
-                return;
-            }
-            // A group is coloured as a whole.
-            int batch = Sel.Members.Count > 1 ? history.NextBatch() : 0;
-            foreach (var id in Sel.Members)
-            {
-                if (!TryGetShownData(id, out var m) || m.Color == CurrentColor) continue;
-                var after = m;
-                after.Color = CurrentColor;
-                RequestEdit(m, after, batch);
-            }
-        }
-
-        /// <summary>Applies <see cref="CurrentMaterial"/> to the selected prim.</summary>
-        public void ApplyMaterialToSelection()
-        {
-            if (!TryEditableSelection(out var d)) return;
-            if (Sel.Members.Count > 1 && !Sel.AllMembersEditable())
-            {
-                Refuse("You can't edit all of these objects.");
-                return;
-            }
-            int batch = Sel.Members.Count > 1 ? history.NextBatch() : 0;
-            foreach (var id in Sel.Members)
-            {
-                if (!TryGetShownData(id, out var m) || m.Material == CurrentMaterial) continue;
-                var after = m;
-                after.Material = CurrentMaterial;
-                RequestEdit(m, after, batch);
-            }
-        }
-
-        /// <summary>
-        /// The inspector edited the selected prim (any fields: transform, name, flags, colour, material, shape).
-        /// Validated against the limits; refused values raise <see cref="Refused"/> and change nothing.
-        /// </summary>
-        public void SetSelectedData(PrimData data)
-        {
-            if (Drag.Dragging) return;
-            if (!TryEditableSelection(out var d)) return;
-            data.Id = d.Id;
-            data.OwnerId = d.OwnerId;
-            data.Rotation = BuildMath.Normalised(data.Rotation);
-            data.Name = data.Name ?? "";
-            if (data.Name.Length > MaxNameLength)
-            {
-                Refuse($"Names are at most {MaxNameLength} characters.");
-                return;
-            }
-            data.Text = data.Text ?? "";
-            if (data.Text.Length > MaxTextLength)
-            {
-                Refuse($"Floating text is at most {MaxTextLength} characters.");
-                return;
-            }
-            // Only the server sets these.
-            data.Scripted = d.Scripted;
-            data.Touchable = d.Touchable;
-            if (!IsFinite(data.Position) || !BuildMath.InBounds(data.Position, limits.BoundsMin, limits.BoundsMax))
-            {
-                Refuse("That position is outside the world bounds.");
-                return;
-            }
-            if (!IsFinite(data.Scale) || !BuildMath.ScaleInLimits(data.Scale, limits.MinScale, limits.MaxScale))
-            {
-                Refuse($"Sizes must be between {limits.MinScale:0.##} and {limits.MaxScale:0.##} m.");
-                return;
-            }
-            if ((int)data.Shape < 0 || (int)data.Shape > (int)PrimShape.Plane) data.Shape = d.Shape;
-            if ((int)data.Material < 0 || (int)data.Material > (int)PrimMaterial.Emissive) data.Material = d.Material;
-            if (BuildMath.SameState(d, data)) return;
-            if (Sel.Members.Count > 1)
-            {
-                // Typed values of a group: every member takes the same change as the selected prim (moved, turned, sized).
-                if (!Sel.AllMembersEditable())
-                {
-                    Refuse("You can't edit all of these objects.");
-                    return;
-                }
-                var edits = new List<(PrimData before, PrimData after)>();
-                foreach (var id in Sel.Members)
-                {
-                    if (!TryGetShownData(id, out var m)) continue;
-                    var after = data;
-                    if (id != d.Id && !BuildGroups.TryTransformed(m, d, data, limits, out after))
-                    {
-                        Refuse("A member of the group would go past the size limits.");
-                        return;
-                    }
-                    if (BuildMath.SameState(m, after)) continue;
-                    edits.Add((m, after));
-                }
-                int batch = history.NextBatch();
-                foreach (var (before, after) in edits) RequestEdit(before, after, batch);
-                return;
-            }
-            RequestEdit(d, data);
-        }
-
-        /// <summary>Sets the selected prim's floating text (undoable, like a name change). Empty removes it.</summary>
-        public void SetSelectedText(string text)
-        {
-            if (!Sel.Selected.HasValue || !TryGetShownData(Sel.Selected.Value, out var d)) return;
-            d.Text = text ?? "";
-            SetSelectedData(d);
-        }
-
-        static bool IsFinite(Vector3 v) =>
-            !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
-
         /// <summary>
         /// Copies the selected prim, offset by one move-snap step along +X; the copy is selected when created. A group
         /// (or several picks) is copied by one request per group: the server makes the copies and announces them.
@@ -295,113 +141,6 @@ namespace Tinyverse.Building
                 lastSelectedDuplicateBatch = batch;
                 Select(copy.Id);
             }
-        }
-
-        /// <summary>
-        /// Deletes the selected prims (undoable): one request per group or loose prim, and every member is recorded for
-        /// undo. The selection clears when the server removes them.
-        /// </summary>
-        /// <summary>Why the selection can not be taken into the inventory, or <see cref="TakeBlock.None"/>.</summary>
-        public TakeBlock SelectionTakeBlock
-        {
-            get
-            {
-                if (!Sel.Selected.HasValue || !registry.TryGet(Sel.Selected.Value, out _)) return TakeBlock.NothingSelected;
-                foreach (var id in Sel.Members)
-                {
-                    if (!registry.TryGet(id, out var d)) continue;
-                    if (CanTake != null && !CanTake(d)) return TakeBlock.NotYours;
-                }
-                if (InventoryHasRoom != null && !InventoryHasRoom()) return TakeBlock.InventoryFull;
-                return TakeBlock.None;
-            }
-        }
-
-        /// <summary>Asks the server to move the selected prim, with its group, into the inventory.</summary>
-        public void TakeSelection()
-        {
-            if (Drag.Dragging || !Sel.Selected.HasValue) return;
-            var block = SelectionTakeBlock;
-            if (block != TakeBlock.None)
-            {
-                Refuse(BuildTypes.TakeBlockText(block));
-                return;
-            }
-            TakeRequested?.Invoke(Sel.Selected.Value);
-        }
-
-        public void DeleteSelection()
-        {
-            if (Drag.Dragging) return;
-            if (!TryEditableSelection(out _)) return;
-            if (Sel.Members.Count > 1 && !Sel.AllMembersEditable())
-            {
-                Refuse("You can't edit all of these objects.");
-                return;
-            }
-            var all = new List<ulong>(Sel.Members);
-            var units = BuildGroups.Units(all, GroupOfId);
-            int batch = all.Count > 1 ? history.NextBatch() : 0;
-            bool restorable = true;
-            foreach (var id in all)
-                if (registry.TryGet(id, out var data) && !history.CanRecreate(data)) restorable = false;
-            if (restorable)
-            {
-                foreach (var id in all)
-                    if (registry.TryGet(id, out var m))
-                    {
-                        m.LinkGroup = GroupOf(m);
-                        history.RecordDelete(m, batch);
-                    }
-            }
-            else
-            {
-                history.InvalidateRedo();
-                Refuse("This deletion cannot be undone while preserving the objects' creator and permissions.");
-            }
-            foreach (var unit in units)
-            {
-                var taken = new List<ulong>();
-                ulong g = GroupOfId(unit);
-                foreach (var id in all)
-                    if (id == unit || (g != 0 && GroupOfId(id) == g)) taken.Add(id);
-                pendingDeletes[unit] = taken;
-            }
-            foreach (var unit in units) DeleteRequested?.Invoke(unit);
-        }
-
-        /// <summary>Links the selected prims (two or more, not already one group) into a group.</summary>
-        public void LinkSelection()
-        {
-            if (Drag.Dragging) return;
-            if (Sel.Members.Count < 2)
-            {
-                Refuse("Pick two or more objects to link (Shift+click adds one).");
-                return;
-            }
-            if (SelectionIsGroup) return;
-            if (!Sel.AllMembersEditable())
-            {
-                Refuse("You can't edit all of these objects.");
-                return;
-            }
-            Sel.KeepSelectionAsPicks();
-            history.RecordLink(Sel.Members, true);
-            LinkRequested?.Invoke(new List<ulong>(Sel.Members));
-        }
-
-        /// <summary>Dissolves the selected group. Its members stay selected, as separate objects.</summary>
-        public void UnlinkSelection()
-        {
-            if (Drag.Dragging || !Sel.Selected.HasValue || !SelectionIsGroup) return;
-            if (!Sel.AllMembersEditable())
-            {
-                Refuse("You can't edit all of these objects.");
-                return;
-            }
-            Sel.KeepSelectionAsPicks();
-            history.RecordLink(new List<ulong>(Sel.Members), false);
-            UnlinkRequested?.Invoke(Sel.Selected.Value);
         }
 
         public void Undo()
@@ -548,9 +287,9 @@ namespace Tinyverse.Building
             Echoes.DropOptimistic(id);
             history.DropLatest(id);
             // A refused group delete: its other members' steps go too, or undo would recreate objects that still exist.
-            if (pendingDeletes.TryGetValue(id, out var taken))
+            if (Edits.PendingDeletes.TryGetValue(id, out var taken))
             {
-                pendingDeletes.Remove(id);
+                Edits.PendingDeletes.Remove(id);
                 foreach (var other in taken)
                     if (other != id) history.DropLatest(other);
             }
@@ -575,7 +314,7 @@ namespace Tinyverse.Building
                 return c.Echoes.LastRequested.TryGetValue(id, out var lr) && BuildMath.SameState(lr, expected);
             }
 
-            public void RequestUpdate(ulong id, PrimData data) => c.RequestUpdate(id, data);
+            public void RequestUpdate(ulong id, PrimData data) => c.Edits.RequestUpdate(id, data);
 
             public DeleteCheck CheckGuardedDelete(IReadOnlyList<ulong> expected)
             {
