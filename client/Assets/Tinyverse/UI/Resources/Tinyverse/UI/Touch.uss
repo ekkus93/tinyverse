@@ -212,7 +212,7 @@
 }
 
 .tv-root.tv-sheets .tv-wordmark {
-    font-size: 26px;
+    font-size: var(--tv-font-title);
 }
 
 .tv-root.tv-sheets .tv-brand__tagline {
@@ -257,11 +257,11 @@
 .tv-root.tv-sheets .tv-people.tv-sheet,
 .tv-root.tv-sheets .tv-inventory.tv-sheet,
 .tv-root.tv-sheets .tv-appearance.tv-sheet {
-    background-color: rgb(16, 19, 27);
+    background-color: var(--tv-ink);
 }
 
 .tv-root.tv-sheets .tv-build {
-    background-color: rgb(16, 19, 27);
+    background-color: var(--tv-ink);
 }
 
 /* Taller controls must not squeeze the build header or the selection bar. */
