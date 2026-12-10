@@ -17,17 +17,19 @@ use crate::{
     repl::{HELP, Line, default_spec, parse_line},
 };
 
+mod asset;
 mod bot;
 mod common;
 mod smoke;
 
+pub use asset::AssetCommand;
 pub use bot::{BotCommand, Speed};
 pub(crate) use common::emit;
+use common::join;
 pub use common::{
     EXIT_CONNECT, EXIT_FAILED, EXIT_OK, Failure, REPLY_TIMEOUT, ca_certs, client_options,
     random_appearance, read_token_file,
 };
-use common::{join, join_request};
 pub use smoke::SmokeArgs;
 
 #[derive(Parser, Debug)]
@@ -244,24 +246,6 @@ pub struct UpdateArgs {
 }
 
 #[derive(Subcommand, Debug, Clone)]
-pub enum AssetCommand {
-    /// Upload a PNG or JPEG under a name (1 to 32 characters of a-z, 0-9, _ and -), replacing one of that name.
-    Put {
-        /// The name the objects use.
-        name: String,
-        /// The image file.
-        file: std::path::PathBuf,
-    },
-    /// Write an asset's image to a file.
-    Get {
-        /// The asset's name.
-        name: String,
-        /// Where to write the image.
-        file: std::path::PathBuf,
-    },
-}
-
-#[derive(Subcommand, Debug, Clone)]
 pub enum ScriptCommand {
     /// Print the object's script to stdout, exactly as stored, so that
     /// `script get 7 > door.lua` saves it. Its state (running, failed with
@@ -350,49 +334,7 @@ async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(
         Command::Touch { id } => touch(g, *id, out).await,
         Command::Sit { id, hold } => sit(g, *id, *hold, out).await,
         Command::Stand => stand(g, out).await,
-        Command::Asset { asset } => match asset {
-            AssetCommand::Put { name, file } => {
-                let data = std::fs::read(file)
-                    .map_err(|e| Failure::Failed(format!("cannot read {}: {e}", file.display())))?;
-                let size = data.len();
-                let body = CBody::AssetPut(tv_proto::v1::AssetPut { name: name.clone(), data });
-                let reply = join_request(g, body).await?;
-                match reply.body {
-                    Some(SBody::Ack(_)) => {
-                        emit(out, format!("stored the asset {name} ({size} bytes)"));
-                        Ok(())
-                    }
-                    other => Err(Failure::Failed(format!(
-                        "expected Ack, got {}",
-                        crate::client::body_name(&other)
-                    ))),
-                }
-            }
-            AssetCommand::Get { name, file } => {
-                let body = CBody::AssetGet(tv_proto::v1::AssetGet { name: name.clone() });
-                let reply = join_request(g, body).await?;
-                match reply.body {
-                    Some(SBody::AssetData(a)) => {
-                        std::fs::write(file, &a.data).map_err(|e| {
-                            Failure::Failed(format!("cannot write {}: {e}", file.display()))
-                        })?;
-                        emit(
-                            out,
-                            format!(
-                                "wrote the asset {name} ({} bytes) to {}",
-                                a.data.len(),
-                                file.display()
-                            ),
-                        );
-                        Ok(())
-                    }
-                    other => Err(Failure::Failed(format!(
-                        "expected AssetData, got {}",
-                        crate::client::body_name(&other)
-                    ))),
-                }
-            }
-        },
+        Command::Asset { asset } => asset::asset(g, asset, out).await,
         Command::Script { script } => match script {
             ScriptCommand::Get { id } => script_get(g, *id, out, err).await,
             ScriptCommand::Set { id, file } => {
