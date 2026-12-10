@@ -6,26 +6,42 @@
 :root {
     --tv-surface: rgba(14, 17, 24, 0.84);
     --tv-surface-strong: rgba(12, 14, 20, 0.98);
+    --tv-surface-opaque: rgb(12, 14, 20);        /* phone sheets: nothing shows through */
     --tv-surface-soft: rgba(14, 17, 24, 0.55);
+    --tv-surface-faint: rgba(14, 17, 24, 0.32);  /* idle chat: just enough to read over the world */
+    --tv-backdrop: rgb(9, 12, 19);               /* behind the front-end screens */
     --tv-raised: rgba(255, 255, 255, 0.06);
+    --tv-raised-faint: rgba(255, 255, 255, 0.03);
     --tv-hover: rgba(255, 255, 255, 0.11);
     --tv-pressed: rgba(255, 255, 255, 0.16);
     --tv-input: rgba(0, 0, 0, 0.32);
+    --tv-input-focus: rgba(0, 0, 0, 0.45);
+    /* Wells: recessed areas inside a panel (lists, logs, key tables, code). */
+    --tv-well: rgba(0, 0, 0, 0.22);
+    --tv-well-strong: rgba(0, 0, 0, 0.38);
     --tv-edge: rgba(255, 255, 255, 0.10);
     --tv-edge-strong: rgba(255, 255, 255, 0.20);
+    --tv-edge-faint: rgba(255, 255, 255, 0.05);
+    --tv-scroll-track: rgba(255, 255, 255, 0.06);
+    --tv-scroll-thumb: rgba(255, 255, 255, 0.32);
     --tv-scrim: rgba(6, 8, 12, 0.55);
 
     --tv-text: rgb(234, 238, 244);
     --tv-text-dim: rgb(160, 170, 186);
     --tv-text-faint: rgb(110, 120, 136);
+    --tv-text-on-light: rgb(26, 31, 44);         /* on the view cube's light faces */
+    --tv-text-shadow: rgba(0, 0, 0, 0.8);        /* chat over the world */
 
     --tv-accent: rgb(102, 170, 255);
     --tv-accent-strong: rgb(64, 140, 240);
     --tv-accent-soft: rgba(102, 170, 255, 0.18);
+    --tv-accent-edge: rgba(102, 170, 255, 0.4);
+    --tv-accent-light: rgb(190, 214, 255);       /* names in chat */
     --tv-on-accent: rgb(8, 16, 30);
 
     --tv-world: rgb(244, 190, 92);
     --tv-world-soft: rgba(244, 190, 92, 0.16);
+    --tv-world-edge: rgba(244, 190, 92, 0.4);
     --tv-system: rgb(130, 214, 182);
     --tv-water: rgb(96, 186, 210);
     --tv-water-soft: rgba(96, 186, 210, 0.18);
@@ -37,6 +53,14 @@
     --tv-warn: rgb(244, 190, 92);
     --tv-error: rgb(244, 110, 110);
     --tv-error-soft: rgba(244, 110, 110, 0.16);
+    --tv-error-edge: rgba(244, 110, 110, 0.35);
+    --tv-error-light: rgb(255, 200, 200);        /* error toast text */
+
+    /* On-screen joystick: a ghost ring and knob over the world. */
+    --tv-ghost: rgba(255, 255, 255, 0.08);
+    --tv-ghost-edge: rgba(255, 255, 255, 0.35);
+    --tv-ghost-knob: rgba(255, 255, 255, 0.45);
+    --tv-ghost-knob-edge: rgba(255, 255, 255, 0.7);
 
     --tv-axis-x: rgb(240, 110, 110);
     --tv-axis-y: rgb(120, 210, 120);
@@ -60,11 +84,13 @@
     --tv-radius-pill-m: 11px;   /* 22px hint line */
     --tv-radius-pill-s: 9px;    /* 18px chips (role, move mode) */
 
+    --tv-font-xxs: 10px;
     --tv-font-xs: 11px;
     --tv-font-s: 12px;
     --tv-font-m: 14px;
     --tv-font-l: 17px;
     --tv-font-xl: 22px;
+    --tv-font-title: 26px;
     --tv-font-xxl: 40px;
 
     --tv-control-height: 28px;
@@ -257,7 +283,7 @@
 
 .tv-root .tv-button--danger {
     color: var(--tv-error);
-    border-color: rgba(244, 110, 110, 0.35);
+    border-color: var(--tv-error-edge);
 }
 
 .tv-root .tv-button--danger:hover {
@@ -381,7 +407,7 @@
 
 .tv-root .unity-base-text-field:focus .unity-base-text-field__input {
     border-color: var(--tv-accent);
-    background-color: rgba(0, 0, 0, 0.45);
+    background-color: var(--tv-input-focus);
 }
 
 .tv-root .unity-base-text-field__input--placeholder {
@@ -546,7 +572,7 @@
     left: 2px;
     border-width: 0;
     border-radius: 2px;
-    background-color: rgba(255, 255, 255, 0.06);
+    background-color: var(--tv-scroll-track);
 }
 
 .tv-root .unity-scroller--vertical .unity-base-slider__dragger {
@@ -554,7 +580,7 @@
     left: 2px;
     border-width: 0;
     border-radius: 2px;
-    background-color: rgba(255, 255, 255, 0.32);
+    background-color: var(--tv-scroll-thumb);
 }
 
 .tv-root .unity-scroller--vertical .unity-base-slider__dragger:hover {
@@ -573,7 +599,7 @@
 /* ---------- Badges, chips, dots ---------- */
 
 .tv-badge--ai {
-    font-size: 10px;
+    font-size: var(--tv-font-xxs);
     -unity-font-style: bold;
     color: var(--tv-ai);
     background-color: var(--tv-ai-soft);
@@ -585,7 +611,7 @@
 }
 
 .tv-badge--object {
-    font-size: 10px;
+    font-size: var(--tv-font-xxs);
     -unity-font-style: bold;
     color: var(--tv-object);
     background-color: var(--tv-object-soft);
@@ -610,12 +636,12 @@
 
 .tv-role--owner {
     color: var(--tv-world);
-    border-color: rgba(244, 190, 92, 0.4);
+    border-color: var(--tv-world-edge);
 }
 
 .tv-role--builder {
     color: var(--tv-accent);
-    border-color: rgba(102, 170, 255, 0.4);
+    border-color: var(--tv-accent-edge);
 }
 
 .tv-dot {
@@ -657,7 +683,7 @@
     bottom: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgb(9, 12, 19);
+    background-color: var(--tv-backdrop);
     overflow: hidden;
 }
 
@@ -753,5 +779,5 @@
 }
 
 .tv-toast--error .tv-toast__text {
-    color: rgb(255, 200, 200);
+    color: var(--tv-error-light);
 }

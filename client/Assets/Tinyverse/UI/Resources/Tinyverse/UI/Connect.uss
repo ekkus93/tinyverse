@@ -33,7 +33,7 @@
 .tv-connect__recent {
     width: 300px;
     padding: var(--tv-space-6) var(--tv-space-5);
-    background-color: rgba(0, 0, 0, 0.22);
+    background-color: var(--tv-well);
     border-left-width: 1px;
     border-left-color: var(--tv-edge);
 }
@@ -127,7 +127,7 @@
     bottom: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgba(12, 14, 20, 0.96);
+    background-color: var(--tv-surface-strong);
 }
 
 .tv-root .tv-connect__busy .unity-button {
