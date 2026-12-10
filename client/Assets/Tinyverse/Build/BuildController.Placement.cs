@@ -11,45 +11,6 @@ namespace Tinyverse.Building
     {
         // ------------------------------------------------------------------ gizmo layout
 
-        Vector3 gizmoCenter;
-        Quaternion gizmoAxes = Quaternion.identity;
-        float gizmoSize = 1f;
-        bool gizmoHideY;
-
-        internal void LayoutGizmo()
-        {
-            if (gizmo == null) return;
-            bool show = enabledFlag && Sel.Selected.HasValue && Camera != null
-                        && (tool == BuildTool.Move || tool == BuildTool.Rotate || tool == BuildTool.Scale);
-            GameObject go = null;
-            PrimData data = default;
-            if (show)
-            {
-                go = registry.GetGameObject(Sel.Selected.Value);
-                show = go != null && registry.TryGet(Sel.Selected.Value, out data) && Editable(data);
-            }
-            if (!show)
-            {
-                gizmo.Hide();
-                return;
-            }
-            var tf = go.transform;
-            gizmoCenter = tf.position;
-            gizmoAxes = tool == BuildTool.Scale ? tf.rotation : Quaternion.identity;
-            gizmoSize = GizmoSize(gizmoCenter);
-            gizmoHideY = data.Shape == PrimShape.Plane;
-            gizmo.Show(tool, gizmoCenter, gizmoAxes, gizmoSize, gizmoHideY);
-            gizmo.SetHover(dragging ? dragHandle : hovered);
-        }
-
-        float GizmoSize(Vector3 p)
-        {
-            var cam = Camera;
-            var ct = cam.transform;
-            return BuildMath.ScreenConstantSize(cam.orthographic, cam.fieldOfView, cam.orthographicSize, ct.position,
-                ct.forward, p, GizmoScreenFraction);
-        }
-
         // ------------------------------------------------------------------ picking
 
         int RaycastSorted(Ray ray)

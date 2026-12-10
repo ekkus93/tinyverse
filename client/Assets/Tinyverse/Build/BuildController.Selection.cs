@@ -41,7 +41,7 @@ namespace Tinyverse.Building
                 if ((known && before != g) || (!known && g != 0 && Sel.SelectedGroups.Contains(g)))
                 {
                     Sel.RebuildSelection();
-                    LayoutGizmo();
+                    Gz.Layout();
                     Sel.RaiseChanged();
                 }
             }
@@ -65,8 +65,8 @@ namespace Tinyverse.Building
             {
                 Sel.Picks.Remove(id);
                 Sel.RebuildSelection();
-                hovered = BuildHandle.None;
-                if (!Sel.Selected.HasValue) gizmo?.Hide();
+                Gz.Hovered = BuildHandle.None;
+                if (!Sel.Selected.HasValue) Gz.Handles?.Hide();
                 Sel.RaiseChanged();
             }
         }

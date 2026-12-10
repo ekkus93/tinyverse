@@ -41,9 +41,9 @@ namespace Tinyverse.Building
             Picks.Clear();
             if (id.HasValue) Picks.Add(id.Value);
             PendingSelect = null;
-            c.hovered = BuildHandle.None;
+            c.Gz.Hovered = BuildHandle.None;
             RebuildSelection();
-            c.LayoutGizmo();
+            c.Gz.Layout();
             RaiseChanged();
         }
 
@@ -54,9 +54,9 @@ namespace Tinyverse.Building
             if (c.dragging) c.CancelDrag();
             BuildGroups.TogglePick(Picks, id, c.GroupOfId);
             PendingSelect = null;
-            c.hovered = BuildHandle.None;
+            c.Gz.Hovered = BuildHandle.None;
             RebuildSelection();
-            c.LayoutGizmo();
+            c.Gz.Layout();
             RaiseChanged();
         }
 

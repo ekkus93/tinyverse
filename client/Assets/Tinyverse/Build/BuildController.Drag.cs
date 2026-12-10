@@ -23,7 +23,7 @@ namespace Tinyverse.Building
                 }
             }
             var center = data.Position;
-            float size = GizmoSize(center);
+            float size = Gz.SizeAt(center);
             int axis = GizmoGeometry.AxisIndex(h);
 
             if (GizmoGeometry.IsMoveAxis(h))
