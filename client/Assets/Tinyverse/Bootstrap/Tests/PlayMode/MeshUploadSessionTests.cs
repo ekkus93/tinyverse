@@ -144,6 +144,8 @@ namespace Tinyverse.Bootstrap.Tests
             });
             yield return Wait.For(() => !Panel.UploadStatus.StartsWith("Uploading"), 5f, "the refusal to be shown");
             Assert.That(Panel.UploadStatus, Does.Contain("no triangles"));
+            yield return null;
+            Assert.That(h.Session.Notices, Has.None.Contains("no triangles"), "shown in the panel only, not also as a toast");
             Assert.That(MeshAssets.Get("bad"), Is.Null);
             Assert.That(Panel.Root.Q<Button>("uploadImage").enabledSelf);
         }
