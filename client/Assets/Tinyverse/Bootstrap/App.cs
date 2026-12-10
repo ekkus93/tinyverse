@@ -441,6 +441,7 @@ namespace Tinyverse.Bootstrap
         void OnSessionEnded(string reason, bool kicked)
         {
             if (kicked) rejoin = null;
+            Lifecycle.OnSessionEnded(Session, kicked);
             EndSession();
             ShowConnectScreen(kicked ? $"You were removed from the world: {reason}" : $"Disconnected: {reason}");
         }
@@ -617,6 +618,8 @@ namespace Tinyverse.Bootstrap
 
         public Net.ConnectionState? ConnectionState => State == AppState.InWorld ? Session?.Connection?.State : null;
 
+        object IAppLifecycleHost.CurrentSession => Session;
+
         public void ForceReconnect(string reason)
         {
             if (Session?.Connection != null && Session.Connection.ForceReconnect(reason))
@@ -647,6 +650,7 @@ namespace Tinyverse.Bootstrap
         public void Tick(float dt)
         {
             hosting.Tick();
+            Lifecycle.Tick();
             if (Session != null)
             {
                 Session.Tick(dt);
