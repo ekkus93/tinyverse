@@ -33,6 +33,7 @@ namespace Tinyverse.UI
         float _idle;
         int _openedFrame = -10;
         bool _hovered;
+        TouchScreenKeyboard _keyboard;
 
         /// <summary>The user sent a message: trimmed text, at most 500 characters, and the channel.</summary>
         public event Action<string, ChatChannel> Submitted;
@@ -212,9 +213,34 @@ namespace Tinyverse.UI
 
         internal void Tick(float dt)
         {
+            PollTouchKeyboard();
             if (IsInputOpen || _hovered) { _idle = 0f; Root.RemoveFromClassList("tv-chat--idle"); return; }
             _idle += dt;
             if (_idle >= IdleSeconds) Root.AddToClassList("tv-chat--idle");
+        }
+
+        // A phone's on-screen keyboard sends no Enter key when its Done (or Send) key is tapped: it just closes with
+        // status Done. Keep hold of the keyboard the field opened (the field lets go of it as it closes) and treat
+        // Done as Enter. Back or tapping elsewhere closes it as Canceled or LostFocus, which keeps the draft.
+        void PollTouchKeyboard()
+        {
+            if (!IsInputOpen) { _keyboard = null; return; }
+            var open = _input.touchScreenKeyboard;
+            if (open != null) _keyboard = open;
+            if (_keyboard == null || _keyboard.status == TouchScreenKeyboard.Status.Visible) return;
+            var status = _keyboard.status;
+            string text = _keyboard.text;
+            _keyboard = null;
+            OnTouchKeyboardClosed(status, text);
+        }
+
+        /// <summary>The on-screen keyboard closed with <paramref name="status"/> holding <paramref name="text"/>:
+        /// Done sends it as Enter does; anything else leaves the input open with its draft. Tests call this.</summary>
+        internal void OnTouchKeyboardClosed(TouchScreenKeyboard.Status status, string text)
+        {
+            if (!IsInputOpen || status != TouchScreenKeyboard.Status.Done) return;
+            if (!string.IsNullOrEmpty(text)) _input.SetValueWithoutNotify(text);
+            Submit();
         }
 
         /// <summary>Test hook: what a user scroll reports, without needing layout.</summary>
