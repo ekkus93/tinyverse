@@ -6,13 +6,13 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use tokio::io::AsyncBufReadExt;
 use tv_proto::v1::{
     Chat, ChatChannel, ChatHistoryRequest, Color, MoveTo, ObjectCreate, ObjectDelete, ObjectSpec,
-    ObjectTouch, ObjectUpdate, Observe, Quat, ScriptGet, ScriptInfo, ScriptSet, ScriptState, Sit,
-    Stand, Stop, Vec3, client_message::Body as CBody, server_message::Body as SBody,
+    ObjectTouch, ObjectUpdate, Observe, Quat, ScriptGet, ScriptSet, Sit, Stand, Stop, Vec3,
+    client_message::Body as CBody, server_message::Body as SBody,
 };
 
 use crate::{
     client::{Client, ClientError},
-    format::{Roster, describe, error_context, object_line, observation_lines, script_status},
+    format::{Roster, describe, object_line, observation_lines},
     parse::{parse_color, parse_material, parse_rotation, parse_scale, parse_shape, parse_vec3},
     repl::{HELP, Line, default_spec, parse_line},
 };
@@ -20,6 +20,7 @@ use crate::{
 mod asset;
 mod bot;
 mod common;
+mod script;
 mod smoke;
 
 pub use asset::AssetCommand;
@@ -30,6 +31,7 @@ pub use common::{
     EXIT_CONNECT, EXIT_FAILED, EXIT_OK, Failure, REPLY_TIMEOUT, ca_certs, client_options,
     random_appearance, read_token_file,
 };
+pub use script::ScriptCommand;
 pub use smoke::SmokeArgs;
 
 #[derive(Parser, Debug)]
@@ -245,32 +247,6 @@ pub struct UpdateArgs {
     pub water: Option<bool>,
 }
 
-#[derive(Subcommand, Debug, Clone)]
-pub enum ScriptCommand {
-    /// Print the object's script to stdout, exactly as stored, so that
-    /// `script get 7 > door.lua` saves it. Its state (running, failed with
-    /// the error and line, none, disabled) goes to stderr.
-    Get {
-        /// Object id.
-        id: u64,
-    },
-    /// Give the object a script from a file (`-` reads stdin), replacing any
-    /// it had, and print what became of it. A script that does not compile is
-    /// still stored; then the error and its line are printed and the exit
-    /// status is 1. An empty file removes the script.
-    Set {
-        /// Object id.
-        id: u64,
-        /// Lua 5.4 source file, or `-` for stdin.
-        file: PathBuf,
-    },
-    /// Remove the object's script (what it stored goes with it).
-    Remove {
-        /// Object id.
-        id: u64,
-    },
-}
-
 fn parse_shape_arg(s: &str) -> Result<i32, String> {
     parse_shape(s).map(|v| v as i32)
 }
@@ -335,14 +311,7 @@ async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(
         Command::Sit { id, hold } => sit(g, *id, *hold, out).await,
         Command::Stand => stand(g, out).await,
         Command::Asset { asset } => asset::asset(g, asset, out).await,
-        Command::Script { script } => match script {
-            ScriptCommand::Get { id } => script_get(g, *id, out, err).await,
-            ScriptCommand::Set { id, file } => {
-                let source = read_source(file)?;
-                script_set(g, *id, source, out).await
-            }
-            ScriptCommand::Remove { id } => script_set(g, *id, String::new(), out).await,
-        },
+        Command::Script { script } => script::script(g, script, out, err).await,
         Command::Bot { bot } => bot::bot(g, bot, out).await,
         Command::Smoke(a) => smoke::smoke(g, a, out).await,
     }
@@ -718,77 +687,6 @@ async fn stand(g: &Global, out: &mut dyn Write) -> Result<(), Failure> {
         }
         other => {
             Err(Failure::Failed(format!("expected Ack, got {}", crate::client::body_name(&other))))
-        }
-    }
-}
-
-/// The source to save: a file, or stdin for `-`.
-fn read_source(path: &std::path::Path) -> Result<String, Failure> {
-    let read = if path.as_os_str() == "-" {
-        std::io::read_to_string(std::io::stdin())
-    } else {
-        std::fs::read_to_string(path)
-    };
-    read.map_err(|e| Failure::Failed(format!("cannot read {}: {e}", path.display())))
-}
-
-async fn script_request(g: &Global, body: CBody) -> Result<ScriptInfo, Failure> {
-    let mut client = join(g).await?;
-    let reply = client.request(body, REPLY_TIMEOUT).await;
-    client.close().await;
-    match reply?.body {
-        Some(SBody::ScriptInfo(info)) => Ok(info),
-        other => Err(Failure::Failed(format!(
-            "expected ScriptInfo, got {}",
-            crate::client::body_name(&other)
-        ))),
-    }
-}
-
-/// `script get`: the source, unchanged, to `out`; the state to `err`.
-async fn script_get(
-    g: &Global,
-    id: u64,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<(), Failure> {
-    let info = script_request(g, CBody::ScriptGet(ScriptGet { object_id: id })).await?;
-    let _ = out.write_all(info.source.as_bytes());
-    let _ = out.flush();
-    emit(err, script_status(&info));
-    if let Some(context) = error_context(&info) {
-        emit(err, context);
-    }
-    Ok(())
-}
-
-/// `script set` and `script remove` (an empty source): prints the state, and
-/// fails when the script was stored but is not running.
-async fn script_set(
-    g: &Global,
-    id: u64,
-    source: String,
-    out: &mut dyn Write,
-) -> Result<(), Failure> {
-    let removing = source.is_empty();
-    let info = script_request(g, CBody::ScriptSet(ScriptSet { object_id: id, source })).await?;
-    match ScriptState::try_from(info.state) {
-        Ok(ScriptState::None) if removing => {
-            emit(out, format!("removed the script of object {id}"));
-            Ok(())
-        }
-        Ok(ScriptState::Running) => {
-            emit(out, script_status(&info));
-            Ok(())
-        }
-        _ => {
-            emit(out, script_status(&info));
-            if let Some(context) = error_context(&info) {
-                emit(out, context);
-            }
-            Err(Failure::Failed(format!(
-                "the script of object {id} was stored but is not running; fix it and set it again"
-            )))
         }
     }
 }
