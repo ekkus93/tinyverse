@@ -21,10 +21,12 @@ namespace Tinyverse.Building
     /// button; Ctrl+D the Duplicate button; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z the Undo and Redo buttons; Shift+click the
     /// Multi toggle; Escape tap on empty ground (deselect) or lifting the finger (a drag ends, there is no cancel);
     /// B and P the HUD shortcut row.</para>
-    /// <para>The class is split by concern: this file holds its state, creation and per-frame step;
-    /// BuildController.Placement, .Selection, .Drag and .Edits the rest.</para>
+    /// <para>This class is the public face and holds the glue-set state, the events and the registry's callbacks. The work
+    /// is done by plain classes it owns: <see cref="BuildSelection"/>, <see cref="BuildGizmo"/>, <see cref="BuildDrag"/>,
+    /// <see cref="BuildPlacement"/>, <see cref="BuildEdits"/>, <see cref="BuildDuplicates"/>, <see cref="BuildHistoryBridge"/>,
+    /// <see cref="BuildEchoes"/> and <see cref="BuildInputHandler"/>.</para>
     /// </summary>
-    public sealed partial class BuildController : MonoBehaviour
+    public sealed class BuildController : MonoBehaviour
     {
         /// <summary>Most <see cref="UpdateRequested"/> per second while dragging (plus one at the end).</summary>
         public const float UpdateRate = 10f;
@@ -570,5 +572,67 @@ namespace Tinyverse.Building
         internal void Refuse(string message) => Refused?.Invoke(message);
 
         internal bool Editable(in PrimData d) => CanEdit == null || CanEdit(d);
+
+        // ------------------------------------------------------------------ registry events
+
+        internal ulong GroupOf(PrimData d) => LinkGroupOf?.Invoke(d) ?? 0;
+
+        internal ulong GroupOfId(ulong id) => registry.TryGet(id, out var d) ? GroupOf(d) : 0;
+
+        void OnAdded(PrimData d)
+        {
+            if (Sel.PendingSelect == d.Id) Select(d.Id);
+            // A new member of a selected group joins the selection.
+            else if (GroupOf(d) != 0 && Sel.SelectedGroups.Contains(GroupOf(d)))
+            {
+                Sel.RebuildSelection();
+                Sel.RaiseChanged();
+            }
+            Bridge.RecordAwaitedCreate(d);
+        }
+
+        void OnChanged(PrimData d)
+        {
+            if (Bridge.PendingRelink.TryGetValue(d.Id, out var relink) && Bridge.RelinkLanded(relink))
+                foreach (var id in relink) Bridge.PendingRelink.Remove(id); // seen linked: later changes are other builders'
+            Echoes.OnChanged(d);
+
+            // The server linked or unlinked something that touches the selection: select what its group is now.
+            if (!Drag.Dragging && Sel.Members.Count > 0)
+            {
+                ulong g = GroupOf(d);
+                bool known = Sel.SeenGroup.TryGetValue(d.Id, out var before);
+                if ((known && before != g) || (!known && g != 0 && Sel.SelectedGroups.Contains(g)))
+                {
+                    Sel.RebuildSelection();
+                    Gz.Layout();
+                    Sel.RaiseChanged();
+                }
+            }
+
+            if (Sel.Selected == d.Id && !(Drag.Dragging && Drag.Id == d.Id) && TryGetShownData(d.Id, out var shown))
+                SelectedDataChanged?.Invoke(shown);
+        }
+
+        void OnRemoved(ulong id)
+        {
+            if (Drag.Dragging && Drag.Id == id) Drag.EndState();
+            else Drag.RemoveMember(id);
+            Echoes.Unhold(id);
+            Echoes.LastRequested.Remove(id);
+            Echoes.DropOptimistic(id);
+            Edits.PendingDeletes.Remove(id);
+            Bridge.PendingRelink.Remove(id);
+            history.NotifyDeleted(id);
+            if (Sel.PendingSelect == id) Sel.PendingSelect = null;
+            if (Sel.Members.Contains(id) || Sel.Picks.Contains(id))
+            {
+                Sel.Picks.Remove(id);
+                Sel.RebuildSelection();
+                Gz.Hovered = BuildHandle.None;
+                if (!Sel.Selected.HasValue) Gz.Handles?.Hide();
+                Sel.RaiseChanged();
+            }
+        }
     }
 }
