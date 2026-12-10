@@ -139,7 +139,7 @@ namespace Tinyverse.Building
             {
                 // No echo in time (refused silently, or changed by the server): show the server's state again.
                 optimistic.Remove(id);
-                if (c.selected == id && !(c.dragging && c.dragId == id) && c.registry.TryGet(id, out var d)) c.RaiseSelectedDataChanged(d);
+                if (c.Sel.Selected == id && !(c.dragging && c.dragId == id) && c.registry.TryGet(id, out var d)) c.RaiseSelectedDataChanged(d);
             }
         }
     }

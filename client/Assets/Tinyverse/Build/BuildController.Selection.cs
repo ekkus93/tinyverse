@@ -11,84 +11,18 @@ namespace Tinyverse.Building
     {
         // ------------------------------------------------------------------ selection
 
-        /// <summary>Selects a prim (highlighting it), or clears the selection with null. Unknown ids clear it.</summary>
-        public void Select(ulong? id)
-        {
-            if (id.HasValue && !registry.Contains(id.Value)) id = null;
-            if (id == selected && picks.Count <= 1) return;
-            if (dragging) CancelDrag();
-            picks.Clear();
-            if (id.HasValue) picks.Add(id.Value);
-            pendingSelect = null;
-            hovered = BuildHandle.None;
-            RebuildSelection();
-            LayoutGizmo();
-            RaiseSelectionChanged();
-        }
+        internal ulong GroupOf(PrimData d) => LinkGroupOf?.Invoke(d) ?? 0;
 
-        /// <summary>Shift+click: adds the prim (and its group) to the selection, or removes it if it is selected already.</summary>
-        public void TogglePick(ulong id)
-        {
-            if (!registry.Contains(id)) return;
-            if (dragging) CancelDrag();
-            BuildGroups.TogglePick(picks, id, GroupOfId);
-            pendingSelect = null;
-            hovered = BuildHandle.None;
-            RebuildSelection();
-            LayoutGizmo();
-            RaiseSelectionChanged();
-        }
-
-        ulong GroupOf(PrimData d) => LinkGroupOf?.Invoke(d) ?? 0;
-
-        ulong GroupOfId(ulong id) => registry.TryGet(id, out var d) ? GroupOf(d) : 0;
-
-        bool AllMembersEditable()
-        {
-            foreach (var id in members)
-                if (!registry.TryGet(id, out var d) || !Editable(d)) return false;
-            return members.Count > 0;
-        }
-
-        void RaiseSelectionChanged()
-        {
-            PrimData? data = null;
-            if (selected.HasValue && registry.TryGet(selected.Value, out var d)) data = d;
-            SelectionChanged?.Invoke(data);
-        }
-
-        /// <summary>Recomputes what the picks select and moves the highlight to match.</summary>
-        void RebuildSelection()
-        {
-            // Picks that are gone drop out; the primary prim is the last one left.
-            for (int i = picks.Count - 1; i >= 0; i--)
-                if (!registry.Contains(picks[i])) picks.RemoveAt(i);
-            var next = BuildGroups.Expand(registry.All, GroupOf, picks);
-            var keep = new HashSet<ulong>(next);
-            foreach (var old in members)
-                if (!keep.Contains(old) && registry.Contains(old)) registry.SetHighlighted(old, false);
-            foreach (var id in next) registry.SetHighlighted(id, true);
-            members.Clear();
-            members.AddRange(next);
-            seenGroup.Clear();
-            selectedGroups.Clear();
-            foreach (var id in members)
-            {
-                ulong g = GroupOfId(id);
-                seenGroup[id] = g;
-                if (g != 0) selectedGroups.Add(g);
-            }
-            selected = picks.Count > 0 ? picks[picks.Count - 1] : (ulong?)null;
-        }
+        internal ulong GroupOfId(ulong id) => registry.TryGet(id, out var d) ? GroupOf(d) : 0;
 
         void OnAdded(PrimData d)
         {
-            if (pendingSelect == d.Id) Select(d.Id);
+            if (Sel.PendingSelect == d.Id) Select(d.Id);
             // A new member of a selected group joins the selection.
-            else if (GroupOf(d) != 0 && selectedGroups.Contains(GroupOf(d)))
+            else if (GroupOf(d) != 0 && Sel.SelectedGroups.Contains(GroupOf(d)))
             {
-                RebuildSelection();
-                RaiseSelectionChanged();
+                Sel.RebuildSelection();
+                Sel.RaiseChanged();
             }
             RecordAwaitedCreate(d);
         }
@@ -100,19 +34,19 @@ namespace Tinyverse.Building
             Echoes.OnChanged(d);
 
             // The server linked or unlinked something that touches the selection: select what its group is now.
-            if (!dragging && members.Count > 0)
+            if (!dragging && Sel.Members.Count > 0)
             {
                 ulong g = GroupOf(d);
-                bool known = seenGroup.TryGetValue(d.Id, out var before);
-                if ((known && before != g) || (!known && g != 0 && selectedGroups.Contains(g)))
+                bool known = Sel.SeenGroup.TryGetValue(d.Id, out var before);
+                if ((known && before != g) || (!known && g != 0 && Sel.SelectedGroups.Contains(g)))
                 {
-                    RebuildSelection();
+                    Sel.RebuildSelection();
                     LayoutGizmo();
-                    RaiseSelectionChanged();
+                    Sel.RaiseChanged();
                 }
             }
 
-            if (selected == d.Id && !(dragging && dragId == d.Id) && TryGetShownData(d.Id, out var shown))
+            if (Sel.Selected == d.Id && !(dragging && dragId == d.Id) && TryGetShownData(d.Id, out var shown))
                 SelectedDataChanged?.Invoke(shown);
         }
 
@@ -126,14 +60,14 @@ namespace Tinyverse.Building
             pendingDeletes.Remove(id);
             pendingRelink.Remove(id);
             history.NotifyDeleted(id);
-            if (pendingSelect == id) pendingSelect = null;
-            if (members.Contains(id) || picks.Contains(id))
+            if (Sel.PendingSelect == id) Sel.PendingSelect = null;
+            if (Sel.Members.Contains(id) || Sel.Picks.Contains(id))
             {
-                picks.Remove(id);
-                RebuildSelection();
+                Sel.Picks.Remove(id);
+                Sel.RebuildSelection();
                 hovered = BuildHandle.None;
-                if (!selected.HasValue) gizmo?.Hide();
-                RaiseSelectionChanged();
+                if (!Sel.Selected.HasValue) gizmo?.Hide();
+                Sel.RaiseChanged();
             }
         }
 

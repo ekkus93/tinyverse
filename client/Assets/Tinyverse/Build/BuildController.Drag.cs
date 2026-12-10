@@ -13,10 +13,10 @@ namespace Tinyverse.Building
 
         void BeginDrag(BuildHandle h, Ray ray, Vector2 pointer)
         {
-            if (!selected.HasValue || !registry.TryGet(selected.Value, out var data) || !Editable(data)) return;
-            if (members.Count > 1)
+            if (!Sel.Selected.HasValue || !registry.TryGet(Sel.Selected.Value, out var data) || !Editable(data)) return;
+            if (Sel.Members.Count > 1)
             {
-                if (!AllMembersEditable())
+                if (!Sel.AllMembersEditable())
                 {
                     Refuse("You can't edit all of these objects.");
                     return;
@@ -88,7 +88,7 @@ namespace Tinyverse.Building
 
             dragMemberStart.Clear();
             dragMemberLive.Clear();
-            foreach (var id in members)
+            foreach (var id in Sel.Members)
             {
                 if (id == data.Id || !registry.TryGet(id, out var other)) continue;
                 Echoes.Unhold(id);
@@ -269,7 +269,7 @@ namespace Tinyverse.Building
             }
             dragMemberStart.Clear();
             dragMemberLive.Clear();
-            if (selected == dragId) SelectedDataChanged?.Invoke(dragStart);
+            if (Sel.Selected == dragId) SelectedDataChanged?.Invoke(dragStart);
         }
 
         void ApplyTransform(in PrimData d)
