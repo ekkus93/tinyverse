@@ -21,10 +21,12 @@ namespace Tinyverse.Building
     /// button; Ctrl+D the Duplicate button; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z the Undo and Redo buttons; Shift+click the
     /// Multi toggle; Escape tap on empty ground (deselect) or lifting the finger (a drag ends, there is no cancel);
     /// B and P the HUD shortcut row.</para>
-    /// <para>The class is split by concern: this file holds its state, creation and per-frame step;
-    /// BuildController.Placement, .Selection, .Drag and .Edits the rest.</para>
+    /// <para>This class is the public face and holds the glue-set state, the events and the registry's callbacks. The work
+    /// is done by plain classes it owns: <see cref="BuildSelection"/>, <see cref="BuildGizmo"/>, <see cref="BuildDrag"/>,
+    /// <see cref="BuildPlacement"/>, <see cref="BuildEdits"/>, <see cref="BuildDuplicates"/>, <see cref="BuildHistoryBridge"/>,
+    /// <see cref="BuildEchoes"/> and <see cref="BuildInputHandler"/>.</para>
     /// </summary>
-    public sealed partial class BuildController : MonoBehaviour
+    public sealed class BuildController : MonoBehaviour
     {
         /// <summary>Most <see cref="UpdateRequested"/> per second while dragging (plus one at the end).</summary>
         public const float UpdateRate = 10f;
@@ -185,7 +187,7 @@ namespace Tinyverse.Building
                 {
                     CancelDrag();
                     Select(null);
-                    HideVisuals();
+                    Handler.HideVisuals();
                 }
                 enabledFlag = value;
             }
@@ -198,7 +200,7 @@ namespace Tinyverse.Building
             {
                 if (tool == value) return;
                 CancelDrag();
-                fingerPlacing = false;
+                Handler.FingerPlacing = false;
                 tool = value;
                 ToolChanged?.Invoke(value);
             }
@@ -223,63 +225,173 @@ namespace Tinyverse.Building
         // ------------------------------------------------------------------ read-only state
 
         /// <summary>The primary selected prim: the last one picked (what the inspector and the gizmo show).</summary>
-        public ulong? SelectedId => selected;
+        public ulong? SelectedId => Sel.Selected;
         /// <summary>Every selected prim: the picked ones and all members of their groups.</summary>
-        public IReadOnlyList<ulong> SelectedIds => members;
+        public IReadOnlyList<ulong> SelectedIds => Sel.Members;
         /// <summary>The prims clicked, in order (a group counts by the member that was clicked).</summary>
-        public IReadOnlyList<ulong> PickedIds => picks;
+        public IReadOnlyList<ulong> PickedIds => Sel.Picks;
         /// <summary>The selection is exactly one linked group.</summary>
-        public bool SelectionIsGroup => BuildGroups.IsSingleGroup(members, GroupOfId);
+        public bool SelectionIsGroup => BuildGroups.IsSingleGroup(Sel.Members, GroupOfId);
         /// <summary>Two or more prims are selected that are not yet one group, and the user may edit all of them.</summary>
-        public bool CanLinkSelection => members.Count >= 2 && !SelectionIsGroup && AllMembersEditable();
+        public bool CanLinkSelection => Sel.Members.Count >= 2 && !SelectionIsGroup && Sel.AllMembersEditable();
 
         /// <summary>The prims that are selected with this one: its group, or just itself.</summary>
         public List<ulong> MembersOf(ulong id) => BuildGroups.MembersOf(registry.All, GroupOf, id);
         /// <summary>True if something is selected and the user may edit it.</summary>
-        public bool SelectionEditable => selected.HasValue && registry.TryGet(selected.Value, out var d) && Editable(d);
-        public bool IsDragging => dragging;
-
-        /// <summary>
-        /// The state to show for a prim: the latest edit this user requested while the server has not yet echoed it
-        /// (so a ticked checkbox stays ticked), else the registry's. False if the prim is unknown.
-        /// </summary>
-        public bool TryGetShownData(ulong id, out PrimData data)
-        {
-            if (!registry.TryGet(id, out data)) return false;
-            if (optimistic.TryGetValue(id, out var o) && now < o.Deadline)
-            {
-                var stored = data;
-                data = o.Data;
-                // The server's own flags are never guessed.
-                data.OwnerId = stored.OwnerId;
-                data.Scripted = stored.Scripted;
-                data.Touchable = stored.Touchable;
-            }
-            return true;
-        }
+        public bool SelectionEditable => Sel.Selected.HasValue && registry.TryGet(Sel.Selected.Value, out var d) && Editable(d);
+        public bool IsDragging => Drag.Dragging;
 
         /// <summary>The shown state of the selected prim (see <see cref="TryGetShownData"/>), or null.</summary>
-        public PrimData? SelectedData => selected.HasValue && TryGetShownData(selected.Value, out var d) ? d : (PrimData?)null;
+        public PrimData? SelectedData => Sel.Selected.HasValue && TryGetShownData(Sel.Selected.Value, out var d) ? d : (PrimData?)null;
+
+        /// <summary>The state to show for a prim: the edit still awaiting its echo, else the registry's (see <see cref="BuildEchoes"/>).</summary>
+        public bool TryGetShownData(ulong id, out PrimData data) => Echoes.TryGetShown(id, out data);
 
         /// <summary>True while an edit of this prim waits for the server's echo.</summary>
-        public bool HasUnconfirmedEdit(ulong id) => optimistic.TryGetValue(id, out var o) && now < o.Deadline;
-        public BuildHandle ActiveHandle => dragging ? dragHandle : BuildHandle.None;
-        public BuildHandle HoveredHandle => hovered;
+        public bool HasUnconfirmedEdit(ulong id) => Echoes.HasUnconfirmed(id);
+
+        /// <summary>True while the prim is held locally after an edit, waiting for the server's echo.</summary>
+        public bool IsAwaitingEcho(ulong id) => Echoes.IsAwaiting(id);
+        public BuildHandle ActiveHandle => Drag.Dragging ? Drag.Handle : BuildHandle.None;
+        public BuildHandle HoveredHandle => Gz.Hovered;
         public bool CanUndo => history.CanUndo;
         public bool CanRedo => history.CanRedo;
         public UndoHistory History => history;
-        public bool GizmoVisible => gizmo != null && gizmo.Visible;
-        public bool PreviewVisible => preview != null && preview.activeSelf;
+        public bool GizmoVisible => Gz.Handles != null && Gz.Handles.Visible;
+        public bool PreviewVisible => Place.Visible;
         /// <summary>What a click would place now (valid while <see cref="PreviewVisible"/>).</summary>
-        public PrimData PreviewData => previewData;
+        public PrimData PreviewData => Place.Data;
         /// <summary>True when the previewed placement is allowed (in bounds and <see cref="CanBuild"/>).</summary>
-        public bool PreviewValid => previewValid;
+        public bool PreviewValid => Place.Valid;
 
         /// <summary>
         /// True while build mode is on and Ctrl is held: the build keys own Ctrl+D/Z/Y. The glue can mask the
         /// avatar's Ctrl (descend) and D (strafe) while this is true.
         /// </summary>
-        public bool IsChordModifierHeld => enabledFlag && ctrlHeld;
+        public bool IsChordModifierHeld => enabledFlag && Handler.CtrlHeld;
+
+        /// <summary>Selects a prim (highlighting it), or clears the selection with null. Unknown ids clear it.</summary>
+        public void Select(ulong? id) => Sel.Select(id);
+
+        /// <summary>Shift+click: adds the prim (and its group) to the selection, or removes it if it is selected already.</summary>
+        public void TogglePick(ulong id) => Sel.TogglePick(id);
+
+        /// <summary>Cancels a drag in progress and puts the prim back where it was (Escape).</summary>
+        public void CancelDrag() => Drag.Cancel();
+
+        /// <summary>
+        /// The first surface straight below a point (the ground, or a surface under it), for resting something
+        /// there. Returns false, and the point itself, when no surface is below it.
+        /// </summary>
+        public bool TryGroundBelow(Vector3 point, out Vector3 ground) => Place.TryGroundBelow(point, out ground);
+
+        /// <summary>Where a click with this ray would place the current shape.</summary>
+        public PrimData ComputePlacement(Ray ray, out bool onSurface) => Place.ComputePlacement(ray, out onSurface);
+
+        /// <summary>
+        /// Places the current shape a little in front of the avatar, resting on whatever is below. Returns the
+        /// request token, or 0 if refused.
+        /// </summary>
+        public int PlaceInFrontOfAvatar() => Place.PlaceInFrontOfAvatar();
+
+        /// <summary>Applies <see cref="CurrentColor"/> to the selected prim.</summary>
+        public void ApplyColorToSelection() => Edits.ApplyColorToSelection();
+
+        /// <summary>Applies <see cref="CurrentMaterial"/> to the selected prim.</summary>
+        public void ApplyMaterialToSelection() => Edits.ApplyMaterialToSelection();
+
+        /// <summary>
+        /// The inspector edited the selected prim (any fields: transform, name, flags, colour, material, shape).
+        /// Validated against the limits; refused values raise <see cref="Refused"/> and change nothing.
+        /// </summary>
+        public void SetSelectedData(PrimData data) => Edits.SetSelectedData(data);
+
+        /// <summary>Sets the selected prim's floating text (undoable, like a name change). Empty removes it.</summary>
+        public void SetSelectedText(string text) => Edits.SetSelectedText(text);
+
+        /// <summary>Why the selection can not be taken into the inventory, or <see cref="TakeBlock.None"/>.</summary>
+        public TakeBlock SelectionTakeBlock => Edits.SelectionTakeBlock;
+
+        /// <summary>Asks the server to move the selected prim, with its group, into the inventory.</summary>
+        public void TakeSelection() => Edits.TakeSelection();
+
+        /// <summary>
+        /// Deletes the selected prims (undoable): one request per group or loose prim, and every member is recorded for
+        /// undo. The selection clears when the server removes them.
+        /// </summary>
+        public void DeleteSelection() => Edits.DeleteSelection();
+
+        /// <summary>Links the selected prims (two or more, not already one group) into a group.</summary>
+        public void LinkSelection() => Edits.LinkSelection();
+
+        /// <summary>Dissolves the selected group. Its members stay selected, as separate objects.</summary>
+        public void UnlinkSelection() => Edits.UnlinkSelection();
+
+        /// <summary>
+        /// Copies the selected prim, offset by one move-snap step along +X; the copy is selected when created. A group
+        /// (or several picks) is copied by one request per group: the server makes the copies and announces them.
+        /// </summary>
+        public void DuplicateSelection() => Dups.DuplicateSelection();
+
+        /// <summary>
+        /// The duplicate request for this unit (as given to <see cref="DuplicateRequested"/>) failed or timed out: the
+        /// copies it would have made are not waited for any more.
+        /// </summary>
+        public void NotifyDuplicateFailed(int batch, ulong unit) => Dups.NotifyDuplicateFailed(batch, unit);
+
+        /// <summary>The server made a copy for a duplicate action (batch from <see cref="DuplicateRequested"/>): recorded so undo removes it with the rest of that action's copies.</summary>
+        public void NotifyDuplicated(int batch, PrimData copy) => Dups.NotifyDuplicated(batch, copy);
+
+        /// <summary>Whether every selected prim may be copied (and the user may build).</summary>
+        public bool SelectionDuplicable => Dups.SelectionDuplicable;
+
+        public void Undo() => Bridge.Undo();
+
+        public void Redo() => Bridge.Redo();
+
+        /// <summary>
+        /// The server refused a guarded delete asked for by an undo or redo (its group changed, or it is an older
+        /// server without the guard): nothing was deleted. The steps go back, no redo entry claims success, and the
+        /// message is shown.
+        /// </summary>
+        public void NotifyGuardedDeleteRefused(ulong anchor, string message) => Bridge.NotifyGuardedDeleteRefused(anchor, message);
+
+        /// <summary>
+        /// The server answered a guarded delete with success. The history unit stays unavailable until the registry
+        /// shows all its objects gone; true if that is already so (the request is settled).
+        /// </summary>
+        public bool NotifyGuardedDeleteAnswered(ulong anchor) => Bridge.NotifyGuardedDeleteAnswered(anchor);
+
+        /// <summary>
+        /// A guarded delete asked for by an undo or redo got no answer (timeout or dropped connection). Nothing is
+        /// decided yet: the steps stay put and cannot be replayed until <see cref="NotifyGuardedDeleteSettled"/>. False
+        /// if the deletion was already seen to succeed (nothing to settle).
+        /// </summary>
+        public bool NotifyGuardedDeleteUnanswered(ulong anchor) => Bridge.NotifyGuardedDeleteUnanswered(anchor);
+
+        /// <summary>
+        /// Decides an unanswered guarded delete once the glue has seen the registry settle, and says what happened. It
+        /// never blames another user: the server did not answer. Deleted keeps the history as if the request had
+        /// succeeded; anything else puts the steps back (when it is not known, a later undo or redo that finds the
+        /// objects gone is dropped).
+        /// </summary>
+        public void NotifyGuardedDeleteSettled(ulong anchor, GuardedDeleteOutcome outcome, bool answered = false) =>
+            Bridge.NotifyGuardedDeleteSettled(anchor, outcome, answered);
+
+        /// <summary>A request to link these objects failed: they are not waiting to be grouped any more.</summary>
+        public void NotifyLinkRefused(IReadOnlyList<ulong> ids) => Bridge.NotifyLinkRefused(ids);
+
+        /// <summary>The server created the prim requested with this token.</summary>
+        public void NotifyCreated(int requestToken, ulong id) => Bridge.NotifyCreated(requestToken, id);
+
+        public void NotifyCreateFailed(int requestToken, string reason) => Bridge.NotifyCreateFailed(requestToken, reason);
+
+        /// <summary>
+        /// The server refused an edit or delete of this prim. Ends any drag on it, eases it back to the server's
+        /// state and forgets the newest undo step about it. Does not raise <see cref="Refused"/> (the glue has the
+        /// server's message).
+        /// </summary>
+        public void NotifyRefused(ulong id, string reason) => Bridge.NotifyRefused(id, reason);
 
         // ------------------------------------------------------------------ fingers
 
@@ -313,7 +425,7 @@ namespace Tinyverse.Building
         /// True while a finger holds a gizmo handle or a placement: the glue suspends camera look, pinch and the
         /// joystick for it (SPEC_ANDROID 5).
         /// </summary>
-        public bool IsFingerGestureActive => (dragging && touchDrag) || fingerPlacing;
+        public bool IsFingerGestureActive => (Drag.Dragging && Drag.TouchDrag) || Handler.FingerPlacing;
 
         /// <summary>
         /// Whether a finger landing here belongs to the build tools (a handle within reach, or the Place tool),
@@ -321,110 +433,39 @@ namespace Tinyverse.Building
         /// </summary>
         public bool ClaimsFinger(Vector2 position)
         {
-            if (!enabledFlag || registry == null || Camera == null || dragging || fingerPlacing) return false;
+            if (!enabledFlag || registry == null || Camera == null || Drag.Dragging || Handler.FingerPlacing) return false;
             if (IsTextInputFocused?.Invoke() ?? false) return false;
             if (IsPositionOverUI?.Invoke(position) ?? false) return false;
             if (tool == BuildTool.Place) return CanBuild && !(IsFingerReserved?.Invoke(position) ?? false);
-            return gizmo != null && gizmo.Visible && PickHandleByScreen(position) != BuildHandle.None;
-        }
-
-        float TouchRadiusPx()
-        {
-            float dp = DpScale > 0f ? DpScale : Mathf.Max(1f, Screen.dpi / 160f);
-            return GizmoGeometry.TouchPickRadiusDp * dp;
+            return Gz.Handles != null && Gz.Handles.Visible && PickHandleByScreen(position) != BuildHandle.None;
         }
 
         /// <summary>The handle nearest a finger within 48 dp (scaled), by distance on the screen.</summary>
-        public BuildHandle PickHandleByScreen(Vector2 position)
-        {
-            var cam = Camera;
-            if (cam == null || gizmo == null || !gizmo.Visible) return BuildHandle.None;
-            return GizmoGeometry.PickScreen(gizmo.Mode, gizmoCenter, gizmoAxes, gizmoSize,
-                w => cam.WorldToScreenPoint(w), position, TouchRadiusPx(), gizmoHideY);
-        }
+        public BuildHandle PickHandleByScreen(Vector2 position) => Gz.PickByScreen(position);
 
         // ------------------------------------------------------------------ fields
 
-        ObjectRegistry registry;
+        internal ObjectRegistry registry;
+        internal BuildEchoes Echoes;
+        internal BuildSelection Sel;
+        internal BuildGizmo Gz;
+        internal BuildDrag Drag;
+        internal BuildPlacement Place;
+        internal BuildEdits Edits;
+        internal BuildDuplicates Dups;
+        internal BuildHistoryBridge Bridge;
+        internal BuildInputHandler Handler;
         IBuildInput input;
         bool ownsInput;
-        bool enabledFlag;
-        bool snap = true;
-        BuildTool tool = BuildTool.Select;
-        BuildLimits limits = BuildLimits.Default;
-        ulong? selected;
-        // The clicked prims, and the prims they select (picks plus group members); selected is the last pick.
-        readonly List<ulong> picks = new List<ulong>();
-        readonly List<ulong> members = new List<ulong>();
-        readonly Dictionary<ulong, ulong> seenGroup = new Dictionary<ulong, ulong>();
-        readonly HashSet<ulong> selectedGroups = new HashSet<ulong>();
-        // Delete requests in flight: the request's id -> every prim it takes with it.
-        readonly Dictionary<ulong, List<ulong>> pendingDeletes = new Dictionary<ulong, List<ulong>>();
-        // Objects an undo restored and asked to be linked again, until the registry shows the group (or the link failed).
-        // Each restored object maps to the set it is to be linked with.
-        readonly Dictionary<ulong, List<ulong>> pendingRelink = new Dictionary<ulong, List<ulong>>();
-        ulong? pendingSelect;
-        bool ctrlHeld;
-        bool multiSelect;
-        bool touchDrag;
-        bool fingerPlacing;
-        bool fingerPlaceArmed;
-        BuildHandle hovered;
+        internal bool enabledFlag;
+        internal bool snap = true;
+        internal BuildTool tool = BuildTool.Select;
+        internal BuildLimits limits = BuildLimits.Default;
+        internal bool multiSelect;
 
-        TransformGizmo gizmo;
-        GameObject preview;
-        MeshFilter previewFilter;
-        MeshRenderer previewRenderer;
-        PrimData previewData;
-        bool previewValid;
-        MaterialPropertyBlock block;
+        internal readonly UndoHistory history = new UndoHistory();
 
-        readonly UndoHistory history = new UndoHistory();
-        Target target;
-        int nextToken = 1;
-        readonly Dictionary<int, PrimData> createTokens = new Dictionary<int, PrimData>();
-        readonly Dictionary<ulong, PrimData> lastRequested = new Dictionary<ulong, PrimData>();
-
-        struct PendingRelease
-        {
-            public ulong Id;
-            public PrimData Target;
-            public float Deadline;
-        }
-
-        readonly List<PendingRelease> pendingReleases = new List<PendingRelease>();
-        float now;
-
-        /// <summary>Edits requested and not yet echoed by the server: what the inspector shows meanwhile.</summary>
-        struct Optimistic
-        {
-            public PrimData Data;
-            public float Deadline;
-        }
-
-        readonly Dictionary<ulong, Optimistic> optimistic = new Dictionary<ulong, Optimistic>();
-
-        // Drag state.
-        bool dragging;
-        BuildHandle dragHandle;
-        ulong dragId;
-        PrimData dragStart, dragLive, lastSent;
-        // The other selected prims while a group is dragged: where each began and where each is now.
-        readonly List<PrimData> dragMemberStart = new List<PrimData>();
-        readonly List<PrimData> dragMemberLive = new List<PrimData>();
-        float lastSendTime;
-        bool sentAny;
-        Vector3 dragAxis;
-        float dragS0;
-        Vector3 dragHit0;
-        Vector3 ringPrev;
-        float ringAngle;
-        bool ringTangentMode;
-        Vector2 dragPointer0, tangentScreen;
-        float tangentPixelRadius;
-
-        static readonly RaycastHit[] hitBuffer = new RaycastHit[256];
-        static readonly IComparer<RaycastHit> byDistance = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
+        internal float now;
 
         // ------------------------------------------------------------------ creation
 
@@ -445,8 +486,12 @@ namespace Tinyverse.Building
         {
             registry = reg;
             Camera = cam;
-            target = new Target(this);
-            block = new MaterialPropertyBlock();
+            Echoes = new BuildEchoes(this);
+            Sel = new BuildSelection(this);
+            Gz = new BuildGizmo(this, transform);
+            Drag = new BuildDrag(this);
+            Edits = new BuildEdits(this);
+            Dups = new BuildDuplicates(this);
             if (inp != null)
             {
                 input = inp;
@@ -460,26 +505,10 @@ namespace Tinyverse.Building
             registry.Added += OnAdded;
             registry.Changed += OnChanged;
             registry.Removed += OnRemoved;
-            history.Changed += () => UndoStateChanged?.Invoke(history.CanUndo, history.CanRedo);
-            history.Cleared += OnHistoryCleared;
-            history.GroupRestored += ids =>
-            {
-                var set = new List<ulong>(ids);
-                foreach (var id in set) pendingRelink[id] = set;
-                LinkRequested?.Invoke(new List<ulong>(ids));
-            };
+            Bridge = new BuildHistoryBridge(this);
+            Handler = new BuildInputHandler(this);
 
-            gizmo = new TransformGizmo(transform);
-            preview = new GameObject("BuildPreview");
-            preview.transform.SetParent(transform, false);
-            previewFilter = preview.AddComponent<MeshFilter>();
-            previewRenderer = preview.AddComponent<MeshRenderer>();
-            previewRenderer.sharedMaterial = BuildAssets.PreviewMaterial;
-            previewRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            previewRenderer.receiveShadows = false;
-            previewRenderer.lightProbeUsage = LightProbeUsage.Off;
-            previewRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            preview.SetActive(false);
+                        Place = new BuildPlacement(this, transform);
         }
 
         void OnDestroy()
@@ -489,15 +518,14 @@ namespace Tinyverse.Building
                 registry.Added -= OnAdded;
                 registry.Changed -= OnChanged;
                 registry.Removed -= OnRemoved;
-                if (dragging) registry.SetLocallyControlled(dragId, false);
-                foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
-                foreach (var p in pendingReleases) registry.SetLocallyControlled(p.Id, false);
-                foreach (var id in members) registry.SetHighlighted(id, false);
+                if (Drag.Dragging) registry.SetLocallyControlled(Drag.Id, false);
+                foreach (var m in Drag.MemberStart) registry.SetLocallyControlled(m.Id, false);
+                Echoes.ReleaseAll();
+                foreach (var id in Sel.Members) registry.SetHighlighted(id, false);
             }
-            pendingReleases.Clear();
             if (ownsInput && input is IDisposable d) d.Dispose();
             input = null;
-            gizmo?.Destroy();
+            Gz.Handles?.Destroy();
         }
 
         /// <summary>Sets the world bounds (for prim centres) and the per-axis scale limits.</summary>
@@ -514,6 +542,9 @@ namespace Tinyverse.Building
 
         // ------------------------------------------------------------------ frame
 
+        /// <summary>Runs one frame of the tools with the given input at time <paramref name="time"/> (seconds).</summary>
+        public void Step(BuildInputFrame f, float time) => Handler.Step(f, time);
+
         void Update()
         {
             if (input == null) return;
@@ -523,195 +554,85 @@ namespace Tinyverse.Building
         void LateUpdate()
         {
             // After the camera has moved: keep the gizmo at constant screen size.
-            if (enabledFlag) LayoutGizmo();
+            if (enabledFlag) Gz.Layout();
         }
 
-        /// <summary>Runs one frame of the tools with the given input at time <paramref name="time"/> (seconds).</summary>
-        public void Step(BuildInputFrame f, float time)
+        // The events can only be raised here; the classes that own the logic call these.
+        internal void RaiseCreateRequested(PrimData d, int token) => CreateRequested?.Invoke(d, token);
+        internal void RaiseUpdateRequested(ulong id, PrimData d) => UpdateRequested?.Invoke(id, d);
+        internal void RaiseDeleteRequested(ulong id) => DeleteRequested?.Invoke(id);
+        internal void RaiseGuardedDeleteRequested(ulong id, IReadOnlyList<ulong> expected) => GuardedDeleteRequested?.Invoke(id, expected);
+        internal void RaiseTakeRequested(ulong id) => TakeRequested?.Invoke(id);
+        internal void RaiseLinkRequested(IReadOnlyList<ulong> ids) => LinkRequested?.Invoke(ids);
+        internal void RaiseUnlinkRequested(ulong id) => UnlinkRequested?.Invoke(id);
+        internal void RaiseDuplicateRequested(ulong id, Vector3 offset, int batch) => DuplicateRequested?.Invoke(id, offset, batch);
+        internal void RaiseSelectionChanged(PrimData? d) => SelectionChanged?.Invoke(d);
+        internal void RaiseUndoStateChanged() => UndoStateChanged?.Invoke(history.CanUndo, history.CanRedo);
+        internal void RaiseSelectedDataChanged(PrimData d) => SelectedDataChanged?.Invoke(d);
+        internal void Refuse(string message) => Refused?.Invoke(message);
+
+        internal bool Editable(in PrimData d) => CanEdit == null || CanEdit(d);
+
+        // ------------------------------------------------------------------ registry events
+
+        internal ulong GroupOf(PrimData d) => LinkGroupOf?.Invoke(d) ?? 0;
+
+        internal ulong GroupOfId(ulong id) => registry.TryGet(id, out var d) ? GroupOf(d) : 0;
+
+        void OnAdded(PrimData d)
         {
-            now = time;
-            ProcessPendingTimeouts();
-            ctrlHeld = f.Ctrl;
-            if (!enabledFlag || registry == null)
+            if (Sel.PendingSelect == d.Id) Select(d.Id);
+            // A new member of a selected group joins the selection.
+            else if (GroupOf(d) != 0 && Sel.SelectedGroups.Contains(GroupOf(d)))
             {
-                HideVisuals();
-                return;
+                Sel.RebuildSelection();
+                Sel.RaiseChanged();
             }
+            Bridge.RecordAwaitedCreate(d);
+        }
 
-            if (!(IsTextInputFocused?.Invoke() ?? false))
-                HandleKeys(f);
+        void OnChanged(PrimData d)
+        {
+            if (Bridge.PendingRelink.TryGetValue(d.Id, out var relink) && Bridge.RelinkLanded(relink))
+                foreach (var id in relink) Bridge.PendingRelink.Remove(id); // seen linked: later changes are other builders'
+            Echoes.OnChanged(d);
 
-            var cam = Camera;
-            bool hasRay = f.HasPointer && cam != null && TryRay(cam, f.Pointer, out _);
-            Ray ray = hasRay ? cam.ScreenPointToRay(f.Pointer) : default;
-
-            if (dragging)
+            // The server linked or unlinked something that touches the selection: select what its group is now.
+            if (!Drag.Dragging && Sel.Members.Count > 0)
             {
-                if (hasRay) UpdateDrag(ray, f);
-                if (dragging && (f.PrimaryReleased || !f.PrimaryHeld)) EndDrag();
-                HidePreview();
-                LayoutGizmo();
-                return;
-            }
-
-            bool touch = f.Touch;
-            bool overUI = touch && IsPositionOverUI != null ? IsPositionOverUI(f.Pointer) : IsPointerOverUI?.Invoke() ?? false;
-            bool usable = hasRay && !overUI;
-
-            if (tool == BuildTool.Place)
-            {
-                gizmo.Hide();
-                hovered = BuildHandle.None;
-                if (touch)
+                ulong g = GroupOf(d);
+                bool known = Sel.SeenGroup.TryGetValue(d.Id, out var before);
+                if ((known && before != g) || (!known && g != 0 && Sel.SelectedGroups.Contains(g)))
                 {
-                    StepFingerPlace(f, ray, usable);
-                    return;
+                    Sel.RebuildSelection();
+                    Gz.Layout();
+                    Sel.RaiseChanged();
                 }
-                fingerPlacing = false;
-                if (usable)
-                {
-                    UpdatePreview(ray);
-                    if (f.PrimaryPressed) TryPlace();
-                }
-                else
-                {
-                    HidePreview();
-                }
-                return;
             }
 
-            fingerPlacing = false;
-            HidePreview();
-            LayoutGizmo();
-            hovered = BuildHandle.None;
+            if (Sel.Selected == d.Id && !(Drag.Dragging && Drag.Id == d.Id) && TryGetShownData(d.Id, out var shown))
+                SelectedDataChanged?.Invoke(shown);
+        }
 
-            if (touch)
+        void OnRemoved(ulong id)
+        {
+            if (Drag.Dragging && Drag.Id == id) Drag.EndState();
+            else Drag.RemoveMember(id);
+            Echoes.Unhold(id);
+            Echoes.LastRequested.Remove(id);
+            Echoes.DropOptimistic(id);
+            Edits.PendingDeletes.Remove(id);
+            Bridge.PendingRelink.Remove(id);
+            history.NotifyDeleted(id);
+            if (Sel.PendingSelect == id) Sel.PendingSelect = null;
+            if (Sel.Members.Contains(id) || Sel.Picks.Contains(id))
             {
-                // No hover under a finger. It grabs the nearest handle on landing, and selects when it lifts as a tap.
-                if (usable && f.PrimaryPressed && gizmo.Visible)
-                {
-                    var grabbed = PickHandleByScreen(f.Pointer);
-                    if (grabbed != BuildHandle.None)
-                    {
-                        touchDrag = true;
-                        BeginDrag(grabbed, ray, f.Pointer);
-                        if (!dragging) touchDrag = false;
-                    }
-                }
-                gizmo.SetHover(hovered);
-                if (usable && f.Tapped && !dragging) ApplyPick(PickPrim(ray), f);
-                return;
-            }
-
-            if (usable && gizmo.Visible)
-                hovered = GizmoGeometry.Pick(gizmo.Mode, gizmoCenter, gizmoAxes, gizmoSize, ray, gizmoHideY);
-            gizmo.SetHover(hovered);
-
-            if (usable && f.PrimaryPressed)
-            {
-                touchDrag = false;
-                if (hovered != BuildHandle.None)
-                    BeginDrag(hovered, ray, f.Pointer);
-                else
-                    ApplyPick(PickPrim(ray), f);
+                Sel.Picks.Remove(id);
+                Sel.RebuildSelection();
+                Gz.Hovered = BuildHandle.None;
+                if (!Sel.Selected.HasValue) Gz.Handles?.Hide();
+                Sel.RaiseChanged();
             }
         }
-
-        // Shift+click (or the Multi toggle) adds to or removes from the picked set; on nothing it keeps it.
-        void ApplyPick(ulong? picked, BuildInputFrame f)
-        {
-            if (f.Shift || multiSelect) { if (picked.HasValue) TogglePick(picked.Value); }
-            else Select(picked);
-        }
-
-        // The Place tool under a finger: the preview follows it while it is down, the object is placed where it lifts.
-        // Lifting over the UI, or after the finger left the world, places nothing.
-        void StepFingerPlace(BuildInputFrame f, Ray ray, bool usable)
-        {
-            if (!fingerPlacing)
-            {
-                HidePreview();
-                if (usable && f.PrimaryPressed && f.PrimaryHeld && !(IsFingerReserved?.Invoke(f.Pointer) ?? false))
-                {
-                    fingerPlacing = true;
-                    fingerPlaceArmed = true;
-                    UpdatePreview(ray);
-                    if (f.PrimaryReleased) FinishFingerPlace();
-                }
-                return;
-            }
-            fingerPlaceArmed = usable;
-            if (usable) UpdatePreview(ray);
-            else HidePreview();
-            if (f.PrimaryReleased || !f.PrimaryHeld) FinishFingerPlace();
-        }
-
-        void FinishFingerPlace()
-        {
-            fingerPlacing = false;
-            if (fingerPlaceArmed) TryPlace();
-            fingerPlaceArmed = false;
-            HidePreview();
-        }
-
-        static bool TryRay(Camera cam, Vector2 p, out Ray ray)
-        {
-            ray = default;
-            var r = cam.pixelRect;
-            if (r.width < 1f || r.height < 1f) return false;
-            ray = cam.ScreenPointToRay(p);
-            var d = ray.direction;
-            return !(float.IsNaN(d.x) || float.IsNaN(d.y) || float.IsNaN(d.z)) && d.sqrMagnitude > 0.5f;
-        }
-
-        void HandleKeys(BuildInputFrame f)
-        {
-            var k = f.KeysPressed;
-            if (k == BuildKeys.None) return;
-
-            if ((k & BuildKeys.Escape) != 0)
-            {
-                if (dragging) CancelDrag();
-                else if (fingerPlacing) { fingerPlacing = false; fingerPlaceArmed = false; HidePreview(); }
-                else Select(null);
-                return;
-            }
-            if (dragging) return;
-
-            if (f.Ctrl)
-            {
-                if ((k & BuildKeys.Z) != 0)
-                {
-                    if (f.Shift) Redo();
-                    else Undo();
-                }
-                if ((k & BuildKeys.Y) != 0) Redo();
-                if ((k & BuildKeys.D) != 0) DuplicateSelection();
-                return;
-            }
-
-            if ((k & BuildKeys.Digit1) != 0) Tool = BuildTool.Place;
-            if ((k & BuildKeys.Digit2) != 0) Tool = BuildTool.Select;
-            if ((k & BuildKeys.Digit3) != 0) Tool = BuildTool.Move;
-            if ((k & BuildKeys.Digit4) != 0) Tool = BuildTool.Rotate;
-            if ((k & BuildKeys.Digit5) != 0) Tool = BuildTool.Scale;
-            if ((k & BuildKeys.G) != 0) SnapEnabled = !SnapEnabled;
-            if ((k & (BuildKeys.Delete | BuildKeys.Backspace)) != 0) DeleteSelection();
-        }
-
-        void HideVisuals()
-        {
-            fingerPlacing = false;
-            gizmo?.Hide();
-            HidePreview();
-            hovered = BuildHandle.None;
-        }
-
-        void HidePreview()
-        {
-            if (preview != null && preview.activeSelf) preview.SetActive(false);
-        }
-
-        bool Editable(in PrimData d) => CanEdit == null || CanEdit(d);
     }
 }
