@@ -15,6 +15,7 @@ namespace Tinyverse.Bootstrap.Tests
             public bool CanRejoin = true;
             public bool? KeepOn;
             public bool PickingFile { get; set; }
+            public object CurrentSession { get; set; } = new object();
             public void SaveSettings() => Saves++;
             public void ForceReconnect(string reason) => Forced++;
             public bool Rejoin() { Rejoins++; return CanRejoin; }
@@ -64,6 +65,105 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(0, host.Rejoins);
         }
 
+        // The paused session comes back still reconnecting; its give-up arrives a frame later (seen on a Galaxy A54
+        // after five minutes away: the attempts had run with the network blocked).
+        object ResumeLongWhileReconnecting(double pauseAt = 100, double resumeAt = 400)
+        {
+            var session = host.CurrentSession;
+            life.OnPause(true, pauseAt);
+            host.ConnectionState = Tinyverse.Net.ConnectionState.Reconnecting;
+            life.OnPause(false, resumeAt);
+            return session;
+        }
+
+        void GiveUp(object session, double now, bool kicked = false)
+        {
+            life.OnSessionEnded(session, kicked, now);
+            host.State = AppState.FrontEnd;
+            host.ConnectionState = null;
+            host.CurrentSession = null;
+        }
+
+        [Test]
+        public void LongPause_WhileReconnecting_RejoinsOnceWhenThatSessionGivesUpJustAfter()
+        {
+            var session = ResumeLongWhileReconnecting();
+            Assert.AreEqual(0, host.Forced);
+            Assert.AreEqual(0, host.Rejoins);
+
+            GiveUp(session, 401);
+            Assert.AreEqual(0, host.Rejoins, "not inside the session's ending");
+            life.Tick();
+            Assert.AreEqual(1, host.Rejoins);
+            life.Tick();
+            Assert.AreEqual(1, host.Rejoins, "once");
+            life.OnSessionEnded(session, false, 402);
+            life.Tick();
+            Assert.AreEqual(1, host.Rejoins, "a second report of the same give-up adds nothing");
+        }
+
+        [Test]
+        public void AGiveUpAfterTheGrace_IsNotRejoined()
+        {
+            var session = ResumeLongWhileReconnecting();
+            GiveUp(session, 400 + life.RejoinGrace + 1);
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void AShortPause_WhileReconnecting_DoesNotRejoinOnAGiveUp()
+        {
+            var session = ResumeLongWhileReconnecting(100, 101);
+            GiveUp(session, 102);
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void ReconnectingSuccessfully_ThenGivingUpLater_IsNotRejoined()
+        {
+            var session = ResumeLongWhileReconnecting();
+            host.ConnectionState = Tinyverse.Net.ConnectionState.Connected;
+            GiveUp(session, 400 + life.RejoinGrace + 120);
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void LeavingDuringTheGrace_NeverRejoins()
+        {
+            ResumeLongWhileReconnecting();
+            // Leave ends the session without it reporting an end of its own.
+            host.State = AppState.FrontEnd;
+            host.ConnectionState = null;
+            host.CurrentSession = null;
+            life.OnStateChanged(AppState.FrontEnd);
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void BeingKickedDuringTheGrace_NeverRejoins()
+        {
+            var session = ResumeLongWhileReconnecting();
+            GiveUp(session, 401, kicked: true);
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void AnotherWorldsSessionGivingUp_DoesNotRejoin()
+        {
+            ResumeLongWhileReconnecting();
+            // The player switched worlds during the grace; that new session's connection then gives up.
+            var other = new object();
+            host.CurrentSession = other;
+            GiveUp(other, 410);
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
         [Test]
         public void PauseForTheFilePicker_DoesNotReconnect_UnlessVeryLong()
         {
@@ -96,12 +196,25 @@ namespace Tinyverse.Bootstrap.Tests
         [Test]
         public void TheConnectionGaveUpWhileAway_TheLastWorldIsJoinedAgain()
         {
+            var session = host.CurrentSession;
             life.OnPause(true, 100);
-            host.State = AppState.FrontEnd;
-            host.ConnectionState = null;
+            GiveUp(session, 120);
             life.OnPause(false, 130);
             Assert.AreEqual(1, host.Rejoins);
             Assert.AreEqual(0, host.Forced);
+            life.OnPause(true, 200);
+            life.OnPause(false, 500);
+            Assert.AreEqual(1, host.Rejoins, "a later pause on the connect screen does not rejoin again");
+        }
+
+        [Test]
+        public void KickedWhileAway_IsNotRejoinedOnResume()
+        {
+            var session = host.CurrentSession;
+            life.OnPause(true, 100);
+            GiveUp(session, 120, kicked: true);
+            life.OnPause(false, 130);
+            Assert.AreEqual(0, host.Rejoins);
         }
 
         [Test]

@@ -17,6 +17,8 @@ namespace Tinyverse.Bootstrap
         void SetKeepScreenOn(bool keepOn);
         /// <summary>Whether the app's own file picker is open (it covers the app, which pauses it).</summary>
         bool PickingFile { get; }
+        /// <summary>The current world session (compared by identity only), or null.</summary>
+        object CurrentSession { get; }
     }
 
     /// <summary>
@@ -38,10 +40,23 @@ namespace Tinyverse.Bootstrap
         /// </summary>
         public double MinAwayWhilePicking = 60.0;
 
+        /// <summary>
+        /// Seconds after a long absence during which the paused session giving up still rejoins. While the app is in
+        /// the background its reconnect attempts can run with the network blocked, use up their tries and report
+        /// the give-up only as the app comes back, a frame after the resume has been handled.
+        /// </summary>
+        public double RejoinGrace = 30.0;
+
         readonly IAppLifecycleHost host;
         double pausedAt = -1;
         bool wasInWorld;
         bool wasPicking;
+        object pausedSession;
+        bool pausedSessionGaveUp;
+        // The session that came back still reconnecting after a long absence, and until when its giving up rejoins.
+        object recovering;
+        double recoverUntil = -1;
+        bool rejoinDue;
 
         public AppLifecycle(IAppLifecycleHost host)
         {
@@ -64,6 +79,7 @@ namespace Tinyverse.Bootstrap
                 pausedAt = now;
                 wasInWorld = host.State == AppState.InWorld;
                 wasPicking = host.PickingFile;
+                pausedSession = wasInWorld ? host.CurrentSession : null;
                 host.SaveSettings();
                 return;
             }
@@ -71,17 +87,28 @@ namespace Tinyverse.Bootstrap
             double away = now - pausedAt;
             pausedAt = -1;
             bool wasIn = wasInWorld;
+            object session = pausedSession;
+            bool gaveUp = pausedSessionGaveUp;
             double minAway = wasPicking ? MinAwayWhilePicking : MinAway;
             wasInWorld = false;
             wasPicking = false;
+            pausedSession = null;
+            pausedSessionGaveUp = false;
             if (!Mobile || !wasIn) return;
             if (host.State == AppState.InWorld)
             {
-                if (host.ConnectionState == Net.ConnectionState.Connected && away >= minAway)
+                if (away < minAway) return;
+                if (host.ConnectionState == Net.ConnectionState.Connected)
                     host.ForceReconnect($"The app was in the background for {away:0} s.");
+                else if (session != null && ReferenceEquals(session, host.CurrentSession))
+                {
+                    recovering = session;
+                    recoverUntil = now + RejoinGrace;
+                }
             }
-            else if (host.State == AppState.FrontEnd)
+            else if (host.State == AppState.FrontEnd && gaveUp)
             {
+                // The paused session's connection gave up while the app was away.
                 host.Rejoin();
             }
         }
@@ -96,6 +123,33 @@ namespace Tinyverse.Bootstrap
         public void OnStateChanged(AppState s)
         {
             if (Mobile) host.SetKeepScreenOn(s == AppState.InWorld);
+        }
+
+        /// <summary>
+        /// A session ended by itself: its connection gave up, or the player was kicked. Leaving, switching worlds and
+        /// shutting down end a session without this. When it is the session that came back from a long absence still
+        /// reconnecting, and the grace has not run out, it is joined again once (on the next <see cref="Tick"/>).
+        /// </summary>
+        public void OnSessionEnded(object session, bool kicked) => OnSessionEnded(session, kicked, Now());
+
+        /// <summary><see cref="OnSessionEnded(object, bool)"/> at a given wall-clock time (tests set it).</summary>
+        public void OnSessionEnded(object session, bool kicked, double now)
+        {
+            if (Paused && session != null && ReferenceEquals(session, pausedSession) && !kicked) pausedSessionGaveUp = true;
+            bool mine = session != null && ReferenceEquals(session, recovering);
+            bool inTime = now <= recoverUntil;
+            recovering = null;
+            recoverUntil = -1;
+            if (mine && inTime && !kicked && Mobile) rejoinDue = true;
+        }
+
+        /// <summary>Once a frame: a rejoin decided in <see cref="OnSessionEnded(object, bool, double)"/> runs here,
+        /// outside the session's ending.</summary>
+        public void Tick()
+        {
+            if (!rejoinDue) return;
+            rejoinDue = false;
+            if (host.State == AppState.FrontEnd) host.Rejoin();
         }
     }
 }
