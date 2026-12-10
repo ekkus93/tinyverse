@@ -85,6 +85,7 @@ namespace Tinyverse.Bootstrap
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("people");
                 app.UI.TogglePeople();
+                yield return TourPanels();
                 if (app.Hosting.IsRunning)
                 {
                     // The Host screen while the server runs (log, share address, Join and Stop).
@@ -227,6 +228,58 @@ namespace Tinyverse.Bootstrap
             ui.style.display = display;
             if (orbit != null) orbit.enabled = true;
             touring = false;
+        }
+
+        /// <summary>
+        /// The tour's other in-world panels: chat, Build (its tools, an object's Properties, and Properties with a
+        /// field focused above a keyboard-sized cover, since a player has no on-screen keyboard), inventory and
+        /// appearance. On a phone-sized screen each is a sheet.
+        /// </summary>
+        IEnumerator TourPanels()
+        {
+            var session = app.Session;
+            if (session == null) yield break;
+            app.UI.OpenChat();
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Shot("chat");
+            app.UI.Chat.CloseInput();
+
+            session.SetBuildMode(true);
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Shot("build");
+            ulong? first = null;
+            foreach (var o in session.Objects.All) { first = o.Id; break; }
+            if (first.HasValue && session.Build != null)
+            {
+                session.Build.Select(first);
+                yield return new WaitForSecondsRealtime(0.4f);
+                app.UI.Build.ShowProperties();
+                yield return new WaitForSecondsRealtime(0.6f);
+                yield return Shot("build-properties");
+                var cover = app.UI.KeyboardCoverProvider;
+                app.UI.KeyboardCoverProvider = () => Screen.height * 0.42f;
+                UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.TextField>(app.UI.Build.Root, "inspectorTexture")?.Focus();
+                yield return new WaitForSecondsRealtime(0.8f);
+                yield return Shot("build-keyboard");
+                app.UI.KeyboardCoverProvider = cover;
+                app.UI.RootElement.focusController?.focusedElement?.Blur();
+                session.Build.Select(null);
+            }
+            session.SetBuildMode(false);
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            if (session.Inventory != null)
+            {
+                session.Inventory.Toggle();
+                yield return new WaitForSecondsRealtime(0.6f);
+                yield return Shot("inventory");
+                session.Inventory.Toggle();
+            }
+            app.Appearance.Open();
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("appearance");
+            app.Appearance.Panel.Cancel();
+            yield return new WaitForSecondsRealtime(0.3f);
         }
 
         /// <summary>The token in <c>--token-file</c>, or null to use the stored one.</summary>
