@@ -24,7 +24,8 @@ namespace Tinyverse.Avatars
         public const float BaseLineHeight = FontSize * CharacterSize / 10f;
 
         private static readonly Color NameColor = Color.white;
-        private static readonly Color BadgeColor = new Color(0.45f, 0.90f, 1f);
+        // The UI's AI colour (--tv-purple in Theme.uss, rgb 186 154 255), so the badge matches the people list and chat.
+        private static readonly Color BadgeColor = new Color(186f / 255f, 154f / 255f, 1f);
         private static readonly Color OutlineColor = new Color(0.05f, 0.06f, 0.09f, 0.9f);
         private static readonly Vector2[] OutlineOffsets =
         {

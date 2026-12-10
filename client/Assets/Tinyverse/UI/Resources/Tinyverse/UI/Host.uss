@@ -41,7 +41,7 @@
 
 /* The folder holds a world already: the template does not apply. */
 .tv-host__template-text--note {
-    color: var(--tv-warn);
+    color: var(--tv-amber);
 }
 
 .tv-host__pair {
@@ -91,7 +91,7 @@
 }
 
 .tv-host__share {
-    background-color: var(--tv-accent-soft);
+    background-color: var(--tv-blue-20);
     border-radius: var(--tv-radius);
     padding: var(--tv-space-3) var(--tv-space-4);
     margin-bottom: var(--tv-space-4);
@@ -124,10 +124,10 @@
 .tv-log {
     flex-grow: 1;
     height: 180px;
-    background-color: rgba(0, 0, 0, 0.35);
+    background-color: var(--tv-black-40);
     border-radius: var(--tv-radius);
     border-width: 1px;
-    border-color: var(--tv-edge);
+    border-color: var(--tv-white-10);
     padding: var(--tv-space-2) var(--tv-space-3);
 }
 
@@ -140,9 +140,9 @@
 }
 
 .tv-log__line--warn {
-    color: var(--tv-warn);
+    color: var(--tv-amber);
 }
 
 .tv-log__line--error {
-    color: var(--tv-error);
+    color: var(--tv-red);
 }

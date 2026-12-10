@@ -48,7 +48,7 @@
     align-items: center;
     min-height: 36px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(255, 255, 255, 0.04);
+    border-bottom-color: var(--tv-white-5);
 }
 
 .tv-setting__label {
@@ -60,9 +60,9 @@
 .tv-setting__hint {
     padding: 0 0 4px 0;
     margin-top: -2px;
-    font-size: 11px;
+    font-size: var(--tv-font-xs);
     white-space: normal;
-    color: var(--tv-text-dim, rgba(255, 255, 255, 0.55));
+    color: var(--tv-text-dim);
 }
 
 .tv-setting__slider {
@@ -83,7 +83,7 @@
 
 .tv-settings__keys {
     width: 260px;
-    background-color: rgba(0, 0, 0, 0.22);
+    background-color: var(--tv-black-20);
     border-radius: var(--tv-radius);
     padding: var(--tv-space-4);
 }
@@ -102,9 +102,9 @@
     font-size: var(--tv-font-xs);
     -unity-font-style: bold;
     color: var(--tv-text);
-    background-color: var(--tv-input);
+    background-color: var(--tv-black-40);
     border-width: 1px;
-    border-color: var(--tv-edge-strong);
+    border-color: var(--tv-white-20);
     border-bottom-width: 2px;
     border-radius: var(--tv-radius-s);
     padding: 1px var(--tv-space-2);
