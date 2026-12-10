@@ -82,6 +82,46 @@ namespace Tinyverse.UI.Tests
             Assert.That(stray, Is.Empty, "use a --tv- colour from Theme.uss (add one there if the palette lacks it):\n" + string.Join("\n", stray));
         }
 
+        static readonly int[] Strengths = { 5, 10, 20, 40, 60, 85 };
+
+        static Dictionary<string, string> PaletteVariables()
+        {
+            string theme = File.ReadAllText(StyleSheets().First(p => Path.GetFileName(p) == "Theme.uss"));
+            string root = Regex.Match(theme, @":root\s*\{([^}]*)\}").Groups[1].Value;
+            root = Regex.Replace(root, @"/\*.*?\*/", "", RegexOptions.Singleline);
+            return Regex.Matches(root, @"(--tv-[a-z0-9-]+)\s*:\s*(rgba?\([^)]*\))").Cast<Match>()
+                .ToDictionary(m => m.Groups[1].Value, m => Regex.Replace(m.Groups[2].Value, @"\s+", ""));
+        }
+
+        [Test]
+        public void ThePaletteIsThirteenColoursAtFixedStrengths()
+        {
+            var vars = PaletteVariables();
+            var bases = vars.Where(v => v.Value.StartsWith("rgb(")).ToDictionary(v => v.Key, v => v.Value);
+            Assert.That(bases.Keys, Is.EquivalentTo(new[]
+            {
+                "--tv-ink", "--tv-black", "--tv-white", "--tv-text", "--tv-text-dim", "--tv-text-faint",
+                "--tv-blue", "--tv-amber", "--tv-green", "--tv-red", "--tv-purple", "--tv-orange", "--tv-teal",
+            }));
+            var wrong = new List<string>();
+            foreach (var v in vars.Where(v => v.Value.StartsWith("rgba(")))
+            {
+                // --tv-<colour>-<strength> is the colour at that strength, exactly.
+                var m = Regex.Match(v.Key, @"^(--tv-[a-z]+)-(\d+)$");
+                if (!m.Success || !bases.TryGetValue(m.Groups[1].Value, out string baseValue))
+                {
+                    wrong.Add(v.Key + " is not <palette colour>-<strength>");
+                    continue;
+                }
+                int strength = int.Parse(m.Groups[2].Value);
+                string rgb = baseValue.Substring(4, baseValue.Length - 5);
+                string expected = "rgba(" + rgb + "," + (strength / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ")";
+                if (!Strengths.Contains(strength)) wrong.Add(v.Key + ": " + strength + "% is not one of the strengths");
+                else if (v.Value != expected) wrong.Add(v.Key + " is " + v.Value + ", not " + expected);
+            }
+            Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+        }
+
         [Test]
         public void EveryFontSizeComesFromTheTypeScale()
         {

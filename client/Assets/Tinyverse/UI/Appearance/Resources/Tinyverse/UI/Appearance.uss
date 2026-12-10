@@ -6,8 +6,8 @@
     top: 60px;
     width: 352px;
     max-height: 88%;
-    background-color: var(--tv-surface-strong);
-    border-color: var(--tv-edge-strong);
+    background-color: var(--tv-ink);
+    border-color: var(--tv-white-20);
     padding: var(--tv-space-5);
 }
 
@@ -60,8 +60,8 @@
     padding: 2px;
     border-width: 2px;
     border-radius: 7px;
-    border-color: var(--tv-edge);
-    background-color: var(--tv-well);
+    border-color: var(--tv-white-10);
+    background-color: var(--tv-black-20);
 }
 
 .tv-root .tv-appearance__swatch:hover {
@@ -69,7 +69,7 @@
 }
 
 .tv-root .tv-appearance__swatch--selected {
-    border-color: var(--tv-accent);
+    border-color: var(--tv-blue);
 }
 
 .tv-appearance__swatch-fill {

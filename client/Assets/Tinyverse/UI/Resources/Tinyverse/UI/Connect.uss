@@ -26,16 +26,16 @@
 }
 
 .tv-root .tv-connect__host {
-    color: var(--tv-accent);
+    color: var(--tv-blue);
     margin-left: var(--tv-space-2);
 }
 
 .tv-connect__recent {
     width: 300px;
     padding: var(--tv-space-6) var(--tv-space-5);
-    background-color: var(--tv-well);
+    background-color: var(--tv-black-20);
     border-left-width: 1px;
-    border-left-color: var(--tv-edge);
+    border-left-color: var(--tv-white-10);
 }
 
 .tv-connect__recent-list {
@@ -63,15 +63,15 @@
 }
 
 .tv-recent:hover {
-    background-color: var(--tv-hover);
+    background-color: var(--tv-white-10);
 }
 
 .tv-recent:focus {
-    border-color: var(--tv-accent);
+    border-color: var(--tv-blue);
 }
 
 .tv-recent--selected {
-    background-color: var(--tv-accent-soft);
+    background-color: var(--tv-blue-20);
 }
 
 .tv-recent__text {
@@ -116,7 +116,7 @@
 
 .tv-root .tv-recent__remove:hover {
     opacity: 1;
-    color: var(--tv-error);
+    color: var(--tv-red);
 }
 
 .tv-connect__busy {
@@ -127,7 +127,7 @@
     bottom: 0;
     align-items: center;
     justify-content: center;
-    background-color: var(--tv-surface-strong);
+    background-color: var(--tv-ink);
 }
 
 .tv-root .tv-connect__busy .unity-button {
@@ -140,8 +140,8 @@
     height: 36px;
     border-radius: 18px;
     border-width: 3px;
-    border-color: var(--tv-edge-strong);
-    border-top-color: var(--tv-accent);
+    border-color: var(--tv-white-20);
+    border-top-color: var(--tv-blue);
     margin-bottom: var(--tv-space-4);
 }
 
