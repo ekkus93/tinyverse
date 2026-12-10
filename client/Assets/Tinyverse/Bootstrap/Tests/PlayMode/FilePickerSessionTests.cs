@@ -232,12 +232,18 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
-        public void APickerFailureIsShownAsAnError()
+        public void APickerFailureIsShownAsAnError_AndChooseWorksAgain()
         {
             Click(Choose);
             picker.Complete(PickResult.Failed("The file cannot be read: no such document"));
             Assert.That(Panel.UploadStatus, Is.EqualTo("The file cannot be read: no such document"));
             Assert.That(Panel.ChosenPath, Is.Empty);
+
+            string b = Copy("b.png", png);
+            Click(Choose);
+            Assert.That(picker.Calls, Is.EqualTo(2), "the picker opens again after a failure");
+            picker.Complete(PickResult.Picked(new PickedFile(b, "b.png")));
+            Assert.That(Panel.ChosenPath, Is.EqualTo(b));
         }
 
         [Test]
