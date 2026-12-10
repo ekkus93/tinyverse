@@ -153,7 +153,7 @@ namespace Tinyverse.Building
                     var after = data;
                     if (id != d.Id && !BuildGroups.TryTransformed(m, d, data, c.limits, out after))
                     {
-                        c.Refuse("A member of the group would go past the size c.limits.");
+                        c.Refuse("A member of the group would go past the size limits.");
                         return;
                     }
                     if (BuildMath.SameState(m, after)) continue;
