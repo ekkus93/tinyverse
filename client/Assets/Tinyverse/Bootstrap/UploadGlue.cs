@@ -83,13 +83,16 @@ namespace Tinyverse.Bootstrap
             }
 
             var message = new P.ClientMessage { AssetPut = new P.AssetPut { Name = name, Data = ByteString.CopyFrom(bytes) } };
-            uint seq = message.Seq;
-            if (seq != 0) requests.Handled.Add(seq);
             panel.SetUploadBusy(true);
             panel.SetUploadStatus($"Uploading {name}...");
+            // The seq exists only once RequestAsync has given it one: claim the reply then, so that a refusal shows
+            // here in the panel and not also as the generic error toast.
+            var task = conn.RequestAsync(message);
+            uint seq = message.Seq;
+            if (seq != 0) requests.Handled.Add(seq);
             try
             {
-                await conn.RequestAsync(message);
+                await task;
                 if (view.IsDisposed) return;
                 if (mesh)
                 {
