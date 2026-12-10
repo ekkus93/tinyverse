@@ -72,7 +72,7 @@ namespace Tinyverse.UI.Tests
             yield return null;
             var text = Chat.Root.Q<Label>(className: "tv-chat-line__text");
             var shadow = text.resolvedStyle.textShadow;
-            Assert.That(shadow.color.a, Is.EqualTo(0.85f).Within(0.01f), "--tv-black-85 resolves inside text-shadow");
+            Assert.That(shadow.color.a, Is.EqualTo(0.863f).Within(0.002f), "--tv-black-85 resolves inside text-shadow");
             Assert.That(shadow.blurRadius, Is.EqualTo(2f).Within(0.01f));
         }
 

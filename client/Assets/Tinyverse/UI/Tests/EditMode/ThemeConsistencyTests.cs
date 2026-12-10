@@ -93,6 +93,27 @@ namespace Tinyverse.UI.Tests
                 .ToDictionary(m => m.Groups[1].Value, m => Regex.Replace(m.Groups[2].Value, @"\s+", ""));
         }
 
+        static double ToLinear(double c)
+        {
+            c /= 255.0;
+            return c <= 0.04045 ? c / 12.92 : System.Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+
+        // The alpha that, blended in linear light, makes the colour over the background look as it would
+        // mixed in at this strength in sRGB: least squares over the three channels (see Theme.uss).
+        static double LinearAlpha(int[] colour, int[] over, double strength)
+        {
+            double num = 0, den = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                double target = ToLinear(over[i] + strength * (colour[i] - over[i]));
+                double c = ToLinear(colour[i]), b = ToLinear(over[i]);
+                num += (target - b) * (c - b);
+                den += (c - b) * (c - b);
+            }
+            return num / den;
+        }
+
         [Test]
         public void ThePaletteIsThirteenColoursAtFixedStrengths()
         {
@@ -115,7 +136,9 @@ namespace Tinyverse.UI.Tests
                 }
                 int strength = int.Parse(m.Groups[2].Value);
                 string rgb = baseValue.Substring(4, baseValue.Length - 5);
-                string expected = "rgba(" + rgb + "," + (strength / 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ")";
+                var colour = rgb.Split(',').Select(int.Parse).ToArray();
+                var over = m.Groups[1].Value == "--tv-ink" ? new[] { 128, 128, 128 } : new[] { 12, 14, 20 };
+                string expected = "rgba(" + rgb + "," + LinearAlpha(colour, over, strength / 100.0).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + ")";
                 if (!Strengths.Contains(strength)) wrong.Add(v.Key + ": " + strength + "% is not one of the strengths");
                 else if (v.Value != expected) wrong.Add(v.Key + " is " + v.Value + ", not " + expected);
             }

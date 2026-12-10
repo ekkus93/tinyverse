@@ -6,47 +6,55 @@
 :root {
     /* The palette: thirteen colours, each used only at these strengths (5, 10, 20, 40, 60, 85 or 100%).
        Every colour in the UI is one of these variables; ThemeConsistencyTests holds the stylesheets to them.
-       USS cannot fade a variable, so each strength a stylesheet needs is a variable of its own. */
+       USS cannot fade a variable, so each strength a stylesheet needs is a variable of its own.
+
+       The project renders in linear colour space, where see-through colours blend in linear light and
+       look far stronger than their alpha: white at alpha 0.05 over a panel shows as 25% grey, not 5%.
+       So a strength is how the colour looks, not its alpha. --tv-white-5 looks like white mixed 5% into
+       a panel (as sRGB blending would show it), and its alpha is whatever gives that in linear light.
+       Ink, the panel colour, is drawn over the world, so its strengths are matched over a mid grey
+       (128); every other colour is drawn on panels, so its strengths are matched over ink.
+       ThemeConsistencyTests computes the same alphas and checks them. */
 
     /* Neutrals */
     --tv-ink: rgb(12, 14, 20);                   /* panels, sheets, backdrop; text on blue or light faces */
-    --tv-ink-40: rgba(12, 14, 20, 0.4);
-    --tv-ink-60: rgba(12, 14, 20, 0.6);
-    --tv-ink-85: rgba(12, 14, 20, 0.85);
+    --tv-ink-40: rgba(12, 14, 20, 0.614);
+    --tv-ink-60: rgba(12, 14, 20, 0.806);
+    --tv-ink-85: rgba(12, 14, 20, 0.954);
     --tv-black: rgb(0, 0, 0);                    /* recesses: fields, wells, code; text shadow */
-    --tv-black-20: rgba(0, 0, 0, 0.2);
-    --tv-black-40: rgba(0, 0, 0, 0.4);
-    --tv-black-60: rgba(0, 0, 0, 0.6);
-    --tv-black-85: rgba(0, 0, 0, 0.85);
+    --tv-black-20: rgba(0, 0, 0, 0.242);
+    --tv-black-40: rgba(0, 0, 0, 0.450);
+    --tv-black-60: rgba(0, 0, 0, 0.635);
+    --tv-black-85: rgba(0, 0, 0, 0.863);
     --tv-white: rgb(255, 255, 255);              /* raised areas, hover, edges, scrollbars, joystick */
-    --tv-white-5: rgba(255, 255, 255, 0.05);
-    --tv-white-10: rgba(255, 255, 255, 0.1);
-    --tv-white-20: rgba(255, 255, 255, 0.2);
-    --tv-white-40: rgba(255, 255, 255, 0.4);
-    --tv-white-60: rgba(255, 255, 255, 0.6);
-    --tv-white-85: rgba(255, 255, 255, 0.85);
+    --tv-white-5: rgba(255, 255, 255, 0.006);
+    --tv-white-10: rgba(255, 255, 255, 0.016);
+    --tv-white-20: rgba(255, 255, 255, 0.045);
+    --tv-white-40: rgba(255, 255, 255, 0.155);
+    --tv-white-60: rgba(255, 255, 255, 0.344);
+    --tv-white-85: rgba(255, 255, 255, 0.707);
     --tv-text: rgb(234, 238, 244);
     --tv-text-dim: rgb(160, 170, 186);
     --tv-text-faint: rgb(110, 120, 136);
 
     /* Colours */
     --tv-blue: rgb(102, 170, 255);               /* accent, selection, names, Z axis */
-    --tv-blue-20: rgba(102, 170, 255, 0.2);
-    --tv-blue-40: rgba(102, 170, 255, 0.4);
-    --tv-blue-85: rgba(102, 170, 255, 0.85);
+    --tv-blue-20: rgba(102, 170, 255, 0.051);
+    --tv-blue-40: rgba(102, 170, 255, 0.164);
+    --tv-blue-85: rgba(102, 170, 255, 0.713);
     --tv-amber: rgb(244, 190, 92);               /* the world's messages, warnings, owner */
-    --tv-amber-20: rgba(244, 190, 92, 0.2);
-    --tv-amber-40: rgba(244, 190, 92, 0.4);
+    --tv-amber-20: rgba(244, 190, 92, 0.046);
+    --tv-amber-40: rgba(244, 190, 92, 0.156);
     --tv-green: rgb(96, 214, 152);               /* success, system messages, Y axis */
     --tv-red: rgb(244, 110, 110);                /* errors, delete, X axis */
-    --tv-red-20: rgba(244, 110, 110, 0.2);
-    --tv-red-40: rgba(244, 110, 110, 0.4);
+    --tv-red-20: rgba(244, 110, 110, 0.045);
+    --tv-red-40: rgba(244, 110, 110, 0.155);
     --tv-purple: rgb(186, 154, 255);             /* AI agents */
-    --tv-purple-20: rgba(186, 154, 255, 0.2);
+    --tv-purple-20: rgba(186, 154, 255, 0.050);
     --tv-orange: rgb(255, 168, 120);             /* objects' messages */
-    --tv-orange-20: rgba(255, 168, 120, 0.2);
+    --tv-orange-20: rgba(255, 168, 120, 0.045);
     --tv-teal: rgb(96, 186, 210);                /* water */
-    --tv-teal-20: rgba(96, 186, 210, 0.2);
+    --tv-teal-20: rgba(96, 186, 210, 0.055);
 
     --tv-space-1: 2px;
     --tv-space-2: 4px;
