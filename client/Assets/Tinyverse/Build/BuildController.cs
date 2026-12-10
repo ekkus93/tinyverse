@@ -343,6 +343,54 @@ namespace Tinyverse.Building
         /// <summary>Whether every selected prim may be copied (and the user may build).</summary>
         public bool SelectionDuplicable => Dups.SelectionDuplicable;
 
+        public void Undo() => Bridge.Undo();
+
+        public void Redo() => Bridge.Redo();
+
+        /// <summary>
+        /// The server refused a guarded delete asked for by an undo or redo (its group changed, or it is an older
+        /// server without the guard): nothing was deleted. The steps go back, no redo entry claims success, and the
+        /// message is shown.
+        /// </summary>
+        public void NotifyGuardedDeleteRefused(ulong anchor, string message) => Bridge.NotifyGuardedDeleteRefused(anchor, message);
+
+        /// <summary>
+        /// The server answered a guarded delete with success. The history unit stays unavailable until the registry
+        /// shows all its objects gone; true if that is already so (the request is settled).
+        /// </summary>
+        public bool NotifyGuardedDeleteAnswered(ulong anchor) => Bridge.NotifyGuardedDeleteAnswered(anchor);
+
+        /// <summary>
+        /// A guarded delete asked for by an undo or redo got no answer (timeout or dropped connection). Nothing is
+        /// decided yet: the steps stay put and cannot be replayed until <see cref="NotifyGuardedDeleteSettled"/>. False
+        /// if the deletion was already seen to succeed (nothing to settle).
+        /// </summary>
+        public bool NotifyGuardedDeleteUnanswered(ulong anchor) => Bridge.NotifyGuardedDeleteUnanswered(anchor);
+
+        /// <summary>
+        /// Decides an unanswered guarded delete once the glue has seen the registry settle, and says what happened. It
+        /// never blames another user: the server did not answer. Deleted keeps the history as if the request had
+        /// succeeded; anything else puts the steps back (when it is not known, a later undo or redo that finds the
+        /// objects gone is dropped).
+        /// </summary>
+        public void NotifyGuardedDeleteSettled(ulong anchor, GuardedDeleteOutcome outcome, bool answered = false) =>
+            Bridge.NotifyGuardedDeleteSettled(anchor, outcome, answered);
+
+        /// <summary>A request to link these objects failed: they are not waiting to be grouped any more.</summary>
+        public void NotifyLinkRefused(IReadOnlyList<ulong> ids) => Bridge.NotifyLinkRefused(ids);
+
+        /// <summary>The server created the prim requested with this token.</summary>
+        public void NotifyCreated(int requestToken, ulong id) => Bridge.NotifyCreated(requestToken, id);
+
+        public void NotifyCreateFailed(int requestToken, string reason) => Bridge.NotifyCreateFailed(requestToken, reason);
+
+        /// <summary>
+        /// The server refused an edit or delete of this prim. Ends any drag on it, eases it back to the server's
+        /// state and forgets the newest undo step about it. Does not raise <see cref="Refused"/> (the glue has the
+        /// server's message).
+        /// </summary>
+        public void NotifyRefused(ulong id, string reason) => Bridge.NotifyRefused(id, reason);
+
         // ------------------------------------------------------------------ fingers
 
         /// <summary>
@@ -403,24 +451,19 @@ namespace Tinyverse.Building
         internal BuildPlacement Place;
         internal BuildEdits Edits;
         internal BuildDuplicates Dups;
+        internal BuildHistoryBridge Bridge;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
         internal bool snap = true;
         internal BuildTool tool = BuildTool.Select;
         internal BuildLimits limits = BuildLimits.Default;
-        // Objects an undo restored and asked to be linked again, until the registry shows the group (or the link failed).
-        // Each restored object maps to the set it is to be linked with.
-        readonly Dictionary<ulong, List<ulong>> pendingRelink = new Dictionary<ulong, List<ulong>>();
         bool ctrlHeld;
         bool multiSelect;
         bool fingerPlacing;
         bool fingerPlaceArmed;
 
         internal readonly UndoHistory history = new UndoHistory();
-        Target target;
-        int nextToken = 1;
-        readonly Dictionary<int, PrimData> createTokens = new Dictionary<int, PrimData>();
 
         internal float now;
 
@@ -449,7 +492,6 @@ namespace Tinyverse.Building
             Drag = new BuildDrag(this);
             Edits = new BuildEdits(this);
             Dups = new BuildDuplicates(this);
-            target = new Target(this);
             if (inp != null)
             {
                 input = inp;
@@ -463,14 +505,7 @@ namespace Tinyverse.Building
             registry.Added += OnAdded;
             registry.Changed += OnChanged;
             registry.Removed += OnRemoved;
-            history.Changed += () => UndoStateChanged?.Invoke(history.CanUndo, history.CanRedo);
-            history.Cleared += OnHistoryCleared;
-            history.GroupRestored += ids =>
-            {
-                var set = new List<ulong>(ids);
-                foreach (var id in set) pendingRelink[id] = set;
-                LinkRequested?.Invoke(new List<ulong>(ids));
-            };
+            Bridge = new BuildHistoryBridge(this);
 
                         Place = new BuildPlacement(this, transform);
         }
@@ -709,6 +744,7 @@ namespace Tinyverse.Building
         internal void RaiseUnlinkRequested(ulong id) => UnlinkRequested?.Invoke(id);
         internal void RaiseDuplicateRequested(ulong id, Vector3 offset, int batch) => DuplicateRequested?.Invoke(id, offset, batch);
         internal void RaiseSelectionChanged(PrimData? d) => SelectionChanged?.Invoke(d);
+        internal void RaiseUndoStateChanged() => UndoStateChanged?.Invoke(history.CanUndo, history.CanRedo);
         internal void RaiseSelectedDataChanged(PrimData d) => SelectedDataChanged?.Invoke(d);
         internal void Refuse(string message) => Refused?.Invoke(message);
 

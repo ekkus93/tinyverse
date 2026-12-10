@@ -24,13 +24,13 @@ namespace Tinyverse.Building
                 Sel.RebuildSelection();
                 Sel.RaiseChanged();
             }
-            RecordAwaitedCreate(d);
+            Bridge.RecordAwaitedCreate(d);
         }
 
         void OnChanged(PrimData d)
         {
-            if (pendingRelink.TryGetValue(d.Id, out var relink) && RelinkLanded(relink))
-                foreach (var id in relink) pendingRelink.Remove(id); // seen linked: later changes are other builders'
+            if (Bridge.PendingRelink.TryGetValue(d.Id, out var relink) && Bridge.RelinkLanded(relink))
+                foreach (var id in relink) Bridge.PendingRelink.Remove(id); // seen linked: later changes are other builders'
             Echoes.OnChanged(d);
 
             // The server linked or unlinked something that touches the selection: select what its group is now.
@@ -58,7 +58,7 @@ namespace Tinyverse.Building
             Echoes.LastRequested.Remove(id);
             Echoes.DropOptimistic(id);
             Edits.PendingDeletes.Remove(id);
-            pendingRelink.Remove(id);
+            Bridge.PendingRelink.Remove(id);
             history.NotifyDeleted(id);
             if (Sel.PendingSelect == id) Sel.PendingSelect = null;
             if (Sel.Members.Contains(id) || Sel.Picks.Contains(id))
