@@ -7,11 +7,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.UUID;
 
 /**
  * Launches ACTION_OPEN_DOCUMENT, copies the chosen document into the app's cache (under its own display name, so the
@@ -81,37 +77,13 @@ public final class PickerActivity extends Activity {
         return name;
     }
 
-    private File copy(Uri uri, String name) throws Exception {
-        File dir = new File(TinyversePicker.pickedDir(this), UUID.randomUUID().toString());
-        if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("no cache folder");
-        File file = new File(dir, name);
-        InputStream in = getContentResolver().openInputStream(uri);
-        if (in == null) {
-            dir.delete();
-            throw new IOException("the document cannot be opened");
-        }
-        try {
-            OutputStream out = new FileOutputStream(file);
-            try {
-                byte[] buffer = new byte[16 * 1024];
-                long total = 0;
-                int n;
-                while (total < TinyversePicker.MAX_COPY_BYTES && (n = in.read(buffer)) > 0) {
-                    int take = (int) Math.min(n, TinyversePicker.MAX_COPY_BYTES - total);
-                    out.write(buffer, 0, take);
-                    total += take;
-                }
-            } finally {
-                out.close();
+    private File copy(final Uri uri, String name) throws Exception {
+        return PickedCopy.copy(TinyversePicker.pickedDir(this), name, new PickedCopy.Source() {
+            @Override
+            public InputStream open() throws Exception {
+                return getContentResolver().openInputStream(uri);
             }
-        } catch (Exception e) {
-            file.delete();
-            dir.delete();
-            throw e;
-        } finally {
-            in.close();
-        }
-        return file;
+        }, TinyversePicker.MAX_COPY_BYTES);
     }
 
     private void finishWith(String path, String name, String error) {
