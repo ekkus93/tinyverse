@@ -172,7 +172,7 @@ namespace Tinyverse.Building
             requested.Origin = stored.Origin;
             requested.LinkGroup = c.GroupOf(stored);
             if (!c.history.RecordCreate(requested))
-                c.Refuse("This object keeps its creator and permissions and is not added to undo c.history.");
+                c.Refuse("This object keeps its creator and permissions and is not added to undo history.");
         }
 
         internal void NotifyCreateFailed(int requestToken, string reason)

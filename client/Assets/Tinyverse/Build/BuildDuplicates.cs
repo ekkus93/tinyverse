@@ -48,7 +48,7 @@ namespace Tinyverse.Building
             float step = c.MoveSnap > 0f ? c.MoveSnap : 0.5f;
             if (!SelectionDuplicable)
             {
-                c.Refuse("The creator does not allow copying one or more c.Sel.Selected objects.");
+                c.Refuse("The creator does not allow copying one or more selected objects.");
                 return;
             }
             float sign = 1f;
@@ -129,7 +129,7 @@ namespace Tinyverse.Building
             {
                 c.history.InvalidateRedo();
                 lastUnrecordedDuplicateBatch = batch;
-                c.Refuse("This copy keeps its creator and permissions and is not added to undo c.history.");
+                c.Refuse("This copy keeps its creator and permissions and is not added to undo history.");
             }
             if (lastSelectedDuplicateBatch != batch)
             {
