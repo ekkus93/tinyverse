@@ -480,6 +480,26 @@ namespace Tinyverse.UI
         /// <summary>True while the selection bar (above the scrolling body) is shown.</summary>
         public bool SelectionBarShown => UIUtil.IsShown(_selBar);
 
+        /// <summary>True while the selection bar sits at the top of the scrolling tools rather than fixed above them.</summary>
+        public bool SelectionBarScrolls => _selBar.parent == ((ScrollView)_tools).contentContainer;
+
+        /// <summary>
+        /// In the phone's sheet layout the selection bar scrolls with the tools, so that with the on-screen keyboard up
+        /// every field, its own included, can be scrolled above the keyboard. On a desktop it stays fixed above them.
+        /// </summary>
+        public void SetSelectionBarScrolls(bool scrolls)
+        {
+            if (scrolls == SelectionBarScrolls) return;
+            var scroll = (ScrollView)_tools;
+            if (scrolls)
+            {
+                scroll.contentContainer.Insert(0, _selBar);
+                return;
+            }
+            var panel = _tools.parent;
+            panel.Insert(panel.IndexOf(Q<VisualElement>("buildDisabled")), _selBar);
+        }
+
         /// <summary>The label of the script button for a selection: what the object's script is doing, or that it may get one.</summary>
         public static string ScriptButtonText(ScriptEditorStatus status, bool scripted)
         {

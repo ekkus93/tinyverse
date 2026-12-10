@@ -48,6 +48,80 @@ namespace Tinyverse.UI.Tests
             Assert.That(Chat.IsInputOpen, Is.False);
         }
 
+        [UnityTest]
+        public IEnumerator ThePhoneKeyboardsDoneKeySendsLikeEnter()
+        {
+            var got = new List<(string, ChatChannel)>();
+            Chat.Submitted += (t, c) => got.Add((t, c));
+            UI.OpenChat();
+            yield return null;
+            yield return null;
+            Change(Chat.InputField, "hello from the phone");
+            Chat.OnTouchKeyboardClosed(TouchScreenKeyboard.Status.Done, "hello from the phone");
+            Assert.That(got, Is.EqualTo(new[] { ("hello from the phone", ChatChannel.Local) }));
+            Assert.That(Chat.IsInputOpen, Is.False);
+            Assert.That(Chat.InputText, Is.EqualTo(""));
+        }
+
+        [UnityTest]
+        public IEnumerator DoneAndEnterForTheSameMessageSendItOnce_InEitherOrder()
+        {
+            var got = new List<string>();
+            Chat.Submitted += (t, _) => got.Add(t);
+
+            UI.OpenChat();
+            yield return null;
+            yield return null;
+            Change(Chat.InputField, "first");
+            Chat.OnTouchKeyboardClosed(TouchScreenKeyboard.Status.Done, "first");
+            PressKey(Chat.InputField, KeyCode.Return);
+
+            UI.OpenChat();
+            yield return null;
+            yield return null;
+            Change(Chat.InputField, "second");
+            PressKey(Chat.InputField, KeyCode.Return);
+            Chat.OnTouchKeyboardClosed(TouchScreenKeyboard.Status.Done, "second");
+
+            Assert.That(got, Is.EqualTo(new[] { "first", "second" }));
+        }
+
+        [UnityTest]
+        public IEnumerator DoneWithNothingTypedSendsNothing_AndKeepsTheChannel()
+        {
+            var got = new List<(string, ChatChannel)>();
+            Chat.Submitted += (t, c) => got.Add((t, c));
+            UI.OpenChat(ChatChannel.World);
+            yield return null;
+            yield return null;
+            Chat.OnTouchKeyboardClosed(TouchScreenKeyboard.Status.Done, "   ");
+            Assert.That(got, Is.Empty);
+            Assert.That(Chat.IsInputOpen, Is.False);
+
+            UI.OpenChat();
+            yield return null;
+            yield return null;
+            Change(Chat.InputField, "to everyone");
+            Chat.OnTouchKeyboardClosed(TouchScreenKeyboard.Status.Done, "to everyone");
+            Assert.That(got, Is.EqualTo(new[] { ("to everyone", ChatChannel.World) }));
+        }
+
+        [UnityTest]
+        public IEnumerator ClosingThePhoneKeyboardWithBackKeepsTheDraft()
+        {
+            int count = 0;
+            Chat.Submitted += (_, _) => count++;
+            UI.OpenChat();
+            yield return null;
+            yield return null;
+            Change(Chat.InputField, "half a thought");
+            Chat.OnTouchKeyboardClosed(TouchScreenKeyboard.Status.Canceled, "half a thought");
+            Chat.OnTouchKeyboardClosed(TouchScreenKeyboard.Status.LostFocus, "half a thought");
+            Assert.That(count, Is.EqualTo(0));
+            Assert.That(Chat.IsInputOpen, Is.True);
+            Assert.That(Chat.InputText, Is.EqualTo("half a thought"));
+        }
+
         [Test]
         public void EnterThatOpenedTheInputDoesNotCloseIt()
         {

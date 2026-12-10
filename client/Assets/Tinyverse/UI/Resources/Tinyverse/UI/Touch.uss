@@ -116,6 +116,27 @@
     visibility: hidden;
 }
 
+/* In a sheet the selection bar is one row: the name (cut short with an ellipsis) beside its buttons, not the
+   name on a line of its own above them. */
+.tv-root.tv-sheets .tv-build__selbar {
+    flex-wrap: nowrap;
+    padding-top: var(--tv-space-1);
+    padding-bottom: var(--tv-space-1);
+}
+
+.tv-root.tv-sheets .tv-build__selbar-name {
+    width: auto;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+/* So would Fly, Up and Down, and they would cover the sheet's own buttons (Save, Remove). */
+.tv-root.tv-sheets.tv-sheet-open .tv-touch__cluster {
+    display: none;
+}
+
 /* Settings fills the screen. */
 .tv-root.tv-sheets .tv-settings {
     width: 100%;

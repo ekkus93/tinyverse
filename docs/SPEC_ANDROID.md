@@ -35,8 +35,9 @@ Out of scope, later phases:
 - Tablets get the phone layout scaled up; no tablet-specific layout.
 - Game controllers.
 
-Nothing changes on the server or in the protocol. A phone is one more client,
-named `tinyverse-unity/<version>` like the Linux one.
+A phone is one more client, named `tinyverse-unity/<version>` like the Linux
+one. Nothing changes on the server or in the protocol, with one exception the
+host approved on December 9, 2026 for meshes (section 3).
 
 ## 2. Platform decisions
 
@@ -56,7 +57,11 @@ named `tinyverse-unity/<version>` like the Linux one.
 
 ## 3. Frozen contracts and ownership
 
-- No proto, `tv-world` or server change.
+- No proto, `tv-world` or server change, with one approved exception
+  (December 9, 2026, task A7): `ObjectUpdate` gained `optional string mesh =
+  15`, a field added and nothing renumbered, with `ObjectPatch.mesh` in
+  `tv-world` and the server copying it. It lets an edit set or clear an
+  object's mesh, as `texture` already could (SPEC 22.2).
 - **No new assemblies.** Android code goes into the existing ones under the
   existing rules: `Avatar`, `Build`, `World`, `UI` and `Host` reference
   none of the others, and `Bootstrap` holds the glue. Platform checks are
@@ -170,31 +175,29 @@ and changes only how it is driven:
 On Android the build panel's path field is replaced by a **Choose…** button
 that opens the system file picker (`ACTION_OPEN_DOCUMENT`) for PNG, JPEG and
 GLB. The chosen file is copied into the app's cache folder and goes through
-the existing upload path from there, so every rule (512 KB, formats, names)
-stays as it is. The copy is deleted after the upload. The picker is a small
+the existing upload path from there, so every rule (the size limits, formats
+and names below) stays as it is. The copy is deleted after the upload. The picker is a small
 Java class under `Bootstrap/Plugins/Android/` with a C# wrapper in
 `Bootstrap`; no third-party package.
 
-**Meshes are not uploadable from the build panel yet, on any platform**
-(found in A4). The panel's upload path handles pictures only: it refuses a
-file over 512 KB, and a GLB under that is stored by the server but cannot be
-shown, because the client hands it to the picture cache. The panel also has
-no way to give an object a mesh (`ObjectSpec.mesh`, SPEC 22.2), so today
-meshes come only from `tv-cli` (SPEC 22.3). The protocol, the server's checks
-and the client's GLB reader (`MeshAssets`) already exist, so the fix is
-client-only:
+**Meshes** (task A7, done on December 9, 2026; found during A4). Before A7
+the panel's upload handled pictures only, and nothing in the panel could give
+an object a mesh. Now, on Linux and Android alike:
 
-- Uploading: a file that starts with the GLB magic (`glTF`) is a mesh. It is
-  limited to `Limits.max_mesh_bytes` (1 MiB) instead of 512 KB, and on Ack it
-  joins the mesh cache instead of the picture cache. Names follow the same
-  rules. The picker copy is already capped just over 1 MiB, so oversize
-  meshes still get the size error.
-- Using: the build panel gets a Mesh field next to Texture, listing the
-  world's mesh assets and None (a primitive shape), and editing it sets the
-  selected objects' `mesh` with undo, like Texture (through the new
-  `ObjectUpdate.mesh`, SPEC 22.2).
-- Linux keeps its path field; Android uses Choose… (above). Both reach the
-  same upload code.
+- **Uploading.** A file that starts with the GLB magic (`glTF`) is a mesh.
+  It is limited to `Limits.max_mesh_bytes`, 1 MiB; a picture (PNG or JPEG)
+  stays limited to 512 KB. Both limits are checked before sending, and the
+  server checks them again. On the Ack a mesh joins the mesh cache
+  (`MeshAssets`) and a picture the picture cache. Names follow the same rules
+  for both. A file the server refuses shows its reason once, in the panel.
+- **Using.** The Properties section has a **Mesh** text field beside
+  **Picture**. Typing a mesh's name sets the selected object's `mesh` through
+  `ObjectUpdate.mesh` (section 3); emptying the field clears it, and the
+  object is drawn as its primitive shape again. Undo and redo work as they do
+  for Picture. It is a text field, not a list, because the protocol has no
+  way to list a world's assets.
+- **Choosing the file.** Linux keeps its path field. Android replaces it with
+  **Choose…**, above. Both reach the same upload code.
 
 Task A7 in the TODO.
 
