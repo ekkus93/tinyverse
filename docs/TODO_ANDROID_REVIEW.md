@@ -59,10 +59,12 @@ worktrees and record evidence before ticking each item.
   - Owns `UI/Core/UIRoot.cs`, Build panel layout and phone layout tests.
   - [x] Review the candidate scroll-to-focus, scrolling selection bar and
     wrapped upload row. Preserve the desktop layout.
-  - [ ] Test lower field focus with a keyboard-sized viewport, keyboard
+  - [x] Test lower field focus with a keyboard-sized viewport, keyboard
     dismissal, safe-area insets, and Upload with long success and error text.
   - [ ] Capture every applicable panel in Device Simulator at two phone
     sizes, including Build controls. Compare with Linux desktop captures.
+    (Captured as Linux player shots under Xvfb, as A1 did, not in the
+    Device Simulator itself; below.)
   - [ ] On the phone, verify the keyboard, focused fields, script editor and
     Upload at UI scales 0.75 and 1.
   - Done when the fields are reachable and Upload's entire target is visible.
@@ -74,13 +76,33 @@ worktrees and record evidence before ticking each item.
     dismissal restoring the layout, safe-area insets, and a long success
     message. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). The host found the one-row bar still awkward
     and inconsistent with the rest of the UI; its style is to be discussed.
+  - Progress (December 10, 2026): `e49ed21` adds tests for focus moving
+    Mesh, Name, Picture and upload Name above a keyboard-sized cover, the
+    sheet's full height and bottom coming back when the keyboard closes, a
+    focused field with safe-area insets, and a long upload error beside
+    Upload. `c88b567` extends `--screenshot-tour` to chat, Build (tools,
+    Properties, and Properties with Picture focused above a cover of 42% of
+    the screen, since a player has no on-screen keyboard), inventory and
+    appearance. The tour was run from a Linux player under Xvfb against a
+    `town` world at 2400×1080 and 400 dpi, 1600×720 and 280 dpi with a
+    60,0,40,24 safe area (both touch), and 1366×768 desktop: 11 shots each,
+    no exceptions, in `tmp/review-android-2026-12-10/d3-captures/` (not
+    committed). They found the Appearance title squeezed over its choices on
+    the short phone sheet; `1dae9fd` stops the header shrinking, with a test
+    that fails without it. The desktop shots show the desktop layout
+    unchanged. The captures also showed the HUD status bar running under an
+    open sheet on a phone, hiding Walk/Fly and the shortcut buttons; the
+    next commit on this branch keeps it left of the sheet (position hidden,
+    shortcut buttons wrapped onto a second line) and hides it when even the
+    shortcut buttons would not fit, with tests for both; retaken captures
+    show it at both phone sizes. The Device Simulator itself was not used. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
 
 ## Rendering and gestures
 
 - [ ] **D4 Finish the Mobile quality profile and measure it** (A6)
   - Owns the Mobile URP asset and its settings in Bootstrap, with the
     integration owner for project and graphics settings.
-  - [ ] Set 2× MSAA, verify the rest of the Mobile profile, and implement
+  - [x] Set 2× MSAA, verify the rest of the Mobile profile, and implement
     the 60/30 fps targets with battery-saver changes.
   - [ ] On Vulkan and GLES3, check water, terrain, ambient occlusion behavior
     and the build gizmo on the phone.
@@ -88,6 +110,16 @@ worktrees and record evidence before ticking each item.
     revision, quality/power settings, sample duration and fps. Report any
     miss against the 30 fps and 20 fps budgets.
   - Done when the settings, visuals and recorded measurements satisfy A6.
+  - Progress (December 10, 2026): `983f62e` sets `m_MSAA: 2` in
+    `Mobile_RPAsset`; render scale 0.8, one cascade and soft shadows off were
+    already set, and `Mobile_Renderer` has no renderer features, so no
+    ambient occlusion. `MobileQualityProfileTests` reads those saved values
+    and checks Android's default quality level is Mobile with that asset.
+    `9fd01ff` adds `FrameRatePolicy`: 120 fps on a desktop as before, 60 on a
+    phone, 30 while `PowerManager.isPowerSaveMode()` is true, read at start,
+    on regaining focus (the quick-settings shade takes it) and every 5 s;
+    `FrameRatePolicyTests` covers each case with a fake saver. The Android
+    call itself has not yet run on a phone. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
 
 - [ ] **D5 Resolve pinch and joystick priority** (A2)
   - Owns `Avatar/TouchGestures.cs`, touchscreen glue and gesture tests.
@@ -111,11 +143,11 @@ worktrees and record evidence before ticking each item.
 
 ## Uploads and documentation
 
-- [ ] **D6 Show one upload refusal** (A4, A7)
+- [x] **D6 Show one upload refusal** (A4, A7)
   - Owns `Bootstrap/UploadGlue.cs`, session error routing and upload tests.
   - [x] Review the candidate sequence registration after request creation.
     Keep busy-state cleanup on success, refusal, timeout and disconnect.
-  - [ ] Test one panel message with no duplicate toast, controls enabled
+  - [x] Test one panel message with no duplicate toast, controls enabled
     after completion and accepted bytes in the correct cache.
   - Done when a refused upload reports one error and the user can retry.
   - Progress (December 10, 2026): `91e3dac`. `MeshUploadSessionTests`
@@ -123,12 +155,22 @@ worktrees and record evidence before ticking each item.
     assert explicitly: controls enabled after each outcome and the cache an
     accepted upload lands in. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). On December 9 the A54 showed the
     broken GLB's refusal once, in the panel.
+  - Progress (December 10, 2026): the existing `MeshUploadSessionTests`
+    already checked the mesh and picture caches and the controls after
+    success, refusal and a broken file. `4244ad5` adds a request that times
+    out (message in the panel, no toast, nothing cached, a late Ack ignored)
+    and a dropped connection, both giving the controls back. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
 
 - [ ] **D8 Remove failed picker copies** (A4, A7)
   - Owns the Java picker and its managed boundary tests.
   - [ ] Guard provider open, copy and close together. Test an open exception,
     a partial copy failure, cancellation and a successful following pick.
     (Guarding and all but cancellation done, below.)
+    December 10: cancelling is tested on the managed side
+    (`CancellingThePickerDoesNothing`, `CancellingKeepsAnEarlierChoice`); the
+    Java cancel path returns before any copy. `4244ad5` adds choosing again
+    after a picker failure. Left open until an APK build compiles the
+    changed Java.
   - [ ] On the phone, check Downloads and a cloud provider, cancel, rotation
     or app switching, cache cleanup and an octet-stream GLB.
   - [ ] Verify a PNG/JPEG and a valid 512 KiB–1 MiB GLB on phone and Linux.

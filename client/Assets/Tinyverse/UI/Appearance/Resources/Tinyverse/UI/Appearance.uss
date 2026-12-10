@@ -15,6 +15,11 @@
     margin-bottom: var(--tv-space-3);
 }
 
+/* The title keeps its height; on a short sheet the choices scroll below it instead of squeezing it. */
+.tv-appearance__header {
+    flex-shrink: 0;
+}
+
 .tv-appearance__scroll {
     flex-grow: 1;
     flex-shrink: 1;

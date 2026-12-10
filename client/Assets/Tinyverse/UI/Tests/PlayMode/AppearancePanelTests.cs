@@ -48,6 +48,28 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator OnAShortPhoneSheetTheTitleIsNotSqueezedOverTheChoices()
+        {
+            // A 1600x720 phone at 280 dpi with touchscreen controls: the sheet is short and the chips are tall.
+            UIDensity.DpiOverride = 280f;
+            try
+            {
+                UI.InputMode = UIInputMode.Touchscreen;
+                panel.Open(Start);
+                for (int i = 0; i < 4; i++) yield return null;
+                Assert.That(UI.IsSheetLayout, Is.True);
+                var title = panel.Root.Q<Label>(className: "tv-title");
+                var firstSection = panel.Root.Q<ScrollView>("appearanceScroll").contentViewport;
+                Assert.That(title.worldBound.height, Is.GreaterThanOrEqualTo(title.resolvedStyle.fontSize), "the title keeps its height");
+                Assert.That(title.worldBound.yMax, Is.LessThanOrEqualTo(firstSection.worldBound.yMin + 0.5f), "and ends above the choices");
+            }
+            finally
+            {
+                UIDensity.DpiOverride = 0f;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator MenuButtonRequestsTheEditor()
         {
             Assert.That(panel.IsVisible, Is.False);

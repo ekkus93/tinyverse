@@ -364,6 +364,96 @@ namespace Tinyverse.UI.Tests
             Assert.That(picture.worldBound.yMin, Is.GreaterThanOrEqualTo(-0.5f), "and is still on screen");
         }
 
+        // The Build sheet at a phone's density, on Properties, with a box selected.
+        IEnumerator OpenPropertiesSheet()
+        {
+            UIDensity.DpiOverride = 200f; // about 380 points tall: a sheet, with room above a keyboard
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            UI.Build.ShowProperties();
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+        }
+
+        void AssertClearsTheKeyboard(VisualElement field, float covered, string what)
+        {
+            float keyboardTop = UIDensity.KeyboardTop(Screen.height, covered, UI.PanelSettings.scale);
+            var viewport = UI.Build.Root.Q<ScrollView>("buildTools").contentViewport.worldBound;
+            Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 0.5f), what + " clears the keyboard");
+            Assert.That(field.worldBound.yMin, Is.GreaterThanOrEqualTo(viewport.yMin - 0.5f), what + " is inside the sheet's view");
+            Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(viewport.yMax + 0.5f), what + " is not cut off below");
+        }
+
+        [UnityTest]
+        public IEnumerator MovingFocusBetweenFieldsKeepsEachAboveTheKeyboard()
+        {
+            yield return OpenPropertiesSheet();
+            float covered = Screen.height * 0.4f;
+            UI.KeyboardCoverProvider = () => covered;
+            foreach (var name in new[] { "inspectorMesh", "inspectorName", "inspectorTexture", "uploadName" })
+            {
+                var field = UI.Build.Root.Q<TextField>(name);
+                field.Focus();
+                yield return Settle();
+                AssertClearsTheKeyboard(field, covered, name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ClosingTheKeyboardGivesTheSheetItsHeightBack()
+        {
+            yield return OpenPropertiesSheet();
+            var sheet = UI.Build.Root;
+            float fullBottom = sheet.worldBound.yMax;
+            float covered = Screen.height * 0.4f;
+            UI.KeyboardCoverProvider = () => covered;
+            UI.Build.Root.Q<TextField>("inspectorTexture").Focus();
+            yield return Settle();
+            Assert.That(sheet.worldBound.yMax, Is.LessThan(fullBottom - 20f), "the sheet ends above the keyboard");
+
+            UI.KeyboardCoverProvider = () => 0f;
+            yield return Settle();
+            Assert.That(sheet.worldBound.yMax, Is.EqualTo(fullBottom).Within(0.5f), "and reaches the bottom again once it closes");
+            Assert.That(sheet.style.bottom.keyword, Is.EqualTo(StyleKeyword.Null), "with no bottom left set");
+        }
+
+        [UnityTest]
+        public IEnumerator WithSafeAreaInsetsAFocusedFieldStillClearsTheKeyboard()
+        {
+            UIDensity.SafeAreaOverride = new Vector4(40f, 12f, 30f, 20f);
+            yield return OpenPropertiesSheet();
+            float covered = Screen.height * 0.4f;
+            UI.KeyboardCoverProvider = () => covered;
+            var picture = UI.Build.Root.Q<TextField>("inspectorTexture");
+            picture.Focus();
+            yield return Settle();
+            AssertClearsTheKeyboard(picture, covered, "Picture");
+            var sheet = UI.Build.Root.worldBound;
+            var screen = UI.RootElement.worldBound;
+            Assert.That(sheet.xMin, Is.GreaterThanOrEqualTo(UI.Insets.Left - 0.5f), "the sheet keeps inside the safe area");
+            Assert.That(screen.xMax - sheet.xMax, Is.GreaterThanOrEqualTo(UI.Insets.Right - 0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator ALongUploadErrorAlsoKeepsTheUploadButtonInsideTheSheet()
+        {
+            yield return OpenPropertiesSheet();
+            UI.Build.SetUploadStatus("tv-too-big.glb is 7.6 MB; a mesh can be at most 1 MiB. Choose a smaller file and try again.", error: true);
+            yield return Frames();
+            var button = UI.Build.Root.Q<Button>("uploadImage");
+            var status = UI.Build.Root.Q<Label>("uploadStatus");
+            var sheet = UI.Build.Root.worldBound;
+            Assert.That(button.worldBound.width, Is.GreaterThan(40f), "the button keeps its size");
+            Assert.That(button.worldBound.xMax, Is.LessThanOrEqualTo(sheet.xMax + 0.5f), "Upload stays inside the sheet");
+            Assert.That(status.worldBound.xMax, Is.LessThanOrEqualTo(button.worldBound.xMin + 0.5f), "the error wraps beside it");
+            Assert.That(status.worldBound.yMax, Is.GreaterThan(button.worldBound.yMax - 0.5f), "taking more than one line");
+        }
+
         [UnityTest]
         public IEnumerator ALongUploadStatusKeepsTheUploadButtonInsideTheSheet()
         {
@@ -427,6 +517,56 @@ namespace Tinyverse.UI.Tests
             yield return Frames();
             Assert.That(UI.IsSheetLayout, Is.False);
             Assert.That(UI.Build.SelectionBarScrolls, Is.False, "and goes back above them");
+        }
+
+        [UnityTest]
+        public IEnumerator WithASheetOpenTheStatusBarEndsLeftOfIt_KeepingWalkOrFlyInView()
+        {
+            UIDensity.DpiOverride = 130f; // about 790x590 points: under 600 tall, so sheets, and as wide as a phone
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.StatusBar.SetWorldName("A world with quite a long name indeed");
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            var bar = UI.StatusBar.Root;
+            var info = bar.Q(className: "tv-status__info");
+            var mode = bar.Q<Label>("statusMode");
+            var position = bar.Q<Label>("statusPosition");
+            Assert.That(position.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "with no sheet the position shows");
+
+            foreach (var open in new System.Action[] { () => UI.TogglePeople(), () => UI.SetBuildMode(true) })
+            {
+                open();
+                yield return Frames(4);
+                var sheet = UI.Sheets.OpenElement.worldBound;
+                Assert.That(info.worldBound.xMax, Is.LessThanOrEqualTo(sheet.xMin + 0.5f), "the status bar ends left of the sheet");
+                Assert.That(mode.worldBound.width, Is.GreaterThan(10f), "Walk/Fly keeps its size");
+                Assert.That(mode.worldBound.xMax, Is.LessThanOrEqualTo(info.worldBound.xMax + 0.5f), "and shows inside the bar");
+                Assert.That(position.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "the position gives way");
+                var shortcuts = bar.Q(className: "tv-shortcuts");
+                Assert.That(shortcuts.worldBound.xMax, Is.LessThanOrEqualTo(sheet.xMin + 0.5f), "the shortcut buttons stay reachable beside it");
+                if (UI.People.IsVisible) UI.TogglePeople(); else UI.SetBuildMode(false);
+                yield return Frames(4);
+            }
+            Assert.That(position.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "and comes back when the sheet closes");
+            Assert.That(bar.style.right.keyword, Is.EqualTo(StyleKeyword.Null), "with the bar's own right edge");
+        }
+
+        [UnityTest]
+        public IEnumerator WithNoRoomBesideTheSheetTheStatusBarWaitsForItToClose()
+        {
+            UIDensity.DpiOverride = 280f; // the test screen is then about 365 points wide: a sheet leaves too little
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Frames();
+            var bar = UI.StatusBar.Root;
+            Assert.That(bar.resolvedStyle.visibility, Is.EqualTo(Visibility.Visible));
+            UI.TogglePeople();
+            yield return Frames(4);
+            Assert.That(bar.resolvedStyle.visibility, Is.EqualTo(Visibility.Hidden), "not squeezed under the sheet");
+            UI.TogglePeople();
+            yield return Frames(4);
+            Assert.That(bar.resolvedStyle.visibility, Is.EqualTo(Visibility.Visible), "back once it closes");
         }
 
         [UnityTest]
