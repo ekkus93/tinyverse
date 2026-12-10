@@ -1,0 +1,175 @@
+# Tinyverse Android Review TODO
+
+Open from the December 9, 2026 audit at `e03905c`. Requirements are in
+[SPEC_ANDROID_REVIEW.md](SPEC_ANDROID_REVIEW.md). Task references map back to
+[TODO_ANDROID.md](TODO_ANDROID.md).
+
+## Work order
+
+Review the unmerged `fix-chat-done` changes for D1, D2, D3 and D6 before
+starting those repairs. Coordinate D3 and D6 in the shared upload panel.
+Complete the runtime fixes and D7 before building the final APK. Run the
+device and release checks against that recorded package after the host makes
+the shared Galaxy A54 available. Check disk space before adding Unity
+worktrees and record evidence before ticking each item.
+
+## Chat, resume and layout
+
+- [ ] **D1 Submit native-keyboard chat** (A0, A1, AI)
+  - Owns `UI/Hud/ChatPanel.cs`, chat UI tests and its existing event glue.
+  - [x] Review and integrate the candidate Done handler. Use the existing
+    chat submission path and deduplicate native completion and Return.
+  - [x] Test Done/Send, cancellation with a draft, empty text, the selected
+    channel and desktop Enter.
+  - [ ] On the phone, verify one delivered chat message to the Linux client
+    and a received reply.
+  - Done when both clients see the expected conversation and Linux chat
+    controls pass.
+  - Progress (December 10, 2026): `f3981ec`. Done goes through `Submit`, so
+    channel, trimming and limits are shared; `HudTests` covers Done, Back
+    with a draft, Done and Enter for one message in either order (sent
+    once), empty Done and the World channel. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). On December 9 a debug
+    APK with this handler sent chat both ways with a Linux client on the
+    Galaxy A54; the phone box waits for the integrated APK.
+
+- [ ] **D2 Recover when reconnect exhausts around resume** (A5, AI)
+  - Owns `Bootstrap/AppLifecycle.cs`, `App.cs`, and lifecycle tests.
+  - [x] Review the candidate recovery window. Handle retry exhaustion
+    before or shortly after resume and bind recovery to the affected session.
+  - [x] Test both callback orders, expiry, successful reconnect, short and
+    picker pauses, repeated resume, Leave, kick and world switches.
+  - [ ] Test ten-second and five-minute pauses, lock/unlock, both landscape
+    orientations, screen awake, Wi-Fi loss through retry exhaustion and
+    restoration, and paused-process kill/relaunch on the phone.
+  - Done when a qualifying resume rejoins once with the remembered identity
+    and deliberate exits stay at the front end.
+  - Progress (December 10, 2026): `873b743`. The review found the candidate
+    rejoined on any front-end return inside the grace, so Leave could
+    rejoin. Recovery now belongs to the session paused: only that session's
+    own end (`App.OnSessionEnded`, not Leave, a world switch or shutdown),
+    not a kick, inside 30 s of the resume, rejoins, once, on the next frame.
+    A give-up while away rejoins on resume only if it was that session's.
+    `AppLifecycleTests` (20) covers both orders, expiry, short and picker
+    pauses, reconnect success, a repeated report, Leave, kick and another
+    world's session. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). On December 9 the candidate recovered a
+    five-minute pause and lock/unlock on the A54; the remaining phone checks
+    wait for the integrated APK.
+
+- [ ] **D3 Keep focused fields and Upload visible** (A1, A3, A4, A7)
+  - Owns `UI/Core/UIRoot.cs`, Build panel layout and phone layout tests.
+  - [x] Review the candidate scroll-to-focus, scrolling selection bar and
+    wrapped upload row. Preserve the desktop layout.
+  - [ ] Test lower field focus with a keyboard-sized viewport, keyboard
+    dismissal, safe-area insets, and Upload with long success and error text.
+  - [ ] Capture every applicable panel in Device Simulator at two phone
+    sizes, including Build controls. Compare with Linux desktop captures.
+  - [ ] On the phone, verify the keyboard, focused fields, script editor and
+    Upload at UI scales 0.75 and 1.
+  - Done when the fields are reachable and Upload's entire target is visible.
+  - Progress (December 10, 2026): `418fe17`. `PhoneLayoutTests` covers a
+    low field scrolled above a keyboard-sized cover, a long upload status
+    keeping Upload inside the sheet, the selection bar scrolling (and being
+    one row) in a sheet but fixed on a desktop, and Fly/Up hidden under an
+    open sheet. Not yet tested: focus moving between fields, keyboard
+    dismissal restoring the layout, safe-area insets, and a long success
+    message. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). The host found the one-row bar still awkward
+    and inconsistent with the rest of the UI; its style is to be discussed.
+
+## Rendering and gestures
+
+- [ ] **D4 Finish the Mobile quality profile and measure it** (A6)
+  - Owns the Mobile URP asset and its settings in Bootstrap, with the
+    integration owner for project and graphics settings.
+  - [ ] Set 2× MSAA, verify the rest of the Mobile profile, and implement
+    the 60/30 fps targets with battery-saver changes.
+  - [ ] On Vulkan and GLES3, check water, terrain, ambient occlusion behavior
+    and the build gizmo on the phone.
+  - [ ] Measure `town` and the 10,000-object scene. Record the API, device,
+    revision, quality/power settings, sample duration and fps. Report any
+    miss against the 30 fps and 20 fps budgets.
+  - Done when the settings, visuals and recorded measurements satisfy A6.
+
+- [ ] **D5 Resolve pinch and joystick priority** (A2)
+  - Owns `Avatar/TouchGestures.cs`, touchscreen glue and gesture tests.
+  - [ ] Define and implement cross-zone pinch behavior while preserving
+    the joystick-plus-look gesture and UI finger ownership.
+  - [ ] Test pinch in both landing orders, joystick-plus-look, a finger
+    over UI, release and handoff back to one-finger gestures.
+  - [ ] Check gesture feel on the phone and record simultaneous walking
+    and looking, pinching, flying, sitting and touching scripted objects.
+  - Done when the screen boundary no longer prevents an intended pinch.
+
+- [ ] **A3 Verify finger building and resolve cancellation**
+  - Owns the Build key map, finger input and relevant tests.
+  - [ ] Map Escape to a pre-commit finger cancellation or record the host's
+    acceptance of lift followed by Undo and update the key map.
+  - [ ] Exercise select and clear, Multi, all gizmo modes, placement,
+    duplicate, delete, undo and redo in the simulator and on the phone.
+    Record Place versus Look and joystick suspension during a drag.
+  - Done when the simulator and real-frame device evidence cover the agreed
+    key map and Linux mouse building still passes.
+
+## Uploads and documentation
+
+- [ ] **D6 Show one upload refusal** (A4, A7)
+  - Owns `Bootstrap/UploadGlue.cs`, session error routing and upload tests.
+  - [x] Review the candidate sequence registration after request creation.
+    Keep busy-state cleanup on success, refusal, timeout and disconnect.
+  - [ ] Test one panel message with no duplicate toast, controls enabled
+    after completion and accepted bytes in the correct cache.
+  - Done when a refused upload reports one error and the user can retry.
+  - Progress (December 10, 2026): `91e3dac`. `MeshUploadSessionTests`
+    asserts the server's reason in the panel and no matching toast. Still to
+    assert explicitly: controls enabled after each outcome and the cache an
+    accepted upload lands in. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). On December 9 the A54 showed the
+    broken GLB's refusal once, in the panel.
+
+- [ ] **D8 Remove failed picker copies** (A4, A7)
+  - Owns the Java picker and its managed boundary tests.
+  - [ ] Guard provider open, copy and close together. Test an open exception,
+    a partial copy failure, cancellation and a successful following pick.
+    (Guarding and all but cancellation done, below.)
+  - [ ] On the phone, check Downloads and a cloud provider, cancel, rotation
+    or app switching, cache cleanup and an octet-stream GLB.
+  - [ ] Verify a PNG/JPEG and a valid 512 KiB–1 MiB GLB on phone and Linux.
+    Check invalid and oversized files and mesh assignment, clear, undo and redo.
+  - Done when failed copies leave the cache clean and normal uploads work
+    end to end.
+  - Progress (December 10, 2026): `2f0fd2a`. `PickedCopy` copies all or
+    nothing: an open that throws or returns null, a read that fails part way
+    and a failed close of the copy delete the file and its folder (the old
+    code left the folder when the open threw). `test~/PickedCopyCheck.java`,
+    run with Unity's JDK, checks each failure, the size cap and a following
+    pick: 11 of 11. Cancellation never copies and is not covered by it. The
+    changed Java has not yet been compiled by an APK build. On December 9 the
+    A54 uploaded a PNG and a 949 KB GLB through Downloads and refused a
+    7.6 MB and a truncated GLB.
+
+- [x] **D7 Update the Android spec for A7**
+  - Owns the affected sections of `docs/SPEC_ANDROID.md`.
+  - [x] Record the approved `ObjectUpdate.mesh = 15` exception, the Mesh
+    text field and empty-name behavior, both upload caps and both file
+    selection paths.
+  - Done when the Android spec agrees with the dated A7 decision and the
+    current implementation.
+  - Done December 10, 2026 in `6ccadee`: SPEC_ANDROID §1, §3 and §8.
+
+## Integration and release
+
+- [ ] **AI Verify and record the first Android release**
+  - [ ] Run `scripts/check.sh` and both Unity suites with the current server
+    built. Package Linux and run packaged smoke. Record counts, skips and
+    warnings, including the new focused regressions.
+  - [ ] Build a release-signed APK from the integrated revision with
+    `scripts/package-android.sh`. Verify its signature and record the
+    revision, SHA-256, signer identity, app ID and version.
+  - [ ] Record the Galaxy A54 Android version and install the recorded APK
+    once the host makes the phone available. Check LAN `ws://`, pinned
+    `wss://`, wrong fingerprint refusal and `adb logcat`.
+  - [ ] Complete the SPEC_ANDROID §1 phone walkthrough, including all
+    prior open device checks above. Verify both clients see each other
+    move, chat, build and upload in the same world.
+  - [ ] Link the dated build and device evidence from the original Android
+    tasks and update SPEC §1 and the README for the Android release.
+  - Done when the integrated checks and the phone checklist pass against
+    the recorded release APK.
