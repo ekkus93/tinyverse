@@ -19,9 +19,9 @@
 .tv-touch__ring {
     position: absolute;
     border-radius: 999px;
-    background-color: var(--tv-white-10);
+    background-color: var(--tv-white-20);
     border-width: 2px;
-    border-color: var(--tv-white-40);
+    border-color: var(--tv-white-60);
 }
 
 .tv-touch__knob {
