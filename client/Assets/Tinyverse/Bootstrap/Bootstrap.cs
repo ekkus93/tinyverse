@@ -14,6 +14,7 @@ namespace Tinyverse.Bootstrap
     public sealed class Bootstrap : MonoBehaviour
     {
         App app;
+        FrameRatePolicy frameRate;
         CommandLine args;
         float nextShot;
         int shotCount;
@@ -23,7 +24,8 @@ namespace Tinyverse.Bootstrap
 
         void Awake()
         {
-            Application.targetFrameRate = 120;
+            frameRate = new FrameRatePolicy(ClientPlatform.Current);
+            frameRate.Check();
             args = ClientPlatform.ReadsCommandLine(ClientPlatform.Current)
                 ? CommandLine.FromEnvironment()
                 : CommandLine.Parse(System.Array.Empty<string>());
@@ -259,6 +261,7 @@ namespace Tinyverse.Bootstrap
         void Update()
         {
             app.Tick(Time.deltaTime);
+            frameRate.Tick(Time.unscaledTime);
 
             float t = Time.realtimeSinceStartup;
             if (args.ScreenshotDirectory != null && t >= nextShot && !touring)
@@ -278,7 +281,11 @@ namespace Tinyverse.Bootstrap
 
         void OnApplicationPause(bool paused) => app?.Lifecycle.OnPause(paused, AppLifecycle.Now());
 
-        void OnApplicationFocus(bool focused) => app?.Lifecycle.OnFocus(focused);
+        void OnApplicationFocus(bool focused)
+        {
+            app?.Lifecycle.OnFocus(focused);
+            frameRate?.OnFocus(focused);
+        }
 
         string Label()
         {
