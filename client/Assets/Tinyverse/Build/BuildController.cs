@@ -256,11 +256,11 @@ namespace Tinyverse.Building
         public bool CanRedo => history.CanRedo;
         public UndoHistory History => history;
         public bool GizmoVisible => Gz.Handles != null && Gz.Handles.Visible;
-        public bool PreviewVisible => preview != null && preview.activeSelf;
+        public bool PreviewVisible => Place.Visible;
         /// <summary>What a click would place now (valid while <see cref="PreviewVisible"/>).</summary>
-        public PrimData PreviewData => previewData;
+        public PrimData PreviewData => Place.Data;
         /// <summary>True when the previewed placement is allowed (in bounds and <see cref="CanBuild"/>).</summary>
-        public bool PreviewValid => previewValid;
+        public bool PreviewValid => Place.Valid;
 
         /// <summary>
         /// True while build mode is on and Ctrl is held: the build keys own Ctrl+D/Z/Y. The glue can mask the
@@ -276,6 +276,21 @@ namespace Tinyverse.Building
 
         /// <summary>Cancels a drag in progress and puts the prim back where it was (Escape).</summary>
         public void CancelDrag() => Drag.Cancel();
+
+        /// <summary>
+        /// The first surface straight below a point (the ground, or a surface under it), for resting something
+        /// there. Returns false, and the point itself, when no surface is below it.
+        /// </summary>
+        public bool TryGroundBelow(Vector3 point, out Vector3 ground) => Place.TryGroundBelow(point, out ground);
+
+        /// <summary>Where a click with this ray would place the current shape.</summary>
+        public PrimData ComputePlacement(Ray ray, out bool onSurface) => Place.ComputePlacement(ray, out onSurface);
+
+        /// <summary>
+        /// Places the current shape a little in front of the avatar, resting on whatever is below. Returns the
+        /// request token, or 0 if refused.
+        /// </summary>
+        public int PlaceInFrontOfAvatar() => Place.PlaceInFrontOfAvatar();
 
         // ------------------------------------------------------------------ fingers
 
@@ -334,6 +349,7 @@ namespace Tinyverse.Building
         internal BuildSelection Sel;
         internal BuildGizmo Gz;
         internal BuildDrag Drag;
+        internal BuildPlacement Place;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
@@ -350,22 +366,12 @@ namespace Tinyverse.Building
         bool fingerPlacing;
         bool fingerPlaceArmed;
 
-        GameObject preview;
-        MeshFilter previewFilter;
-        MeshRenderer previewRenderer;
-        PrimData previewData;
-        bool previewValid;
-        MaterialPropertyBlock block;
-
         internal readonly UndoHistory history = new UndoHistory();
         Target target;
         int nextToken = 1;
         readonly Dictionary<int, PrimData> createTokens = new Dictionary<int, PrimData>();
 
         internal float now;
-
-        static readonly RaycastHit[] hitBuffer = new RaycastHit[256];
-        static readonly IComparer<RaycastHit> byDistance = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
 
         // ------------------------------------------------------------------ creation
 
@@ -391,7 +397,6 @@ namespace Tinyverse.Building
             Gz = new BuildGizmo(this, transform);
             Drag = new BuildDrag(this);
             target = new Target(this);
-            block = new MaterialPropertyBlock();
             if (inp != null)
             {
                 input = inp;
@@ -414,16 +419,7 @@ namespace Tinyverse.Building
                 LinkRequested?.Invoke(new List<ulong>(ids));
             };
 
-                        preview = new GameObject("BuildPreview");
-            preview.transform.SetParent(transform, false);
-            previewFilter = preview.AddComponent<MeshFilter>();
-            previewRenderer = preview.AddComponent<MeshRenderer>();
-            previewRenderer.sharedMaterial = BuildAssets.PreviewMaterial;
-            previewRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            previewRenderer.receiveShadows = false;
-            previewRenderer.lightProbeUsage = LightProbeUsage.Off;
-            previewRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            preview.SetActive(false);
+                        Place = new BuildPlacement(this, transform);
         }
 
         void OnDestroy()
@@ -492,7 +488,7 @@ namespace Tinyverse.Building
             {
                 if (hasRay) Drag.Update(ray, f);
                 if (Drag.Dragging && (f.PrimaryReleased || !f.PrimaryHeld)) Drag.End();
-                HidePreview();
+                Place.Hide();
                 Gz.Layout();
                 return;
             }
@@ -513,18 +509,18 @@ namespace Tinyverse.Building
                 fingerPlacing = false;
                 if (usable)
                 {
-                    UpdatePreview(ray);
-                    if (f.PrimaryPressed) TryPlace();
+                    Place.Update(ray);
+                    if (f.PrimaryPressed) Place.TryPlace();
                 }
                 else
                 {
-                    HidePreview();
+                    Place.Hide();
                 }
                 return;
             }
 
             fingerPlacing = false;
-            HidePreview();
+            Place.Hide();
             Gz.Layout();
             Gz.Hovered = BuildHandle.None;
 
@@ -542,7 +538,7 @@ namespace Tinyverse.Building
                     }
                 }
                 Gz.Handles.SetHover(Gz.Hovered);
-                if (usable && f.Tapped && !Drag.Dragging) ApplyPick(PickPrim(ray), f);
+                if (usable && f.Tapped && !Drag.Dragging) ApplyPick(Place.PickPrim(ray), f);
                 return;
             }
 
@@ -556,7 +552,7 @@ namespace Tinyverse.Building
                 if (Gz.Hovered != BuildHandle.None)
                     Drag.Begin(Gz.Hovered, ray, f.Pointer);
                 else
-                    ApplyPick(PickPrim(ray), f);
+                    ApplyPick(Place.PickPrim(ray), f);
             }
         }
 
@@ -573,28 +569,28 @@ namespace Tinyverse.Building
         {
             if (!fingerPlacing)
             {
-                HidePreview();
+                Place.Hide();
                 if (usable && f.PrimaryPressed && f.PrimaryHeld && !(IsFingerReserved?.Invoke(f.Pointer) ?? false))
                 {
                     fingerPlacing = true;
                     fingerPlaceArmed = true;
-                    UpdatePreview(ray);
+                    Place.Update(ray);
                     if (f.PrimaryReleased) FinishFingerPlace();
                 }
                 return;
             }
             fingerPlaceArmed = usable;
-            if (usable) UpdatePreview(ray);
-            else HidePreview();
+            if (usable) Place.Update(ray);
+            else Place.Hide();
             if (f.PrimaryReleased || !f.PrimaryHeld) FinishFingerPlace();
         }
 
         void FinishFingerPlace()
         {
             fingerPlacing = false;
-            if (fingerPlaceArmed) TryPlace();
+            if (fingerPlaceArmed) Place.TryPlace();
             fingerPlaceArmed = false;
-            HidePreview();
+            Place.Hide();
         }
 
         static bool TryRay(Camera cam, Vector2 p, out Ray ray)
@@ -615,7 +611,7 @@ namespace Tinyverse.Building
             if ((k & BuildKeys.Escape) != 0)
             {
                 if (Drag.Dragging) CancelDrag();
-                else if (fingerPlacing) { fingerPlacing = false; fingerPlaceArmed = false; HidePreview(); }
+                else if (fingerPlacing) { fingerPlacing = false; fingerPlaceArmed = false; Place.Hide(); }
                 else Select(null);
                 return;
             }
@@ -646,13 +642,8 @@ namespace Tinyverse.Building
         {
             fingerPlacing = false;
             Gz.Handles?.Hide();
-            HidePreview();
+            Place.Hide();
             Gz.Hovered = BuildHandle.None;
-        }
-
-        void HidePreview()
-        {
-            if (preview != null && preview.activeSelf) preview.SetActive(false);
         }
 
         // The events can only be raised here; the classes that own the logic call these.
