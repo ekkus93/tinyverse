@@ -5,29 +5,29 @@ use std::{io::Write, path::PathBuf, time::Duration};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use tokio::io::AsyncBufReadExt;
 use tv_proto::v1::{
-    Chat, ChatChannel, ChatHistoryRequest, Color, MoveMode, MoveTo, ObjectCreate, ObjectDelete,
-    ObjectSpec, ObjectTouch, ObjectUpdate, Observe, Quat, ScriptGet, ScriptInfo, ScriptSet,
-    ScriptState, Sit, Stand, Stop, Vec3, client_message::Body as CBody,
-    server_message::Body as SBody,
+    Chat, ChatChannel, ChatHistoryRequest, Color, MoveTo, ObjectCreate, ObjectDelete, ObjectSpec,
+    ObjectTouch, ObjectUpdate, Observe, Quat, ScriptGet, ScriptInfo, ScriptSet, ScriptState, Sit,
+    Stand, Stop, Vec3, client_message::Body as CBody, server_message::Body as SBody,
 };
 
 use crate::{
-    bots,
     client::{Client, ClientError},
     format::{Roster, describe, error_context, object_line, observation_lines, script_status},
     parse::{parse_color, parse_material, parse_rotation, parse_scale, parse_shape, parse_vec3},
     repl::{HELP, Line, default_spec, parse_line},
 };
 
+mod bot;
 mod common;
 mod smoke;
 
+pub use bot::{BotCommand, Speed};
 pub(crate) use common::emit;
 pub use common::{
     EXIT_CONNECT, EXIT_FAILED, EXIT_OK, Failure, REPLY_TIMEOUT, ca_certs, client_options,
     random_appearance, read_token_file,
 };
-use common::{join, join_request, secs};
+use common::{join, join_request};
 pub use smoke::SmokeArgs;
 
 #[derive(Parser, Debug)]
@@ -83,23 +83,6 @@ pub struct Global {
 pub enum Kind {
     Human,
     Agent,
-}
-
-#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Speed {
-    Walk,
-    Run,
-    Fly,
-}
-
-impl From<Speed> for MoveMode {
-    fn from(s: Speed) -> Self {
-        match s {
-            Speed::Walk => MoveMode::Walk,
-            Speed::Run => MoveMode::Run,
-            Speed::Fly => MoveMode::Fly,
-        }
-    }
 }
 
 #[derive(Subcommand, Debug)]
@@ -304,29 +287,6 @@ pub enum ScriptCommand {
     },
 }
 
-#[derive(Subcommand, Debug, Clone)]
-pub enum BotCommand {
-    /// Stream AvatarState at 10 Hz around a circle centred on the spawn point.
-    Circle {
-        /// Circle radius in metres.
-        #[arg(long, default_value_t = 5.0)]
-        radius: f32,
-        #[arg(long, value_enum, default_value_t = Speed::Walk)]
-        speed: Speed,
-        /// Stop after this many seconds (default: run until Ctrl-C).
-        #[arg(long, value_name = "SECONDS")]
-        duration: Option<f64>,
-    },
-    /// Walk to random points within 20 m of spawn, pausing and chatting.
-    Wander {
-        #[arg(long, value_name = "SECONDS")]
-        duration: Option<f64>,
-        /// Use server-side MoveTo instead of streaming AvatarState.
-        #[arg(long)]
-        moveto: bool,
-    },
-}
-
 fn parse_shape_arg(s: &str) -> Result<i32, String> {
     parse_shape(s).map(|v| v as i32)
 }
@@ -441,19 +401,7 @@ async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(
             }
             ScriptCommand::Remove { id } => script_set(g, *id, String::new(), out).await,
         },
-        Command::Bot { bot } => match bot {
-            BotCommand::Circle { radius, speed, duration } => {
-                if !(radius.is_finite() && *radius >= 0.5) {
-                    return Err(Failure::Failed("--radius must be at least 0.5".into()));
-                }
-                let client = join(g).await?;
-                bots::circle(client, *radius, (*speed).into(), secs(*duration)?, out).await
-            }
-            BotCommand::Wander { duration, moveto } => {
-                let client = join(g).await?;
-                bots::wander(client, secs(*duration)?, *moveto, out).await
-            }
-        },
+        Command::Bot { bot } => bot::bot(g, bot, out).await,
         Command::Smoke(a) => smoke::smoke(g, a, out).await,
     }
 }
