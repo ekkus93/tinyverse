@@ -15,14 +15,5 @@ namespace Tinyverse.Building
 
         // ------------------------------------------------------------------ placement
 
-        internal int RequestCreate(PrimData d)
-        {
-            d.Id = 0;
-            int token = nextToken++;
-            createTokens[token] = d;
-            CreateRequested?.Invoke(d, token);
-            return token;
-        }
-
     }
 }

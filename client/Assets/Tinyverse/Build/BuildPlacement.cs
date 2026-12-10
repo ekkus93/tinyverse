@@ -169,7 +169,7 @@ namespace Tinyverse.Building
                 c.Refuse("That is outside the world bounds.");
                 return;
             }
-            c.RequestCreate(Data);
+            c.Bridge.RequestCreate(Data);
         }
 
         /// <summary>
@@ -205,7 +205,7 @@ namespace Tinyverse.Building
                 c.Refuse("That is outside the world bounds.");
                 return 0;
             }
-            return c.RequestCreate(d);
+            return c.Bridge.RequestCreate(d);
         }
 
         internal void Hide()
