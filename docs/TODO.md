@@ -228,7 +228,7 @@ Everything else depends on this. Do not parallelise.
 - [ ] Internet play without port forwarding (on hold: local network only for now)
 - [x] Server-side collision (2026-12-03): the server knows the solid objects' shapes (with a grid to find those near a move); a `MoveTo` stops where it meets one; walking agents stand on what is built and step up steps and ramps (floors); walks find their way round obstacles (A* path finding) and flights go over or round them (A* in 3D); and client reports that go through a solid object are corrected
 - [ ] Windows and Mac clients
-- [ ] Mobile clients
+- [ ] Mobile clients: Android in progress since 2026-12-09, planned in [TODO_ANDROID.md](TODO_ANDROID.md) (built and tested on Linux; the phone checks are open)
 
 ## Milestone M5: scripting (approved 2026-11-28)
 
