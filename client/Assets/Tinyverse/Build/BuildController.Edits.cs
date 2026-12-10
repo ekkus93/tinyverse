@@ -24,7 +24,7 @@ namespace Tinyverse.Building
             if (registry.TryGet(id, out var stored) && !BuildMath.SameTransform(stored, data))
             {
                 registry.SetLocallyControlled(id, true);
-                ApplyTransform(data);
+                Drag.ApplyTransform(data);
                 Echoes.Unhold(id);
                 Echoes.Hold(id, data);
             }
@@ -93,7 +93,7 @@ namespace Tinyverse.Building
         /// </summary>
         public void SetSelectedData(PrimData data)
         {
-            if (dragging) return;
+            if (Drag.Dragging) return;
             if (!TryEditableSelection(out var d)) return;
             data.Id = d.Id;
             data.OwnerId = d.OwnerId;
@@ -320,7 +320,7 @@ namespace Tinyverse.Building
         /// <summary>Asks the server to move the selected prim, with its group, into the inventory.</summary>
         public void TakeSelection()
         {
-            if (dragging || !Sel.Selected.HasValue) return;
+            if (Drag.Dragging || !Sel.Selected.HasValue) return;
             var block = SelectionTakeBlock;
             if (block != TakeBlock.None)
             {
@@ -332,7 +332,7 @@ namespace Tinyverse.Building
 
         public void DeleteSelection()
         {
-            if (dragging) return;
+            if (Drag.Dragging) return;
             if (!TryEditableSelection(out _)) return;
             if (Sel.Members.Count > 1 && !Sel.AllMembersEditable())
             {
@@ -373,7 +373,7 @@ namespace Tinyverse.Building
         /// <summary>Links the selected prims (two or more, not already one group) into a group.</summary>
         public void LinkSelection()
         {
-            if (dragging) return;
+            if (Drag.Dragging) return;
             if (Sel.Members.Count < 2)
             {
                 Refuse("Pick two or more objects to link (Shift+click adds one).");
@@ -393,7 +393,7 @@ namespace Tinyverse.Building
         /// <summary>Dissolves the selected group. Its members stay selected, as separate objects.</summary>
         public void UnlinkSelection()
         {
-            if (dragging || !Sel.Selected.HasValue || !SelectionIsGroup) return;
+            if (Drag.Dragging || !Sel.Selected.HasValue || !SelectionIsGroup) return;
             if (!Sel.AllMembersEditable())
             {
                 Refuse("You can't edit all of these objects.");
@@ -406,13 +406,13 @@ namespace Tinyverse.Building
 
         public void Undo()
         {
-            if (dragging) return;
+            if (Drag.Dragging) return;
             Report(history.Undo(target), "undo");
         }
 
         public void Redo()
         {
-            if (dragging) return;
+            if (Drag.Dragging) return;
             Report(history.Redo(target), "redo");
         }
 
@@ -541,7 +541,7 @@ namespace Tinyverse.Building
         /// </summary>
         public void NotifyRefused(ulong id, string reason)
         {
-            if (dragging && dragId == id) dragging = false;
+            if (Drag.Dragging && Drag.Id == id) Drag.Dragging = false;
             Echoes.Unhold(id);
             registry.SetLocallyControlled(id, false);
             Echoes.LastRequested.Remove(id);

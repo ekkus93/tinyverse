@@ -128,7 +128,7 @@ namespace Tinyverse.Building
                 var p = releases[i];
                 if (c.now < p.Deadline) continue;
                 releases.RemoveAt(i);
-                if (!(c.dragging && c.dragId == p.Id)) c.registry.SetLocallyControlled(p.Id, false);
+                if (!(c.Drag.Dragging && c.Drag.Id == p.Id)) c.registry.SetLocallyControlled(p.Id, false);
             }
             if (optimistic.Count == 0) return;
             List<ulong> expired = null;
@@ -139,7 +139,7 @@ namespace Tinyverse.Building
             {
                 // No echo in time (refused silently, or changed by the server): show the server's state again.
                 optimistic.Remove(id);
-                if (c.Sel.Selected == id && !(c.dragging && c.dragId == id) && c.registry.TryGet(id, out var d)) c.RaiseSelectedDataChanged(d);
+                if (c.Sel.Selected == id && !(c.Drag.Dragging && c.Drag.Id == id) && c.registry.TryGet(id, out var d)) c.RaiseSelectedDataChanged(d);
             }
         }
     }

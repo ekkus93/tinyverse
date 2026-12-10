@@ -34,7 +34,7 @@ namespace Tinyverse.Building
             Echoes.OnChanged(d);
 
             // The server linked or unlinked something that touches the selection: select what its group is now.
-            if (!dragging && Sel.Members.Count > 0)
+            if (!Drag.Dragging && Sel.Members.Count > 0)
             {
                 ulong g = GroupOf(d);
                 bool known = Sel.SeenGroup.TryGetValue(d.Id, out var before);
@@ -46,14 +46,14 @@ namespace Tinyverse.Building
                 }
             }
 
-            if (Sel.Selected == d.Id && !(dragging && dragId == d.Id) && TryGetShownData(d.Id, out var shown))
+            if (Sel.Selected == d.Id && !(Drag.Dragging && Drag.Id == d.Id) && TryGetShownData(d.Id, out var shown))
                 SelectedDataChanged?.Invoke(shown);
         }
 
         void OnRemoved(ulong id)
         {
-            if (dragging && dragId == id) EndDragState();
-            else RemoveDragMember(id);
+            if (Drag.Dragging && Drag.Id == id) Drag.EndState();
+            else Drag.RemoveMember(id);
             Echoes.Unhold(id);
             Echoes.LastRequested.Remove(id);
             Echoes.DropOptimistic(id);
@@ -71,23 +71,5 @@ namespace Tinyverse.Building
             }
         }
 
-        /// <summary>The primary dragged prim is gone: the drag ends, and the others stop being held.</summary>
-        void EndDragState()
-        {
-            dragging = false;
-            foreach (var m in dragMemberStart) registry.SetLocallyControlled(m.Id, false);
-            dragMemberStart.Clear();
-            dragMemberLive.Clear();
-        }
-
-        void RemoveDragMember(ulong id)
-        {
-            for (int i = dragMemberStart.Count - 1; i >= 0; i--)
-            {
-                if (dragMemberStart[i].Id != id) continue;
-                dragMemberStart.RemoveAt(i);
-                dragMemberLive.RemoveAt(i);
-            }
-        }
     }
 }
