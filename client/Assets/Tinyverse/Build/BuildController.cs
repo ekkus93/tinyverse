@@ -251,11 +251,11 @@ namespace Tinyverse.Building
         /// <summary>True while the prim is held locally after an edit, waiting for the server's echo.</summary>
         public bool IsAwaitingEcho(ulong id) => Echoes.IsAwaiting(id);
         public BuildHandle ActiveHandle => dragging ? dragHandle : BuildHandle.None;
-        public BuildHandle HoveredHandle => hovered;
+        public BuildHandle HoveredHandle => Gz.Hovered;
         public bool CanUndo => history.CanUndo;
         public bool CanRedo => history.CanRedo;
         public UndoHistory History => history;
-        public bool GizmoVisible => gizmo != null && gizmo.Visible;
+        public bool GizmoVisible => Gz.Handles != null && Gz.Handles.Visible;
         public bool PreviewVisible => preview != null && preview.activeSelf;
         /// <summary>What a click would place now (valid while <see cref="PreviewVisible"/>).</summary>
         public PrimData PreviewData => previewData;
@@ -318,29 +318,18 @@ namespace Tinyverse.Building
             if (IsTextInputFocused?.Invoke() ?? false) return false;
             if (IsPositionOverUI?.Invoke(position) ?? false) return false;
             if (tool == BuildTool.Place) return CanBuild && !(IsFingerReserved?.Invoke(position) ?? false);
-            return gizmo != null && gizmo.Visible && PickHandleByScreen(position) != BuildHandle.None;
-        }
-
-        float TouchRadiusPx()
-        {
-            float dp = DpScale > 0f ? DpScale : Mathf.Max(1f, Screen.dpi / 160f);
-            return GizmoGeometry.TouchPickRadiusDp * dp;
+            return Gz.Handles != null && Gz.Handles.Visible && PickHandleByScreen(position) != BuildHandle.None;
         }
 
         /// <summary>The handle nearest a finger within 48 dp (scaled), by distance on the screen.</summary>
-        public BuildHandle PickHandleByScreen(Vector2 position)
-        {
-            var cam = Camera;
-            if (cam == null || gizmo == null || !gizmo.Visible) return BuildHandle.None;
-            return GizmoGeometry.PickScreen(gizmo.Mode, gizmoCenter, gizmoAxes, gizmoSize,
-                w => cam.WorldToScreenPoint(w), position, TouchRadiusPx(), gizmoHideY);
-        }
+        public BuildHandle PickHandleByScreen(Vector2 position) => Gz.PickByScreen(position);
 
         // ------------------------------------------------------------------ fields
 
         internal ObjectRegistry registry;
         internal BuildEchoes Echoes;
         internal BuildSelection Sel;
+        internal BuildGizmo Gz;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
@@ -357,9 +346,7 @@ namespace Tinyverse.Building
         bool touchDrag;
         bool fingerPlacing;
         bool fingerPlaceArmed;
-        internal BuildHandle hovered;
 
-        TransformGizmo gizmo;
         GameObject preview;
         MeshFilter previewFilter;
         MeshRenderer previewRenderer;
@@ -376,7 +363,7 @@ namespace Tinyverse.Building
 
         // Drag state.
         internal bool dragging;
-        BuildHandle dragHandle;
+        internal BuildHandle dragHandle;
         internal ulong dragId;
         PrimData dragStart, dragLive, lastSent;
         // The other selected prims while a group is dragged: where each began and where each is now.
@@ -417,6 +404,7 @@ namespace Tinyverse.Building
             Camera = cam;
             Echoes = new BuildEchoes(this);
             Sel = new BuildSelection(this);
+            Gz = new BuildGizmo(this, transform);
             target = new Target(this);
             block = new MaterialPropertyBlock();
             if (inp != null)
@@ -441,8 +429,7 @@ namespace Tinyverse.Building
                 LinkRequested?.Invoke(new List<ulong>(ids));
             };
 
-            gizmo = new TransformGizmo(transform);
-            preview = new GameObject("BuildPreview");
+                        preview = new GameObject("BuildPreview");
             preview.transform.SetParent(transform, false);
             previewFilter = preview.AddComponent<MeshFilter>();
             previewRenderer = preview.AddComponent<MeshRenderer>();
@@ -468,7 +455,7 @@ namespace Tinyverse.Building
             }
             if (ownsInput && input is IDisposable d) d.Dispose();
             input = null;
-            gizmo?.Destroy();
+            Gz.Handles?.Destroy();
         }
 
         /// <summary>Sets the world bounds (for prim centres) and the per-axis scale limits.</summary>
@@ -494,7 +481,7 @@ namespace Tinyverse.Building
         void LateUpdate()
         {
             // After the camera has moved: keep the gizmo at constant screen size.
-            if (enabledFlag) LayoutGizmo();
+            if (enabledFlag) Gz.Layout();
         }
 
         /// <summary>Runs one frame of the tools with the given input at time <paramref name="time"/> (seconds).</summary>
@@ -521,7 +508,7 @@ namespace Tinyverse.Building
                 if (hasRay) UpdateDrag(ray, f);
                 if (dragging && (f.PrimaryReleased || !f.PrimaryHeld)) EndDrag();
                 HidePreview();
-                LayoutGizmo();
+                Gz.Layout();
                 return;
             }
 
@@ -531,8 +518,8 @@ namespace Tinyverse.Building
 
             if (tool == BuildTool.Place)
             {
-                gizmo.Hide();
-                hovered = BuildHandle.None;
+                Gz.Handles.Hide();
+                Gz.Hovered = BuildHandle.None;
                 if (touch)
                 {
                     StepFingerPlace(f, ray, usable);
@@ -553,13 +540,13 @@ namespace Tinyverse.Building
 
             fingerPlacing = false;
             HidePreview();
-            LayoutGizmo();
-            hovered = BuildHandle.None;
+            Gz.Layout();
+            Gz.Hovered = BuildHandle.None;
 
             if (touch)
             {
                 // No hover under a finger. It grabs the nearest handle on landing, and selects when it lifts as a tap.
-                if (usable && f.PrimaryPressed && gizmo.Visible)
+                if (usable && f.PrimaryPressed && Gz.Handles.Visible)
                 {
                     var grabbed = PickHandleByScreen(f.Pointer);
                     if (grabbed != BuildHandle.None)
@@ -569,20 +556,20 @@ namespace Tinyverse.Building
                         if (!dragging) touchDrag = false;
                     }
                 }
-                gizmo.SetHover(hovered);
+                Gz.Handles.SetHover(Gz.Hovered);
                 if (usable && f.Tapped && !dragging) ApplyPick(PickPrim(ray), f);
                 return;
             }
 
-            if (usable && gizmo.Visible)
-                hovered = GizmoGeometry.Pick(gizmo.Mode, gizmoCenter, gizmoAxes, gizmoSize, ray, gizmoHideY);
-            gizmo.SetHover(hovered);
+            if (usable && Gz.Handles.Visible)
+                Gz.Hovered = GizmoGeometry.Pick(Gz.Handles.Mode, Gz.Center, Gz.Axes, Gz.Size, ray, Gz.HideY);
+            Gz.Handles.SetHover(Gz.Hovered);
 
             if (usable && f.PrimaryPressed)
             {
                 touchDrag = false;
-                if (hovered != BuildHandle.None)
-                    BeginDrag(hovered, ray, f.Pointer);
+                if (Gz.Hovered != BuildHandle.None)
+                    BeginDrag(Gz.Hovered, ray, f.Pointer);
                 else
                     ApplyPick(PickPrim(ray), f);
             }
@@ -673,9 +660,9 @@ namespace Tinyverse.Building
         void HideVisuals()
         {
             fingerPlacing = false;
-            gizmo?.Hide();
+            Gz.Handles?.Hide();
             HidePreview();
-            hovered = BuildHandle.None;
+            Gz.Hovered = BuildHandle.None;
         }
 
         void HidePreview()
