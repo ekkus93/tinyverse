@@ -185,7 +185,7 @@ namespace Tinyverse.Building
                 {
                     CancelDrag();
                     Select(null);
-                    HideVisuals();
+                    Handler.HideVisuals();
                 }
                 enabledFlag = value;
             }
@@ -198,7 +198,7 @@ namespace Tinyverse.Building
             {
                 if (tool == value) return;
                 CancelDrag();
-                fingerPlacing = false;
+                Handler.FingerPlacing = false;
                 tool = value;
                 ToolChanged?.Invoke(value);
             }
@@ -266,7 +266,7 @@ namespace Tinyverse.Building
         /// True while build mode is on and Ctrl is held: the build keys own Ctrl+D/Z/Y. The glue can mask the
         /// avatar's Ctrl (descend) and D (strafe) while this is true.
         /// </summary>
-        public bool IsChordModifierHeld => enabledFlag && ctrlHeld;
+        public bool IsChordModifierHeld => enabledFlag && Handler.CtrlHeld;
 
         /// <summary>Selects a prim (highlighting it), or clears the selection with null. Unknown ids clear it.</summary>
         public void Select(ulong? id) => Sel.Select(id);
@@ -423,7 +423,7 @@ namespace Tinyverse.Building
         /// True while a finger holds a gizmo handle or a placement: the glue suspends camera look, pinch and the
         /// joystick for it (SPEC_ANDROID 5).
         /// </summary>
-        public bool IsFingerGestureActive => (Drag.Dragging && Drag.TouchDrag) || fingerPlacing;
+        public bool IsFingerGestureActive => (Drag.Dragging && Drag.TouchDrag) || Handler.FingerPlacing;
 
         /// <summary>
         /// Whether a finger landing here belongs to the build tools (a handle within reach, or the Place tool),
@@ -431,7 +431,7 @@ namespace Tinyverse.Building
         /// </summary>
         public bool ClaimsFinger(Vector2 position)
         {
-            if (!enabledFlag || registry == null || Camera == null || Drag.Dragging || fingerPlacing) return false;
+            if (!enabledFlag || registry == null || Camera == null || Drag.Dragging || Handler.FingerPlacing) return false;
             if (IsTextInputFocused?.Invoke() ?? false) return false;
             if (IsPositionOverUI?.Invoke(position) ?? false) return false;
             if (tool == BuildTool.Place) return CanBuild && !(IsFingerReserved?.Invoke(position) ?? false);
@@ -452,16 +452,14 @@ namespace Tinyverse.Building
         internal BuildEdits Edits;
         internal BuildDuplicates Dups;
         internal BuildHistoryBridge Bridge;
+        internal BuildInputHandler Handler;
         IBuildInput input;
         bool ownsInput;
         internal bool enabledFlag;
         internal bool snap = true;
         internal BuildTool tool = BuildTool.Select;
         internal BuildLimits limits = BuildLimits.Default;
-        bool ctrlHeld;
-        bool multiSelect;
-        bool fingerPlacing;
-        bool fingerPlaceArmed;
+        internal bool multiSelect;
 
         internal readonly UndoHistory history = new UndoHistory();
 
@@ -506,6 +504,7 @@ namespace Tinyverse.Building
             registry.Changed += OnChanged;
             registry.Removed += OnRemoved;
             Bridge = new BuildHistoryBridge(this);
+            Handler = new BuildInputHandler(this);
 
                         Place = new BuildPlacement(this, transform);
         }
@@ -541,6 +540,9 @@ namespace Tinyverse.Building
 
         // ------------------------------------------------------------------ frame
 
+        /// <summary>Runs one frame of the tools with the given input at time <paramref name="time"/> (seconds).</summary>
+        public void Step(BuildInputFrame f, float time) => Handler.Step(f, time);
+
         void Update()
         {
             if (input == null) return;
@@ -551,187 +553,6 @@ namespace Tinyverse.Building
         {
             // After the camera has moved: keep the gizmo at constant screen size.
             if (enabledFlag) Gz.Layout();
-        }
-
-        /// <summary>Runs one frame of the tools with the given input at time <paramref name="time"/> (seconds).</summary>
-        public void Step(BuildInputFrame f, float time)
-        {
-            now = time;
-            Echoes.ProcessTimeouts();
-            ctrlHeld = f.Ctrl;
-            if (!enabledFlag || registry == null)
-            {
-                HideVisuals();
-                return;
-            }
-
-            if (!(IsTextInputFocused?.Invoke() ?? false))
-                HandleKeys(f);
-
-            var cam = Camera;
-            bool hasRay = f.HasPointer && cam != null && TryRay(cam, f.Pointer, out _);
-            Ray ray = hasRay ? cam.ScreenPointToRay(f.Pointer) : default;
-
-            if (Drag.Dragging)
-            {
-                if (hasRay) Drag.Update(ray, f);
-                if (Drag.Dragging && (f.PrimaryReleased || !f.PrimaryHeld)) Drag.End();
-                Place.Hide();
-                Gz.Layout();
-                return;
-            }
-
-            bool touch = f.Touch;
-            bool overUI = touch && IsPositionOverUI != null ? IsPositionOverUI(f.Pointer) : IsPointerOverUI?.Invoke() ?? false;
-            bool usable = hasRay && !overUI;
-
-            if (tool == BuildTool.Place)
-            {
-                Gz.Handles.Hide();
-                Gz.Hovered = BuildHandle.None;
-                if (touch)
-                {
-                    StepFingerPlace(f, ray, usable);
-                    return;
-                }
-                fingerPlacing = false;
-                if (usable)
-                {
-                    Place.Update(ray);
-                    if (f.PrimaryPressed) Place.TryPlace();
-                }
-                else
-                {
-                    Place.Hide();
-                }
-                return;
-            }
-
-            fingerPlacing = false;
-            Place.Hide();
-            Gz.Layout();
-            Gz.Hovered = BuildHandle.None;
-
-            if (touch)
-            {
-                // No hover under a finger. It grabs the nearest handle on landing, and selects when it lifts as a tap.
-                if (usable && f.PrimaryPressed && Gz.Handles.Visible)
-                {
-                    var grabbed = PickHandleByScreen(f.Pointer);
-                    if (grabbed != BuildHandle.None)
-                    {
-                        Drag.TouchDrag = true;
-                        Drag.Begin(grabbed, ray, f.Pointer);
-                        if (!Drag.Dragging) Drag.TouchDrag = false;
-                    }
-                }
-                Gz.Handles.SetHover(Gz.Hovered);
-                if (usable && f.Tapped && !Drag.Dragging) ApplyPick(Place.PickPrim(ray), f);
-                return;
-            }
-
-            if (usable && Gz.Handles.Visible)
-                Gz.Hovered = GizmoGeometry.Pick(Gz.Handles.Mode, Gz.Center, Gz.Axes, Gz.Size, ray, Gz.HideY);
-            Gz.Handles.SetHover(Gz.Hovered);
-
-            if (usable && f.PrimaryPressed)
-            {
-                Drag.TouchDrag = false;
-                if (Gz.Hovered != BuildHandle.None)
-                    Drag.Begin(Gz.Hovered, ray, f.Pointer);
-                else
-                    ApplyPick(Place.PickPrim(ray), f);
-            }
-        }
-
-        // Shift+click (or the Multi toggle) adds to or removes from the picked set; on nothing it keeps it.
-        void ApplyPick(ulong? picked, BuildInputFrame f)
-        {
-            if (f.Shift || multiSelect) { if (picked.HasValue) TogglePick(picked.Value); }
-            else Select(picked);
-        }
-
-        // The Place tool under a finger: the preview follows it while it is down, the object is placed where it lifts.
-        // Lifting over the UI, or after the finger left the world, places nothing.
-        void StepFingerPlace(BuildInputFrame f, Ray ray, bool usable)
-        {
-            if (!fingerPlacing)
-            {
-                Place.Hide();
-                if (usable && f.PrimaryPressed && f.PrimaryHeld && !(IsFingerReserved?.Invoke(f.Pointer) ?? false))
-                {
-                    fingerPlacing = true;
-                    fingerPlaceArmed = true;
-                    Place.Update(ray);
-                    if (f.PrimaryReleased) FinishFingerPlace();
-                }
-                return;
-            }
-            fingerPlaceArmed = usable;
-            if (usable) Place.Update(ray);
-            else Place.Hide();
-            if (f.PrimaryReleased || !f.PrimaryHeld) FinishFingerPlace();
-        }
-
-        void FinishFingerPlace()
-        {
-            fingerPlacing = false;
-            if (fingerPlaceArmed) Place.TryPlace();
-            fingerPlaceArmed = false;
-            Place.Hide();
-        }
-
-        static bool TryRay(Camera cam, Vector2 p, out Ray ray)
-        {
-            ray = default;
-            var r = cam.pixelRect;
-            if (r.width < 1f || r.height < 1f) return false;
-            ray = cam.ScreenPointToRay(p);
-            var d = ray.direction;
-            return !(float.IsNaN(d.x) || float.IsNaN(d.y) || float.IsNaN(d.z)) && d.sqrMagnitude > 0.5f;
-        }
-
-        void HandleKeys(BuildInputFrame f)
-        {
-            var k = f.KeysPressed;
-            if (k == BuildKeys.None) return;
-
-            if ((k & BuildKeys.Escape) != 0)
-            {
-                if (Drag.Dragging) CancelDrag();
-                else if (fingerPlacing) { fingerPlacing = false; fingerPlaceArmed = false; Place.Hide(); }
-                else Select(null);
-                return;
-            }
-            if (Drag.Dragging) return;
-
-            if (f.Ctrl)
-            {
-                if ((k & BuildKeys.Z) != 0)
-                {
-                    if (f.Shift) Redo();
-                    else Undo();
-                }
-                if ((k & BuildKeys.Y) != 0) Redo();
-                if ((k & BuildKeys.D) != 0) DuplicateSelection();
-                return;
-            }
-
-            if ((k & BuildKeys.Digit1) != 0) Tool = BuildTool.Place;
-            if ((k & BuildKeys.Digit2) != 0) Tool = BuildTool.Select;
-            if ((k & BuildKeys.Digit3) != 0) Tool = BuildTool.Move;
-            if ((k & BuildKeys.Digit4) != 0) Tool = BuildTool.Rotate;
-            if ((k & BuildKeys.Digit5) != 0) Tool = BuildTool.Scale;
-            if ((k & BuildKeys.G) != 0) SnapEnabled = !SnapEnabled;
-            if ((k & (BuildKeys.Delete | BuildKeys.Backspace)) != 0) DeleteSelection();
-        }
-
-        void HideVisuals()
-        {
-            fingerPlacing = false;
-            Gz.Handles?.Hide();
-            Place.Hide();
-            Gz.Hovered = BuildHandle.None;
         }
 
         // The events can only be raised here; the classes that own the logic call these.
