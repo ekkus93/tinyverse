@@ -132,6 +132,41 @@
     margin-bottom: 0;
 }
 
+/* With a sheet open the status bar ends left of it (UIRoot sets its right edge, or hides it if even the
+   shortcut buttons would not fit). It drops the position, keeps the world, the connection, the ping and
+   Walk/Fly, and wraps the shortcut buttons onto a second line if they do not fit beside them; a long world
+   name is cut short. */
+.tv-root.tv-sheets.tv-sheet-open .tv-status {
+    flex-wrap: wrap;
+}
+
+.tv-root.tv-sheets.tv-sheet-open .tv-status .tv-spacer {
+    display: none;
+}
+
+.tv-root.tv-sheets.tv-sheet-open .tv-status__position,
+.tv-root.tv-sheets.tv-sheet-open .tv-status__sep--position {
+    display: none;
+}
+
+.tv-root.tv-sheets.tv-sheet-open .tv-status__info {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.tv-root.tv-sheets.tv-sheet-open .tv-status__world {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.tv-root.tv-sheets.tv-sheet-open .tv-shortcuts,
+.tv-root.tv-sheets.tv-sheet-open .tv-mode,
+.tv-root.tv-sheets.tv-sheet-open .tv-dot,
+.tv-root.tv-sheets.tv-sheet-open .tv-status__text {
+    flex-shrink: 0;
+}
+
 /* So would Fly, Up and Down, and they would cover the sheet's own buttons (Save, Remove). */
 .tv-root.tv-sheets.tv-sheet-open .tv-touch__cluster {
     display: none;

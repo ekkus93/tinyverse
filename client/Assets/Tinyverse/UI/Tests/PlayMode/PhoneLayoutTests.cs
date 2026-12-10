@@ -520,6 +520,56 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator WithASheetOpenTheStatusBarEndsLeftOfIt_KeepingWalkOrFlyInView()
+        {
+            UIDensity.DpiOverride = 130f; // about 790x590 points: under 600 tall, so sheets, and as wide as a phone
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.StatusBar.SetWorldName("A world with quite a long name indeed");
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            var bar = UI.StatusBar.Root;
+            var info = bar.Q(className: "tv-status__info");
+            var mode = bar.Q<Label>("statusMode");
+            var position = bar.Q<Label>("statusPosition");
+            Assert.That(position.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "with no sheet the position shows");
+
+            foreach (var open in new System.Action[] { () => UI.TogglePeople(), () => UI.SetBuildMode(true) })
+            {
+                open();
+                yield return Frames(4);
+                var sheet = UI.Sheets.OpenElement.worldBound;
+                Assert.That(info.worldBound.xMax, Is.LessThanOrEqualTo(sheet.xMin + 0.5f), "the status bar ends left of the sheet");
+                Assert.That(mode.worldBound.width, Is.GreaterThan(10f), "Walk/Fly keeps its size");
+                Assert.That(mode.worldBound.xMax, Is.LessThanOrEqualTo(info.worldBound.xMax + 0.5f), "and shows inside the bar");
+                Assert.That(position.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "the position gives way");
+                var shortcuts = bar.Q(className: "tv-shortcuts");
+                Assert.That(shortcuts.worldBound.xMax, Is.LessThanOrEqualTo(sheet.xMin + 0.5f), "the shortcut buttons stay reachable beside it");
+                if (UI.People.IsVisible) UI.TogglePeople(); else UI.SetBuildMode(false);
+                yield return Frames(4);
+            }
+            Assert.That(position.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "and comes back when the sheet closes");
+            Assert.That(bar.style.right.keyword, Is.EqualTo(StyleKeyword.Null), "with the bar's own right edge");
+        }
+
+        [UnityTest]
+        public IEnumerator WithNoRoomBesideTheSheetTheStatusBarWaitsForItToClose()
+        {
+            UIDensity.DpiOverride = 280f; // the test screen is then about 365 points wide: a sheet leaves too little
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Frames();
+            var bar = UI.StatusBar.Root;
+            Assert.That(bar.resolvedStyle.visibility, Is.EqualTo(Visibility.Visible));
+            UI.TogglePeople();
+            yield return Frames(4);
+            Assert.That(bar.resolvedStyle.visibility, Is.EqualTo(Visibility.Hidden), "not squeezed under the sheet");
+            UI.TogglePeople();
+            yield return Frames(4);
+            Assert.That(bar.resolvedStyle.visibility, Is.EqualTo(Visibility.Visible), "back once it closes");
+        }
+
+        [UnityTest]
         public IEnumerator WithoutAKeyboardNothingMoves()
         {
             UI.ShowScreen(UIScreen.Hud);

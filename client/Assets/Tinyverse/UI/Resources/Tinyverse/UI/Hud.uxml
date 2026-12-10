@@ -8,7 +8,7 @@
                 <ui:VisualElement name="statusDot" class="tv-dot" />
                 <ui:Label name="statusState" text="Disconnected" class="tv-status__text" />
                 <ui:Label name="statusPing" text="– ms" class="tv-status__ping" />
-                <ui:VisualElement class="tv-status__sep" />
+                <ui:VisualElement class="tv-status__sep tv-status__sep--position" />
                 <ui:Label name="statusPosition" text="0.0, 0.0, 0.0" class="tv-status__position" />
                 <ui:Label name="statusMode" text="Walk" class="tv-mode" />
             </ui:VisualElement>
