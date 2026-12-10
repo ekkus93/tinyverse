@@ -311,6 +311,7 @@ namespace Tinyverse.UI
             if (_root == null) return;
             UIUtil.SetClass(_root, "tv-sheets", Sheets.SheetMode);
             UIUtil.SetClass(_root, "tv-sheet-open", Sheets.SheetMode && Sheets.AnyOpen);
+            Hud?.Build?.SetSelectionBarScrolls(Sheets.SheetMode);
         }
 
         /// <summary>Switches between Connect, Host and the in-world HUD. Overlays close; toasts stay.</summary>
@@ -542,9 +543,12 @@ namespace Tinyverse.UI
             float keyboardTop = UIDensity.KeyboardTop(UnityEngine.Screen.height, covered, _scale);
             if (Sheets.SheetMode && target.ClassListContains(SheetManager.SheetClass))
             {
-                // The sheet ends above the keyboard; its content scrolls.
-                _lift = covered / _scale;
+                // The sheet ends above the keyboard; its content scrolls, to the field once the sheet has its new size.
+                float bottom = covered / _scale;
+                bool shrunk = !Mathf.Approximately(bottom, _lift);
+                _lift = bottom;
                 target.style.bottom = _lift;
+                if (shrunk || field != _scrolledTo) ScrollSheetTo(field);
                 return;
             }
             // worldBound includes the translate as it is now (a transition may still be running); take it out
@@ -558,8 +562,21 @@ namespace Tinyverse.UI
             }
         }
 
+        VisualElement _scrolledTo;
+
+        /// <summary>Scrolls the scroll view holding <paramref name="field"/> so the field shows, after the next layout.</summary>
+        void ScrollSheetTo(VisualElement field)
+        {
+            _scrolledTo = field;
+            ScrollView scroll = null;
+            for (var e = field.hierarchy.parent; e != null && scroll == null; e = e.hierarchy.parent) scroll = e as ScrollView;
+            if (scroll == null) return;
+            scroll.schedule.Execute(() => { if (field.panel != null) scroll.ScrollTo(field); });
+        }
+
         void ResetLift()
         {
+            _scrolledTo = null;
             if (_lifted != null)
             {
                 if (Sheets.SheetMode && _lifted.ClassListContains(SheetManager.SheetClass)) _lifted.style.bottom = StyleKeyword.Null;
