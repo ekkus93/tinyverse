@@ -271,6 +271,25 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator FlyAndUpHideUnderAnOpenSheet_SoTheyDoNotCoverItsButtons()
+        {
+            UIDensity.DpiOverride = 1000f;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.Hud.Touch.Show();
+            yield return Frames();
+            Assert.That(UI.Hud.Touch.FlyButton.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            var cluster = UI.Hud.Touch.FlyButton.parent;
+
+            UI.SetBuildMode(true);
+            yield return Frames();
+            Assert.That(cluster.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "under the build sheet");
+
+            UI.SetBuildMode(false);
+            yield return Frames();
+            Assert.That(cluster.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "back when it closes");
+        }
+
+        [UnityTest]
         public IEnumerator OnALargeScreenPanelsStayFloatingAndTogether()
         {
             UI.ShowScreen(UIScreen.Hud);
@@ -318,6 +337,96 @@ namespace Tinyverse.UI.Tests
             UI.KeyboardCoverProvider = () => 0f;
             yield return Settle();
             Assert.That(UI.Chat.Root.style.translate.value.y.value, Is.EqualTo(0f), "it comes back down when the keyboard goes");
+        }
+
+        [UnityTest]
+        public IEnumerator AFieldLowInASheetIsScrolledAboveTheKeyboard()
+        {
+            UIDensity.DpiOverride = 200f; // about 380 points tall: a sheet, with room above a keyboard
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            UI.Build.ShowProperties();
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            float scale = UI.PanelSettings.scale;
+            float covered = Screen.height * 0.4f;
+            UI.KeyboardCoverProvider = () => covered;
+            var picture = UI.Build.Root.Q<TextField>("inspectorTexture");
+            picture.Focus();
+            yield return Settle();
+            float keyboardTop = UIDensity.KeyboardTop(Screen.height, covered, scale);
+            Assert.That(picture.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 0.5f), "the Picture field clears the keyboard");
+            Assert.That(picture.worldBound.yMin, Is.GreaterThanOrEqualTo(-0.5f), "and is still on screen");
+        }
+
+        [UnityTest]
+        public IEnumerator ALongUploadStatusKeepsTheUploadButtonInsideTheSheet()
+        {
+            UIDensity.DpiOverride = 200f;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            UI.Build.ShowProperties();
+            UI.Build.SetUploadStatus("Uploaded tv-owl. Type tv-owl in Mesh to show it on the selected object.");
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            var button = UI.Build.Root.Q<Button>("uploadImage");
+            var status = UI.Build.Root.Q<Label>("uploadStatus");
+            var sheet = UI.Build.Root.worldBound;
+            Assert.That(button.worldBound.width, Is.GreaterThan(40f), "the button keeps its size");
+            Assert.That(button.worldBound.xMax, Is.LessThanOrEqualTo(sheet.xMax + 0.5f), "Upload stays inside the sheet");
+            Assert.That(status.worldBound.xMax, Is.LessThanOrEqualTo(button.worldBound.xMin + 0.5f), "the status wraps beside it");
+        }
+
+        [UnityTest]
+        public IEnumerator InASheetTheSelectionBarScrollsWithTheTools_OnADesktopItStaysFixed()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.False);
+            Assert.That(UI.Build.SelectionBarScrolls, Is.False, "fixed above the tools on a desktop");
+
+            UIDensity.DpiOverride = 200f;
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            Assert.That(UI.Build.SelectionBarScrolls, Is.True, "scrolls in a sheet");
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            UI.Build.ShowProperties();
+            yield return Frames();
+            var bar = UI.Build.Root.Q<VisualElement>("buildSelectionBar");
+            var scroll = UI.Build.Root.Q<ScrollView>("buildTools");
+            Assert.That(UI.Build.SelectionBarShown, Is.True);
+            Assert.That(bar.worldBound.yMax, Is.LessThan(scroll.contentViewport.worldBound.yMin + 0.5f),
+                "Properties scrolls down to the fields, taking the bar up out of view");
+            scroll.scrollOffset = Vector2.zero;
+            yield return Frames();
+            var name = bar.Q<Label>("selbarName");
+            var props = bar.Q<Button>("selbarObject");
+            Assert.That(name.worldBound.yMax, Is.GreaterThan(props.worldBound.yMin), "the name sits beside the buttons, on one row");
+            Assert.That(bar.worldBound.height, Is.LessThan(props.worldBound.height * 1.6f), "so the bar is one row high");
+            float before = bar.worldBound.yMin;
+            scroll.scrollOffset = new Vector2(0f, 100f);
+            yield return Frames();
+            Assert.That(bar.worldBound.yMin, Is.LessThan(before - 50f), "it moves up as the tools scroll");
+
+            UIDensity.DpiOverride = 0f;
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.False);
+            Assert.That(UI.Build.SelectionBarScrolls, Is.False, "and goes back above them");
         }
 
         [UnityTest]

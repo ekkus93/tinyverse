@@ -134,9 +134,8 @@
                     <ui:TextField name="uploadName" class="tv-inspector__name" tooltip="1 to 32 characters: a-z, 0-9, _ and -. Empty takes the file name." />
                 </ui:VisualElement>
                 <ui:VisualElement class="tv-row tv-inspector__actions">
-                    <ui:Label name="uploadStatus" class="tv-hint-text" />
-                    <ui:VisualElement class="tv-spacer" />
-                    <ui:Button name="uploadImage" text="Upload" class="tv-button--primary tv-inspector__action" />
+                    <ui:Label name="uploadStatus" class="tv-hint-text tv-build__upload-status" />
+                    <ui:Button name="uploadImage" text="Upload" class="tv-button--primary tv-inspector__action tv-build__upload-button" />
                 </ui:VisualElement>
             </ui:VisualElement>
 
