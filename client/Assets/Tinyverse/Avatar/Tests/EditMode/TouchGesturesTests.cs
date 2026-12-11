@@ -171,6 +171,122 @@ namespace Tinyverse.Avatars.Tests
             Assert.That(g.Move.y, Is.EqualTo(1f).Within(1e-4f), "still walking after the look finger lifts");
         }
 
+        // ---- D5: a pinch across the joystick zone's edge (December 11)
+
+        [Test]
+        public void APinchThatStartsInTheJoystickZoneZooms_JoystickFingerFirst()
+        {
+            g.FingerDown(1, new Vector2(700f, 500f), 10f);  // in the zone: the joystick, for now
+            g.FingerDown(2, new Vector2(900f, 500f), 10.1f); // right of the zone, a tenth of a second later
+            Assert.That(g.RoleOf(1), Is.EqualTo(TouchGestures.Role.Look), "the zone finger joined the pinch");
+            Assert.That(g.RoleOf(2), Is.EqualTo(TouchGestures.Role.Look));
+            Assert.That(g.IsPinching, Is.True);
+            Assert.That(g.JoystickActive, Is.False);
+            g.FingerMove(1, new Vector2(600f, 500f));
+            g.FingerMove(2, new Vector2(1000f, 500f)); // 200 -> 400 px apart
+            Assert.That(g.TakePinchRatio(), Is.EqualTo(2f).Within(1e-3f), "it zooms");
+            Assert.That(g.Move, Is.EqualTo(Vector2.zero), "and the avatar does not walk");
+            Assert.That(g.TakeLookDelta(), Is.EqualTo(Vector2.zero), "or turn");
+        }
+
+        [Test]
+        public void APinchThatStartsInTheJoystickZoneZooms_LookFingerFirst()
+        {
+            g.FingerDown(1, new Vector2(900f, 500f), 10f);
+            g.FingerDown(2, new Vector2(700f, 500f), 10.2f);
+            Assert.That(g.IsPinching, Is.True);
+            Assert.That(g.JoystickActive, Is.False);
+            g.FingerMove(2, new Vector2(800f, 500f)); // 200 -> 100 px apart
+            Assert.That(g.TakePinchRatio(), Is.EqualTo(0.5f).Within(1e-3f), "it zooms out");
+            Assert.That(g.Move, Is.EqualTo(Vector2.zero));
+        }
+
+        [Test]
+        public void APinchWhollyInsideTheJoystickZoneZoomsToo()
+        {
+            g.FingerDown(1, new Vector2(300f, 500f), 10f);
+            g.FingerDown(2, new Vector2(500f, 500f), 10.05f);
+            Assert.That(g.IsPinching, Is.True);
+            Assert.That(g.JoystickActive, Is.False);
+        }
+
+        [Test]
+        public void AThumbThatRestsBeforeTheOtherFingerLandsStaysTheJoystick()
+        {
+            g.FingerDown(1, new Vector2(300f, 400f), 10f);
+            g.FingerDown(2, new Vector2(1500f, 400f), 10.6f); // later than the pairing window
+            Assert.That(g.RoleOf(1), Is.EqualTo(TouchGestures.Role.Joystick));
+            Assert.That(g.RoleOf(2), Is.EqualTo(TouchGestures.Role.Look));
+            g.FingerMove(1, new Vector2(300f, 456f));
+            g.FingerMove(2, new Vector2(1560f, 400f));
+            Assert.That(g.Move.y, Is.EqualTo(1f).Within(1e-4f), "walking");
+            Assert.That(g.TakeLookDelta(), Is.EqualTo(new Vector2(60f, 0f)), "and looking");
+            Assert.That(g.IsPinching, Is.False);
+        }
+
+        [Test]
+        public void TwoThumbsLandingAtOnceFarApartWalkAndLook()
+        {
+            // The two-thumb grip: both land together, the left thumb in the zone, the right one far across the screen.
+            g.FingerDown(1, new Vector2(300f, 400f), 10f);
+            g.FingerDown(2, new Vector2(1500f, 400f), 10f);
+            Assert.That(g.RoleOf(1), Is.EqualTo(TouchGestures.Role.Joystick));
+            Assert.That(g.RoleOf(2), Is.EqualTo(TouchGestures.Role.Look));
+            Assert.That(g.IsPinching, Is.False);
+        }
+
+        [Test]
+        public void AThumbAlreadyWalkingStaysTheJoystick_EvenIfTheOtherFingerLandsAtOnce()
+        {
+            g.FingerDown(1, new Vector2(300f, 400f), 10f);
+            g.FingerMove(1, new Vector2(300f, 440f)); // walking, past the slop
+            g.FingerDown(2, new Vector2(1500f, 400f), 10.1f);
+            Assert.That(g.RoleOf(1), Is.EqualTo(TouchGestures.Role.Joystick));
+            Assert.That(g.RoleOf(2), Is.EqualTo(TouchGestures.Role.Look));
+            Assert.That(g.Move.y, Is.GreaterThan(0f));
+        }
+
+        [Test]
+        public void ALookingFingerAlreadyDraggingStaysAlone_AndTheNewZoneFingerIsTheJoystick()
+        {
+            g.FingerDown(1, new Vector2(1500f, 400f), 10f);
+            g.FingerMove(1, new Vector2(1540f, 400f));
+            g.FingerDown(2, new Vector2(300f, 400f), 10.1f);
+            Assert.That(g.RoleOf(1), Is.EqualTo(TouchGestures.Role.Look));
+            Assert.That(g.RoleOf(2), Is.EqualTo(TouchGestures.Role.Joystick));
+        }
+
+        [Test]
+        public void AFingerOnUIIsNotPairedIntoAPinch()
+        {
+            g.IsOverUI = p => p.x > 1800f;
+            g.FingerDown(1, new Vector2(300f, 400f), 10f);
+            g.FingerDown(2, new Vector2(1900f, 400f), 10.1f);
+            Assert.That(g.RoleOf(1), Is.EqualTo(TouchGestures.Role.Joystick), "the joystick is untouched");
+            Assert.That(g.RoleOf(2), Is.EqualTo(TouchGestures.Role.UI));
+            Assert.That(g.IsPinching, Is.False);
+        }
+
+        [Test]
+        public void AfterACrossZonePinchOneFingerLooksOn_AndANewThumbIsTheJoystick()
+        {
+            g.FingerDown(1, new Vector2(700f, 500f), 10f);
+            g.FingerDown(2, new Vector2(900f, 500f), 10.1f);
+            g.FingerMove(2, new Vector2(1000f, 500f));
+            g.TakePinchRatio();
+            g.FingerUp(2);
+            Assert.That(g.IsPinching, Is.False);
+            Assert.That(g.JoystickActive, Is.False, "the finger left in the zone keeps looking, it does not start walking");
+            g.FingerMove(1, new Vector2(710f, 500f));
+            Assert.That(g.TakeLookDelta(), Is.EqualTo(new Vector2(10f, 0f)), "no jump");
+            Assert.That(g.Move, Is.EqualTo(Vector2.zero));
+            g.FingerUp(1);
+            g.FingerDown(3, new Vector2(300f, 400f), 12f);
+            Assert.That(g.RoleOf(3), Is.EqualTo(TouchGestures.Role.Joystick), "a fresh thumb walks again");
+            g.FingerMove(3, new Vector2(300f, 456f));
+            Assert.That(g.Move.y, Is.EqualTo(1f).Within(1e-4f));
+        }
+
         [Test]
         public void TwoLookFingersPinch()
         {

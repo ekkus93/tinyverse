@@ -96,7 +96,7 @@ namespace Tinyverse.Avatars
                 switch (phase)
                 {
                     case TouchPhase.Began:
-                        Gestures.FingerDown(id, pos);
+                        Gestures.FingerDown(id, pos, Time.unscaledTime);
                         break;
                     case TouchPhase.Moved:
                     case TouchPhase.Stationary:
