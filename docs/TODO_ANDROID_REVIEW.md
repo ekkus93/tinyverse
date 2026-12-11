@@ -252,9 +252,14 @@ worktrees and record evidence before ticking each item.
     the app rejoins within a second of returning, keeps the chosen file,
     and the upload succeeds. `928f2e9` logs the loss reason. Keeping the
     connection would need a foreground service while picking; not done.
-    Still open: a cloud provider, the cache check (this APK is not
-    debuggable, so `run-as` is refused), the GLB's reported MIME type, and
-    clear/redo of a mesh.
+    Still open: the cache check (this APK is not debuggable, so `run-as` is
+    refused), the GLB's reported MIME type, and clear/redo of a mesh.
+    Cloud provider: skipped for now by the user's decision (December 10).
+    The pick would need a personal cloud account on the test phone; the
+    copy-and-cleanup path it exercises is covered by the Java boundary tests,
+    and Downloads picks passed on the phone. The app itself never signs in to
+    a cloud service: a provider such as Drive appears in Android's picker only
+    if its own app is installed and signed in, and hands over just the file.
 
 - [x] **D7 Update the Android spec for A7**
   - Owns the affected sections of `docs/SPEC_ANDROID.md`.
