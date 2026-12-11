@@ -166,7 +166,8 @@ fn the_clock_shows_the_running_time_every_second() {
 fn the_counter_counts_touches_and_keeps_the_count() {
     let mut h = harness(Vec3::ZERO);
     let ana = h.join("Ana", Vec3::ZERO);
-    let bob = h.join("Bob", Vec3::ZERO);
+    // Bob arrives beside Ana (no two avatars share the spawn point) and stays there.
+    let bob = h.join("Bob", Vec3::new(0.0, 0.0, -2.0));
     load_with(&mut h, COUNTER, Vec::new());
     assert_eq!(texts(&h.tick()), ["Pressed 0 times"]);
 
