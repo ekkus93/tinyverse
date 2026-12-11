@@ -531,6 +531,13 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
   the phone's chat filled with "joined (AI agent)" / "left" lines that
   covered part of the world for a while. Not an app bug, but join and leave
   notices are noisy if agents come and go often.
+  - Fixed (December 11, 2026; branch `quiet-agent-visits`): an AI agent's
+    join line now waits 3 seconds (`JoinNotices.AgentDelay`); if the agent
+    leaves before then, neither its join nor its leave line shows, so a
+    one-shot `tv-cli look` or `say` leaves the chat alone. A person's join
+    and every leave of someone announced still show at once. Client only,
+    no protocol change. Tests: `JoinNoticesTests` (EditMode) and
+    `JoinNoticeSessionTests` (PlayMode).
 
 ## Integration and release
 
