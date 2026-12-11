@@ -347,6 +347,7 @@ namespace Tinyverse.Bootstrap
         void OnWelcomed(P.Welcome w)
         {
             bool reconnect = WelcomeCount > 0;
+            if (reconnect) buildGlue.Reconnecting();
             WelcomeCount++;
             Welcome = w;
             Role = w.Role;
@@ -438,6 +439,7 @@ namespace Tinyverse.Bootstrap
         void OnSnapshotComplete()
         {
             SnapshotComplete = true;
+            buildGlue.SnapshotComplete();
             hud.RefreshPeople();
             if (!terrain.Pending) Ready?.Invoke();
         }

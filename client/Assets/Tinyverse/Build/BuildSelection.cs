@@ -60,6 +60,20 @@ namespace Tinyverse.Building
             RaiseChanged();
         }
 
+        /// <summary>Selects these picks (the last is the primary), skipping ids that are gone or repeated.</summary>
+        internal void SelectPicks(IEnumerable<ulong> ids)
+        {
+            if (c.Drag.Dragging) c.CancelDrag();
+            Picks.Clear();
+            foreach (var id in ids)
+                if (c.registry.Contains(id) && !Picks.Contains(id)) Picks.Add(id);
+            PendingSelect = null;
+            c.Gz.Hovered = BuildHandle.None;
+            RebuildSelection();
+            c.Gz.Layout();
+            RaiseChanged();
+        }
+
         internal bool AllMembersEditable()
         {
             foreach (var id in Members)
