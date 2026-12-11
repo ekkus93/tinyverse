@@ -187,6 +187,7 @@ namespace Tinyverse.UI
             // built-in resources, so text renders without importing or downloading anything.
             var font = Resources.GetBuiltinResource<Font>(BuiltinFontName);
             if (font != null) _root.style.unityFontDefinition = FontDefinition.FromFont(font);
+            _root.RegisterCallback<AttachToPanelEvent>(_ => ApplyPanelClasses());
 
             _screenLayer = Layer("tv-screen-layer");
             var hudLayer = _hudLayer = Layer("tv-hud-layer");
@@ -198,7 +199,15 @@ namespace Tinyverse.UI
             Settings = new SettingsPanel(UIUtil.Require<VisualElement>(overlay, "settingsPanel"));
             Toasts = new Toasts(UIUtil.Require<VisualElement>(overlay, "toasts"));
             foreach (var scrim in overlay.Query(className: "tv-scrim").ToList())
+            {
                 scrim.RegisterCallback<PointerDownEvent>(e => { if (e.target == scrim) HandleEscape(); });
+                // The overlay layer keeps inside the safe area; the dimming reaches past it to the screen's edges.
+                var bleed = new VisualElement { name = scrim.name + "Bleed" };
+                bleed.AddToClassList("tv-scrim__bleed");
+                bleed.RegisterCallback<PointerDownEvent>(e => { if (e.target == bleed) HandleEscape(); });
+                scrim.Insert(0, bleed);
+                _scrimBleeds.Add(bleed);
+            }
 
             Connect = new ConnectScreen(UIResources.Clone(UIResources.Connect));
             Host = new HostScreen(UIResources.Clone(UIResources.Host));
@@ -295,6 +304,21 @@ namespace Tinyverse.UI
             if (_root == null) return;
             string want = _inputMode == UIInputMode.Touchscreen ? UIDensity.TouchCompensationClass(_uiScale) : null;
             foreach (var c in CompensationClasses) UIUtil.SetClass(_root, c, c == want);
+            ApplyPanelClasses();
+        }
+
+        /// <summary>
+        /// Unity opens a drop-down's list on the panel's top element, outside <c>.tv-root</c>. That element gets the
+        /// class <c>tv-top</c>, the font and the touch classes, so the list is styled as the rest (Theme.uss).
+        /// </summary>
+        void ApplyPanelClasses()
+        {
+            var top = _root?.panel?.visualTree;
+            if (top == null) return;
+            top.AddToClassList("tv-top");
+            if (top.style.unityFontDefinition != _root.style.unityFontDefinition) top.style.unityFontDefinition = _root.style.unityFontDefinition;
+            UIUtil.SetClass(top, "tv-touch", _inputMode == UIInputMode.Touchscreen);
+            foreach (var c in CompensationClasses) UIUtil.SetClass(top, c, _root.ClassListContains(c));
         }
 
         void ApplyInputModeClasses()
@@ -501,10 +525,19 @@ namespace Tinyverse.UI
 
 
 
+        readonly List<VisualElement> _scrimBleeds = new List<VisualElement>();
+
         /// <summary>The HUD, the overlays and the front-end screens keep inside the safe area.</summary>
         void ApplyInsets()
         {
             var i = _insets;
+            foreach (var bleed in _scrimBleeds)
+            {
+                bleed.style.left = -i.Left;
+                bleed.style.top = -i.Top;
+                bleed.style.right = -i.Right;
+                bleed.style.bottom = -i.Bottom;
+            }
             foreach (var layer in new[] { _hudLayer, _overlayLayer })
             {
                 layer.style.left = i.Left;

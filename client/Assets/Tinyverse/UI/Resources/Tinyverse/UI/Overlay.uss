@@ -53,7 +53,10 @@
 
 .tv-setting__label {
     width: 170px;
+    flex-shrink: 0;
+    margin-right: var(--tv-space-3);
     padding: 0;
+    white-space: normal;
     color: var(--tv-text);
 }
 

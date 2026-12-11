@@ -15,13 +15,13 @@ worktrees and record evidence before ticking each item.
 
 ## Chat, resume and layout
 
-- [ ] **D1 Submit native-keyboard chat** (A0, A1, AI)
+- [x] **D1 Submit native-keyboard chat** (A0, A1, AI)
   - Owns `UI/Hud/ChatPanel.cs`, chat UI tests and its existing event glue.
   - [x] Review and integrate the candidate Done handler. Use the existing
     chat submission path and deduplicate native completion and Return.
   - [x] Test Done/Send, cancellation with a draft, empty text, the selected
     channel and desktop Enter.
-  - [ ] On the phone, verify one delivered chat message to the Linux client
+  - [x] On the phone, verify one delivered chat message to the Linux client
     and a received reply.
   - Done when both clients see the expected conversation and Linux chat
     controls pass.
@@ -31,14 +31,17 @@ worktrees and record evidence before ticking each item.
     once), empty Done and the World channel. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). On December 9 a debug
     APK with this handler sent chat both ways with a Linux client on the
     Galaxy A54; the phone box waits for the integrated APK.
+  - Phone (December 10, 2026), the Galaxy A54 (Android 16, Vulkan) with a debug APK from `phone-fixes`: the on-screen
+    keyboard's Done sent "hi" once to a Linux `tv-cli` client, the layout
+    stayed touch, and the Linux client's reply showed on the phone.
 
-- [ ] **D2 Recover when reconnect exhausts around resume** (A5, AI)
+- [x] **D2 Recover when reconnect exhausts around resume** (A5, AI)
   - Owns `Bootstrap/AppLifecycle.cs`, `App.cs`, and lifecycle tests.
   - [x] Review the candidate recovery window. Handle retry exhaustion
     before or shortly after resume and bind recovery to the affected session.
   - [x] Test both callback orders, expiry, successful reconnect, short and
     picker pauses, repeated resume, Leave, kick and world switches.
-  - [ ] Test ten-second and five-minute pauses, lock/unlock, both landscape
+  - [x] Test ten-second and five-minute pauses, lock/unlock, both landscape
     orientations, screen awake, Wi-Fi loss through retry exhaustion and
     restoration, and paused-process kill/relaunch on the phone.
   - Done when a qualifying resume rejoins once with the remembered identity
@@ -54,6 +57,17 @@ worktrees and record evidence before ticking each item.
     world's session. Merged to master in `db88501` on December 10, 2026. On master: `check.sh` passed; EditMode 1,007 of 1,007; PlayMode 604, 583 passed, 0 failed, 21 skipped (the baseline's opt-in and graphics-device tests). On December 9 the candidate recovered a
     five-minute pause and lock/unlock on the A54; the remaining phone checks
     wait for the integrated APK.
+  - Phone (December 10, 2026), the Galaxy A54 (Android 16, Vulkan) with a debug APK from `phone-fixes`: a 10 s pause
+    rejoined with the same identity ("Reconnected."); a 5-minute pause
+    rejoined about 1 s after resume; rotations 1 and 3 kept the connection
+    and moved the safe area; Wi-Fi off exhausted 8 attempts in about 5
+    minutes and showed "Could not reconnect after 8 attempts", and after
+    Wi-Fi returned a double-tap on Recent worlds rejoined with the same
+    identity; `am kill` of the paused app then relaunch gave a clean front
+    end with name, address and Recent worlds kept; the window carries
+    `FLAG_KEEP_SCREEN_ON` in a world. Lock/unlock: the server dropped the
+    locked phone and on unlock it rejoined by itself with the same user id
+    ("Reconnected.").
 
 - [ ] **D3 Keep focused fields and Upload visible** (A1, A3, A4, A7)
   - Owns `UI/Core/UIRoot.cs`, Build panel layout and phone layout tests.
@@ -65,8 +79,15 @@ worktrees and record evidence before ticking each item.
     sizes, including Build controls. Compare with Linux desktop captures.
     (Captured as Linux player shots under Xvfb, as A1 did, not in the
     Device Simulator itself; below.)
-  - [ ] On the phone, verify the keyboard, focused fields, script editor and
+  - [x] On the phone, verify the keyboard, focused fields, script editor and
     Upload at UI scales 0.75 and 1.
+    Phone (December 10, 2026), the Galaxy A54 (Android 16, Vulkan) with a debug APK from `phone-fixes`: at 75 % and
+    100 % a focused lower field (Mesh, Picture) scrolls fully above the
+    keyboard, focus moves between fields, the panel gets its full height
+    back when the keyboard closes, Upload and its status stay inside the
+    panel, and Backspace on an empty field keeps the touch layout. The
+    script editor is reachable; its Help/Wide/Reload buttons look taller
+    than the SCRIPT title (style, open below).
   - Done when the fields are reachable and Upload's entire target is visible.
   - Progress (December 10, 2026): `418fe17`. `PhoneLayoutTests` covers a
     low field scrolled above a keyboard-sized cover, a long upload status
@@ -119,7 +140,12 @@ worktrees and record evidence before ticking each item.
     phone, 30 while `PowerManager.isPowerSaveMode()` is true, read at start,
     on regaining focus (the quick-settings shade takes it) and every 5 s;
     `FrameRatePolicyTests` covers each case with a fake saver. The Android
-    call itself has not yet run on a phone. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
+    call itself has not yet run on a phone.
+    Phone (December 10, 2026): battery saver on 29.6 fps, off 58.0 fps, on
+    again 29.4 fps, so the Android call works. On Vulkan the fountain water,
+    the town and the selection outline render correctly; Mobile has no
+    ambient occlusion and the SSAO setting is off. GLES3 and the two scene
+    measurements are still open. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
 
 - [ ] **D5 Resolve pinch and joystick priority** (A2)
   - Owns `Avatar/TouchGestures.cs`, touchscreen glue and gesture tests.
@@ -163,14 +189,15 @@ worktrees and record evidence before ticking each item.
 
 - [ ] **D8 Remove failed picker copies** (A4, A7)
   - Owns the Java picker and its managed boundary tests.
-  - [ ] Guard provider open, copy and close together. Test an open exception,
+  - [x] Guard provider open, copy and close together. Test an open exception,
     a partial copy failure, cancellation and a successful following pick.
     (Guarding and all but cancellation done, below.)
     December 10: cancelling is tested on the managed side
     (`CancellingThePickerDoesNothing`, `CancellingKeepsAnEarlierChoice`); the
     Java cancel path returns before any copy. `4244ad5` adds choosing again
-    after a picker failure. Left open until an APK build compiles the
-    changed Java.
+    after a picker failure. December 10: the APK built from `phone-fixes`
+    compiles the changed Java, and on the phone a cancel followed by a pick
+    works.
   - [ ] On the phone, check Downloads and a cloud provider, cancel, rotation
     or app switching, cache cleanup and an octet-stream GLB.
   - [ ] Verify a PNG/JPEG and a valid 512 KiB–1 MiB GLB on phone and Linux.
@@ -186,6 +213,20 @@ worktrees and record evidence before ticking each item.
     changed Java has not yet been compiled by an APK build. On December 9 the
     A54 uploaded a PNG and a 949 KB GLB through Downloads and refused a
     7.6 MB and a truncated GLB.
+  - Phone (December 10, 2026), the Galaxy A54 (Android 16, Vulkan) with a debug APK from `phone-fixes`: Back in the
+    picker returns to Build with "No file chosen" and Choose… works again;
+    `tv-sky.png` and `tv-owl.glb` picked from Downloads upload (server:
+    "asset stored"), and Mesh `tv-owl` turns box #494 into the owl; one
+    undo removed an accidental label and kept the mesh. While the picker is
+    open Android 16 blocks the app's network (`dumpsys netpolicy`:
+    `blocked=APP_BACKGROUND`, and also `BATTERY_SAVER` when it is on), so
+    every pick that takes more than a few seconds drops the connection;
+    the app rejoins within a second of returning, keeps the chosen file,
+    and the upload succeeds. `928f2e9` logs the loss reason. Keeping the
+    connection would need a foreground service while picking; not done.
+    Still open: a cloud provider, the cache check (this APK is not
+    debuggable, so `run-as` is refused), the GLB's reported MIME type, and
+    clear/redo of a mesh.
 
 - [x] **D7 Update the Android spec for A7**
   - Owns the affected sections of `docs/SPEC_ANDROID.md`.
@@ -195,6 +236,36 @@ worktrees and record evidence before ticking each item.
   - Done when the Android spec agrees with the dated A7 decision and the
     current implementation.
   - Done December 10, 2026 in `6ccadee`: SPEC_ANDROID §1, §3 and §8.
+
+## Phone session, December 10, 2026
+
+On the Galaxy A54 (Android 16, Vulkan) with debug APKs from branch
+`phone-fixes`. Bugs found and fixed, each with a test that fails without
+the fix:
+
+- `8c60313` Build by finger: a tap that landed and lifted between two input
+  polls was dropped, so finger taps neither placed nor selected; a quick
+  tap on a gizmo handle no longer clears the selection.
+- `bd75fc6` Back (Escape) kept the touch layout instead of switching to the
+  desktop one; drop-down lists use the theme and finger-sized rows (Unity
+  opens them outside `.tv-root`); long settings labels wrap; dialog dimming
+  covers the safe-area strip.
+- `396a7fe` A drop-down row's tick is level with its label; "Unnamed
+  object" fits the selection bar.
+- `08c9c60` Keys while a text field has focus (the keyboard's Backspace on
+  an empty field) keep the touch layout.
+- `928f2e9` A lost connection logs its reason.
+
+Open findings, not fixed:
+
+- With the keyboard up, the system navigation column covers about 70 px of
+  the Build panel's right edge.
+- The script header's Help/Wide/Reload buttons are taller than, and not
+  aligned with, the SCRIPT title.
+- A settings hint line sits slightly over its row's border.
+- Phone Settings still offers "Mouse sensitivity" and "Fullscreen".
+- A Connect error pushes the Connect button down (known).
+- Every file pick reconnects (Android's background network block, D8).
 
 ## Integration and release
 

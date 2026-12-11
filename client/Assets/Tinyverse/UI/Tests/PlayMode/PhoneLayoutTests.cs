@@ -319,6 +319,49 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator EverySettingsLabelFitsItsBoxOnAPhone()
+        {
+            UIDensity.DpiOverride = 400f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenSettings();
+            yield return Frames(4);
+            var labels = UI.Settings.Root.Query<Label>(className: "tv-setting__label").ToList();
+            Assert.That(labels.Count, Is.GreaterThan(3));
+            int wrapped = 0;
+            foreach (var label in labels)
+            {
+                var box = label.contentRect;
+                var oneLine = label.MeasureTextSize(label.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+                if (oneLine.x <= box.width + 0.5f) continue;
+                wrapped++;
+                Assert.That(label.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal), $"'{label.text}' is wider than its box and runs past it");
+                Assert.That(box.height, Is.GreaterThanOrEqualTo(oneLine.y * 1.8f), $"'{label.text}' wraps onto a second line, and the row makes room for it");
+            }
+            Assert.That(wrapped, Is.GreaterThan(0), "the longest label (Ambient occlusion (SSAO)) needs two lines");
+        }
+
+        [UnityTest]
+        public IEnumerator TheMenuDimsTheWholeScreenNotOnlyTheSafeArea()
+        {
+            UIDensity.DpiOverride = 160f;
+            UIDensity.SafeAreaOverride = new Vector4(80f, 0f, 0f, 0f);
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenMenu();
+            yield return Frames(4);
+            var bleed = UI.RootElement.Q("menuPanelBleed");
+            Assert.That(bleed, Is.Not.Null);
+            var screen = UI.RootElement.worldBound;
+            Assert.That(bleed.worldBound.xMin, Is.EqualTo(screen.xMin).Within(0.5f), "into the left inset");
+            Assert.That(bleed.worldBound.xMax, Is.EqualTo(screen.xMax).Within(0.5f));
+            Assert.That(bleed.resolvedStyle.backgroundColor.a, Is.GreaterThan(0.5f));
+            var panel = UI.RootElement.Q("menuPanel").Q(className: "tv-card");
+            Assert.That(panel.worldBound.xMin, Is.GreaterThanOrEqualTo(80f), "the menu itself stays inside the safe area");
+            var picked = UI.RootElement.panel.Pick(new Vector2(screen.xMin + 20f, screen.center.y));
+            Assert.That(picked, Is.SameAs(bleed), "a tap in the inset lands on the dimming, which closes the menu");
+        }
+
+        [UnityTest]
         public IEnumerator TheChatBoxStaysAboveTheKeyboard()
         {
             UI.ShowScreen(UIScreen.Hud);
@@ -455,6 +498,35 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator WithTheBuildSheetOpen_TheWorldBesideItTakesFingers()
+        {
+            UIDensity.DpiOverride = 200f;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.SetBuildMode(true);
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            float sheetLeft = UI.Build.Root.worldBound.xMin;
+            var panel = UI.RootElement.panel;
+            var blocked = new List<string>();
+            // Points in the open world left of the sheet, below the status bar and above the chat panel, in screen
+            // pixels (y up), as a finger reports them.
+            for (float fx = 0.45f; fx <= 0.9f; fx += 0.15f)
+            for (float fy = 0.35f; fy <= 0.65f; fy += 0.15f)
+            {
+                var panelPoint = new Vector2(sheetLeft * fx, UI.RootElement.worldBound.height * (1f - fy));
+                var size = UI.RootElement.worldBound.size;
+                var finger = new Vector2(panelPoint.x * Screen.width / size.x, Screen.height - panelPoint.y * Screen.height / size.y);
+                if (UI.IsPointerOverUIAt(finger))
+                {
+                    var picked = panel.Pick(panelPoint);
+                    blocked.Add(panelPoint + " picks " + picked?.name + " [" + string.Join(" ", picked?.GetClasses() ?? new string[0]) + "]");
+                }
+            }
+            Assert.That(blocked, Is.Empty, string.Join("\n", blocked));
+        }
+
+        [UnityTest]
         public IEnumerator ALongUploadStatusKeepsTheUploadButtonInsideTheSheet()
         {
             UIDensity.DpiOverride = 200f;
@@ -508,6 +580,16 @@ namespace Tinyverse.UI.Tests
             var props = bar.Q<Button>("selbarObject");
             Assert.That(name.worldBound.yMax, Is.GreaterThan(props.worldBound.yMin), "the name sits beside the buttons, on one row");
             Assert.That(bar.worldBound.height, Is.LessThan(props.worldBound.height * 1.6f), "so the bar is one row high");
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            scroll.scrollOffset = Vector2.zero;
+            yield return Frames();
+            Assert.That(name.text, Is.EqualTo("Unnamed object"));
+            float needed = name.MeasureTextSize(name.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x;
+            Assert.That(name.contentRect.width, Is.GreaterThanOrEqualTo(needed - 0.5f), "a short name is shown whole, not cut");
             float before = bar.worldBound.yMin;
             scroll.scrollOffset = new Vector2(0f, 100f);
             yield return Frames();
