@@ -548,8 +548,9 @@
     margin-bottom: var(--tv-space-2);
 }
 
+/* No margin at all: a top margin (Unity's default for labels) set the title about 2px below the buttons. */
 .tv-script__title {
-    margin-bottom: 0;
+    margin: 0;
 }
 
 .tv-script__dirty {
