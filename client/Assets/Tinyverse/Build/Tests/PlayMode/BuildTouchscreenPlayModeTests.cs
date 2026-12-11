@@ -128,6 +128,26 @@ namespace Tinyverse.Building.Tests
             yield return null;
         }
 
+        // A quick tap as a phone delivers it: the finger lands and lifts within one input update, so the build tools
+        // never see it Began, only Ended. Then a few quiet frames, in which the lifted finger stays Ended.
+        IEnumerator QuickTap(Vector2 at)
+        {
+            // Build mode is already polling when a finger lands, as in the app (a lift found on the first poll is old).
+            for (int i = 0; i < 2; i++)
+            {
+                Pump();
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 7, phase = TouchPhase.Began, position = at, startPosition = at, pressure = 1f });
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 7, phase = TouchPhase.Ended, position = at, startPosition = at, pressure = 0f });
+            Pump();
+            for (int i = 0; i < 3; i++)
+            {
+                Pump();
+                yield return null;
+            }
+        }
+
         // Lands at path(0), follows the path in steps, and lifts (unless told not to) a little over a second later.
         IEnumerator Drag(System.Func<float, Vector2> path, int steps = 12, bool lift = true)
         {
@@ -159,6 +179,15 @@ namespace Tinyverse.Building.Tests
             yield return Finger(TouchPhase.Ended, at);
             Assert.That(c.SelectedId, Is.EqualTo(1UL));
             Assert.That(reg.IsHighlighted(1), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator AQuickTapWithinOneFrameSelects()
+        {
+            reg.Upsert(Box(1, new Vector3(0, 0.5f, 0)));
+            c.Tool = BuildTool.Select;
+            yield return QuickTap(Px(new Vector3(0, 0.5f, -0.5f)));
+            Assert.That(c.SelectedId, Is.EqualTo(1UL));
         }
 
         [UnityTest]
@@ -425,6 +454,31 @@ namespace Tinyverse.Building.Tests
             c.Tool = BuildTool.Place;
             yield return Tap(Px(new Vector3(1f, 0, 2f)));
             Assert.That(creates.Count, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator AQuickTapWithinOneFramePlacesOnce()
+        {
+            c.Tool = BuildTool.Place;
+            yield return QuickTap(Px(new Vector3(1f, 0, 2f)));
+            Assert.That(creates.Count, Is.EqualTo(1), "placed once, though the lifted finger stays Ended for several frames");
+            Assert.That(creates[0].Position.x, Is.EqualTo(1f).Within(0.6f));
+            Assert.That(c.IsFingerGestureActive, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator AQuickTapOnAHandleKeepsTheSelectionAndStartsNoDrag()
+        {
+            var start = new Vector3(0, 0.5f, 0);
+            reg.Upsert(Box(1, start));
+            c.Tool = BuildTool.Move;
+            c.Select(1);
+            yield return null;
+            float size = GizmoSize(start);
+            yield return QuickTap(Px(start + Vector3.up * 0.6f * size));
+            Assert.That(c.SelectedId, Is.EqualTo(1UL));
+            Assert.That(c.IsFingerGestureActive, Is.False, "a tap that never stayed down drags nothing");
+            Assert.That(reg.TryGet(1, out var after) ? after.Position : Vector3.zero, Is.EqualTo(start));
         }
 
         [UnityTest]

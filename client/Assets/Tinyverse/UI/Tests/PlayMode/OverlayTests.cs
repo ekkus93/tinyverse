@@ -48,6 +48,55 @@ namespace Tinyverse.UI.Tests
         [SetUp]
         public void ShowHud() => UI.ShowScreen(UIScreen.Hud);
 
+        static float Luma(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+
+        // Unity opens a drop-down's list on the panel itself, outside .tv-root; it must still wear the theme.
+        [UnityTest]
+        public IEnumerator TheQualityListIsDarkWithLightText()
+        {
+            UI.OpenSettings();
+            yield return null;
+            var field = UI.RootElement.Q<DropdownField>("settingsQuality");
+            if (field.choices.Count == 0) field.choices = new List<string> { "Low", "High" };
+            using (var e = NavigationSubmitEvent.GetPooled())
+            {
+                e.target = field;
+                field.SendEvent(e);
+            }
+            yield return null;
+            yield return null;
+            var list = field.panel.visualTree.Q(className: "unity-base-dropdown__container-inner");
+            Assert.That(list, Is.Not.Null, "the list opened");
+            Debug.Log($"[dropdown] list inside .tv-root: {UI.RootElement.Contains(list)}");
+            Assert.That(Luma(list.resolvedStyle.backgroundColor), Is.LessThan(0.1f), $"list background {list.resolvedStyle.backgroundColor}");
+            var label = list.Q(className: "unity-base-dropdown__label");
+            Assert.That(label, Is.Not.Null);
+            Assert.That(Luma(label.resolvedStyle.color), Is.GreaterThan(0.6f), $"item text {label.resolvedStyle.color}");
+        }
+
+        [UnityTest]
+        public IEnumerator InTouchscreenModeTheQualityListHasFingerSizedItems()
+        {
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.OpenSettings();
+            yield return null;
+            var field = UI.RootElement.Q<DropdownField>("settingsQuality");
+            if (field.choices.Count == 0) field.choices = new List<string> { "Low", "High" };
+            using (var e = NavigationSubmitEvent.GetPooled())
+            {
+                e.target = field;
+                field.SendEvent(e);
+            }
+            yield return null;
+            yield return null;
+            var item = field.panel.visualTree.Q(className: "unity-base-dropdown__item");
+            Assert.That(item, Is.Not.Null, "the list opened");
+            Assert.That(item.resolvedStyle.height, Is.GreaterThanOrEqualTo(47.5f), "48 dp, as every touch target");
+            var tick = item.Q(className: "unity-base-dropdown__checkmark");
+            var label = item.Q(className: "unity-base-dropdown__label");
+            Assert.That(tick.worldBound.center.y, Is.EqualTo(label.worldBound.center.y).Within(2f), "the tick is level with its label");
+        }
+
         [Test]
         public void MenuButtonsRaiseEvents()
         {

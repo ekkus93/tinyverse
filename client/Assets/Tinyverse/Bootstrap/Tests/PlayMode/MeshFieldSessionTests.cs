@@ -106,7 +106,7 @@ namespace Tinyverse.Bootstrap.Tests
 
             h.Session.Build.Redo();
             yield return Wait.For(() => Updates() == 3, 5f, "the redo's update");
-            Assert.That(LastUpdate().HasMesh && LastUpdate().Mesh == "", "redo clears it again");
+            Assert.That(LastUpdate().HasMesh && LastUpdate().Mesh == "", "redo clears it again; sent: " + LastUpdate());
         }
 
         [UnityTest]

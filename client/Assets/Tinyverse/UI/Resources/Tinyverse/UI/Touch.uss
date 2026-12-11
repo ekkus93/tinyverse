@@ -60,10 +60,6 @@
     border-radius: 13px;
 }
 
-.tv-root.tv-touch .unity-base-dropdown__item {
-    min-height: var(--tv-touch-min);
-}
-
 .tv-root.tv-touch .tv-person,
 .tv-root.tv-touch .tv-setting,
 .tv-root.tv-touch .tv-recent {
@@ -130,6 +126,11 @@
     flex-basis: 0;
     min-width: 0;
     margin-bottom: 0;
+}
+
+/* The name takes all the room beside the buttons; the spacer would split it in two and cut the name short. */
+.tv-root.tv-sheets .tv-build__selbar .tv-spacer {
+    display: none;
 }
 
 /* With a sheet open the status bar ends left of it (UIRoot sets its right edge, or hides it if even the
