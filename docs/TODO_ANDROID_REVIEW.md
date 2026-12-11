@@ -283,6 +283,20 @@ worktrees and record evidence before ticking each item.
     test `HintsSayTapOnATouchscreenAndClickOnADesktop`. All 279 Build and UI
     EditMode tests and 156 Build, phone-layout, build-panel and connect
     PlayMode tests pass.
+  - Checked on the A54 (December 11, 2026; APK from master `c6a07b0`): the
+    Object page says "tap an object"; a Move drag interrupted by Home put
+    the box back on the ground; a held placement interrupted by Home placed
+    nothing, and Undo stayed empty.
+  - Found there and fixed (branch `first-tap`): the first tap after
+    returning to the app placed nothing. Android gives the first finger the
+    same touch id every time, and a lift was known by its id alone, so a
+    new touch that landed and lifted within one frame, in the slot the last
+    lift left, looked like that old lift and was skipped. Slow frames just
+    after the app returns make that likely; any very quick tap could hit
+    it. Lifts are now known by id and start time together
+    (`InputSystemBuildInput`); test
+    `ATapWithinOneFrameAfterAnotherLiftIsStillATap` fails without the fix.
+    All 125 Build EditMode tests pass.
 
 ## Uploads and documentation
 
