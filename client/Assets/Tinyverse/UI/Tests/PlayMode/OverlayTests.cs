@@ -92,6 +92,9 @@ namespace Tinyverse.UI.Tests
             var item = field.panel.visualTree.Q(className: "unity-base-dropdown__item");
             Assert.That(item, Is.Not.Null, "the list opened");
             Assert.That(item.resolvedStyle.height, Is.GreaterThanOrEqualTo(47.5f), "48 dp, as every touch target");
+            var tick = item.Q(className: "unity-base-dropdown__checkmark");
+            var label = item.Q(className: "unity-base-dropdown__label");
+            Assert.That(tick.worldBound.center.y, Is.EqualTo(label.worldBound.center.y).Within(2f), "the tick is level with its label");
         }
 
         [Test]

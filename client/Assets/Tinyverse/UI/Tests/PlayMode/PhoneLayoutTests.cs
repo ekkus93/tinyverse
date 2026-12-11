@@ -580,6 +580,16 @@ namespace Tinyverse.UI.Tests
             var props = bar.Q<Button>("selbarObject");
             Assert.That(name.worldBound.yMax, Is.GreaterThan(props.worldBound.yMin), "the name sits beside the buttons, on one row");
             Assert.That(bar.worldBound.height, Is.LessThan(props.worldBound.height * 1.6f), "so the bar is one row high");
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            scroll.scrollOffset = Vector2.zero;
+            yield return Frames();
+            Assert.That(name.text, Is.EqualTo("Unnamed object"));
+            float needed = name.MeasureTextSize(name.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x;
+            Assert.That(name.contentRect.width, Is.GreaterThanOrEqualTo(needed - 0.5f), "a short name is shown whole, not cut");
             float before = bar.worldBound.yMin;
             scroll.scrollOffset = new Vector2(0f, 100f);
             yield return Frames();

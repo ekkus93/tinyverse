@@ -128,6 +128,11 @@
     margin-bottom: 0;
 }
 
+/* The name takes all the room beside the buttons; the spacer would split it in two and cut the name short. */
+.tv-root.tv-sheets .tv-build__selbar .tv-spacer {
+    display: none;
+}
+
 /* With a sheet open the status bar ends left of it (UIRoot sets its right edge, or hides it if even the
    shortcut buttons would not fit). It drops the position, keeps the world, the connection, the ping and
    Walk/Fly, and wraps the shortcut buttons onto a second line if they do not fit beside them; a long world
