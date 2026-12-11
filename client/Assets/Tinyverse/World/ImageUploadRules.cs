@@ -62,7 +62,8 @@ namespace Tinyverse.World
         {
             if (bytes <= 0) return "The file is empty.";
             long limit = mesh ? MaxMeshBytes : MaxBytes;
-            if (bytes > limit) return $"The {(mesh ? "mesh" : "picture")} is {(bytes + 1023) / 1024} KiB; the limit is {limit / 1024} KiB.";
+            // No size in the message: on Android the picker copies only limit + 1 bytes, so the length is not the file's.
+            if (bytes > limit) return $"The {(mesh ? "mesh" : "picture")} is larger than the {limit / 1024} KiB limit.";
             return null;
         }
 
