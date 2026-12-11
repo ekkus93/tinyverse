@@ -92,6 +92,8 @@ namespace Tinyverse.Building.Tests
         [Test]
         public void AFingerFirstSeenLiftedIsAPressReleaseAndTap()
         {
+            input.Poll(); // polling, as it does every frame in build mode
+            now += 0.02f;
             QuickTap(1, new Vector2(400f, 300f));
             var up = input.Poll();
             Assert.That(up.Touch, Is.True);
@@ -105,6 +107,29 @@ namespace Tinyverse.Building.Tests
             var later = input.Poll();
             Assert.That(later.PrimaryPressed || later.PrimaryReleased || later.Tapped, Is.False, "a lift counts once");
             Assert.That(later.HasPointer, Is.False);
+        }
+
+        [Test]
+        public void ALiftAlreadyThereAtTheFirstPollIsNoTap()
+        {
+            QuickTap(1, new Vector2(400f, 300f)); // e.g. the tap that opened Build
+            var first = input.Poll();
+            Assert.That(first.PrimaryPressed || first.PrimaryReleased || first.Tapped, Is.False);
+            Assert.That(first.HasPointer, Is.False);
+        }
+
+        [Test]
+        public void ALiftDuringAPauseInPollingIsNoTap()
+        {
+            input.Poll();
+            now += 1f; // build mode closed for a second
+            QuickTap(1, new Vector2(400f, 300f));
+            var f = input.Poll();
+            Assert.That(f.PrimaryPressed || f.PrimaryReleased || f.Tapped, Is.False);
+
+            now += 0.02f;
+            QuickTap(2, new Vector2(420f, 300f));
+            Assert.That(input.Poll().Tapped, Is.True, "a tap while polling still counts");
         }
 
         [Test]
