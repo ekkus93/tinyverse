@@ -249,3 +249,84 @@ fn a_newcomer_is_not_put_inside_a_solid_object_beside_the_spawn_point() {
     assert!(horizontal(p, Vec3::new(-1.2, 0.0, 0.0)) > 0.6, "not in the wall: {p}");
     assert!(horizontal(p, Vec3::ZERO) >= 1.0, "and not on the first: {p}");
 }
+
+#[test]
+fn a_user_who_left_a_moment_ago_comes_back_where_they_left() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let first = join(&mut w, "u1", Role::Visitor);
+    place(&mut w, first, Vec3::new(5.0, 0.0, -4.0), 1.25);
+    w.leave(first, T0 + 1_000);
+    let (again, _) = w.join(request("u1", "u1", Role::Visitor), T0 + 20_000).unwrap();
+    let t = &w.avatar(again).unwrap().transform;
+    assert_eq!(t.position, Vec3::new(5.0, 0.0, -4.0));
+    assert_eq!(t.yaw, 1.25, "facing the same way");
+}
+
+#[test]
+fn a_user_who_left_long_ago_starts_at_the_spawn_point() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let first = join(&mut w, "u1", Role::Visitor);
+    place(&mut w, first, Vec3::new(5.0, 0.0, -4.0), 1.25);
+    w.leave(first, T0);
+    let later = T0 + super::super::REJOIN_WINDOW_MS;
+    let (again, _) = w.join(request("u1", "u1", Role::Visitor), later).unwrap();
+    let t = &w.avatar(again).unwrap().transform;
+    assert_eq!(t.position, Vec3::ZERO);
+    assert_eq!(t.yaw, 0.0);
+}
+
+#[test]
+fn only_the_same_user_comes_back_where_someone_left() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let first = join(&mut w, "u1", Role::Visitor);
+    place(&mut w, first, Vec3::new(5.0, 0.0, -4.0), 1.25);
+    w.leave(first, T0);
+    let other = join(&mut w, "u2", Role::Visitor);
+    assert_eq!(w.avatar(other).unwrap().transform.position, Vec3::ZERO);
+    // And the departure is still there for u1.
+    let (again, _) = w.join(request("u1", "u1", Role::Visitor), T0 + 5_000).unwrap();
+    assert_eq!(w.avatar(again).unwrap().transform.position, Vec3::new(5.0, 0.0, -4.0));
+}
+
+#[test]
+fn signing_in_again_while_present_keeps_the_place() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let first = join(&mut w, "u1", Role::Visitor);
+    place(&mut w, first, Vec3::new(-3.0, 0.0, 6.0), 0.5);
+    let again = join(&mut w, "u1", Role::Visitor);
+    let t = &w.avatar(again).unwrap().transform;
+    assert_eq!(t.position, Vec3::new(-3.0, 0.0, 6.0));
+    assert_eq!(t.yaw, 0.5);
+}
+
+#[test]
+fn a_departure_spot_that_is_now_inside_a_solid_object_is_not_used() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let builder = join(&mut w, "b", Role::Builder);
+    place(&mut w, builder, Vec3::new(20.0, 0.0, 20.0), 0.0);
+    let first = join(&mut w, "u1", Role::Visitor);
+    place(&mut w, first, Vec3::new(5.0, 0.0, -4.0), 1.25);
+    w.leave(first, T0);
+    create(
+        &mut w,
+        builder,
+        ObjectSpec {
+            position: Vec3::new(5.0, 1.0, -4.0),
+            scale: Vec3::new(2.0, 2.0, 2.0),
+            ..ObjectSpec::default()
+        },
+    );
+    let (again, _) = w.join(request("u1", "u1", Role::Visitor), T0 + 5_000).unwrap();
+    assert_eq!(w.avatar(again).unwrap().transform.position, Vec3::ZERO);
+}
+
+#[test]
+fn someone_who_left_while_seated_starts_at_the_spawn_point() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let first = join(&mut w, "u1", Role::Visitor);
+    place(&mut w, first, Vec3::new(5.0, 0.0, -4.0), 1.25);
+    w.avatars.get_mut(&first).unwrap().avatar.transform.seated_on = Some(99);
+    w.leave(first, T0);
+    let (again, _) = w.join(request("u1", "u1", Role::Visitor), T0 + 5_000).unwrap();
+    assert_eq!(w.avatar(again).unwrap().transform.position, Vec3::ZERO);
+}

@@ -5,46 +5,76 @@ namespace Tinyverse.Bootstrap
     /// <summary>
     /// Decides which join and leave lines go to chat. A person's join shows at once. An AI agent's join waits a few
     /// seconds: if the agent leaves before then, neither line shows, so a one-shot command (<c>tv-cli look</c>,
-    /// <c>tv-cli say</c>) that joins, does one thing and leaves does not fill the chat.
+    /// <c>tv-cli say</c>) that joins, does one thing and leaves does not fill the chat. A leave waits a few seconds
+    /// too: if the same user joins again before then (a phone reconnecting after a file pick, a dropped connection),
+    /// neither the leave nor the join shows.
     /// </summary>
     public sealed class JoinNotices
     {
         /// <summary>How long an agent's join waits before it shows, in seconds.</summary>
         public const double AgentDelay = 3.0;
 
-        readonly Dictionary<ulong, (string Name, double At)> pending = new Dictionary<ulong, (string, double)>();
-        readonly List<ulong> due = new List<ulong>();
+        /// <summary>How long a leave waits for the same user to come back before it shows, in seconds.</summary>
+        public const double ReturnWindow = 8.0;
 
-        /// <summary>The line to show now for a join, or null if it waits.</summary>
-        public string Joined(ulong id, string name, bool agent, double now)
+        readonly Dictionary<ulong, (string Name, double At)> pending = new Dictionary<ulong, (string, double)>();
+        readonly Dictionary<string, (string Name, double At)> leaving = new Dictionary<string, (string, double)>();
+        readonly List<(double At, string Line)> due = new List<(double, string)>();
+        readonly List<ulong> dueJoins = new List<ulong>();
+        readonly List<string> dueLeaves = new List<string>();
+
+        /// <summary>The line to show now for a join, or null if it waits or is a return.</summary>
+        public string Joined(ulong id, string userId, string name, bool agent, double now)
         {
+            if (!string.IsNullOrEmpty(userId) && leaving.Remove(userId)) return null; // back again: nothing to say
             if (!agent) return $"{name} joined.";
             pending[id] = (name, now + AgentDelay);
             return null;
         }
 
-        /// <summary>The line to show for a leave, or null if the join never showed (a quick agent visit).</summary>
-        public string Left(ulong id, string name, double now)
+        /// <summary>
+        /// The line to show now for a leave: always null. A leave whose join never showed (a quick agent visit) shows
+        /// nothing; any other waits <see cref="ReturnWindow"/> and shows from <see cref="Tick"/>.
+        /// </summary>
+        public string Left(ulong id, string userId, string name, double now)
         {
             if (pending.Remove(id)) return null;
-            return name == null ? null : $"{name} left.";
+            if (name == null) return null;
+            if (string.IsNullOrEmpty(userId)) return $"{name} left.";
+            leaving[userId] = (name, now + ReturnWindow);
+            return null;
         }
 
-        /// <summary>Adds the agent joins that have waited long enough to <paramref name="lines"/>, oldest first.</summary>
+        /// <summary>Adds the joins and leaves that have waited long enough to <paramref name="lines"/>, oldest first.</summary>
         public void Tick(double now, List<string> lines)
         {
-            if (pending.Count == 0) return;
+            if (pending.Count == 0 && leaving.Count == 0) return;
             due.Clear();
-            foreach (var kv in pending) if (now >= kv.Value.At) due.Add(kv.Key);
-            due.Sort((a, b) => pending[a].At.CompareTo(pending[b].At));
-            foreach (var id in due)
-            {
-                lines.Add($"{pending[id].Name} joined (AI agent).");
-                pending.Remove(id);
-            }
+            dueJoins.Clear();
+            dueLeaves.Clear();
+            foreach (var kv in pending)
+                if (now >= kv.Value.At)
+                {
+                    dueJoins.Add(kv.Key);
+                    due.Add((kv.Value.At - AgentDelay, $"{kv.Value.Name} joined (AI agent)."));
+                }
+            foreach (var kv in leaving)
+                if (now >= kv.Value.At)
+                {
+                    dueLeaves.Add(kv.Key);
+                    due.Add((kv.Value.At - ReturnWindow, $"{kv.Value.Name} left."));
+                }
+            foreach (var id in dueJoins) pending.Remove(id);
+            foreach (var u in dueLeaves) leaving.Remove(u);
+            due.Sort((a, b) => a.At.CompareTo(b.At));
+            foreach (var d in due) lines.Add(d.Line);
         }
 
-        /// <summary>Forgets every waiting join (the session ended).</summary>
-        public void Clear() => pending.Clear();
+        /// <summary>Forgets every waiting line (the session ended).</summary>
+        public void Clear()
+        {
+            pending.Clear();
+            leaving.Clear();
+        }
     }
 }
