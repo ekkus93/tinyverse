@@ -631,6 +631,161 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator ABarBesideTheKeyboardKeepsTheSheetsRightEdgeClear()
+        {
+            yield return OpenPropertiesSheet();
+            var sheet = UI.Build.Root;
+            float rootWidth = UI.RootElement.worldBound.width;
+            Assert.That(sheet.worldBound.xMax, Is.EqualTo(rootWidth).Within(0.5f), "the sheet reaches the right edge");
+            float covered = Screen.height * 0.4f;
+            float bar = Screen.width * 0.06f; // Android's navigation column beside the keyboard
+            UI.KeyboardCoverProvider = () => covered;
+            UI.KeyboardRightInsetProvider = () => bar;
+            var field = UI.Build.Root.Q<TextField>("inspectorTexture");
+            field.Focus();
+            yield return Settle();
+            float barLeft = rootWidth * (1f - bar / Screen.width);
+            Assert.That(sheet.worldBound.xMax, Is.LessThanOrEqualTo(barLeft + 0.5f), "the sheet ends left of the bar");
+            Assert.That(field.worldBound.xMax, Is.LessThanOrEqualTo(barLeft + 0.5f), "and so does the field");
+            AssertClearsTheKeyboard(field, covered, "the Picture field");
+
+            UI.KeyboardCoverProvider = () => 0f;
+            yield return Settle();
+            Assert.That(sheet.worldBound.xMax, Is.EqualTo(rootWidth).Within(0.5f), "the sheet reaches the edge again once the keyboard goes");
+            Assert.That(sheet.style.right.keyword, Is.EqualTo(StyleKeyword.Null), "with no right left set");
+        }
+
+        [UnityTest]
+        public IEnumerator WithoutABarTheKeyboardLeavesTheSheetsWidthAlone()
+        {
+            yield return OpenPropertiesSheet();
+            var sheet = UI.Build.Root;
+            float right = sheet.worldBound.xMax;
+            UI.KeyboardCoverProvider = () => Screen.height * 0.4f;
+            UI.KeyboardRightInsetProvider = () => 0f;
+            UI.Build.Root.Q<TextField>("inspectorTexture").Focus();
+            yield return Settle();
+            Assert.That(sheet.worldBound.xMax, Is.EqualTo(right).Within(0.5f));
+            Assert.That(sheet.style.right.keyword, Is.EqualTo(StyleKeyword.Null));
+        }
+
+        [UnityTest]
+        public IEnumerator TheScriptHeadersButtonsLineUpWithItsTitle([Values] bool phone)
+        {
+            if (phone)
+            {
+                UIDensity.DpiOverride = 200f;
+                UI.InputMode = UIInputMode.Touchscreen;
+            }
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            UI.Build.ShowTab(BuildTab.Script);
+            yield return Settle();
+            var title = UI.Build.Root.Q<Label>(className: "tv-script__title");
+            var title_ = title.worldBound;
+            foreach (var name in new[] { "scriptHelpButton", "scriptWide", "scriptReload" })
+            {
+                var b = UI.Build.Root.Q<Button>(name).worldBound;
+                Assert.That(b.center.y, Is.EqualTo(title_.center.y).Within(1f), name + " is centred on the title");
+                var style = UI.Build.Root.Q<Button>(name).resolvedStyle;
+                if (phone)
+                {
+                    // A finger needs the full touch height; drawn as text, it looks the title's size.
+                    Assert.That(b.height, Is.GreaterThanOrEqualTo(47.5f), name + " keeps a finger-sized target");
+                    Assert.That(style.borderTopWidth, Is.EqualTo(0f), name + " has no box");
+                    Assert.That(style.backgroundColor.a, Is.EqualTo(0f), name + " has no fill");
+                }
+                else
+                {
+                    Assert.That(b.height, Is.LessThanOrEqualTo(26f), name + " is a small control beside the title");
+                }
+                Assert.That(b.xMax, Is.LessThanOrEqualTo(UI.Build.Root.worldBound.xMax + 0.5f), name + " inside the panel");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ASettingsHintSitsInsideItsRow_WithTheBorderBelowIt([Values] bool phone)
+        {
+            if (phone)
+            {
+                UIDensity.DpiOverride = 200f;
+                UI.InputMode = UIInputMode.Touchscreen;
+            }
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenSettings();
+            yield return Settle();
+            var hint = UI.Settings.Root.Q<Label>(className: "tv-setting__hint");
+            var row = UI.Settings.Root.Q(className: "tv-setting--hinted");
+            Assert.That(row, Is.Not.Null);
+            Assert.That(hint.worldBound.yMin, Is.GreaterThanOrEqualTo(row.worldBound.yMax - 0.5f), "the hint starts below its row, not over a border");
+            Assert.That(row.resolvedStyle.borderBottomWidth, Is.EqualTo(0f), "the row itself has no border");
+            Assert.That(hint.resolvedStyle.borderBottomWidth, Is.GreaterThan(0f), "the hint carries the row's border");
+        }
+
+        [UnityTest]
+        public IEnumerator ThePhoneHidesTheDesktopOnlySettings()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenSettings();
+            yield return Frames();
+            var sensitivity = UI.Settings.Root.Q("settingsSensitivity").parent;
+            var fullscreen = UI.Settings.Root.Q("settingsFullscreen").parent;
+            Assert.That(UI.Settings.DesktopOnlySettingsShown, Is.True, "shown on a desktop");
+            Assert.That(sensitivity.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            UI.Settings.ShowDesktopOnlySettings(false);
+            yield return Frames();
+            Assert.That(UI.Settings.DesktopOnlySettingsShown, Is.False);
+            Assert.That(sensitivity.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "no mouse sensitivity without a mouse");
+            Assert.That(fullscreen.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "no fullscreen without a window");
+            Assert.That(UI.Settings.Root.Q("settingsInvertY").parent.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "the rest stay");
+            UI.Settings.ShowDesktopOnlySettings(true);
+            Assert.That(UI.Settings.DesktopOnlySettingsShown, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator OnAPhoneAConnectErrorLeavesTheConnectButtonWhereItIs()
+        {
+            UIDensity.DpiOverride = 200f; // a phone's density: sheet layout, the form just fits the card
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Connect);
+            yield return Settle();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            var button = UI.Connect.Root.Q<Button>("connectButton");
+            var card = UI.Connect.Root.Q(className: "tv-connect__card").worldBound;
+            var before = button.worldBound;
+            Assert.That(before.yMax, Is.LessThanOrEqualTo(card.yMax + 0.5f), "without an error Connect is on the card");
+            UI.Connect.ShowError("Could not reach ws://192.168.87.210:7879/ws: Nothing is answering at that address " +
+                                 "(is the world running, and on this port?).");
+            yield return Settle();
+            var error = UI.Connect.Root.Q<Label>("connectError").worldBound;
+            Assert.That(UI.Connect.ErrorBesideRecent, Is.True, "the error heads the recent-worlds column");
+            Assert.That(button.worldBound.y, Is.EqualTo(before.y).Within(0.5f), "Connect does not move");
+            Assert.That(button.worldBound.yMax, Is.LessThanOrEqualTo(card.yMax + 0.5f), "and stays on the card");
+            Assert.That(error.yMin, Is.GreaterThanOrEqualTo(card.yMin - 0.5f), "the error is on the card");
+            Assert.That(error.yMax, Is.LessThanOrEqualTo(card.yMax + 0.5f), "all of it");
+            Assert.That(UI.Connect.ErrorText, Does.StartWith("Could not reach"));
+        }
+
+        [UnityTest]
+        public IEnumerator OnADesktopAConnectErrorStaysAboveTheConnectButton()
+        {
+            UI.ShowScreen(UIScreen.Connect);
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.False);
+            UI.Connect.ShowError("Nothing is answering at that address.");
+            yield return Frames();
+            Assert.That(UI.Connect.ErrorBesideRecent, Is.False);
+            var error = UI.Connect.Root.Q<Label>("connectError").worldBound;
+            var button = UI.Connect.Root.Q<Button>("connectButton").worldBound;
+            Assert.That(error.yMax, Is.LessThanOrEqualTo(button.yMin + 0.5f), "the error sits just above Connect");
+        }
+
+        [UnityTest]
         public IEnumerator WithoutAKeyboardNothingMoves()
         {
             UI.ShowScreen(UIScreen.Hud);

@@ -117,6 +117,7 @@ namespace Tinyverse.Bootstrap
             UI.Menu.DisconnectRequested += RequestDisconnect;
             UI.Menu.QuitRequested += Quit;
             UI.Settings.SetQualityLevels(QualitySettings.names);
+            UI.Settings.ShowDesktopOnlySettings(!ClientPlatform.IsMobile(ClientPlatform.Current));
             UI.Settings.SetSettings(settingsStore.Current.client);
             UI.Settings.SettingsChanged += s =>
             {

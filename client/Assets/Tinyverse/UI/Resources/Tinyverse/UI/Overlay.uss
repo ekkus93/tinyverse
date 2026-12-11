@@ -60,9 +60,15 @@
     color: var(--tv-text);
 }
 
+/* A setting with a hint under it: the hint closes the row, so the row's border goes below the hint. */
+.tv-setting--hinted {
+    border-bottom-width: 0;
+}
+
 .tv-setting__hint {
-    padding: 0 0 4px 0;
-    margin-top: -2px;
+    padding: 0 0 var(--tv-space-3) 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--tv-white-5);
     font-size: var(--tv-font-xs);
     white-space: normal;
     color: var(--tv-text-dim);

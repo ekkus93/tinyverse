@@ -252,3 +252,15 @@
     flex-shrink: 0;
 }
 
+
+/* The script header's Help, Wide and Reload keep a finger-sized target but are drawn as text, the size of the
+   SCRIPT title beside them, not as boxes twice its height. */
+.tv-root.tv-touch .tv-script__tool {
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    -unity-text-align: middle-center;
+}
+
+.tv-root.tv-touch .tv-script__tool:active {
+    background-color: var(--tv-white-10);
+}
