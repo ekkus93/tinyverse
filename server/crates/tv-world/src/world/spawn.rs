@@ -27,6 +27,13 @@ const AROUND: [(f32, f32); 8] =
 const MAX_RISE_M: f32 = 0.5;
 
 impl Draft<'_> {
+    /// Whether an avatar may start with its feet at `feet`: inside the bounds
+    /// and clear of solid objects (a rejoin, where the user left).
+    pub(super) fn fit_to_stand(&self, feet: Vec3) -> bool {
+        let (objects, grid, _) = self.objects_and_grid();
+        validate::in_bounds(self.config(), feet) && collision::clear(objects, grid, feet, &[])
+    }
+
     /// Where a newcomer's feet go: `spawn` (the spawn point on the ground) if
     /// no other avatar stands there, else the first free spot on rings around
     /// it, on the floor there, inside the bounds and clear of solid objects.

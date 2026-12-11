@@ -660,9 +660,14 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
     - Not covered: owner admin on the phone (it was not owner), wearing and
       fitting items, appearance, groups; one adb Fly tap did not register.
     - Findings, not fixed:
-      - The reconnect after each file pick puts the phone's avatar back at
-        the spawn point, and everyone else sees "Phone left." and "Phone
-        joined." each time.
+      - Fixed on branch `resume-position` (host-approved server exception,
+        SPEC_ANDROID 3): the reconnect after each file pick put the phone's
+        avatar back at the spawn point, and everyone else saw "Phone left."
+        and "Phone joined." each time. A user rejoining within two minutes
+        now starts where they left (`tv-world` presence tests), and a leave
+        line waits 8 s and shows with its join only if the user does not
+        come back (`JoinNoticesTests`, `JoinNoticeSessionTests`). Not yet
+        seen on the phone.
       - A touch on the chat log in the bottom-left did not start the
         joystick; starting just above it did. The log sits where a left
         thumb rests. To confirm with a real thumb.

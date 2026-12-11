@@ -55,7 +55,23 @@ pub struct World {
     next_id: EntityId,
     /// Retained world chat, oldest first.
     chat: chat::ChatLog,
+    /// Where users who left recently stood, so a quick rejoin (a phone
+    /// reconnecting after a file pick, a dropped connection) starts there
+    /// instead of at the spawn point. In memory only.
+    departures: std::collections::HashMap<UserId, Departure>,
 }
+
+/// Where a user stood when their avatar left the world.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Departure {
+    position: glam::Vec3,
+    yaw: f32,
+    left_at_ms: i64,
+}
+
+/// How long a departure is remembered, milliseconds: a rejoin within this
+/// time starts where the user left.
+pub const REJOIN_WINDOW_MS: i64 = 120_000;
 
 /// An avatar plus the bookkeeping the rules need about it.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,6 +147,7 @@ impl World {
             inventories: ItemMap::default(),
             next_id: next_entity_id.max(above_objects).max(1),
             chat: chat::ChatLog::default(),
+            departures: std::collections::HashMap::new(),
         }
     }
 
@@ -151,6 +168,12 @@ impl World {
     /// first: the events then also contain `Kicked` for it and `AvatarLeft`
     /// for the others.
     ///
+    /// A user who left less than [`REJOIN_WINDOW_MS`] ago, or who is still
+    /// present on another connection, starts where that avatar stood (and
+    /// faces the same way), if the spot is still inside the bounds and clear
+    /// of solid objects; otherwise, and for everyone else, at the spawn
+    /// point.
+    ///
     /// Errors: [`WorldError::WorldFull`]; [`WorldError::InvalidArgument`] for
     /// an empty or overlong name.
     pub fn join(
@@ -158,7 +181,23 @@ impl World {
         request: JoinRequest,
         now_ms: i64,
     ) -> Result<(EntityId, Vec<Event>), WorldError> {
-        self.host_write(now_ms, |d| d.join(request, now_ms))
+        self.departures.retain(|_, d| now_ms - d.left_at_ms < REJOIN_WINDOW_MS);
+        let resume = match self.avatar_of_user(&request.user_id) {
+            Some(present) => Self::standing(present),
+            None => self.departures.get(&request.user_id).map(|d| (d.position, d.yaw)),
+        };
+        let user = request.user_id.clone();
+        let joined = self.host_write(now_ms, |d| d.join(request, resume, now_ms));
+        if joined.is_ok() {
+            self.departures.remove(&user);
+        }
+        joined
+    }
+
+    /// Where an avatar stands and which way it faces, unless it is seated.
+    fn standing(avatar: &Avatar) -> Option<(glam::Vec3, f32)> {
+        let t = &avatar.transform;
+        t.seated_on.is_none().then_some((t.position, t.yaw))
     }
 
     /// Removes an avatar. Returns `AvatarLeft` for everyone else, or nothing
@@ -166,6 +205,18 @@ impl World {
     /// seated avatar frees its seat, and the host also receives
     /// [`crate::EventKind::AvatarStood`].
     pub fn leave(&mut self, avatar: EntityId, now_ms: i64) -> Vec<Event> {
+        self.departures.retain(|_, d| now_ms - d.left_at_ms < REJOIN_WINDOW_MS);
+        if let Some(present) = self.avatar(avatar) {
+            let user = present.user_id.clone();
+            match Self::standing(present) {
+                Some((position, yaw)) => {
+                    self.departures.insert(user, Departure { position, yaw, left_at_ms: now_ms });
+                }
+                None => {
+                    self.departures.remove(&user);
+                }
+            }
+        }
         let ((), events) = self
             .host_write(now_ms, |d| Ok(((), d.remove_avatar(avatar, None))))
             .expect("leaving never fails");
@@ -483,6 +534,7 @@ impl Draft<'_> {
     fn join(
         &mut self,
         request: JoinRequest,
+        resume: Option<(glam::Vec3, f32)>,
         now_ms: i64,
     ) -> Result<(EntityId, Vec<Event>), WorldError> {
         let config = self.config();
@@ -500,10 +552,17 @@ impl Draft<'_> {
         }
 
         let id = self.alloc_id();
-        // On the ground there, if the terrain rises above the spawn point (SPEC 23.2).
-        let spawn = config.spawn_point;
-        let ground = ground::Ground::of(config).at(spawn.x, spawn.z);
-        let spawn = glam::Vec3::new(spawn.x, spawn.y.max(ground), spawn.z);
+        // Where the user left, if that spot is still fit to stand in.
+        let resume = resume.filter(|(at, _)| self.fit_to_stand(*at));
+        let (spawn, yaw) = match resume {
+            Some((at, yaw)) => (at, yaw),
+            None => {
+                // On the ground there, if the terrain rises above the spawn point (SPEC 23.2).
+                let spawn = config.spawn_point;
+                let ground = ground::Ground::of(config).at(spawn.x, spawn.z);
+                (glam::Vec3::new(spawn.x, spawn.y.max(ground), spawn.z), 0.0)
+            }
+        };
         // Beside it if someone already stands there.
         let spawn = self.arrival(spawn);
         let avatar = Avatar {
@@ -515,7 +574,7 @@ impl Draft<'_> {
             appearance,
             transform: AvatarTransform {
                 position: spawn,
-                yaw: 0.0,
+                yaw,
                 velocity: glam::Vec3::ZERO,
                 move_mode: MoveMode::Walk,
                 animation: "idle".to_owned(),
