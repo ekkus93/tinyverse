@@ -446,6 +446,10 @@ namespace Tinyverse.Bootstrap
 
         // ---------------------------------------------------------------- avatars
 
+        // An agent's join waits a few seconds, so a one-shot tv-cli visit leaves no lines in chat.
+        readonly JoinNotices joinNotices = new JoinNotices();
+        readonly List<string> dueNotices = new List<string>();
+
         void OnAvatarJoined(P.AvatarInfo a, bool announce = true)
         {
             if (a == null) return;
@@ -462,7 +466,8 @@ namespace Tinyverse.Bootstrap
             Worn.Set(a.Id, a.Worn);
             if (announce)
             {
-                AddSystem($"{a.Name} joined{(ProtoConvert.IsAgent(a.Kind) ? " (AI agent)" : "")}.");
+                var line = joinNotices.Joined(a.Id, a.Name, ProtoConvert.IsAgent(a.Kind), Time.unscaledTimeAsDouble);
+                if (line != null) AddSystem(line);
                 hud.RefreshPeople();
             }
         }
@@ -477,7 +482,8 @@ namespace Tinyverse.Bootstrap
                 remotes.Remove(id);
                 if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
             }
-            if (info != null) AddSystem($"{info.Name} left.");
+            var line = joinNotices.Left(id, info?.Name, Time.unscaledTimeAsDouble);
+            if (line != null) AddSystem(line);
             hud.RefreshPeople();
         }
 
@@ -580,6 +586,9 @@ namespace Tinyverse.Bootstrap
             if (disposed || ended) return;
             if (conn.State == Net.ConnectionState.Connected) assets.Tick();
             if (disposed || ended) return;
+            dueNotices.Clear();
+            joinNotices.Tick(Time.unscaledTimeAsDouble, dueNotices);
+            foreach (var line in dueNotices) AddSystem(line);
 
             if (LocalAvatar != null)
             {

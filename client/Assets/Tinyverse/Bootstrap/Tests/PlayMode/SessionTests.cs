@@ -147,7 +147,7 @@ namespace Tinyverse.Bootstrap.Tests
             yield return h.Join(server.Url, "Talker");
             var cli = server.Cli("Echo", "connect");
             yield return Wait.For(() => cli.Lines.Any(l => l.StartsWith("joined")), 10f, "tv-cli to join");
-            yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Channel == UI.ChatChannel.System && l.Text.Contains("Echo joined")), 5f, "the join line");
+            yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Channel == UI.ChatChannel.System && l.Text.Contains("Echo joined")), 5f + (float)JoinNotices.AgentDelay, "the join line (an agent's waits a few seconds)");
 
             cli.WriteLine("hello from tv-cli");
             yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Text == "hello from tv-cli"), 5f, "tv-cli's line in the chat panel");
