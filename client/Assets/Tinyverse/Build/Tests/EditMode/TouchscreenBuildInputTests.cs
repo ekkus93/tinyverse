@@ -230,6 +230,50 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
+        public void AFingerMissedLiftingIsCancelledAndTheNextFingerBuilds()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            input.Poll();
+            Touch(1, TouchPhase.Moved, new Vector2(420f, 300f));
+            input.Poll();
+            // The app loses the screen with the finger down: the device cancels the touch while nothing polls,
+            // and the first touch after the app comes back takes its slot, so finger 1 is never seen lifting.
+            InputSystem.ResetDevice(screen);
+            now += 5f;
+            Touch(2, TouchPhase.Began, new Vector2(600f, 300f));
+            var back = input.Poll();
+            Assert.That(back.Cancel, Is.True, "the lost finger's gesture is cancelled, not committed");
+            Assert.That(back.PrimaryReleased, Is.False);
+            Assert.That(back.PrimaryPressed, Is.True, "and the new finger is the build finger");
+            now += 0.1f;
+            Touch(2, TouchPhase.Ended, new Vector2(600f, 300f));
+            Assert.That(input.Poll().Tapped, Is.True, "its tap counts");
+
+            now += 1f;
+            Touch(3, TouchPhase.Began, new Vector2(500f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.True, "and so does every later finger");
+        }
+
+        [Test]
+        public void AMissedFingerThatWasNotTheBuildFingerIsDroppedQuietly()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(300f, 300f));
+            input.Poll();
+            Touch(2, TouchPhase.Began, new Vector2(900f, 300f));
+            Assert.That(input.Poll().Cancel, Is.True, "finger 2 cancels finger 1's gesture");
+            now += 0.1f;
+            Touch(2, TouchPhase.Ended, new Vector2(900f, 300f));
+            input.Poll();
+            // Finger 1, still down but driving nothing now, is missed lifting as the app loses the screen.
+            InputSystem.ResetDevice(screen);
+            now += 5f;
+            Touch(3, TouchPhase.Began, new Vector2(600f, 300f));
+            var back = input.Poll();
+            Assert.That(back.Cancel, Is.False, "finger 1 drove nothing, so nothing is cancelled again");
+            Assert.That(back.PrimaryPressed, Is.True, "and finger 1 no longer blocks the next one");
+        }
+
+        [Test]
         public void ACancelledFingerReleasesWithoutATap()
         {
             Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
