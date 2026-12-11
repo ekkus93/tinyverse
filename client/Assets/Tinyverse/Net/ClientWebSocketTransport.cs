@@ -40,7 +40,15 @@ namespace Tinyverse.Net
             }
             var plain = new ClientWebSocket();
             socket = plain;
-            await plain.ConnectAsync(new Uri(CertificatePin.Strip(uri.OriginalString)), cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await plain.ConnectAsync(new Uri(CertificatePin.Strip(uri.OriginalString)), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested && SocketFailure.Describe(e) != null)
+            {
+                // ClientWebSocket buries the socket error; on Android its text is "mono-io-layer-error (111)".
+                throw new TinyverseConnectionException(SocketFailure.Describe(e), e);
+            }
         }
 
         WebSocket Socket => socket ?? throw new InvalidOperationException("Not connected.");

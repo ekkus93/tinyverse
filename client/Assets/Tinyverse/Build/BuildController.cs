@@ -276,6 +276,12 @@ namespace Tinyverse.Building
         /// <summary>Shift+click: adds the prim (and its group) to the selection, or removes it if it is selected already.</summary>
         public void TogglePick(ulong id) => Sel.TogglePick(id);
 
+        /// <summary>The prims picked (clicked, or Multi-tapped) in order, the primary last; groups not expanded.</summary>
+        public IReadOnlyList<ulong> Picks => Sel.Picks;
+
+        /// <summary>Selects these picks, the last the primary; ids that are gone are skipped.</summary>
+        public void SelectPicks(IEnumerable<ulong> ids) => Sel.SelectPicks(ids);
+
         /// <summary>Cancels a drag in progress and puts the prim back where it was (Escape).</summary>
         public void CancelDrag() => Drag.Cancel();
 

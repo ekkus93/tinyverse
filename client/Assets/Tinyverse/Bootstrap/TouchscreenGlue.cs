@@ -90,6 +90,8 @@ namespace Tinyverse.Bootstrap
             controller.IsOverUI = p => ui.IsPointerOverUIAt(p) || (build() != null && build().ClaimsFinger(p));
             controller.Suspended = () => build() != null && build().IsFingerGestureActive;
             controller.Active = () => ui.Screen == UIScreen.Hud && !ui.IsTextInputFocused && !ui.IsModalOpen;
+            // With a sheet open, the joystick's zone is a share of the world left of it, not of the whole screen.
+            controller.WorldRight = () => ui.OpenSheetLeftPx;
             var touch = ui.Hud.Touch;
             controller.Changed += () =>
                 touch.SetJoystick(controller.Gestures.JoystickActive, controller.Gestures.JoystickOrigin,
@@ -114,8 +116,8 @@ namespace Tinyverse.Bootstrap
         public void WireBuild(BuildController tools, BuildPanel panel)
         {
             tools.IsPositionOverUI = ui.IsPointerOverUIAt;
-            // The Place tool leaves the joystick's zone to the joystick.
-            tools.IsFingerReserved = p => controller != null && p.x < Screen.width * controller.Gestures.JoystickZone;
+            // The Place tool leaves the joystick's zone to the joystick (narrower with a sheet open, see SetUp).
+            tools.IsFingerReserved = p => controller != null && controller.Gestures.InJoystickZone(p);
 
             subs.On<Action<bool>>(h => panel.MultiSelectChanged += h, h => panel.MultiSelectChanged -= h, on => tools.MultiSelect = on);
             Action<bool> shown = on => panel.SetMultiSelect(on);

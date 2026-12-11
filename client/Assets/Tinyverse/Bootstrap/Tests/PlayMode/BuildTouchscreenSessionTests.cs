@@ -49,6 +49,7 @@ namespace Tinyverse.Bootstrap.Tests
         [TearDown]
         public void TearDown()
         {
+            UIDensity.DpiOverride = 0f;
             if (screen != null && screen.added) InputSystem.RemoveDevice(screen);
             h?.Dispose();
             buildInput?.Dispose();
@@ -257,6 +258,34 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => h.Server.Of(P.ClientMessage.BodyOneofCase.ObjectUpdate).Count > before, 5f, "the redo's update");
             var redo = h.Server.Of(P.ClientMessage.BodyOneofCase.ObjectUpdate).Last().ObjectUpdate;
             Assert.That(redo.Position.X, Is.EqualTo(moved).Within(0.01f), "and forward again");
+        }
+
+        [UnityTest]
+        public IEnumerator WithTheBuildSheetOpenTheJoystickKeepsOnlyFortyPercentOfTheWorldLeftOfIt()
+        {
+            // A phone: the build panel is a sheet on the right. The joystick's zone (where the Place tool places
+            // nothing) is 40% of the world left of the sheet, not of the whole screen, so most of the visible world
+            // is left for placing (Android phone check, December 10: only 14% of the width was).
+            UIDensity.DpiOverride = 1000f;
+            yield return null;
+            yield return null;
+            Assert.That(h.UI.IsSheetLayout, Is.True);
+            Assert.That(h.UI.Build.IsVisible, Is.True);
+            float sheetLeft = h.UI.OpenSheetLeftPx;
+            Assert.That(sheetLeft, Is.GreaterThan(0f).And.LessThan(Screen.width));
+            h.Session.Touchscreen.Step();
+            var g = h.Session.Touchscreen.Gestures;
+            Assert.That(g.JoystickZoneRight, Is.EqualTo(sheetLeft * g.JoystickZone).Within(0.5f));
+            float y = Screen.height * 0.5f;
+            Assert.That(Build.IsFingerReserved(new Vector2(g.JoystickZoneRight - 2f, y)), Is.True, "the joystick keeps its zone");
+            Assert.That(Build.IsFingerReserved(new Vector2(g.JoystickZoneRight + 2f, y)), Is.False, "the world past it is for placing");
+
+            h.Session.SetBuildMode(false);
+            yield return null;
+            yield return null;
+            Assert.That(h.UI.OpenSheetLeftPx, Is.EqualTo(-1f), "no sheet open");
+            h.Session.Touchscreen.Step();
+            Assert.That(g.JoystickZoneRight, Is.EqualTo(Screen.width * g.JoystickZone).Within(0.5f), "the whole screen again");
         }
 
         [UnityTest]

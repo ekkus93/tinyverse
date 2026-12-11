@@ -44,6 +44,9 @@ namespace Tinyverse.Avatars
         /// <summary>The pixel size of the screen; zero (the default) reads <see cref="Screen"/>. For tests.</summary>
         public Vector2 ScreenSizeOverride { get; set; }
 
+        /// <summary>Where the world on screen ends, pixels from the left (an open sheet's left edge); null or 0 or less: the screen's width.</summary>
+        public Func<float> WorldRight { get; set; }
+
         /// <summary>Pixels per dp; zero (the default) derives it from the screen's dpi. For tests.</summary>
         public float DpScaleOverride { get; set; }
 
@@ -79,6 +82,7 @@ namespace Tinyverse.Avatars
             wasActive = true;
             Gestures.ScreenSize = ScreenSizeOverride != Vector2.zero ? ScreenSizeOverride : new Vector2(Screen.width, Screen.height);
             Gestures.DpScale = DpScaleOverride > 0f ? DpScaleOverride : ScreenDpScale();
+            Gestures.WorldRight = WorldRight?.Invoke() ?? 0f;
 
             var touches = ts.touches;
             for (int i = 0; i < touches.Count; i++)
