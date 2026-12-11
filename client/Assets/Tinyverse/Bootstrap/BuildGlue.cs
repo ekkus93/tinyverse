@@ -27,6 +27,8 @@ namespace Tinyverse.Bootstrap
         readonly GuardedDeleteGlue guarded;
         BuildController build;
         GatedBuildInput buildInput;
+        // What was picked when the connection dropped, primary last; reselected once the snapshot is in.
+        List<ulong> restoreSelection;
 
         /// <summary>The build tools; null without a camera.</summary>
         public BuildController Controller => build;
@@ -190,6 +192,24 @@ namespace Tinyverse.Bootstrap
                 limits != null && limits.MaxScale > 0 ? limits.MaxScale : 64f);
             build.Select(null);
             RoleChanged();
+        }
+
+        /// <summary>
+        /// A reconnect is about to rebuild the world: remembers the selection, so the snapshot does not lose it (a
+        /// phone drops the connection whenever the file picker is open, and the object should still be selected
+        /// when the player comes back to set its picture or mesh).
+        /// </summary>
+        public void Reconnecting()
+        {
+            restoreSelection = build != null && build.Enabled && build.Picks.Count > 0 ? new List<ulong>(build.Picks) : null;
+        }
+
+        /// <summary>The snapshot is in: reselects what <see cref="Reconnecting"/> remembered, of it what still exists.</summary>
+        public void SnapshotComplete()
+        {
+            var ids = restoreSelection;
+            restoreSelection = null;
+            if (ids != null && build != null && build.Enabled) build.SelectPicks(ids);
         }
 
         public void RoleChanged()

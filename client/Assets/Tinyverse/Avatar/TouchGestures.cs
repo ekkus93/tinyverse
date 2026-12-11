@@ -18,8 +18,22 @@ namespace Tinyverse.Avatars
         /// <summary>Joystick radius, density-independent pixels.</summary>
         public const float DefaultJoystickRadiusDp = 56f;
 
-        /// <summary>The joystick finger lands in this fraction of the screen width, from the left.</summary>
+        /// <summary>The joystick finger lands in this fraction of the world's width on screen, from the left.</summary>
         public float JoystickZone { get; set; } = 0.4f;
+
+        /// <summary>
+        /// Where the world on screen ends, pixels from the left: a panel covering the right of the screen (a phone's
+        /// sheet) ends it early. 0 or less: the whole screen width. The joystick zone is a fraction of this, so with a
+        /// sheet open the rest of the world stays free for looking and for placing objects.
+        /// </summary>
+        public float WorldRight { get; set; }
+
+        /// <summary>The right edge of the joystick zone, pixels from the left.</summary>
+        public float JoystickZoneRight =>
+            (WorldRight > 0f ? Mathf.Min(WorldRight, ScreenSize.x) : ScreenSize.x) * JoystickZone;
+
+        /// <summary>Whether a finger landing here would be the joystick's (if it is free).</summary>
+        public bool InJoystickZone(Vector2 position) => position.x < JoystickZoneRight;
 
         /// <summary>Beyond this fraction of the radius the avatar runs.</summary>
         public float RunThreshold { get; set; } = 0.85f;
@@ -101,7 +115,7 @@ namespace Tinyverse.Avatars
             {
                 f.Role = Role.UI;
             }
-            else if (joystickId < 0 && position.x < ScreenSize.x * JoystickZone)
+            else if (joystickId < 0 && InJoystickZone(position))
             {
                 f.Role = Role.Joystick;
                 joystickId = id;
