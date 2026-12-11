@@ -135,6 +135,34 @@ namespace Tinyverse.Avatars.Tests
         }
 
         [Test]
+        public void APinchAcrossTheJoystickZonesEdgeZoomsWithoutWalking([Values] bool zoneFingerFirst)
+        {
+            // D5: the joystick zone ends at x = 800 on this 2000 px screen; one finger lands either side of it.
+            orbit.Distance = 6f;
+            float yaw = orbit.Yaw;
+            var inZone = new Vector2(700f, 500f);
+            var outside = new Vector2(900f, 500f);
+            Touch(1, TouchPhase.Began, zoneFingerFirst ? inZone : outside);
+            Frame();
+            Touch(2, TouchPhase.Began, zoneFingerFirst ? outside : inZone);
+            Frame();
+            Touch(1, TouchPhase.Moved, zoneFingerFirst ? new Vector2(600f, 500f) : new Vector2(1000f, 500f));
+            Touch(2, TouchPhase.Moved, zoneFingerFirst ? new Vector2(1000f, 500f) : new Vector2(600f, 500f));
+            Frame();
+            Assert.That(orbit.Distance, Is.LessThan(6f), "spreading zooms in");
+            Assert.That(controller.Controls.Move, Is.EqualTo(Vector2.zero), "the avatar does not walk");
+            Assert.That(orbit.Yaw, Is.EqualTo(yaw), "or turn");
+            Touch(1, TouchPhase.Ended, zoneFingerFirst ? new Vector2(600f, 500f) : new Vector2(1000f, 500f));
+            Touch(2, TouchPhase.Ended, zoneFingerFirst ? new Vector2(1000f, 500f) : new Vector2(600f, 500f));
+            Frame();
+            Touch(3, TouchPhase.Began, new Vector2(300f, 400f));
+            Frame();
+            Touch(3, TouchPhase.Moved, new Vector2(300f, 456f));
+            Frame();
+            Assert.That(controller.Controls.Move.y, Is.EqualTo(1f).Within(1e-3f), "after the pinch a thumb walks again");
+        }
+
+        [Test]
         public void APinchDoesNotOrbit()
         {
             float yaw = orbit.Yaw;
