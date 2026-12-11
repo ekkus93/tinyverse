@@ -361,8 +361,8 @@ Script tab opened with the keyboard down and the whole page in view; a tap
 in the code brought the keyboard up; Back closed it and gave the page its
 height back.
 
-Found in that check (it predated the fix) and fixed on December 11 (branch
-`code-editor-keyboard`, not yet on the phone): with the keyboard up,
+Found in that check (it predated the fix) and fixed on December 11 (merged
+as `df490dd`; checked on the A54 the same day): with the keyboard up,
 the code editor itself is not in view. The sheet shows only the SCRIPT
 header, the status and the top of the example buttons above the keyboard,
 so on a phone you cannot see the lines you type. The editor is taller than
@@ -376,6 +376,13 @@ room left above the keyboard with its top at the top of the view; the
 editor keeps the caret's line in view as its view shrinks, and gets its
 height back when the keyboard goes (`UIRoot.FitAboveKeyboard`).
 `PhoneLayoutTests.WithTheKeyboardUpTheCodeEditorFitsAboveIt_AndFollowsTheCaret`.
+Checked on the A54 with an APK from master `df490dd`: a tap in the code
+brought the keyboard up and the editor shrank to fit above it, its top just
+under the tabs; typing twelve lines, the view followed the caret (lines
+8-13 shown, the caret on 13); Back closed the keyboard and the editor got
+its full height back. Small leftover: after the keyboard closes the sheet
+stays scrolled a little, so the SCRIPT heading and the example buttons sit
+above the top until scrolled back.
 
 Fixed on December 10 (night), merged in `9535cc5`, and checked on the A54
 the same night (see below):
