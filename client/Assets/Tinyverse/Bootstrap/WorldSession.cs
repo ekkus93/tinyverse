@@ -314,6 +314,7 @@ namespace Tinyverse.Bootstrap
         void OnStateChanged(Net.ConnectionState s)
         {
             hud.ConnectionStateChanged(s);
+            if (s == Net.ConnectionState.Reconnecting) Debug.Log("[Session] connection lost, reconnecting: " + conn.LastLostReason);
             if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected) assets.Reset(clearDecoded: false, newConnection: true);
         }
 

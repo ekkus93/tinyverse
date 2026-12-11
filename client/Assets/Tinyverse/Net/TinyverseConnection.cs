@@ -457,9 +457,13 @@ namespace Tinyverse.Net
             return true;
         }
 
+        /// <summary>Why the last link was lost (null before any loss). For logs.</summary>
+        public string LastLostReason { get; private set; }
+
         void ConnectionLost(Link l, string reason)
         {
             if (Interlocked.Exchange(ref l.Lost, 1) != 0) return;
+            LastLostReason = reason;
             CancelQuietly(l.Cts);
             l.Transport.Abort();
             DisposeTransport(l.Transport);
