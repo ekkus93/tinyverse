@@ -127,7 +127,7 @@ worktrees and record evidence before ticking each item.
     the 60/30 fps targets with battery-saver changes.
   - [ ] On Vulkan and GLES3, check water, terrain, ambient occlusion behavior
     and the build gizmo on the phone.
-  - [ ] Measure `town` and the 10,000-object scene. Record the API, device,
+  - [x] Measure `town` and the 10,000-object scene. Record the API, device,
     revision, quality/power settings, sample duration and fps. Report any
     miss against the 30 fps and 20 fps budgets.
   - Done when the settings, visuals and recorded measurements satisfy A6.
@@ -146,6 +146,34 @@ worktrees and record evidence before ticking each item.
     the town and the selection outline render correctly; Mobile has no
     ambient occlusion and the SSAO setting is off. GLES3 and the two scene
     measurements are still open. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
+    Phone (December 10, 2026, evening), APK from master `2278cea`
+    (debug-signed), Galaxy A54 (SM-A546E, Mali-G68), Android 16, Mobile
+    quality level, battery saver off, UI scale 100%, landscape. Frame rate
+    from SurfaceFlinger's presented-frame timestamps, three 5 s samples each,
+    after 15 to 25 s in the world:
+
+    | Scene | Vulkan | GLES3 |
+    |---|---|---|
+    | `town`, at the spawn point looking at the square | 60.0, 60.0, 60.0 | 60.0, 60.0, 60.0 |
+    | 10,000 objects, ground level among them | 60.0, 60.0, 60.0 | 60.0, 60.0, 60.0 |
+
+    Every sample is at the 60 fps cap, so both budgets (30 and 20 fps) are
+    met with room to spare; thermal status stayed 0 and the battery at 33 °C.
+    The 10,000-object world is the benchmark's layout (`SceneBenchmark.cs`:
+    100 x 50 grid at 2.5 m, two layers, six shapes, five materials), created
+    through `tv-mcp` in an `empty` world. It is a ground-level view in the
+    app, not the benchmark's fixed camera at (0, 12, -90); a high overview was
+    not measured because adb presses on Fly and the zoom buttons did not
+    register. GLES3 was forced with `am start ... -e unity -force-gles30`;
+    that launch alone logs URP's "Additional Lights Cookie Format
+    (GrayscaleHigh) is not supported ... Falling back to RGBA8", a harmless
+    format fallback that also confirms the API. On GLES3 the town, the
+    fountain water, the ground and the selection outline look the same as on
+    Vulkan. Both APIs show the same stair-stepped shadow edges on curved
+    shapes (one shadow cascade, soft shadows off), not a GLES3 problem.
+    Still open for the visuals box: the move/rotate/scale gizmo handles on an
+    object you own, on both APIs (the selected flower tub belongs to the
+    world, so it shows no handles).
 
 - [ ] **D5 Resolve pinch and joystick priority** (A2)
   - Owns `Avatar/TouchGestures.cs`, touchscreen glue and gesture tests.
