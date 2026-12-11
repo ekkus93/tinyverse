@@ -144,8 +144,8 @@ namespace Tinyverse.Net
                     client.Dispose();
                 }
             }
-            if (last is SocketException se && se.SocketErrorCode == SocketError.ConnectionRefused)
-                throw new TinyverseConnectionException("Connection refused (is the server running, and on this port?).", last);
+            string known = SocketFailure.Describe(last);
+            if (known != null) throw new TinyverseConnectionException(known, last);
             throw new TinyverseConnectionException(
                 last != null ? $"Could not connect to {host}:{port}: {last.Message}" : $"{host} has no address.", last);
         }
