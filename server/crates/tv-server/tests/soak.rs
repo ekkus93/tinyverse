@@ -78,6 +78,15 @@ async fn activity(mut s: Session, index: usize) -> (Session, Seen) {
     for o in s.snapshot_objects() {
         seen.objects.insert(o.id, o);
     }
+    // Where the server put this client: the spawn point, or beside it when
+    // others already stand there (SPEC 2).
+    let home = s
+        .welcome
+        .avatar
+        .as_ref()
+        .and_then(|a| a.transform.as_ref())
+        .and_then(|t| t.position)
+        .map_or((0.0, 0.0), |p| (p.x, p.z));
     // Where this client builds: a row of its own near the spawn point.
     let row = index as f32 * 2.0 - 8.0;
     let phase = index as f32 * std::f32::consts::TAU / CLIENTS as f32;
@@ -91,13 +100,13 @@ async fn activity(mut s: Session, index: usize) -> (Session, Seen) {
     while start.elapsed() < RUN {
         tokio::select! {
             _ = walk.tick() => {
-                // A spiral out of the spawn point: every hop is under 0.2 m
+                // A spiral out of where it arrived: every hop is under 0.2 m
                 // (about 3 m/s at 15 Hz), inside the walk limit even when two
                 // reports arrive together.
                 step += 1;
                 let radius = (step as f32 * 0.02).min(1.5);
                 let angle = phase + step as f32 * 0.1;
-                s.send(state_at(radius * angle.cos(), 0.0, radius * angle.sin())).await;
+                s.send(state_at(home.0 + radius * angle.cos(), 0.0, home.1 + radius * angle.sin())).await;
             }
             _ = chat.tick() => {
                 let text = format!("client {index} line {}", seen.sent_chats);
