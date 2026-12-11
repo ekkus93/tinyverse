@@ -51,6 +51,8 @@ namespace Tinyverse.UI
         {
             _container = container ?? throw new ArgumentNullException(nameof(container));
             _container.AddToClassList("tv-code");
+            // With the on-screen keyboard up in a sheet, UIRoot shrinks the editor to the room above the keyboard.
+            _container.AddToClassList(UIRoot.KeyboardFitClass);
 
             _scroll = new ScrollView(ScrollViewMode.VerticalAndHorizontal) { name = "scriptScroll" };
             _scroll.AddToClassList("tv-code__scroll");
@@ -109,6 +111,11 @@ namespace Tinyverse.UI
             _field.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
             _field.RegisterCallback<FocusInEvent>(_ => _container.AddToClassList("tv-code--focused"));
             _field.RegisterCallback<FocusOutEvent>(_ => _container.RemoveFromClassList("tv-code--focused"));
+            // When the view changes size (shrunk above a keyboard, or back), the line being typed stays in view.
+            _scroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                if (_container.ClassListContains("tv-code--focused")) ScheduleCaretVisible();
+            });
             // A click below the last line still puts the caret in the text.
             _scroll.contentViewport.RegisterCallback<PointerDownEvent>(e =>
             {

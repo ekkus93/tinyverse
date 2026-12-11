@@ -832,6 +832,47 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator WithTheKeyboardUpTheCodeEditorFitsAboveIt_AndFollowsTheCaret()
+        {
+            UIDensity.DpiOverride = 200f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Door", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada", Scripted = true,
+            });
+            var lines = new System.Text.StringBuilder();
+            for (int i = 1; i <= 40; i++) lines.Append("say(\"line ").Append(i).Append("\")\n");
+            string code = lines.ToString();
+            UI.Build.Script.ShowScript(7, code, ScriptState.Running);
+            UI.Build.ShowScriptEditor();
+            yield return Settle();
+            var editor = UI.Build.Root.Q(className: "tv-code");
+            float natural = editor.worldBound.height;
+            var view = UI.Build.Root.Q<ScrollView>("buildTools").contentViewport;
+
+            float covered = Screen.height * 0.42f;
+            UI.KeyboardCoverProvider = () => covered;
+            var field = UI.Build.Script.Code.Field;
+            field.Focus();
+            field.SelectRange(code.Length, code.Length); // the caret on the last line
+            yield return Settle();
+            yield return Settle();
+            float keyboardTop = UIDensity.KeyboardTop(Screen.height, covered, UI.PanelSettings.scale);
+            Assert.That(editor.worldBound.height, Is.LessThan(natural - 1f), "the editor shrinks to the room left");
+            Assert.That(editor.worldBound.yMin, Is.GreaterThanOrEqualTo(view.worldBound.yMin - 0.5f), "its top is in the sheet's view");
+            Assert.That(editor.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 0.5f), "and its bottom above the keyboard");
+            Assert.That(UI.Build.Script.Code.Scroll.scrollOffset.y, Is.GreaterThan(0f), "it scrolled itself to the caret's line");
+
+            UI.KeyboardCoverProvider = () => 0f;
+            yield return Settle();
+            Assert.That(editor.style.height.keyword, Is.EqualTo(StyleKeyword.Null), "its height is its own again once the keyboard goes");
+            Assert.That(editor.worldBound.height, Is.EqualTo(natural).Within(0.5f));
+        }
+
+        [UnityTest]
         public IEnumerator WithoutAKeyboardNothingMoves()
         {
             UI.ShowScreen(UIScreen.Hud);
