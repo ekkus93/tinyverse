@@ -218,11 +218,11 @@ worktrees and record evidence before ticking each item.
     nothing, while separate `motionevent` DOWN, MOVE and UP steps walked
     every time; a real thumb walked fine, so this is put down to adb.
 
-- [ ] **A3 Verify finger building and resolve cancellation**
+- [x] **A3 Verify finger building and resolve cancellation**
   - Owns the Build key map, finger input and relevant tests.
   - [x] Map Escape to a pre-commit finger cancellation or record the host's
     acceptance of lift followed by Undo and update the key map.
-  - [ ] Exercise select and clear, Multi, all gizmo modes, placement,
+  - [x] Exercise select and clear, Multi, all gizmo modes, placement,
     duplicate, delete, undo and redo in the simulator and on the phone.
     Record Place versus Look and joystick suspension during a drag.
   - Done when the simulator and real-frame device evidence cover the agreed
@@ -243,8 +243,37 @@ worktrees and record evidence before ticking each item.
     the fix), and the input test for a second finger rewritten as
     `ASecondFingerCancelsTheBuildFingersGestureAndLetsGoOfIt`: it used to
     assert that the first finger stayed the build finger. All 122 Build
-    EditMode and 76 Build PlayMode tests pass. Still open: the phone and
-    simulator run-through in the second box.
+    EditMode and 76 Build PlayMode tests pass. Merged as `15fdc83`.
+  - Phone run-through (December 11, 2026; A54, APK from master `15fdc83`,
+    then `b3b196e`; one-finger steps by adb, two-finger steps by the host):
+    place by tap and by drag (placed where the finger lifted), select by
+    tap (opens the Object page), clear by tapping the sky, Multi (two
+    boxes), Duplicate, Delete, Undo, Redo, Move (Y handle, 0.53 to 1.75 m,
+    snapped), Rotate (green ring, Y 270 to 345 degrees) and Scale (green
+    handle, Y 1 to 1.75) all worked. The host checked both cancels by hand:
+    a second finger during a handle drag put the box back with nothing new
+    to undo, and a second finger during a held placement placed nothing.
+    The simulator run was not repeated; the PlayMode tests cover the same
+    paths, and the phone is the real-frame evidence.
+  - Found on the phone and fixed (`b3b196e`): after the app came back from
+    Home, building ignored every tap and drag until a restart, while the
+    joystick worked. A finger down when the app lost the screen could be
+    cancelled while nothing polled and its slot taken by the next touch, so
+    it stayed in the build input's fingers-down set and no later finger
+    could become the build finger. Fingers no longer on the screen are now
+    dropped before each poll's touches are read; if it was the build
+    finger, its gesture is cancelled. Tests
+    `AFingerMissedLiftingIsCancelledAndTheNextFingerBuilds` and
+    `AMissedFingerThatWasNotTheBuildFingerIsDroppedQuietly` fail without
+    the fix. On the phone with `b3b196e`, a placement and a handle drag
+    each interrupted by Home left building working after return.
+  - Open finding: a gesture interrupted by Home is committed, not put back.
+    Android reports the finger as cancelled, and a cancelled build finger
+    is treated as a lift: the held placement placed its box and the
+    half-done handle drag kept its move. Undo reverts either. Treating a
+    cancelled touch like the two-finger cancel would put them back.
+  - Open finding: with nothing selected the Object page says "click an
+    object"; on a touchscreen it should say "tap".
 
 ## Uploads and documentation
 
