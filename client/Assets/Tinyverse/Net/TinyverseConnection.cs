@@ -95,6 +95,9 @@ namespace Tinyverse.Net
 
         volatile ConnectionState state = ConnectionState.Disconnected;
         volatile P.Welcome welcome;
+        // The token to rejoin with: the last non-empty Welcome.session_token, else the one we connected with. A
+        // Welcome after a token login carries no token, so the latest Welcome alone is not enough.
+        volatile string sessionToken = "";
         volatile P.Appearance appearance;
         int seq;
 
@@ -176,6 +179,7 @@ namespace Tinyverse.Net
                 uri = target;
                 appearance = options.Appearance;
                 welcome = null;
+                sessionToken = options.Token ?? "";
                 everConnected = false;
                 lock (timeLock)
                 {
@@ -292,6 +296,7 @@ namespace Tinyverse.Net
         {
             link = l;
             welcome = w;
+            if (!string.IsNullOrEmpty(w.SessionToken)) sessionToken = w.SessionToken;
             everConnected = true;
             long now = clock.MonotonicMs;
             l.LastReceivedMs = now;
@@ -509,8 +514,7 @@ namespace Tinyverse.Net
                     return;
                 }
 
-                var w = welcome;
-                string token = w != null && !string.IsNullOrEmpty(w.SessionToken) ? w.SessionToken : options.Token;
+                string token = sessionToken;
                 try
                 {
                     var (newLink, newWelcome) = await HandshakeAsync(token, false, session.Token).ConfigureAwait(false);

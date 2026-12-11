@@ -46,7 +46,16 @@ namespace Tinyverse.World.Tests
             Assert.That(ImageUploadRules.CheckSize(1), Is.Null);
             Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxBytes), Is.Null);
             string reason = ImageUploadRules.CheckSize(ImageUploadRules.MaxBytes + 1);
-            Assert.That(reason, Does.Contain("limit is 512 KiB"));
+            Assert.That(reason, Does.Contain("512 KiB limit"));
+        }
+
+        [Test]
+        public void TheSizeMessageDoesNotQuoteTheLength()
+        {
+            // The Android picker copies at most limit + 1 bytes, so a 7 MB file arrives as 1 MiB + 1 byte.
+            Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxMeshBytes + 1, mesh: true),
+                Is.EqualTo(ImageUploadRules.CheckSize(8 * ImageUploadRules.MaxMeshBytes, mesh: true)));
+            Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxMeshBytes + 1, mesh: true), Does.Not.Contain("1025"));
         }
 
         [Test]
@@ -64,7 +73,7 @@ namespace Tinyverse.World.Tests
             Assert.That(ImageUploadRules.MaxMeshBytes, Is.EqualTo(1024 * 1024));
             Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxBytes + 1, mesh: true), Is.Null, "over the picture limit is fine for a mesh");
             Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxMeshBytes, mesh: true), Is.Null);
-            Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxMeshBytes + 1, mesh: true), Does.Contain("The mesh is").And.Contain("limit is 1024 KiB"));
+            Assert.That(ImageUploadRules.CheckSize(ImageUploadRules.MaxMeshBytes + 1, mesh: true), Does.Contain("The mesh is").And.Contain("1024 KiB limit"));
             Assert.That(ImageUploadRules.CheckSize(0, mesh: true), Is.Not.Null);
             Assert.That(ImageUploadRules.CheckName("Bad", mesh: true), Does.StartWith("A mesh name"));
             Assert.That(ImageUploadRules.CheckName("Bad"), Does.StartWith("A picture name"));
