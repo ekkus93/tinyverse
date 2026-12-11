@@ -546,6 +546,14 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
     camera, so it can hide your own avatar (a yellow shirt in front of a
     purple one). The earlier "avatar's look changed after a reconnect" may
     be the same: a leftover connection standing over yours. Not confirmed.
+    Fixed (December 11, 2026; branch `spawn-spacing`): a newcomer now
+    arrives beside anyone already within 1 m of the spawn point, on rings
+    1.2 m apart (beside, then behind, in front last), on the floor, inside
+    the bounds and clear of solid objects (`tv-world` `world/spawn.rs`;
+    SPEC section 2). Server only, no protocol change. Tests in
+    `world/tests/presence.rs`: newcomers stand apart, the spawn point is
+    reused once free, a rejoining user takes its old spot, and no one is put
+    inside a wall.
   - Seen there: `tv-cli connect` does not leave when its stdin ends; it
     stayed about 2 minutes until stopped. Test tool only.
 

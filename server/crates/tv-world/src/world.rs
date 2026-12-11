@@ -17,6 +17,7 @@ mod observe;
 mod pathfind;
 mod scripting;
 mod sitting;
+mod spawn;
 mod validate;
 
 #[cfg(test)]
@@ -138,7 +139,8 @@ impl World {
         &self.config
     }
 
-    /// Puts a new avatar at the spawn point and returns its id.
+    /// Puts a new avatar at the spawn point, or beside it if another avatar
+    /// already stands there, and returns its id.
     ///
     /// The events announce the arrival to everyone else
     /// ([`crate::EventKind::AvatarJoined`], audience `AllExcept(new id)`).
@@ -502,6 +504,8 @@ impl Draft<'_> {
         let spawn = config.spawn_point;
         let ground = ground::Ground::of(config).at(spawn.x, spawn.z);
         let spawn = glam::Vec3::new(spawn.x, spawn.y.max(ground), spawn.z);
+        // Beside it if someone already stands there.
+        let spawn = self.arrival(spawn);
         let avatar = Avatar {
             id,
             user_id: request.user_id,
