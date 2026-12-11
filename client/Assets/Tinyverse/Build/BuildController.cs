@@ -17,7 +17,8 @@ namespace Tinyverse.Building
     /// to clear; the <see cref="MultiSelect"/> toggle makes taps add and remove (as Shift+click); a handle within
     /// <see cref="GizmoGeometry.TouchPickRadiusDp"/> of the finger is grabbed and dragged as with the mouse; with the Place
     /// tool the preview follows the finger and the object is placed when it lifts. A second finger landing cancels the
-    /// finger's drag or placement (<see cref="BuildInputFrame.Cancel"/>), as Escape does with the mouse.</para>
+    /// finger's drag or placement (<see cref="BuildInputFrame.Cancel"/>), as Escape does with the mouse; so does a touch
+    /// the system cancels (Home, a call, an edge gesture).</para>
     /// <para>Key and modifier map for touchscreens: 1-5 the tool row; G the Snap toggle; Delete and Backspace the Delete
     /// button; Ctrl+D the Duplicate button; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z the Undo and Redo buttons; Shift+click the
     /// Multi toggle; Escape tap on empty ground (deselect) or a second finger (cancels a drag or placement);

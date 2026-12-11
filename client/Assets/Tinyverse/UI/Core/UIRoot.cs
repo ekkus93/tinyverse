@@ -345,7 +345,12 @@ namespace Tinyverse.UI
             ApplyTouchCompensation();
             Hud?.Hint.SetSuppressed(_inputMode == UIInputMode.Touchscreen);
             var build = Hud?.Build;
-            if (build != null) build.CaretOnScriptTab = _inputMode != UIInputMode.Touchscreen;
+            if (build != null)
+            {
+                build.CaretOnScriptTab = _inputMode != UIInputMode.Touchscreen;
+                build.TouchWording = _inputMode == UIInputMode.Touchscreen;
+            }
+            if (Connect != null) Connect.TouchWording = _inputMode == UIInputMode.Touchscreen;
         }
 
         void RefreshSheetClasses()

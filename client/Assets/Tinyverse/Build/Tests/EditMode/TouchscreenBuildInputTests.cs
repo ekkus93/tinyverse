@@ -274,14 +274,22 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
-        public void ACancelledFingerReleasesWithoutATap()
+        public void ATouchTheSystemCancelsCancelsTheGestureInsteadOfCommittingIt()
         {
             Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
             input.Poll();
-            Touch(1, TouchPhase.Canceled, new Vector2(400f, 300f));
+            Touch(1, TouchPhase.Moved, new Vector2(450f, 300f));
+            input.Poll();
+            Touch(1, TouchPhase.Canceled, new Vector2(450f, 300f));
             var f = input.Poll();
-            Assert.That(f.PrimaryReleased, Is.True);
+            Assert.That(f.Cancel, Is.True, "Home or a call put the gesture back");
+            Assert.That(f.PrimaryReleased, Is.False, "rather than committing it as a lift would");
+            Assert.That(f.PrimaryHeld, Is.False);
             Assert.That(f.Tapped, Is.False);
+
+            now += 1f;
+            Touch(2, TouchPhase.Began, new Vector2(600f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.True, "the next finger builds as usual");
         }
     }
 }
