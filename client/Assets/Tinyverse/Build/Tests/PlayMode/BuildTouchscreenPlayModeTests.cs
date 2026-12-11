@@ -132,6 +132,12 @@ namespace Tinyverse.Building.Tests
         // never see it Began, only Ended. Then a few quiet frames, in which the lifted finger stays Ended.
         IEnumerator QuickTap(Vector2 at)
         {
+            // Build mode is already polling when a finger lands, as in the app (a lift found on the first poll is old).
+            for (int i = 0; i < 2; i++)
+            {
+                Pump();
+                yield return null;
+            }
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 7, phase = TouchPhase.Began, position = at, startPosition = at, pressure = 1f });
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 7, phase = TouchPhase.Ended, position = at, startPosition = at, pressure = 0f });
             Pump();
