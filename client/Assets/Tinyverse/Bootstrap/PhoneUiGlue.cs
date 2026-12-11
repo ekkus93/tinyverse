@@ -53,6 +53,7 @@ namespace Tinyverse.Bootstrap
                 if (args.UiSafeArea.HasValue) UIDensity.SafeAreaOverride = args.UiSafeArea;
             }
             ui.InputMode = StartMode(Application.isMobilePlatform);
+            if (Application.platform == RuntimePlatform.Android) ui.KeyboardRightInsetProvider = AndroidSystemBars.KeyboardRightInset;
             if (args != null && args.InputMode.HasValue)
             {
                 ui.InputMode = args.InputMode.Value;

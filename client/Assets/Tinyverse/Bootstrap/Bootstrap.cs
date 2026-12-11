@@ -231,9 +231,9 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>
-        /// The tour's other in-world panels: chat, Build (its tools, an object's Properties, and Properties with a
-        /// field focused above a keyboard-sized cover, since a player has no on-screen keyboard), inventory and
-        /// appearance. On a phone-sized screen each is a sheet.
+        /// The tour's other in-world panels: chat, Build (its tools, an object's Properties, its Script page, and
+        /// Properties with a field focused above a keyboard-sized cover and a navigation column beside it, since a
+        /// player has no on-screen keyboard), inventory and appearance. On a phone-sized screen each is a sheet.
         /// </summary>
         IEnumerator TourPanels()
         {
@@ -256,12 +256,23 @@ namespace Tinyverse.Bootstrap
                 app.UI.Build.ShowProperties();
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("build-properties");
+                app.UI.Build.ShowScriptEditor();
+                yield return new WaitForSecondsRealtime(0.6f);
+                app.UI.RootElement.focusController?.focusedElement?.Blur();
+                yield return new WaitForSecondsRealtime(0.3f);
+                yield return Shot("build-script");
+                app.UI.Build.ShowProperties();
+                yield return new WaitForSecondsRealtime(0.4f);
+                // A keyboard-sized cover, and Android's navigation column beside it (about 6% of the width).
                 var cover = app.UI.KeyboardCoverProvider;
+                var bar = app.UI.KeyboardRightInsetProvider;
                 app.UI.KeyboardCoverProvider = () => Screen.height * 0.42f;
+                app.UI.KeyboardRightInsetProvider = () => Screen.width * 0.058f;
                 UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.TextField>(app.UI.Build.Root, "inspectorTexture")?.Focus();
                 yield return new WaitForSecondsRealtime(0.8f);
                 yield return Shot("build-keyboard");
                 app.UI.KeyboardCoverProvider = cover;
+                app.UI.KeyboardRightInsetProvider = bar;
                 app.UI.RootElement.focusController?.focusedElement?.Blur();
                 session.Build.Select(null);
             }

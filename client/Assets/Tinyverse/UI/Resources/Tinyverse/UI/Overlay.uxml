@@ -49,7 +49,7 @@
                             <ui:Label text="Fullscreen" class="tv-setting__label" />
                             <ui:Toggle name="settingsFullscreen" />
                         </ui:VisualElement>
-                        <ui:VisualElement class="tv-setting">
+                        <ui:VisualElement class="tv-setting tv-setting--hinted">
                             <ui:Label text="Ambient occlusion (SSAO)" class="tv-setting__label" tooltip="Darkens creases where objects meet; costs frame time in big scenes" />
                             <ui:Toggle name="settingsAmbientOcclusion" tooltip="Darkens creases where objects meet; costs frame time in big scenes" />
                         </ui:VisualElement>

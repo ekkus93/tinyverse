@@ -124,6 +124,19 @@ namespace Tinyverse.UI
             RefreshValueLabels();
         }
 
+        /// <summary>
+        /// Shows or hides the settings that only mean something on a desktop: mouse sensitivity (a phone has no
+        /// mouse, and finger look does not use it) and fullscreen (a phone app has no window). Shown by default.
+        /// </summary>
+        public void ShowDesktopOnlySettings(bool show)
+        {
+            UIUtil.SetShown(_sensitivity.parent, show);
+            UIUtil.SetShown(_fullscreen.parent, show);
+        }
+
+        /// <summary>True while the desktop-only settings are shown.</summary>
+        public bool DesktopOnlySettingsShown => UIUtil.IsShown(_fullscreen.parent);
+
         /// <summary>Sets the names in the graphics-quality list (for example from <c>QualitySettings.names</c>).</summary>
         public void SetQualityLevels(IReadOnlyList<string> names)
         {

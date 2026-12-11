@@ -312,14 +312,29 @@ the fix:
 
 Open findings, not fixed:
 
-- With the keyboard up, the system navigation column covers about 70 px of
-  the Build panel's right edge.
-- The script header's Help/Wide/Reload buttons are taller than, and not
-  aligned with, the SCRIPT title.
-- A settings hint line sits slightly over its row's border.
-- Phone Settings still offers "Mouse sensitivity" and "Fullscreen".
-- A Connect error pushes the Connect button down (known).
 - Every file pick reconnects (Android's background network block, D8).
+
+Fixed on December 11 on branch `layout-findings`, each with a test in
+`PhoneLayoutTests` and seen in Linux player captures at the A54's shape
+(1170 x 540 at 225 dpi) and on the desktop; the navigation column fix still
+needs the phone:
+
+- With the keyboard up, Android's navigation column covered the Build
+  sheet's right edge. While the keyboard is up the sheet now ends left of
+  the bar (`UIRoot.KeyboardRightInsetProvider`, read on Android by
+  `AndroidSystemBars` once per keyboard opening with
+  `getInsetsIgnoringVisibility(navigationBars())`).
+- The script header's Help/Wide/Reload sat about 2 px above the SCRIPT
+  title (a label's default top margin) and were boxes twice its height on a
+  phone. The title has no margins; on a phone the three are drawn as text
+  with their 48 dp target kept.
+- The settings hint sat over its row's border. The row with a hint has no
+  border and the hint carries it (`tv-setting--hinted`).
+- Phone Settings offered "Mouse sensitivity" and "Fullscreen". Mobile
+  platforms hide both (`SettingsPanel.ShowDesktopOnlySettings`).
+- A Connect error pushed the Connect button off the card on a phone. In
+  the sheet layout the error heads the recent-worlds column
+  (`ConnectScreen.SetCompact`); the desktop keeps it above Connect.
 
 Fixed on December 10 (night), merged in `9535cc5`, and checked on the A54
 the same night (see below):

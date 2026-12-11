@@ -118,6 +118,28 @@ namespace Tinyverse.UI
 
         public void ClearError() => ShowError(null);
 
+        /// <summary>
+        /// On a phone-sized screen the form has no room for an error: under the fields it pushed Connect off the
+        /// card, and under Connect it would be cut off. There the error goes to the top of the recent-worlds column,
+        /// which has room to spare; elsewhere it stays above Connect.
+        /// </summary>
+        public void SetCompact(bool compact)
+        {
+            var recent = Root.Q<VisualElement>(className: "tv-connect__recent");
+            if (compact && recent != null)
+            {
+                if (_error.parent != recent) recent.Insert(0, _error);
+            }
+            else if (_error.parent != _form)
+            {
+                _form.Insert(_form.IndexOf(_connect), _error);
+            }
+            UIUtil.SetClass(_error, "tv-connect__error--beside", compact);
+        }
+
+        /// <summary>True while the error shows at the top of the recent-worlds column (<see cref="SetCompact"/>).</summary>
+        public bool ErrorBesideRecent => _error.parent != _form;
+
         /// <summary>Shows or hides the busy overlay with a Cancel button; the form is disabled meanwhile.</summary>
         public void SetBusy(bool busy, string message = null)
         {
