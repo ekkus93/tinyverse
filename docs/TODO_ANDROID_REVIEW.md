@@ -692,5 +692,10 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
       - A touch on the chat log in the bottom-left did not start the
         joystick; starting just above it did. The log sits where a left
         thumb rests. To confirm with a real thumb.
-      - The password refusal reads "Wrong or missing password for this
-        world. (wrong password)"; the bracket adds nothing.
+      - The password refusal read "Wrong or missing password for this
+        world. (wrong password)"; the bracket added nothing. Fixed on branch
+        `password-wording`: from whether a password was sent, it now reads
+        "Wrong password for this world." or "This world needs a password.
+        Enter it under Password.", without the server's text
+        (`ErrorText.DescribeConnect`, `ErrorTextTests`). Not yet seen on the
+        phone.

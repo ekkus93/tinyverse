@@ -262,7 +262,7 @@ namespace Tinyverse.Bootstrap
             }
             catch (TinyverseServerException e)
             {
-                ConnectFailed(ErrorText.Describe(e.Code, e.ServerMessage), hosted);
+                ConnectFailed(ErrorText.DescribeConnect(e.Code, e.ServerMessage, !string.IsNullOrEmpty(password)), hosted);
                 return;
             }
             catch (TimeoutException e)
