@@ -91,12 +91,12 @@
 
 /* 48 dp, in points. The UI-scale setting moves in steps of 0.05 and shrinks the points: at 0.75 a point is 0.75 dp, so
    the minimum is 48 / 0.75 = 64 points. UIRoot sets one tv-touch-sNN class (NN = the setting in percent) in touchscreen mode. */
-.tv-root { --tv-touch-min: 48px; }
-.tv-root.tv-touch-s75 { --tv-touch-min: 64px; }
-.tv-root.tv-touch-s80 { --tv-touch-min: 60px; }
-.tv-root.tv-touch-s85 { --tv-touch-min: 56.5px; }
-.tv-root.tv-touch-s90 { --tv-touch-min: 53.4px; }
-.tv-root.tv-touch-s95 { --tv-touch-min: 50.6px; }
+.tv-root, .tv-top { --tv-touch-min: 48px; }
+.tv-root.tv-touch-s75, .tv-top.tv-touch-s75 { --tv-touch-min: 64px; }
+.tv-root.tv-touch-s80, .tv-top.tv-touch-s80 { --tv-touch-min: 60px; }
+.tv-root.tv-touch-s85, .tv-top.tv-touch-s85 { --tv-touch-min: 56.5px; }
+.tv-root.tv-touch-s90, .tv-top.tv-touch-s90 { --tv-touch-min: 53.4px; }
+.tv-root.tv-touch-s95, .tv-top.tv-touch-s95 { --tv-touch-min: 50.6px; }
 
 /* ---------- Root and layers ---------- */
 
@@ -145,9 +145,18 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: var(--tv-ink-60);
     align-items: center;
     justify-content: center;
+}
+
+/* The dimming behind a dialog: UIRoot stretches it past the safe area to the screen's edges. */
+.tv-scrim__bleed {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--tv-ink-60);
 }
 
 .tv-section {
@@ -511,9 +520,14 @@
     color: var(--tv-text);
 }
 
+/* Unity's default theme lightens the field while it is hovered or pressed; it stays a dark recess here. */
 .tv-root .unity-base-popup-field:focus .unity-base-popup-field__input,
-.tv-root .unity-base-popup-field:hover .unity-base-popup-field__input {
+.tv-root .unity-base-popup-field:hover .unity-base-popup-field__input,
+.tv-root .unity-base-popup-field:active .unity-base-popup-field__input,
+.tv-root .unity-base-popup-field .unity-base-popup-field__input:hover,
+.tv-root .unity-base-popup-field .unity-base-popup-field__input:active {
     border-color: var(--tv-blue);
+    background-color: var(--tv-black-40);
 }
 
 .tv-root .unity-base-popup-field__text {
@@ -525,28 +539,40 @@
     -unity-background-image-tint-color: var(--tv-text-dim);
 }
 
-.tv-root .unity-base-dropdown__container-inner {
+/* Unity opens a drop-down's list on the panel's top element, outside .tv-root; UIRoot gives that element
+   the class tv-top, the touch classes and the font, so these rules have no .tv-root in them. */
+.unity-base-dropdown {
+    color: var(--tv-text);
+    font-size: var(--tv-font-m);
+}
+
+.unity-base-dropdown .unity-base-dropdown__container-inner {
     background-color: var(--tv-ink);
     border-color: var(--tv-white-20);
     border-radius: var(--tv-radius);
 }
 
-.tv-root .unity-base-dropdown__item {
+.unity-base-dropdown .unity-base-dropdown__item {
     color: var(--tv-text);
     min-height: 26px;
 }
 
-.tv-root .unity-base-dropdown__item:hover {
+.unity-base-dropdown .unity-base-dropdown__item:hover,
+.unity-base-dropdown .unity-base-dropdown__item:active {
     background-color: var(--tv-blue-20);
 }
 
-.tv-root .unity-base-dropdown__label {
+.unity-base-dropdown .unity-base-dropdown__label {
     color: var(--tv-text);
     font-size: var(--tv-font-m);
 }
 
-.tv-root .unity-base-dropdown__checkmark {
+.unity-base-dropdown .unity-base-dropdown__checkmark {
     -unity-background-image-tint-color: var(--tv-blue);
+}
+
+.tv-top.tv-touch .unity-base-dropdown .unity-base-dropdown__item {
+    min-height: var(--tv-touch-min);
 }
 
 /* ---------- Scrollers ---------- */

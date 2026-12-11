@@ -319,6 +319,49 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator EverySettingsLabelFitsItsBoxOnAPhone()
+        {
+            UIDensity.DpiOverride = 400f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenSettings();
+            yield return Frames(4);
+            var labels = UI.Settings.Root.Query<Label>(className: "tv-setting__label").ToList();
+            Assert.That(labels.Count, Is.GreaterThan(3));
+            int wrapped = 0;
+            foreach (var label in labels)
+            {
+                var box = label.contentRect;
+                var oneLine = label.MeasureTextSize(label.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+                if (oneLine.x <= box.width + 0.5f) continue;
+                wrapped++;
+                Assert.That(label.resolvedStyle.whiteSpace, Is.EqualTo(WhiteSpace.Normal), $"'{label.text}' is wider than its box and runs past it");
+                Assert.That(box.height, Is.GreaterThanOrEqualTo(oneLine.y * 1.8f), $"'{label.text}' wraps onto a second line, and the row makes room for it");
+            }
+            Assert.That(wrapped, Is.GreaterThan(0), "the longest label (Ambient occlusion (SSAO)) needs two lines");
+        }
+
+        [UnityTest]
+        public IEnumerator TheMenuDimsTheWholeScreenNotOnlyTheSafeArea()
+        {
+            UIDensity.DpiOverride = 160f;
+            UIDensity.SafeAreaOverride = new Vector4(80f, 0f, 0f, 0f);
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenMenu();
+            yield return Frames(4);
+            var bleed = UI.RootElement.Q("menuPanelBleed");
+            Assert.That(bleed, Is.Not.Null);
+            var screen = UI.RootElement.worldBound;
+            Assert.That(bleed.worldBound.xMin, Is.EqualTo(screen.xMin).Within(0.5f), "into the left inset");
+            Assert.That(bleed.worldBound.xMax, Is.EqualTo(screen.xMax).Within(0.5f));
+            Assert.That(bleed.resolvedStyle.backgroundColor.a, Is.GreaterThan(0.5f));
+            var panel = UI.RootElement.Q("menuPanel").Q(className: "tv-card");
+            Assert.That(panel.worldBound.xMin, Is.GreaterThanOrEqualTo(80f), "the menu itself stays inside the safe area");
+            var picked = UI.RootElement.panel.Pick(new Vector2(screen.xMin + 20f, screen.center.y));
+            Assert.That(picked, Is.SameAs(bleed), "a tap in the inset lands on the dimming, which closes the menu");
+        }
+
+        [UnityTest]
         public IEnumerator TheChatBoxStaysAboveTheKeyboard()
         {
             UI.ShowScreen(UIScreen.Hud);
