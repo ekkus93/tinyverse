@@ -11,61 +11,37 @@
     margin-bottom: var(--tv-space-3);
 }
 
-.tv-build__title {
-    font-size: var(--tv-font-l);
-    -unity-font-style: bold;
-    padding: 0;
-}
-
 .tv-build__body {
     flex-shrink: 1;
 }
 
-/* The selected object, always in view above the scrolling body: its name, and buttons that bring its
-   properties and its script into view. */
-
-/* Two lines: the name on its own, so a narrow panel does not cut it short, then the buttons. */
-.tv-build__selbar {
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    background-color: var(--tv-white-5);
-    border-width: 1px;
-    border-color: var(--tv-white-10);
-    border-radius: var(--tv-radius);
-    padding: var(--tv-space-2) var(--tv-space-2) var(--tv-space-2) var(--tv-space-3);
-    margin-bottom: var(--tv-space-3);
-}
-
-.tv-build__selbar-name {
-    -unity-font-style: bold;
+/* The tabs stand where a title would: Build (the tools), Object (the selected object), Script (its script).
+   They are the Tool row's segmented buttons, so the panel speaks one style. */
+.tv-build__tabs {
+    flex-grow: 1;
     flex-shrink: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: 0;
-    width: 100%;
-    margin-bottom: var(--tv-space-2);
+    min-width: 0;
+    margin-right: var(--tv-space-2);
 }
 
-.tv-root .tv-build__selbar-button {
+.tv-root .tv-build__tab {
     flex-direction: row;
-    align-items: center;
-    flex-shrink: 0;
-    min-height: 26px;
-    height: 26px;
-    padding: 0 var(--tv-space-3);
-    margin-left: var(--tv-space-2);
-    font-size: var(--tv-font-s);
+    padding: var(--tv-space-1) var(--tv-space-2);
+    font-size: var(--tv-font-m);
+    -unity-font-style: bold;
 }
 
-.tv-build__selbar-dot {
+.tv-build__tab-dot {
     margin-right: 6px;
 }
 
-.tv-build__selbar-script-text {
+.tv-build__tab-text {
     padding: 0;
-    -unity-font-style: bold;
+}
+
+/* The first section of the Object and Script pages needs no gap above it. */
+.tv-build__body .tv-build__page-first {
+    margin-top: 0;
 }
 
 .tv-build__body .unity-scroll-view__content-container {

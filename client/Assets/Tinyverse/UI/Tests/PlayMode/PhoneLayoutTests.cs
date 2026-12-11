@@ -550,18 +550,23 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
-        public IEnumerator InASheetTheSelectionBarScrollsWithTheTools_OnADesktopItStaysFixed()
+        public IEnumerator InASheetTheTabsShareTheHeaderRow_AndTheObjectPageStartsAtItsFields()
         {
+            UIDensity.DpiOverride = 200f;
             UI.ShowScreen(UIScreen.Hud);
             UI.SetBuildMode(true);
             yield return Frames();
-            Assert.That(UI.IsSheetLayout, Is.False);
-            Assert.That(UI.Build.SelectionBarScrolls, Is.False, "fixed above the tools on a desktop");
-
-            UIDensity.DpiOverride = 200f;
-            yield return Frames();
             Assert.That(UI.IsSheetLayout, Is.True);
-            Assert.That(UI.Build.SelectionBarScrolls, Is.True, "scrolls in a sheet");
+            var sheet = UI.Build.Root.worldBound;
+            var tabs = UI.Build.Root.Q("buildTabs");
+            var close = UI.Build.Root.Q<Button>("buildClose");
+            // One row: the tabs stand where the title was, beside undo, redo and close; nothing else is pinned.
+            Assert.That(tabs.worldBound.center.y, Is.EqualTo(close.worldBound.center.y).Within(2f), "the tabs and close on one row");
+            Assert.That(close.worldBound.xMax, Is.LessThanOrEqualTo(sheet.xMax + 0.5f), "close inside the sheet");
+            var scroll = UI.Build.Root.Q<ScrollView>("buildTools");
+            Assert.That(scroll.worldBound.yMin - sheet.yMin, Is.LessThan(close.worldBound.height + 40f),
+                "the scrolling page starts right under the header row");
+
             UI.Build.SetSelection(new SelectedObjectInfo
             {
                 Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
@@ -569,36 +574,10 @@ namespace Tinyverse.UI.Tests
             });
             UI.Build.ShowProperties();
             yield return Frames();
-            var bar = UI.Build.Root.Q<VisualElement>("buildSelectionBar");
-            var scroll = UI.Build.Root.Q<ScrollView>("buildTools");
-            Assert.That(UI.Build.SelectionBarShown, Is.True);
-            Assert.That(bar.worldBound.yMax, Is.LessThan(scroll.contentViewport.worldBound.yMin + 0.5f),
-                "Properties scrolls down to the fields, taking the bar up out of view");
-            scroll.scrollOffset = Vector2.zero;
-            yield return Frames();
-            var name = bar.Q<Label>("selbarName");
-            var props = bar.Q<Button>("selbarObject");
-            Assert.That(name.worldBound.yMax, Is.GreaterThan(props.worldBound.yMin), "the name sits beside the buttons, on one row");
-            Assert.That(bar.worldBound.height, Is.LessThan(props.worldBound.height * 1.6f), "so the bar is one row high");
-            UI.Build.SetSelection(new SelectedObjectInfo
-            {
-                Id = 7, Name = "", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
-                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
-            });
-            scroll.scrollOffset = Vector2.zero;
-            yield return Frames();
-            Assert.That(name.text, Is.EqualTo("Unnamed object"));
-            float needed = name.MeasureTextSize(name.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x;
-            Assert.That(name.contentRect.width, Is.GreaterThanOrEqualTo(needed - 0.5f), "a short name is shown whole, not cut");
-            float before = bar.worldBound.yMin;
-            scroll.scrollOffset = new Vector2(0f, 100f);
-            yield return Frames();
-            Assert.That(bar.worldBound.yMin, Is.LessThan(before - 50f), "it moves up as the tools scroll");
-
-            UIDensity.DpiOverride = 0f;
-            yield return Frames();
-            Assert.That(UI.IsSheetLayout, Is.False);
-            Assert.That(UI.Build.SelectionBarScrolls, Is.False, "and goes back above them");
+            Assert.That(UI.Build.Tab, Is.EqualTo(BuildTab.Object));
+            var nameField = UI.Build.Root.Q<TextField>("inspectorName");
+            Assert.That(nameField.worldBound.yMin, Is.GreaterThanOrEqualTo(scroll.contentViewport.worldBound.yMin - 0.5f));
+            Assert.That(nameField.worldBound.yMax, Is.LessThan(scroll.contentViewport.worldBound.yMax), "the first field in view, no jump");
         }
 
         [UnityTest]

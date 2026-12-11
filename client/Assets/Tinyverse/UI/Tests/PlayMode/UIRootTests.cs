@@ -203,6 +203,7 @@ namespace Tinyverse.UI.Tests
             // Inspector number fields count as text input.
             UI.SetBuildMode(true);
             UI.Build.SetSelection(new SelectedObjectInfo { Id = 1, Scale = Vector3.one }, editable: true);
+            UI.Build.ShowTab(BuildTab.Object);
             UI.Build.PositionFields.Field(0).Focus();
             yield return null;
             Assert.That(UI.IsTextInputFocused, Is.True);
