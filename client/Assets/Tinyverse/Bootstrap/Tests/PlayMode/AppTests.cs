@@ -111,8 +111,12 @@ namespace Tinyverse.Bootstrap.Tests
             CreateApp();
             app.Connect(server.Url, "Guest", "wrong");
             yield return Wait.For(() => app.State == AppState.FrontEnd && app.UI.Connect.ErrorText != null, 10f, "the refusal");
-            Assert.AreEqual(ErrorText.Describe(P.ErrorCode.AuthFailed), app.UI.Connect.ErrorText.Split('(')[0].Trim());
+            Assert.AreEqual("Wrong password for this world.", app.UI.Connect.ErrorText);
             Assert.IsFalse(app.UI.Connect.IsBusy);
+
+            app.Connect(server.Url, "Guest", "");
+            yield return Wait.For(() => app.State == AppState.FrontEnd && app.UI.Connect.ErrorText != null && !app.UI.Connect.IsBusy, 10f, "the second refusal");
+            Assert.AreEqual("This world needs a password. Enter it under Password.", app.UI.Connect.ErrorText);
 
             app.Connect("not a valid address", "Guest", "");
             Assert.That(app.UI.Connect.ErrorText, Does.Contain("space"));
