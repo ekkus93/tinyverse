@@ -188,3 +188,60 @@ fn accessors_list_in_id_order() {
     assert_eq!(w.object_count(), 1);
     assert_eq!(w.objects()[0].id, o);
 }
+
+fn horizontal(a: Vec3, b: Vec3) -> f32 {
+    glam::Vec2::new(a.x - b.x, a.z - b.z).length()
+}
+
+#[test]
+fn a_newcomer_stands_beside_someone_already_on_the_spawn_point() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(1.0, 0.0, 3.0));
+    let first = join(&mut w, "u1", Role::Visitor);
+    let second = join_agent(&mut w, "u2", Role::Visitor);
+    let third = join(&mut w, "u3", Role::Visitor);
+    let p1 = w.avatar(first).unwrap().transform.position;
+    let p2 = w.avatar(second).unwrap().transform.position;
+    let p3 = w.avatar(third).unwrap().transform.position;
+    assert_eq!(p1, Vec3::new(1.0, 0.0, 3.0), "the first stands on the spawn point");
+    assert!(horizontal(p1, p2) >= 1.0, "the second beside it: {p2}");
+    assert!(horizontal(p1, p3) >= 1.0 && horizontal(p2, p3) >= 1.0, "the third beside both: {p3}");
+    assert_eq!(p2.y, 0.0, "on the floor");
+    assert!(p2.z <= 3.0 && p3.z <= 3.0, "beside or behind, not in front where the scene is");
+}
+
+#[test]
+fn the_spawn_point_is_used_again_once_it_is_free() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let first = join(&mut w, "u1", Role::Visitor);
+    place(&mut w, first, Vec3::new(10.0, 0.0, 10.0), 0.0);
+    let second = join(&mut w, "u2", Role::Visitor);
+    assert_eq!(w.avatar(second).unwrap().transform.position, Vec3::ZERO);
+}
+
+#[test]
+fn a_rejoining_user_takes_the_spawn_point_its_old_avatar_left() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    join(&mut w, "u1", Role::Visitor);
+    let again = join(&mut w, "u1", Role::Visitor);
+    assert_eq!(w.avatar(again).unwrap().transform.position, Vec3::ZERO, "the old avatar is gone first");
+}
+
+#[test]
+fn a_newcomer_is_not_put_inside_a_solid_object_beside_the_spawn_point() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
+    let first = join(&mut w, "u1", Role::Builder);
+    // A wall where the first free spot (to the left) would be.
+    create(
+        &mut w,
+        first,
+        ObjectSpec {
+            position: Vec3::new(-1.2, 1.0, 0.0),
+            scale: Vec3::new(0.6, 2.0, 0.6),
+            ..ObjectSpec::default()
+        },
+    );
+    let second = join(&mut w, "u2", Role::Visitor);
+    let p = w.avatar(second).unwrap().transform.position;
+    assert!(horizontal(p, Vec3::new(-1.2, 0.0, 0.0)) > 0.6, "not in the wall: {p}");
+    assert!(horizontal(p, Vec3::ZERO) >= 1.0, "and not on the first: {p}");
+}

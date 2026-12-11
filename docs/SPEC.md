@@ -204,7 +204,12 @@ owner and locked, so builders cannot take the place apart but the owner can
 edit it; after that they are ordinary objects. Templates are TOML files under
 `server/crates/tv-server/templates/`, compiled into the server and checked
 against the same rules as `ObjectCreate` (a unit test loads every one). The
-spawn point faces +Z, so each template puts its scene in front of it.
+spawn point faces +Z, so each template puts its scene in front of it. A
+newcomer arrives on the spawn point, or, if another avatar already stands
+within 1 m of it, on the first free spot on rings 1.2 m apart around it:
+beside it first, then behind, in front last; on the floor there, inside the
+bounds, clear of solid objects and of other avatars, and no more than 0.5 m
+above or below the spawn point. If none is free, on the spawn point itself.
 Walkable surfaces (floors, paths, sand) are usually thin and within a few
 centimetres of y = 0; a raised one (a stage, an upper floor) needs steps or a
 ramp, rising at most 0.4 m at a time, for `MoveTo` to find its way up.
