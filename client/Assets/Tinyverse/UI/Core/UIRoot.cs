@@ -39,6 +39,7 @@ namespace Tinyverse.UI
         SafeInsets _insets;
         VisualElement _lifted;
         float _lift;
+        float _liftRight;
         float _lastDpi;
         Rect _lastSafe;
         bool _lastDensity;
@@ -133,6 +134,13 @@ namespace Tinyverse.UI
         /// reads <c>TouchScreenKeyboard</c> (always 0 where there is no such keyboard); tests replace it.
         /// </summary>
         public Func<float> KeyboardCoverProvider { get; set; } = DefaultKeyboardCover;
+
+        /// <summary>
+        /// How many pixels at the screen's right edge a system bar covers while the on-screen keyboard is up
+        /// (Android shows its navigation column beside the keyboard in landscape); 0 when none. Read only while
+        /// the keyboard covers something. The glue sets it on Android; tests replace it.
+        /// </summary>
+        public Func<float> KeyboardRightInsetProvider { get; set; }
 
         static float DefaultKeyboardCover()
         {
@@ -334,6 +342,7 @@ namespace Tinyverse.UI
         {
             if (_root == null) return;
             UIUtil.SetClass(_root, "tv-sheets", Sheets.SheetMode);
+            Connect?.SetCompact(Sheets.SheetMode);
             UIUtil.SetClass(_root, "tv-sheet-open", Sheets.SheetMode && Sheets.AnyOpen);
         }
 
@@ -580,6 +589,16 @@ namespace Tinyverse.UI
                 bool shrunk = !Mathf.Approximately(bottom, _lift);
                 _lift = bottom;
                 target.style.bottom = _lift;
+                // A bar beside the keyboard covers the sheet's right edge: the sheet ends left of it. The layer
+                // already keeps clear of the safe area, so only the part of the bar beyond that counts.
+                float barPx = KeyboardRightInsetProvider != null ? KeyboardRightInsetProvider() : 0f;
+                float right = Mathf.Max(0f, barPx / _scale - _insets.Right);
+                if (!Mathf.Approximately(right, _liftRight))
+                {
+                    _liftRight = right;
+                    target.style.right = right > 0f ? right : (StyleLength)StyleKeyword.Null;
+                    shrunk = true;
+                }
                 if (shrunk || field != _scrolledTo) ScrollSheetTo(field);
                 return;
             }
@@ -668,11 +687,16 @@ namespace Tinyverse.UI
             _scrolledTo = null;
             if (_lifted != null)
             {
-                if (Sheets.SheetMode && _lifted.ClassListContains(SheetManager.SheetClass)) _lifted.style.bottom = StyleKeyword.Null;
+                if (Sheets.SheetMode && _lifted.ClassListContains(SheetManager.SheetClass))
+                {
+                    _lifted.style.bottom = StyleKeyword.Null;
+                    _lifted.style.right = StyleKeyword.Null;
+                }
                 else _lifted.style.translate = StyleKeyword.Null;
             }
             _lifted = null;
             _lift = 0f;
+            _liftRight = 0f;
         }
 
         /// <summary>The panel a field sits in: a registered sheet, or the element just below a layer.</summary>
