@@ -302,6 +302,14 @@ worktrees and record evidence before ticking each item.
     twice in a row. Seen once: right after a fresh install, the Connect
     button needed a second tap; that is the Connect screen, not the build
     input, and likely the app still loading. Watch for it.
+    Closed, not reproduced (December 11, 2026; APK from master `5272553`):
+    15 launches on the A54, most straight after a reinstall, one adb tap on
+    Connect each. Taps 1.5 to 3 s after launch were lost (4 of 4), but the
+    screen is still blank then while the app loads; with the Connect screen
+    showing, 4 to 10 s after launch, every tap joined (11 of 11), including
+    the original sequence (reinstall, launch, 8 s, screenshot, tap). Most
+    likely the adb tap itself, which has dropped taps and swipes before.
+    Reopen if a real finger on a visible Connect button is ever ignored.
 
 ## Uploads and documentation
 
