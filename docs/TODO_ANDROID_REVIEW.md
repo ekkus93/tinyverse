@@ -644,3 +644,27 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
     tasks and update SPEC §1 and the README for the Android release.
   - Done when the integrated checks and the phone checklist pass against
     the recorded release APK.
+  - Rehearsal (December 11, 2026), not the recorded run: normal APK from
+    master `dc57ce4` (no release keystore yet) on the A54, Android 16, app
+    0.2.0; Linux player from master `938cb0c` as the world's owner; a
+    password town over pinned `wss://` (self-signed).
+    - Phone: a wrong fingerprint is refused ("The world's certificate does
+      not match the fingerprint in the address…"); a wrong password is
+      refused; the right fingerprint and password join.
+    - Both clients: each sees the other walk; chat both ways; a box placed
+      on the phone and a sphere placed on the desktop show on the other;
+      `tv-sky.png` uploaded on the phone and set as the box's Picture shows
+      on the desktop. People list, inventory and zoom buttons open and work
+      on the phone. The phone's log holds only the expected refusals and
+      Unity's asset-pack probe.
+    - Not covered: owner admin on the phone (it was not owner), wearing and
+      fitting items, appearance, groups; one adb Fly tap did not register.
+    - Findings, not fixed:
+      - The reconnect after each file pick puts the phone's avatar back at
+        the spawn point, and everyone else sees "Phone left." and "Phone
+        joined." each time.
+      - A touch on the chat log in the bottom-left did not start the
+        joystick; starting just above it did. The log sits where a left
+        thumb rests. To confirm with a real thumb.
+      - The password refusal reads "Wrong or missing password for this
+        world. (wrong password)"; the bracket adds nothing.
