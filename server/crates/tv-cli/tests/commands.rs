@@ -556,7 +556,8 @@ async fn connect_turns_lines_into_messages() {
                   /box 1 0.5 1 crate\n/move 50 2 0.5 2\n/color 50 #ff0000\n/delete 50\n\
                   /history\n/who\n/bogus\n/quit\nnot sent\n";
     let mut out = Vec::new();
-    let r = tv_cli::cli::connect_session(&global(&url, &[]), false, &input[..], &mut out).await;
+    let r =
+        tv_cli::cli::connect_session(&global(&url, &[]), false, false, &input[..], &mut out).await;
     assert!(r.is_ok(), "{r:?}");
     let got = script.await.unwrap();
     let out = String::from_utf8(out).unwrap();
@@ -623,7 +624,7 @@ async fn connect_with_input_closed_prints_events_until_the_server_leaves() {
         c.close().await;
     });
     let mut out = Vec::new();
-    let r = tv_cli::cli::connect_session(&global(&url, &[]), false, &b""[..], &mut out).await;
+    let r = tv_cli::cli::connect_session(&global(&url, &[]), false, true, &b""[..], &mut out).await;
     script.await.unwrap();
     let out = String::from_utf8(out).unwrap();
     assert!(r.is_err(), "the server leaving is a failure");
@@ -650,7 +651,7 @@ async fn connect_raw_prints_json() {
     });
     let mut out = Vec::new();
     let g = global(&url, &["--json"]);
-    let _ = tv_cli::cli::connect_session(&g, true, &b""[..], &mut out).await;
+    let _ = tv_cli::cli::connect_session(&g, true, true, &b""[..], &mut out).await;
     script.await.unwrap();
     let out = String::from_utf8(out).unwrap();
     let first: serde_json::Value = serde_json::from_str(out.lines().next().unwrap()).unwrap();
@@ -878,7 +879,8 @@ async fn connect_has_text_touch_and_script_commands() {
     );
     let mut out = Vec::new();
     let r =
-        tv_cli::cli::connect_session(&global(&url, &[]), false, input.as_bytes(), &mut out).await;
+        tv_cli::cli::connect_session(&global(&url, &[]), false, false, input.as_bytes(), &mut out)
+            .await;
     assert!(r.is_ok(), "{r:?}");
     let got = script.await.unwrap();
     let _ = std::fs::remove_dir_all(lua.parent().unwrap());
@@ -1035,10 +1037,47 @@ async fn connect_has_sit_and_stand() {
     let input = "/sit 7\n/stand\n/sit\n/quit\n";
     let mut out = Vec::new();
     let r =
-        tv_cli::cli::connect_session(&global(&url, &[]), false, input.as_bytes(), &mut out).await;
+        tv_cli::cli::connect_session(&global(&url, &[]), false, false, input.as_bytes(), &mut out)
+            .await;
     assert!(r.is_ok(), "{r:?}");
     let got = script.await.unwrap();
     assert_eq!(got, [C::Sit(Sit { object_id: 7 }), C::Stand(Stand {})]);
     let out = String::from_utf8(out).unwrap();
     assert!(out.contains("usage: /sit <id>"), "{out}");
+}
+
+#[tokio::test]
+async fn connect_leaves_when_its_input_ends() {
+    let mut server = MockServer::start().await;
+    let url = server.url.clone();
+    let script = tokio::spawn(async move {
+        let mut c = server.accept().await;
+        c.handshake(welcome(3, v(0.0, 0.0, 0.0))).await;
+        let mut got = Vec::new();
+        // Ends when the client closes the connection.
+        while let Some(f) = c.next_frame().await {
+            let m: tv_proto::v1::ClientMessage = tv_proto::decode(&f).unwrap();
+            if !matches!(m.body, Some(C::Ping(_))) {
+                got.push(m.body.unwrap());
+            }
+        }
+        got
+    });
+    let mut out = Vec::new();
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        tv_cli::cli::connect_session(&global(&url, &[]), false, false, &b"hello\n"[..], &mut out),
+    )
+    .await
+    .expect("left without waiting for the server");
+    assert!(r.is_ok(), "{r:?}");
+    let got = script.await.unwrap();
+    assert_eq!(
+        got,
+        [C::Chat(tv_proto::v1::Chat {
+            channel: tv_proto::v1::ChatChannel::World as i32,
+            text: "hello".into()
+        })],
+        "the line is sent, then the connection closes"
+    );
 }
