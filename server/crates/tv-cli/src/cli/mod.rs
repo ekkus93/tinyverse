@@ -92,6 +92,11 @@ pub enum Command {
         /// Print each message as JSON instead of a readable line.
         #[arg(long)]
         raw: bool,
+        /// Stay in the world when stdin ends, printing events until Ctrl-C or
+        /// the server closes (a watcher fed `< /dev/null`). Without it, the
+        /// end of stdin leaves, as `/quit` does.
+        #[arg(long)]
+        stay: bool,
     },
     /// Join, say something, wait for the echo and leave.
     Say {
@@ -204,7 +209,7 @@ pub async fn run_with(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> i32
 async fn execute(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), Failure> {
     let g = &cli.global;
     match &cli.command {
-        Command::Connect { raw } => connect(g, *raw, out).await,
+        Command::Connect { raw, stay } => connect(g, *raw, *stay, out).await,
         Command::Say { text, local } => say(g, &text.join(" "), *local, out).await,
         Command::Look { radius } => look(g, *radius, out).await,
         Command::Create(a) => create(g, a, out).await,

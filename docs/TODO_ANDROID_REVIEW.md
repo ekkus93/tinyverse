@@ -564,6 +564,12 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
     design. With newcomers beside you, nothing covers your avatar either.
   - Seen there: `tv-cli connect` does not leave when its stdin ends; it
     stayed about 2 minutes until stopped. Test tool only.
+    Fixed (December 11, 2026; branch `cli-connect-eof`): the end of stdin
+    now leaves, as `/quit` does; `tv-cli connect --stay` keeps the old
+    watcher behaviour (stay and print events until Ctrl-C or the server
+    closes). Test `connect_leaves_when_its_input_ends`; the two tests that
+    watch with empty input now pass `stay`. The gallery visitors and the
+    Unity live tests keep stdin open, so they are unchanged.
 
 ## Integration and release
 
