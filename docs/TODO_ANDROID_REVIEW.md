@@ -672,7 +672,17 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         desktop still showed "Phone left." and "Phone joined.": Android cut
         the network about 4 s into the picker and the phone came back 8.4 s
         later, past the 8 s window. The gap is the time spent in the picker,
-        so on branch `leave-window` the window is 30 s.
+        so on branch `leave-window` the window is 30 s. Checked on the A54
+        (December 11, APK from `4061297`, Linux player rebuilt from the same
+        commit watching): the phone at (-14.6, 0, 3.5) spent 15 s in the
+        picker (left and rejoined 14.2 s apart on the server), came back at
+        exactly (-14.6, 0, 3.5), and 40 s later the desktop's chat held no
+        "Phone left." or "Phone joined.". Fixed. (A first repeat watched from
+        the Linux player built before the fix and still showed both lines:
+        the watching client hides them.)
+      - Found then, not fixed: on the phone the camera can sit inside a
+        nearby wall, turning part of the view white (beside a building at
+        (-14.6, 0, 3.5)).
       - A touch on the chat log in the bottom-left did not start the
         joystick; starting just above it did. The log sits where a left
         thumb rests. To confirm with a real thumb.
