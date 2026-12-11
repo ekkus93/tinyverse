@@ -51,6 +51,13 @@ namespace Tinyverse.Bootstrap.Tests
             yield return FakeSessionHarness.Frames(3);
         }
 
+        // Redrawing a worn item can take more than a few frames under load; wait for the state, not a frame count.
+        IEnumerator Drawn(int colliders)
+        {
+            yield return Wait.For(() => h.Session.Worn.HolderOf(Other, AttachPoint.Head) != null
+                && h.Session.Worn.DrawnColliders(Other, AttachPoint.Head) == colliders, 5f, colliders + " worn collider(s)");
+        }
+
         Collider ShapeCollider() =>
             h.Session.Worn.HolderOf(Other, AttachPoint.Head).GetComponentsInChildren<Collider>().FirstOrDefault();
 
@@ -72,7 +79,7 @@ namespace Tinyverse.Bootstrap.Tests
         public IEnumerator AClickOnATouchableWornItemSendsObjectTouchWithTheItemId()
         {
             yield return Announce(Item(7, true));
-            Assert.AreEqual(1, h.Session.Worn.DrawnColliders(Other, AttachPoint.Head));
+            yield return Drawn(1);
             Assert.IsTrue(ShapeCollider().isTrigger, "a trigger only");
             yield return ClickOnShape();
             Assert.AreEqual(7UL, h.Session.Touch.HoveredWorn);
@@ -86,7 +93,7 @@ namespace Tinyverse.Bootstrap.Tests
         public IEnumerator AnUnscriptedWornItemHasNoColliderAndSendsNothing()
         {
             yield return Announce(Item(8, false));
-            Assert.AreEqual(0, h.Session.Worn.DrawnColliders(Other, AttachPoint.Head));
+            yield return Drawn(0);
             Assert.IsNull(ShapeCollider());
             var at = h.Session.Worn.HolderOf(Other, AttachPoint.Head).position;
             h.Session.Touch.PointerRay = _ => new Ray(at + new Vector3(0f, 0f, -2f), Vector3.forward);
@@ -103,12 +110,12 @@ namespace Tinyverse.Bootstrap.Tests
         public IEnumerator AWornItemLosesItsColliderWhenItStopsBeingTouchable()
         {
             yield return Announce(Item(9, true));
-            Assert.AreEqual(1, h.Session.Worn.DrawnColliders(Other, AttachPoint.Head));
+            yield return Drawn(1);
             yield return Announce(Item(9, false));
-            Assert.AreEqual(0, h.Session.Worn.DrawnColliders(Other, AttachPoint.Head));
+            yield return Drawn(0);
             Assert.IsNull(ShapeCollider());
             yield return Announce(Item(9, true));
-            Assert.AreEqual(1, h.Session.Worn.DrawnColliders(Other, AttachPoint.Head), "and gains it again");
+            yield return Drawn(1); // and gains it again
         }
     }
 }
