@@ -554,6 +554,14 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
     `world/tests/presence.rs`: newcomers stand apart, the spawn point is
     reused once free, a rejoining user takes its old spot, and no one is put
     inside a wall.
+    Checked on the A54 (December 11, 2026; server from master `232aa0e`,
+    app unchanged): the phone arrived on the spawn point; a `tv-cli connect`
+    agent joining after it stood about a metre to its left, both avatars in
+    full view; the agent left after 12 s.
+    Closed: the "look changed after a reconnect". Each check uses a fresh
+    test world, so the phone joins as a new user each time, and a new user's
+    default look comes from its user id; the look differs between checks by
+    design. With newcomers beside you, nothing covers your avatar either.
   - Seen there: `tv-cli connect` does not leave when its stdin ends; it
     stayed about 2 minutes until stopped. Test tool only.
 
