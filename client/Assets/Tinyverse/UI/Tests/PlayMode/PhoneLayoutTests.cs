@@ -455,6 +455,35 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator WithTheBuildSheetOpen_TheWorldBesideItTakesFingers()
+        {
+            UIDensity.DpiOverride = 200f;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.SetBuildMode(true);
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            float sheetLeft = UI.Build.Root.worldBound.xMin;
+            var panel = UI.RootElement.panel;
+            var blocked = new List<string>();
+            // Points in the open world left of the sheet, below the status bar and above the chat panel, in screen
+            // pixels (y up), as a finger reports them.
+            for (float fx = 0.45f; fx <= 0.9f; fx += 0.15f)
+            for (float fy = 0.35f; fy <= 0.65f; fy += 0.15f)
+            {
+                var panelPoint = new Vector2(sheetLeft * fx, UI.RootElement.worldBound.height * (1f - fy));
+                var size = UI.RootElement.worldBound.size;
+                var finger = new Vector2(panelPoint.x * Screen.width / size.x, Screen.height - panelPoint.y * Screen.height / size.y);
+                if (UI.IsPointerOverUIAt(finger))
+                {
+                    var picked = panel.Pick(panelPoint);
+                    blocked.Add(panelPoint + " picks " + picked?.name + " [" + string.Join(" ", picked?.GetClasses() ?? new string[0]) + "]");
+                }
+            }
+            Assert.That(blocked, Is.Empty, string.Join("\n", blocked));
+        }
+
+        [UnityTest]
         public IEnumerator ALongUploadStatusKeepsTheUploadButtonInsideTheSheet()
         {
             UIDensity.DpiOverride = 200f;

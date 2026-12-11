@@ -85,10 +85,13 @@ namespace Tinyverse.Building
             if (touch)
             {
                 // No hover under a finger. It grabs the nearest handle on landing, and selects when it lifts as a tap.
+                bool onHandle = false;
                 if (usable && f.PrimaryPressed && c.Gz.Handles.Visible)
                 {
                     var grabbed = c.PickHandleByScreen(f.Pointer);
-                    if (grabbed != BuildHandle.None)
+                    onHandle = grabbed != BuildHandle.None;
+                    // A quick tap lands and lifts in one frame: it grabs nothing, and like any tap on a handle selects nothing.
+                    if (onHandle && f.PrimaryHeld)
                     {
                         c.Drag.TouchDrag = true;
                         c.Drag.Begin(grabbed, ray, f.Pointer);
@@ -96,7 +99,7 @@ namespace Tinyverse.Building
                     }
                 }
                 c.Gz.Handles.SetHover(c.Gz.Hovered);
-                if (usable && f.Tapped && !c.Drag.Dragging) ApplyPick(c.Place.PickPrim(ray), f);
+                if (usable && f.Tapped && !onHandle && !c.Drag.Dragging) ApplyPick(c.Place.PickPrim(ray), f);
                 return;
             }
 
@@ -128,7 +131,8 @@ namespace Tinyverse.Building
             if (!FingerPlacing)
             {
                 c.Place.Hide();
-                if (usable && f.PrimaryPressed && f.PrimaryHeld && !(c.IsFingerReserved?.Invoke(f.Pointer) ?? false))
+                // A quick tap lands and lifts in one frame: pressed and released together, never held.
+                if (usable && f.PrimaryPressed && (f.PrimaryHeld || f.PrimaryReleased) && !(c.IsFingerReserved?.Invoke(f.Pointer) ?? false))
                 {
                     FingerPlacing = true;
                     fingerPlaceArmed = true;
