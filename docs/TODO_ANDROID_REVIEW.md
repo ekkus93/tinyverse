@@ -120,12 +120,12 @@ worktrees and record evidence before ticking each item.
 
 ## Rendering and gestures
 
-- [ ] **D4 Finish the Mobile quality profile and measure it** (A6)
+- [x] **D4 Finish the Mobile quality profile and measure it** (A6)
   - Owns the Mobile URP asset and its settings in Bootstrap, with the
     integration owner for project and graphics settings.
   - [x] Set 2× MSAA, verify the rest of the Mobile profile, and implement
     the 60/30 fps targets with battery-saver changes.
-  - [ ] On Vulkan and GLES3, check water, terrain, ambient occlusion behavior
+  - [x] On Vulkan and GLES3, check water, terrain, ambient occlusion behavior
     and the build gizmo on the phone.
   - [x] Measure `town` and the 10,000-object scene. Record the API, device,
     revision, quality/power settings, sample duration and fps. Report any
@@ -174,6 +174,14 @@ worktrees and record evidence before ticking each item.
     Still open for the visuals box: the move/rotate/scale gizmo handles on an
     object you own, on both APIs (the selected flower tub belongs to the
     world, so it shows no handles).
+    Phone (December 10, late evening), same APK: on a box the phone placed
+    in a fresh `town` world, the Move (axis arrows and plane squares),
+    Rotate (three rings) and Scale (axes with end cubes) handles and the
+    selection outline draw the same on Vulkan and on GLES3. D4 done. While
+    placing, a finger in the left 40% of the screen places nothing, by
+    design (`TouchscreenGlue.IsFingerReserved`: the joystick's zone); with
+    the Build sheet open on this phone that leaves only the strip between
+    x 936 and 1270 px (about 14% of the width) for placing. A finding, below.
 
 - [ ] **D5 Resolve pinch and joystick priority** (A2)
   - Owns `Avatar/TouchGestures.cs`, touchscreen glue and gesture tests.
@@ -254,6 +262,19 @@ worktrees and record evidence before ticking each item.
     connection would need a foreground service while picking; not done.
     Still open: the cache check (this APK is not debuggable, so `run-as` is
     refused), the GLB's reported MIME type, and clear/redo of a mesh.
+    Phone (December 10, late evening), APK from `2278cea`, on GLES3:
+    MediaStore reports all three `.glb` files in Downloads as
+    `application/octet-stream` (and `tv-sky.png` as `image/png`); picking
+    `tv-owl.glb` (949 KB) by search and uploading it works ("Uploaded
+    tv-owl"; the server stores it). Mesh `tv-owl` turns box #486 into the
+    owl; clearing Mesh turns it back into the box; undo brings the owl
+    back; redo clears it again; the server ends with the plain box. So the
+    phone half of the second box is done (picture, valid 512 KiB–1 MiB GLB,
+    invalid and oversized files on December 9, assignment, clear, undo and
+    redo now); the Linux half has not been checked by hand. The reconnect
+    after the picker also cleared the selection: the panel said "Nothing
+    selected" on return and the box had to be tapped again. A finding,
+    below. Still open: the cache check and the Linux half.
     Cloud provider: skipped for now by the user's decision (December 10).
     The pick would need a personal cloud account on the test phone; the
     copy-and-cleanup path it exercises is covered by the Java boundary tests,
@@ -299,6 +320,13 @@ Open findings, not fixed:
 - Phone Settings still offers "Mouse sensitivity" and "Fullscreen".
 - A Connect error pushes the Connect button down (known).
 - Every file pick reconnects (Android's background network block, D8).
+- The reconnect after a file pick also clears the Build selection; the
+  object has to be tapped again before setting Picture or Mesh (D8).
+- With the Build sheet open, the joystick's reserved left 40% leaves only
+  about 14% of a landscape phone's width where a finger can place (D4).
+- A refused connection reads "Could not reach ...: mono-io-layer-error
+  (111)", a raw socket error, where "nothing is answering at that address"
+  is meant.
 
 ## Integration and release
 
