@@ -15,7 +15,7 @@ namespace Tinyverse.Bootstrap
         public const double AgentDelay = 3.0;
 
         /// <summary>How long a leave waits for the same user to come back before it shows, in seconds.</summary>
-        public const double ReturnWindow = 8.0;
+        public const double ReturnWindow = 30.0;
 
         readonly Dictionary<ulong, (string Name, double At)> pending = new Dictionary<ulong, (string, double)>();
         readonly Dictionary<string, (string Name, double At)> leaving = new Dictionary<string, (string, double)>();

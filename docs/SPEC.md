@@ -215,9 +215,10 @@ reconnecting after a file pick), or who signs in again while still present,
 starts where that avatar stood and faces the same way, unless it was seated
 or the spot is now outside the bounds or inside a solid object; the same
 rule as above then moves it aside if someone else stands there. The server
-keeps these places in memory only. Clients hold a leave line in chat for 8
-seconds and show neither it nor the join if the same user comes back within
-that time.
+keeps these places in memory only. Clients hold a leave line in chat for 30
+seconds (long enough to choose a file on a phone, whose network Android cuts
+a few seconds into the picker) and show neither it nor the join if the same
+user comes back within that time.
 Walkable surfaces (floors, paths, sand) are usually thin and within a few
 centimetres of y = 0; a raised one (a stage, an upper floor) needs steps or a
 ramp, rising at most 0.4 m at a time, for `MoveTo` to find its way up.
