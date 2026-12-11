@@ -607,6 +607,33 @@ namespace Tinyverse.Net.Tests
         }
 
         [Test]
+        public void EveryReconnectKeepsTheTokenAfterATokenLoginWelcome()
+        {
+            // A new user gets a token in the first Welcome; a token login's Welcome carries none. The second
+            // reconnect must still present the first token, not join as a new user.
+            Make(s => ReconnectSettings(s, 5));
+            server.OnHello = (t, m) => t.ServerSends(new ServerMessage
+            {
+                ReplyTo = m.Seq,
+                Welcome = FakeServer.MakeWelcome(string.IsNullOrEmpty(m.Hello.Token) ? "new-user-token" : ""),
+            });
+            var welcomes = new List<Welcome>();
+            conn.Welcomed += w => welcomes.Add(w);
+
+            Connect(Options(token: ""));
+            conn.Pump();
+            Assert.That(server.Connections[0].Hello.Token, Is.EqualTo(""));
+
+            server.Last.ServerCloses("restarting");
+            Wait.AdvanceUntil(clock, () => welcomes.Count == 2, conn, stepMs: 100);
+            Assert.That(server.Connections[1].Hello.Token, Is.EqualTo("new-user-token"));
+
+            server.Last.ServerCloses("restarting");
+            Wait.AdvanceUntil(clock, () => welcomes.Count == 3, conn, stepMs: 100);
+            Assert.That(server.Connections[2].Hello.Token, Is.EqualTo("new-user-token"));
+        }
+
+        [Test]
         public void ReconnectSendsLatestAppearance()
         {
             Make(s => ReconnectSettings(s, 2));

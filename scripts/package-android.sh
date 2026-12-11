@@ -7,6 +7,9 @@
 # TINYVERSE_ANDROID_KEYSTORE_PASS, TINYVERSE_ANDROID_KEY_ALIAS and TINYVERSE_ANDROID_KEY_PASS are set;
 # otherwise debug-signed, and the build log says so. Neither the keystore nor its passwords go in the repo.
 #
+# TINYVERSE_ANDROID_DEVELOPMENT=1 makes a development build instead: debuggable (so `adb shell run-as
+# net.tinyverse.app` can read the app's files), always debug-signed. For checks only, never for release.
+#
 # Usage: scripts/package-android.sh [project-dir]   (default client/)
 # Only one editor can open a project: run this in its own git worktree if another editor has client/ open.
 set -euo pipefail
@@ -37,6 +40,6 @@ grep -E '\[AndroidBuild\]|error CS|Error building|BuildFailedException' "$log" |
 
 aapt="$(ls -d "$android"/SDK/build-tools/*/ | sort -V | tail -1)aapt"
 echo "== what the APK holds"
-"$aapt" dump badging "$out" | grep -E "^package:|^(min|target)SdkVersion|^uses-permission|^native-code|^launchable-activity" || true
+"$aapt" dump badging "$out" | grep -E "^package:|^(min|target)SdkVersion|^uses-permission|^native-code|^launchable-activity|^application-debuggable" || true
 ls -l "$out"
 sha256sum "$out"

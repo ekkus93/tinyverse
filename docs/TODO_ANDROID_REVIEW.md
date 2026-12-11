@@ -383,6 +383,22 @@ worktrees and record evidence before ticking each item.
     after the picker also cleared the selection: the panel said "Nothing
     selected" on return and the box had to be tapped again. A finding,
     below. Still open: the cache check and the Linux half.
+    Cache check (December 11, 2026), the A54 with a development build
+    (`TINYVERSE_ANDROID_DEVELOPMENT=1 scripts/package-android.sh`, which is
+    debuggable, so `run-as` can list `cache/tv-picked`): a leftover copy from
+    an earlier run is deleted at the run's first pick; picking `tv-sky.png`
+    leaves one copy (84,285 bytes); picking `tv-owl.glb` instead leaves only
+    the owl; uploading it empties the cache; `tv-too-big.glb` (7.6 MB) is
+    copied only to 1 MiB + 1 byte, Upload refuses it and the copy is deleted.
+    Cancelling was not repeated (it never copies). Two findings, both fixed
+    on `reconnect-token`: the refusal said "The mesh is 1025 KiB" for a
+    7.6 MB file, because it quoted the shortened copy's length (it now says
+    "larger than the 1024 KiB limit"); and the second automatic reconnect
+    after a first visit joined as a new user, losing ownership of what the
+    phone had built. A token login's Welcome carries no token and the
+    reconnect fell back to the empty token of the first join; the connection
+    now keeps the last token it was given (`TinyverseConnectionTests.
+    EveryReconnectKeepsTheTokenAfterATokenLoginWelcome`).
     Cloud provider: skipped for now by the user's decision (December 10).
     The pick would need a personal cloud account on the test phone; the
     copy-and-cleanup path it exercises is covered by the Java boundary tests,
