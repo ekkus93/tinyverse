@@ -73,12 +73,23 @@ namespace Tinyverse.Bootstrap
             }
         }
 
-        /// <summary>The sentence for the code, followed by the server's own explanation when it adds something.</summary>
+        /// <summary>The sentence for the code, followed by the server's own explanation when it adds something. For a
+        /// refused value the explanation is the whole message: "That value is not allowed." says nothing it does not.</summary>
         public static string Describe(P.ErrorCode code, string serverMessage)
         {
             string s = Describe(code);
             if (string.IsNullOrWhiteSpace(serverMessage)) return s;
+            if (code == P.ErrorCode.InvalidArgument) return AsSentence(serverMessage);
             return s + " (" + serverMessage.Trim() + ")";
+        }
+
+        /// <summary>The text with a capital first letter and a closing full stop.</summary>
+        static string AsSentence(string text)
+        {
+            string t = text.Trim();
+            if (char.IsLower(t[0])) t = char.ToUpperInvariant(t[0]) + t.Substring(1);
+            char last = t[t.Length - 1];
+            return last == '.' || last == '!' || last == '?' ? t : t + ".";
         }
     }
 }
