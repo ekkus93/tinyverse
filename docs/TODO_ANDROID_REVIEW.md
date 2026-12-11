@@ -688,7 +688,11 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         camera out too; water and see-through objects do not
         (`OrbitCamera.TriggerBlocksView`, `WorldSession.HidesView`;
         `ATriggerKeepsTheCameraOutOnlyWhenItBlocksTheView`,
-        `CameraViewRuleTests`). Not yet seen on the phone.
+        `CameraViewRuleTests`). Seen on the A54 on December 11 (APK from
+        master `22d3678`): with a red non-solid sign 2.6 m behind the spawn
+        point, the camera stopped in front of it, and turned round the sign
+        showed as a wall beside the avatar, never filling the view. (A stand-in
+        for the awning: steering to the café by adb kept ending in alleys.)
       - A touch on the chat log in the bottom-left did not start the
         joystick; starting just above it did. The log sits where a left
         thumb rests. To confirm with a real thumb.
@@ -697,5 +701,6 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         `password-wording`: from whether a password was sent, it now reads
         "Wrong password for this world." or "This world needs a password.
         Enter it under Password.", without the server's text
-        (`ErrorText.DescribeConnect`, `ErrorTextTests`). Not yet seen on the
-        phone.
+        (`ErrorText.DescribeConnect`, `ErrorTextTests`). Seen on the A54 on
+        December 11 against a password-protected town: no password, a wrong
+        one and the right one each gave the expected result.
