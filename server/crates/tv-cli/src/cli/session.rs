@@ -38,17 +38,24 @@ fn print_join(client: &Client, out: &mut dyn Write) {
     );
 }
 
-pub(super) async fn connect(g: &Global, raw: bool, out: &mut dyn Write) -> Result<(), Failure> {
+pub(super) async fn connect(
+    g: &Global,
+    raw: bool,
+    stay: bool,
+    out: &mut dyn Write,
+) -> Result<(), Failure> {
     let stdin = tokio::io::BufReader::new(tokio::io::stdin());
-    connect_session(g, raw, stdin, out).await
+    connect_session(g, raw, stay, stdin, out).await
 }
 
 /// `connect` with its command input taken from `input` instead of stdin.
-/// The session ends on `/quit`, Ctrl-C, or (as a failure) when the server
-/// closes the connection; end of input only stops reading commands.
+/// The session ends on `/quit`, at the end of input, on Ctrl-C, or (as a
+/// failure) when the server closes the connection. With `stay`, the end of
+/// input only stops reading commands and the session goes on printing events.
 pub async fn connect_session<R>(
     g: &Global,
     raw: bool,
+    stay: bool,
     input: R,
     out: &mut dyn Write,
 ) -> Result<(), Failure>
@@ -97,8 +104,10 @@ where
                         }
                         Err(e) => emit(out, e),
                     },
-                    // stdin closed: keep printing events.
-                    _ => stdin = None,
+                    // stdin closed: leave, as /quit does, unless asked to stay
+                    // and keep printing events.
+                    _ if stay => stdin = None,
+                    _ => break Ok(()),
                 }
             }
             _ = &mut ctrl_c => break Ok(()),
