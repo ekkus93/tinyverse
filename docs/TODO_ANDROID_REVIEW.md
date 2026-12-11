@@ -424,6 +424,11 @@ worktrees and record evidence before ticking each item.
     app still does not check a picture's width and height before sending
     it; the server's refusal now says why, and a second copy of the rule in
     the app would have to be kept in step with the server.
+    Checked on the A54 (December 11, 2026; APK from master `dc57ce4`): a
+    1280x720 PNG reads "An image is at most 1024 by 1024 pixels, got 1280
+    by 720.", random bytes named `.png` read "The image is not a PNG or a
+    JPEG.", and `tv-sky.png` still uploads. The three picks' reconnects all
+    kept the same user.
     Cloud provider: skipped for now by the user's decision (December 10).
     The pick would need a personal cloud account on the test phone; the
     copy-and-cleanup path it exercises is covered by the Java boundary tests,
