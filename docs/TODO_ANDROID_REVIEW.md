@@ -349,10 +349,13 @@ Vulkan:
 - Connect error: joining port 7879 showed "Nothing is answering at that
   address..." at the top of the recent-worlds column; Connect did not move.
 
-Open finding from that check: the Script tab puts the caret in the code
-editor at once, so on a phone the keyboard comes up over most of the page
-when you only want to read the script. On a phone, open the keyboard only
-when the code is tapped.
+Found in that check and fixed on December 11 (branch `script-tab-keyboard`,
+not yet on the phone): the Script tab put the caret in the code editor at
+once, so on a phone the keyboard came up over most of the page when you only
+wanted to read the script. On a touchscreen the tab now leaves the caret out
+and a tap in the code brings the keyboard up; a desktop still gets the caret
+(`BuildPanel.CaretOnScriptTab`, set by UIRoot from the input mode).
+`PhoneLayoutTests.OnATouchscreenTheScriptTabLeavesTheKeyboardDown_UntilTheCodeIsTapped`.
 
 Fixed on December 10 (night), merged in `9535cc5`, and checked on the A54
 the same night (see below):

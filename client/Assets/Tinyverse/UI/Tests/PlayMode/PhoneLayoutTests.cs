@@ -786,6 +786,52 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator OnATouchscreenTheScriptTabLeavesTheKeyboardDown_UntilTheCodeIsTapped()
+        {
+            UIDensity.DpiOverride = 200f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            yield return Frames();
+            Assert.That(UI.Build.CaretOnScriptTab, Is.False);
+            Click(UI.Build.ScriptTabButton);
+            yield return Frames();
+            Assert.That(UI.Build.Tab, Is.EqualTo(BuildTab.Script));
+            Assert.That(UI.IsTextInputFocused, Is.False, "no caret, so no keyboard, just from opening the tab");
+
+            UI.Build.Script.FocusCode(); // what a tap in the code does
+            yield return Frames();
+            Assert.That(UI.IsTextInputFocused, Is.True, "a tap in the code still brings the keyboard up");
+        }
+
+        [UnityTest]
+        public IEnumerator OnADesktopTheScriptTabStillPutsTheCaretInTheCode()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Box", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada",
+            });
+            yield return Frames();
+            Assert.That(UI.Build.CaretOnScriptTab, Is.True);
+            Click(UI.Build.ScriptTabButton);
+            yield return Frames();
+            Assert.That(UI.IsTextInputFocused, Is.True, "typing can start at once");
+
+            UI.InputMode = UIInputMode.Touchscreen;
+            Assert.That(UI.Build.CaretOnScriptTab, Is.False, "switching to touch follows");
+            UI.InputMode = UIInputMode.Desktop;
+            Assert.That(UI.Build.CaretOnScriptTab, Is.True, "and back");
+        }
+
+        [UnityTest]
         public IEnumerator WithoutAKeyboardNothingMoves()
         {
             UI.ShowScreen(UIScreen.Hud);

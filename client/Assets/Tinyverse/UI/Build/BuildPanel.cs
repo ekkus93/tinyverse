@@ -545,12 +545,20 @@ namespace Tinyverse.UI
             _tabScript.tooltip = selected ? ScriptTabStatus : "Select an object to see its script";
         }
 
-        /// <summary>Shows the selected object's script and puts the caret in it (the Script tab).</summary>
+        /// <summary>
+        /// Whether the Script tab puts the caret in the code. True on a desktop, where typing can start at once;
+        /// false on a touchscreen, where the caret would bring up the on-screen keyboard over most of the page
+        /// when you only want to read the script (a tap in the code still brings it up). Set by UIRoot from the
+        /// input mode.
+        /// </summary>
+        public bool CaretOnScriptTab { get; set; } = true;
+
+        /// <summary>Shows the selected object's script (the Script tab), with the caret in it on a desktop.</summary>
         public void ShowScriptEditor()
         {
             if (!HasSelection) return;
             ShowTab(BuildTab.Script);
-            Script.FocusCode();
+            if (CaretOnScriptTab) Script.FocusCode();
         }
 
         /// <summary>Shows the selected object's properties (the Object tab).</summary>
