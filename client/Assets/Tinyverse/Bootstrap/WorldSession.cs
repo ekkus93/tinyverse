@@ -197,6 +197,12 @@ namespace Tinyverse.Bootstrap
         /// <summary>A system line in the chat panel.</summary>
         public void AddSystem(string text) => hud.AddSystem(text);
 
+        /// <summary>
+        /// Whether a non-solid object keeps the camera out: one drawn opaque (an awning, a sign), so the view never
+        /// sits inside it. Water and see-through objects (glass, an invisible marker) let the camera through.
+        /// </summary>
+        public static bool HidesView(in PrimData d) => !d.Water && d.Color.a >= 0.99f;
+
         /// <summary>Toasts and system lines shown so far, newest last (for tests and logs).</summary>
         public List<string> Notices => hud.Notices;
 
@@ -426,6 +432,8 @@ namespace Tinyverse.Bootstrap
                 if (demo != null) LocalAvatar.ViewYaw = () => 0f;
                 NameTag.ViewCamera = camera;
                 if (ui != null) Orbit.IsPointerOverUI = () => ui.IsPointerOverUI;
+                Orbit.TriggerBlocksView = c =>
+                    Objects.TryGetId(c, out var id) && Objects.TryGet(id, out var d) && HidesView(d);
                 touchscreen.SetUp();
             }
         }

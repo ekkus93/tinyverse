@@ -102,6 +102,13 @@ namespace Tinyverse.Avatars
         /// <summary>Layers that block the camera. Triggers (remote avatars) never block.</summary>
         public LayerMask CollisionMask { get; set; } = Physics.DefaultRaycastLayers;
 
+        /// <summary>
+        /// Whether a trigger collider also keeps the camera out (a non-solid object that is drawn, such as an
+        /// awning, which avatars walk through but the camera must not see from inside). Null: triggers never do.
+        /// Solid colliders always do.
+        /// </summary>
+        public Func<Collider, bool> TriggerBlocksView { get; set; }
+
         /// <summary>When false, mouse orbit and zoom and the camera keys are ignored.</summary>
         public bool InputEnabled { get; set; } = true;
 
@@ -513,13 +520,15 @@ namespace Tinyverse.Avatars
         private float ObstacleDistance(Vector3 from, Vector3 direction, float distance)
         {
             if (distance <= 0.01f) return distance;
-            int n = Physics.SphereCastNonAlloc(from, CollisionRadius, direction, hits, distance, CollisionMask, QueryTriggerInteraction.Ignore);
+            var triggers = TriggerBlocksView != null ? QueryTriggerInteraction.Collide : QueryTriggerInteraction.Ignore;
+            int n = Physics.SphereCastNonAlloc(from, CollisionRadius, direction, hits, distance, CollisionMask, triggers);
             float best = distance;
             float ignoreNear = followed != null && followed.IsSeated ? SeatedIgnoreNear : 0f;
             for (int i = 0; i < n; i++)
             {
                 var h = hits[i];
                 if (h.collider == null) continue;
+                if (h.collider.isTrigger && (TriggerBlocksView == null || !TriggerBlocksView(h.collider))) continue;
                 if (h.distance < ignoreNear) continue;
                 if (Target != null && h.collider.transform.IsChildOf(Target)) continue;
                 if (h.distance <= 0f && h.point == Vector3.zero) continue; // started inside: ignore
