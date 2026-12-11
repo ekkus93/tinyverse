@@ -399,6 +399,11 @@ worktrees and record evidence before ticking each item.
     reconnect fell back to the empty token of the first join; the connection
     now keeps the last token it was given (`TinyverseConnectionTests.
     EveryReconnectKeepsTheTokenAfterATokenLoginWelcome`).
+    Checked on the A54 (December 11, 2026; APK from master `7d50940`,
+    installed after an uninstall so there was no saved token): the first
+    join made one new user, the reconnects after three file picks in a row
+    all kept it (the server logged no other new user), and a box placed
+    afterwards shows "by you".
     Cloud provider: skipped for now by the user's decision (December 10).
     The pick would need a personal cloud account on the test phone; the
     copy-and-cleanup path it exercises is covered by the Java boundary tests,
