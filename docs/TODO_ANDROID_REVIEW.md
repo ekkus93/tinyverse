@@ -659,6 +659,12 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
       Unity's asset-pack probe.
     - Not covered: owner admin on the phone (it was not owner), wearing and
       fitting items, appearance, groups; one adb Fly tap did not register.
+      Fly checked on its own on the A54 on December 11 (APK from master
+      `22d3678`): Fly turned on, holding Up rose to 24.5 m, the joystick flew
+      28 m level, holding Down landed and went back to Walk, and walking
+      worked after. In fly mode Up moves higher and Down takes Up's walking
+      place, so a press where Up was lands at once: likely the walkthrough's
+      missed tap. Working as designed; noted, not changed.
     - Findings, not fixed:
       - Fixed on branch `resume-position` (host-approved server exception,
         SPEC_ANDROID 3): the reconnect after each file pick put the phone's
