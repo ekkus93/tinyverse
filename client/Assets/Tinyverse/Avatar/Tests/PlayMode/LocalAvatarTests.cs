@@ -407,6 +407,36 @@ namespace Tinyverse.Avatars.Tests
         }
 
         [UnityTest]
+        public IEnumerator ATriggerKeepsTheCameraOutOnlyWhenItBlocksTheView()
+        {
+            scene.Ground();
+            var (avatar, _) = scene.Local(new Vector3(0f, 0.05f, 0f));
+            var cam = scene.Track(OrbitCamera.Create());
+            cam.Follow(avatar);
+            yield return Settle(avatar);
+            yield return Frames(30);
+            Assert.That(cam.CurrentDistance, Is.EqualTo(cam.Distance).Within(0.05f));
+
+            // A non-solid awning behind the avatar: avatars walk through it (a trigger).
+            var back = Quaternion.Euler(0f, cam.Yaw, 0f) * Vector3.back;
+            var awning = scene.Box(avatar.transform.position + back * 2f + Vector3.up * 2f, new Vector3(6f, 6f, 0.3f), "Awning");
+            awning.transform.rotation = Quaternion.Euler(0f, cam.Yaw, 0f);
+            var collider = awning.GetComponent<Collider>();
+            collider.isTrigger = true;
+            Physics.SyncTransforms();
+            yield return Frames(10);
+            Assert.That(cam.CurrentDistance, Is.EqualTo(cam.Distance).Within(0.05f), "with no rule a trigger lets the camera through");
+
+            cam.TriggerBlocksView = c => c == collider;
+            yield return Frames(5);
+            Assert.That(cam.CurrentDistance, Is.LessThan(2f), "an awning that blocks the view pulls the camera in");
+
+            cam.TriggerBlocksView = c => false;
+            yield return Frames(90);
+            Assert.That(cam.CurrentDistance, Is.EqualTo(cam.Distance).Within(0.1f), "a see-through one lets it back out");
+        }
+
+        [UnityTest]
         public IEnumerator OrbitCameraDrivesViewAndPullsIn()
         {
             scene.Ground();
