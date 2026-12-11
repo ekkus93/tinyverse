@@ -183,17 +183,16 @@ worktrees and record evidence before ticking each item.
     the Build sheet open on this phone that leaves only the strip between
     x 936 and 1270 px (about 14% of the width) for placing. A finding, below.
 
-- [ ] **D5 Resolve pinch and joystick priority** (A2)
+- [x] **D5 Resolve pinch and joystick priority** (A2)
   - Owns `Avatar/TouchGestures.cs`, touchscreen glue and gesture tests.
-  - [ ] Define and implement cross-zone pinch behavior while preserving
+  - [x] Define and implement cross-zone pinch behavior while preserving
     the joystick-plus-look gesture and UI finger ownership.
-  - [ ] Test pinch in both landing orders, joystick-plus-look, a finger
+  - [x] Test pinch in both landing orders, joystick-plus-look, a finger
     over UI, release and handoff back to one-finger gestures.
-  - [ ] Check gesture feel on the phone and record simultaneous walking
+  - [x] Check gesture feel on the phone and record simultaneous walking
     and looking, pinching, flying, sitting and touching scripted objects.
   - Done when the screen boundary no longer prevents an intended pinch.
-  - Progress (December 11, 2026; branch `pinch-joystick`, not yet on the
-    phone): two world fingers that land together pinch whatever zones they
+  - Progress (December 11, 2026; merged as `f243590`): two world fingers that land together pinch whatever zones they
     land in. "Together" means the second lands within 0.3 s of the first,
     the first has not moved more than 12 dp, and they are within 300 dp
     (about 2 cm) of each other; a joystick finger that pairs lets go of the
@@ -207,6 +206,17 @@ worktrees and record evidence before ticking each item.
     two-thumb grip, a UI finger, release and handoff) and
     `TouchscreenControllerTests.APinchAcrossTheJoystickZonesEdgeZoomsWithoutWalking`
     in both orders through the real driver. No existing test changed.
+  - Phone (December 11, 2026, A54, APK from master `f243590`, Vulkan, the
+    town): by hand, a pinch across the 40% line zooms without walking, a
+    pinch wholly inside the left 40% zooms, a walking left thumb plus a
+    dragging right finger walks and turns, and two thumbs landing at once
+    far apart walk and turn without zooming. By adb: joystick walking, Fly,
+    Up while flying and landing, sitting with one tap on a bench seat, and
+    standing up with the joystick. Touching a scripted object could not be
+    checked: the town's only scripted object, the clock sign, does not react
+    to touch. adb note: a plain `input swipe` on the joystick often did
+    nothing, while separate `motionevent` DOWN, MOVE and UP steps walked
+    every time; a real thumb walked fine, so this is put down to adb.
 
 - [ ] **A3 Verify finger building and resolve cancellation**
   - Owns the Build key map, finger input and relevant tests.
