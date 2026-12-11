@@ -149,6 +149,32 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
+        public void ATapWithinOneFrameAfterAnotherLiftIsStillATap()
+        {
+            // Android gives the first finger the same touch id every time, and a new touch takes the slot the last
+            // lift left: if it lands and lifts within one frame, the slot shows the same id lifted again.
+            var at = new Vector2(400f, 300f);
+            double t0 = InputState.currentTime;
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Began, position = at, pressure = 1f }, t0);
+            InputSystem.Update();
+            input.Poll();
+            now += 0.1f;
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Ended, position = at }, t0 + 0.1);
+            InputSystem.Update();
+            Assert.That(input.Poll().Tapped, Is.True, "the first tap");
+            for (int i = 0; i < 10; i++) { now += 0.02f; input.Poll(); } // polled every frame; the slot still shows touch 1 lifted
+
+            now += 0.02f;
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Began, position = at, pressure = 1f }, t0 + 0.6);
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Ended, position = at }, t0 + 0.65);
+            InputSystem.Update();
+            var second = input.Poll();
+            Assert.That(second.PrimaryPressed, Is.True, "the second tap is a new touch, though its id is the same");
+            Assert.That(second.Tapped, Is.True, "and a tap");
+            Assert.That(input.Poll().Tapped, Is.False, "counted once");
+        }
+
+        [Test]
         public void AQuickTapWhileAnotherFingerIsDownIsNotTheBuildFinger()
         {
             Touch(1, TouchPhase.Began, new Vector2(100f, 100f));
