@@ -131,7 +131,8 @@ and changes only how it is driven:
 - **Cancel:** a second finger landing during a handle drag or a placement
   cancels it before anything is committed, as Escape does with the mouse:
   the object goes back where it was, or nothing is placed. Lifting the
-  fingers afterwards does nothing.
+  fingers afterwards does nothing. A touch the system cancels (Home, a call,
+  an edge gesture) cancels the gesture the same way instead of committing it.
 - **Every other key in build mode** (tools 1–5, delete, duplicate, undo,
   redo, snapping) gets a toolbar button. The first build task lists every key
   and modifier in `Build/` and `UI/Build/` and maps each one.

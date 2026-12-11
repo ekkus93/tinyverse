@@ -175,10 +175,19 @@ namespace Tinyverse.Building
                         if (phase == TouchPhase.Canceled) taps.Cancel(id);
                         if (id == buildFinger)
                         {
-                            fingerPosition = pos;
                             buildFinger = -1;
-                            released = true;
-                            tapped = tap;
+                            if (phase == TouchPhase.Canceled)
+                            {
+                                // The system took the touch (Home, a call, an edge gesture): the finger never chose
+                                // where to stop, so its gesture is put back, as a second finger does.
+                                cancelled = true;
+                            }
+                            else
+                            {
+                                fingerPosition = pos;
+                                released = true;
+                                tapped = tap;
+                            }
                         }
                         break;
                 }

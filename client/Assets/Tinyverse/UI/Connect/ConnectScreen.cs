@@ -123,6 +123,16 @@ namespace Tinyverse.UI
         /// card, and under Connect it would be cut off. There the error goes to the top of the recent-worlds column,
         /// which has room to spare; elsewhere it stays above Connect.
         /// </summary>
+        const string RecentEmptyClick = "Worlds you visit appear here. Click one to fill in its address, double-click to join.";
+        const string RecentEmptyTap = "Worlds you visit appear here. Tap one to fill in its address, double-tap to join.";
+
+        /// <summary>Hints say "tap" rather than "click": set on a touchscreen.</summary>
+        public bool TouchWording
+        {
+            get => _recentEmpty.text == RecentEmptyTap;
+            set => _recentEmpty.text = value ? RecentEmptyTap : RecentEmptyClick;
+        }
+
         public void SetCompact(bool compact)
         {
             var recent = Root.Q<VisualElement>(className: "tv-connect__recent");

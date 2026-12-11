@@ -553,6 +553,16 @@ namespace Tinyverse.UI
         /// </summary>
         public bool CaretOnScriptTab { get; set; } = true;
 
+        const string NothingClick = "Nothing selected. Use the Select tool and click an object.";
+        const string NothingTap = "Nothing selected. Use the Select tool and tap an object.";
+
+        /// <summary>Hints say "tap" rather than "click": set on a touchscreen.</summary>
+        public bool TouchWording
+        {
+            get => _nothing.text == NothingTap;
+            set => _nothing.text = value ? NothingTap : NothingClick;
+        }
+
         /// <summary>Shows the selected object's script (the Script tab), with the caret in it on a desktop.</summary>
         public void ShowScriptEditor()
         {

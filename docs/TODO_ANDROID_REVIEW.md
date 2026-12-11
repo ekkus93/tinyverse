@@ -267,13 +267,22 @@ worktrees and record evidence before ticking each item.
     `AMissedFingerThatWasNotTheBuildFingerIsDroppedQuietly` fail without
     the fix. On the phone with `b3b196e`, a placement and a handle drag
     each interrupted by Home left building working after return.
-  - Open finding: a gesture interrupted by Home is committed, not put back.
-    Android reports the finger as cancelled, and a cancelled build finger
-    is treated as a lift: the held placement placed its box and the
-    half-done handle drag kept its move. Undo reverts either. Treating a
-    cancelled touch like the two-finger cancel would put them back.
-  - Open finding: with nothing selected the Object page says "click an
-    object"; on a touchscreen it should say "tap".
+  - Fixed (December 11, 2026; branch `touch-findings`): a gesture
+    interrupted by Home was committed, not put back, because a touch the
+    system cancels was treated as a lift. It now cancels the gesture as a
+    second finger does (`InputSystemBuildInput`); tests
+    `ATouchTheSystemCancelsCancelsTheGestureInsteadOfCommittingIt` (replacing
+    `ACancelledFingerReleasesWithoutATap`, which asserted the old commit)
+    and `ATouchTheSystemCancelsPutsAHandleDragBack`. SPEC_ANDROID section 5
+    and the `BuildController` key map say so.
+  - Fixed (same branch): on a touchscreen the hints say "tap": the Object
+    page's "Nothing selected. Use the Select tool and tap an object." and the
+    Connect screen's empty Recent worlds hint ("Tap one ..., double-tap to
+    join"), which had the same problem (`BuildPanel.TouchWording`,
+    `ConnectScreen.TouchWording`, set from `UIRoot` with the input mode);
+    test `HintsSayTapOnATouchscreenAndClickOnADesktop`. All 279 Build and UI
+    EditMode tests and 156 Build, phone-layout, build-panel and connect
+    PlayMode tests pass.
 
 ## Uploads and documentation
 
