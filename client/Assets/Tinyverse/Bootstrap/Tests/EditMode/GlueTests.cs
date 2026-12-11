@@ -258,6 +258,11 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(codes.Count, sentences.Distinct().Count(), "sentences are distinct");
             StringAssert.Contains("password", ErrorText.Describe(P.ErrorCode.AuthFailed));
             Assert.AreEqual(ErrorText.Describe(P.ErrorCode.NotFound) + " (object 9)", ErrorText.Describe(P.ErrorCode.NotFound, "object 9"));
+            // A refused value: the server's reason is the message.
+            Assert.AreEqual("An image is at most 1024 by 1024 pixels, got 1280 by 720.",
+                ErrorText.Describe(P.ErrorCode.InvalidArgument, "an image is at most 1024 by 1024 pixels, got 1280 by 720"));
+            Assert.AreEqual("The name is too long.", ErrorText.Describe(P.ErrorCode.InvalidArgument, "  The name is too long. "));
+            Assert.AreEqual("That value is not allowed.", ErrorText.Describe(P.ErrorCode.InvalidArgument, ""));
         }
     }
 
