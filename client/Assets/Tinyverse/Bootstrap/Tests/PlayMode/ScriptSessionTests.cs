@@ -414,18 +414,20 @@ namespace Tinyverse.Bootstrap.Tests
             };
             h.Server.Current.Drop();
             yield return Wait.For(() => S.WelcomeCount == 2 && S.SnapshotComplete, 10f, "the reconnect");
-            Assert.AreEqual(0, S.PendingScriptRequests);
-            Assert.IsNull(h.Editor.ObjectId, "the selection is cleared: nothing stale stays in the editor");
+            // The selection survives the reconnect (BuildReconnectSessionTests), so the editor asks for the door's
+            // script again on the new connection; the old request is forgotten, not still pending beside it.
+            P.ClientMessage again = null;
+            yield return h.WaitFor(Kind.ScriptGet, 2, m => again = m);
+            Assert.AreEqual(1, S.PendingScriptRequests, "only the new connection's request");
+            Assert.AreEqual(Door, h.Editor.ObjectId);
+            Assert.AreEqual(ScriptEditorStatus.Loading, h.Editor.Status, "nothing stale is shown while it loads");
             Assert.IsFalse(h.Editor.ScriptingEnabled);
             Assert.AreEqual(2048, h.Editor.MaxScriptBytes);
 
             // An answer carrying the old seq on the new connection is not ours.
-            h.Server.Send(Info(get.Seq, Door, "-- stale", P.ScriptState.Running));
-            yield return Select(Door);
+            if (get.Seq != again.Seq) h.Server.Send(Info(get.Seq, Door, "-- stale", P.ScriptState.Running));
             yield return FakeSessionHarness.Frames(5);
             Assert.AreEqual(ScriptEditorStatus.Loading, h.Editor.Status);
-            P.ClientMessage again = null;
-            yield return h.WaitFor(Kind.ScriptGet, 2, m => again = m);
             h.Server.Send(Info(again.Seq, Door, "-- door", P.ScriptState.Disabled));
             yield return Wait.For(() => h.Editor.Status == ScriptEditorStatus.Disabled, 5f, "disabled");
             Assert.IsFalse(h.Editor.CanSave);
