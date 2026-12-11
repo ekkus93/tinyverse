@@ -321,8 +321,8 @@ Open findings, not fixed:
 - A Connect error pushes the Connect button down (known).
 - Every file pick reconnects (Android's background network block, D8).
 
-Fixed on December 10 (night), on branch `review-findings`, not yet checked
-on the phone:
+Fixed on December 10 (night), merged in `9535cc5`, and checked on the A54
+the same night (see below):
 
 - The reconnect after a file pick cleared the Build selection. A reconnect
   now remembers the picks and reselects those that still exist once the
@@ -339,6 +339,26 @@ on the phone:
   "Nothing is answering at that address (is the world running, and on this
   port?)". `SocketFailureTests`, including a real closed port on `ws://`
   and `wss://`.
+
+Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
+(also the first phone run of the Build, Object and Script tabs), Vulkan:
+
+- Connection error: joining a port nothing listens on read "Could not
+  reach ws://192.168.87.210:7879/ws: Nothing is answering at that address
+  (is the world running, and on this port?)".
+- Tabs: Build, Object and Script fit the header row beside undo, redo and
+  close; Script is disabled with nothing selected; a tap with the Select
+  tool opened the Object page, placing stayed on Build.
+- Room to place: with the Build sheet open, a tap at x=700 of 2340 placed a
+  box (before, nothing left of about x=936 placed); a tap at x=400, inside
+  the joystick's zone, placed nothing.
+- Selection after a pick: the picker's reconnect kept box #490 selected and
+  the Object page open, kept the chosen `tv-sky.png`, and Upload stored
+  `tv-sky` with the usual hint.
+- Seen while checking: each `tv-cli look` joins and leaves the world, and
+  the phone's chat filled with "joined (AI agent)" / "left" lines that
+  covered part of the world for a while. Not an app bug, but join and leave
+  notices are noisy if agents come and go often.
 
 ## Integration and release
 
