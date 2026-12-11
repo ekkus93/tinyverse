@@ -107,6 +107,13 @@ namespace Tinyverse.Building
 
         /// <summary>Keys that went down this frame.</summary>
         public BuildKeys KeysPressed;
+
+        /// <summary>
+        /// A second finger landed while the build finger was down: the finger's gesture is cancelled, as Escape cancels
+        /// a mouse drag. A handle drag puts the object back, a Place-tool preview places nothing. The build finger is let
+        /// go at once (<see cref="PrimaryHeld"/> false), and its later lifting is not reported.
+        /// </summary>
+        public bool Cancel;
     }
 
     /// <summary>The input seam: the controller calls <see cref="Poll"/> once per frame.</summary>

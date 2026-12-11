@@ -12,7 +12,8 @@ namespace Tinyverse.Building
     /// (the orbit camera's right-button mouse-look) the pointer is reported as absent.
     /// <para>A touchscreen (SPEC_ANDROID 5) reports the first finger that lands alone as the pointer, for as long as it is
     /// down, with <see cref="BuildInputFrame.Touch"/> set; its lifting as a tap sets <see cref="BuildInputFrame.Tapped"/>.
-    /// Between fingers there is no pointer. The mouse is unchanged.</para>
+    /// Between fingers there is no pointer. A second finger landing while the build finger is down cancels the build
+    /// finger's gesture (<see cref="BuildInputFrame.Cancel"/>) and lets go of it. The mouse is unchanged.</para>
     /// </summary>
     public sealed class InputSystemBuildInput : IBuildInput, IDisposable
     {
@@ -86,8 +87,9 @@ namespace Tinyverse.Building
             return a;
         }
 
-        // One finger drives the build tools: the first to land with no other finger down. A second finger is the
-        // camera's or the joystick's (and makes the first no tap), so a pinch never selects anything.
+        // One finger drives the build tools: the first to land with no other finger down. A second finger cancels its
+        // gesture and lets go of it (the camera and joystick are held still during a build gesture, so a second finger
+        // has nothing else to do then); a pinch therefore never selects or places anything.
         bool PollTouchscreen(out BuildInputFrame f)
         {
             f = default;
@@ -97,7 +99,7 @@ namespace Tinyverse.Building
             float now = Clock();
             bool resumed = now - lastPoll > PollGap;
             lastPoll = now;
-            bool pressed = false, released = false, tapped = false;
+            bool pressed = false, released = false, tapped = false, cancelled = false;
             liftsNow.Clear();
             var touches = ts.touches;
             for (int i = 0; i < touches.Count; i++)
@@ -117,6 +119,11 @@ namespace Tinyverse.Building
                                 buildFinger = id;
                                 fingerPosition = pos;
                                 pressed = true;
+                            }
+                            else if (buildFinger >= 0 && id != buildFinger)
+                            {
+                                buildFinger = -1;
+                                cancelled = true;
                             }
                         }
                         taps.FingerDown(id, pos, now);
@@ -155,7 +162,7 @@ namespace Tinyverse.Building
                 }
             }
             (liftsSeen, liftsNow) = (liftsNow, liftsSeen);
-            if (buildFinger < 0 && !released) return false;
+            if (buildFinger < 0 && !released && !cancelled) return false;
             f = new BuildInputFrame
             {
                 HasPointer = true,
@@ -165,6 +172,7 @@ namespace Tinyverse.Building
                 PrimaryReleased = released,
                 Touch = true,
                 Tapped = tapped,
+                Cancel = cancelled,
             };
             return true;
         }

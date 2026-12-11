@@ -181,21 +181,37 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
-        public void ASecondFingerIsNotTheBuildFingerAndSpoilsTheTap()
+        public void ASecondFingerCancelsTheBuildFingersGestureAndLetsGoOfIt()
         {
             Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
             input.Poll();
+            Touch(1, TouchPhase.Moved, new Vector2(420f, 300f));
+            Assert.That(input.Poll().Cancel, Is.False, "one finger alone cancels nothing");
             Touch(2, TouchPhase.Began, new Vector2(900f, 300f));
             var f = input.Poll();
-            Assert.That(f.PrimaryPressed, Is.False);
-            Assert.That(f.Pointer, Is.EqualTo(new Vector2(400f, 300f)), "still the first finger");
+            Assert.That(f.Cancel, Is.True, "the second finger cancels");
+            Assert.That(f.Touch, Is.True);
+            Assert.That(f.PrimaryPressed, Is.False, "the second finger is not a new build finger");
+            Assert.That(f.PrimaryHeld, Is.False, "and the first is let go");
+            Assert.That(f.PrimaryReleased, Is.False, "without a release, which would commit");
+            Assert.That(f.Pointer, Is.EqualTo(new Vector2(420f, 300f)));
+
+            Touch(1, TouchPhase.Moved, new Vector2(440f, 300f));
+            var after = input.Poll();
+            Assert.That(after.Touch, Is.False, "the first finger no longer drives the tools");
+            Assert.That(after.Cancel, Is.False, "the cancel is reported once");
             now += 0.1f;
             Touch(2, TouchPhase.Ended, new Vector2(900f, 300f));
             Assert.That(input.Poll().PrimaryReleased, Is.False);
-            Touch(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Touch(1, TouchPhase.Ended, new Vector2(440f, 300f));
             var up = input.Poll();
-            Assert.That(up.PrimaryReleased, Is.True);
+            Assert.That(up.PrimaryReleased, Is.False, "its lifting is not reported");
             Assert.That(up.Tapped, Is.False, "two fingers are a pinch, never a tap");
+
+            Touch(3, TouchPhase.Began, new Vector2(600f, 300f));
+            var next = input.Poll();
+            Assert.That(next.PrimaryPressed, Is.True, "with every finger up, the next lone finger is the build finger again");
+            Assert.That(next.Cancel, Is.False);
         }
 
         [Test]

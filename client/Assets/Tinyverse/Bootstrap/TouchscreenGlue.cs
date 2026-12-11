@@ -25,7 +25,7 @@ namespace Tinyverse.Bootstrap
     //   click (select), click on nothing (clear)        tap an object, tap empty ground
     //   left-drag a gizmo handle                        drag the handle with a finger (picked within 48 dp)
     //   click to place                                  put a finger down: the preview follows it, lift to place
-    //   Escape (cancel a drag, else deselect)           lift the finger to end a drag; tap empty ground to deselect
+    //   Escape (cancel a drag, else deselect)           a second finger cancels a drag or placement; tap empty ground to deselect
     //   B (build mode), P (people), Esc (menu)          the HUD shortcut row (A1); the back button
     //   Enter in text fields, arrows and Shift in the vector fields   the soft keyboard and the fields themselves
     internal sealed class TouchscreenGlue
