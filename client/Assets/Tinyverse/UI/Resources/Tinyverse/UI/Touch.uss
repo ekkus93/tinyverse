@@ -114,25 +114,6 @@
 
 /* In a sheet the selection bar is one row: the name (cut short with an ellipsis) beside its buttons, not the
    name on a line of its own above them. */
-.tv-root.tv-sheets .tv-build__selbar {
-    flex-wrap: nowrap;
-    padding-top: var(--tv-space-1);
-    padding-bottom: var(--tv-space-1);
-}
-
-.tv-root.tv-sheets .tv-build__selbar-name {
-    width: auto;
-    flex-grow: 1;
-    flex-basis: 0;
-    min-width: 0;
-    margin-bottom: 0;
-}
-
-/* The name takes all the room beside the buttons; the spacer would split it in two and cut the name short. */
-.tv-root.tv-sheets .tv-build__selbar .tv-spacer {
-    display: none;
-}
-
 /* With a sheet open the status bar ends left of it (UIRoot sets its right edge, or hides it if even the
    shortcut buttons would not fit). It drops the position, keeps the world, the connection, the ping and
    Walk/Fly, and wraps the shortcut buttons onto a second line if they do not fit beside them; a long world
@@ -265,12 +246,9 @@
     background-color: var(--tv-ink);
 }
 
-/* Taller controls must not squeeze the build header or the selection bar. */
+/* Taller controls must not squeeze the build header (its tabs) or the people header. */
 .tv-root.tv-touch .tv-build__header,
 .tv-root.tv-touch .tv-people__header {
     flex-shrink: 0;
 }
 
-.tv-root.tv-touch .tv-build__selbar-button {
-    height: var(--tv-touch-min);
-}
