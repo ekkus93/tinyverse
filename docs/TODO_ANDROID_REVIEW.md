@@ -35,13 +35,13 @@ worktrees and record evidence before ticking each item.
     keyboard's Done sent "hi" once to a Linux `tv-cli` client, the layout
     stayed touch, and the Linux client's reply showed on the phone.
 
-- [ ] **D2 Recover when reconnect exhausts around resume** (A5, AI)
+- [x] **D2 Recover when reconnect exhausts around resume** (A5, AI)
   - Owns `Bootstrap/AppLifecycle.cs`, `App.cs`, and lifecycle tests.
   - [x] Review the candidate recovery window. Handle retry exhaustion
     before or shortly after resume and bind recovery to the affected session.
   - [x] Test both callback orders, expiry, successful reconnect, short and
     picker pauses, repeated resume, Leave, kick and world switches.
-  - [ ] Test ten-second and five-minute pauses, lock/unlock, both landscape
+  - [x] Test ten-second and five-minute pauses, lock/unlock, both landscape
     orientations, screen awake, Wi-Fi loss through retry exhaustion and
     restoration, and paused-process kill/relaunch on the phone.
   - Done when a qualifying resume rejoins once with the remembered identity
@@ -65,8 +65,9 @@ worktrees and record evidence before ticking each item.
     Wi-Fi returned a double-tap on Recent worlds rejoined with the same
     identity; `am kill` of the paused app then relaunch gave a clean front
     end with name, address and Recent worlds kept; the window carries
-    `FLAG_KEEP_SCREEN_ON` in a world. Left open: lock/unlock on this build
-    (the December 9 candidate passed it).
+    `FLAG_KEEP_SCREEN_ON` in a world. Lock/unlock: the server dropped the
+    locked phone and on unlock it rejoined by itself with the same user id
+    ("Reconnected.").
 
 - [ ] **D3 Keep focused fields and Upload visible** (A1, A3, A4, A7)
   - Owns `UI/Core/UIRoot.cs`, Build panel layout and phone layout tests.
