@@ -37,6 +37,32 @@ namespace Tinyverse.Avatars.Tests
         }
 
         [Test]
+        public void WithASheetOpenTheZoneIsFortyPercentOfTheWorldLeftOfIt()
+        {
+            // A sheet covering the right half: the zone is 40% of the 1000 px of world, not of the 2000 px screen,
+            // so the world between 400 and 1000 px is left for looking and placing (Android phone check, December 10).
+            g.WorldRight = 1000f;
+            Assert.That(g.JoystickZoneRight, Is.EqualTo(400f));
+            Assert.That(g.InJoystickZone(new Vector2(399f, 100f)), Is.True);
+            Assert.That(g.InJoystickZone(new Vector2(401f, 100f)), Is.False);
+            g.FingerDown(1, new Vector2(600f, 100f));
+            Assert.That(g.RoleOf(1), Is.EqualTo(TouchGestures.Role.Look));
+            g.FingerUp(1);
+            g.FingerDown(2, new Vector2(399f, 100f));
+            Assert.That(g.RoleOf(2), Is.EqualTo(TouchGestures.Role.Joystick));
+        }
+
+        [Test]
+        public void WithoutASheetTheZoneIsFortyPercentOfTheScreen()
+        {
+            foreach (var right in new[] { 0f, -1f, 5000f })
+            {
+                g.WorldRight = right;
+                Assert.That(g.JoystickZoneRight, Is.EqualTo(800f), $"WorldRight {right}");
+            }
+        }
+
+        [Test]
         public void PushingTheThumbMovesInThatDirection()
         {
             g.FingerDown(1, new Vector2(300f, 400f));
