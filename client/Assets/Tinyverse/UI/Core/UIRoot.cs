@@ -599,6 +599,22 @@ namespace Tinyverse.UI
         float _statusRight = -1f;
 
         /// <summary>
+        /// The left edge of an open sheet in screen pixels from the left (where the world on screen ends), or -1 with
+        /// none open or not laid out yet.
+        /// </summary>
+        public float OpenSheetLeftPx
+        {
+            get
+            {
+                var sheet = Sheets != null && Sheets.SheetMode ? Sheets.OpenElement : null;
+                if (sheet == null || sheet.panel == null || _root == null) return -1f;
+                float left = sheet.worldBound.xMin, width = _root.worldBound.width;
+                if (float.IsNaN(left) || float.IsNaN(width) || width <= 0f) return -1f;
+                return left * UnityEngine.Screen.width / width;
+            }
+        }
+
+        /// <summary>
         /// With a sheet open, the status bar ends a little left of it instead of running underneath, so the
         /// shortcut buttons stay reachable and the world name, connection and Walk/Fly readable (Touch.uss drops the
         /// position meanwhile and wraps the shortcut buttons onto a second line).
