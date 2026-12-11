@@ -40,6 +40,14 @@ namespace Tinyverse.UI
         VisualElement _lifted;
         float _lift;
         float _liftRight;
+        VisualElement _fitted;
+
+        /// <summary>
+        /// The class of a tall element around a text field (the code editor). With the on-screen keyboard up in a
+        /// sheet, its height is capped to the room the sheet has left above the keyboard, so all of it shows there
+        /// and its own scrolling keeps the line being typed in view; it gets its height back when the keyboard goes.
+        /// </summary>
+        public const string KeyboardFitClass = "tv-keyboard-fit";
         float _lastDpi;
         Rect _lastSafe;
         bool _lastDensity;
@@ -601,7 +609,11 @@ namespace Tinyverse.UI
                     target.style.right = right > 0f ? right : (StyleLength)StyleKeyword.Null;
                     shrunk = true;
                 }
-                if (shrunk || field != _scrolledTo) ScrollSheetTo(field);
+                FitAboveKeyboard(field);
+                // A fitted control is kept with its top at the top of the sheet's view, every frame, so it lands
+                // there once its new height is laid out.
+                if (_fitted != null) AlignFittedTop(field);
+                else if (shrunk || field != _scrolledTo) ScrollSheetTo(field);
                 return;
             }
             // worldBound includes the translate as it is now (a transition may still be running); take it out
@@ -675,13 +687,90 @@ namespace Tinyverse.UI
         const float MinStatusRoom = 200f;
 
         /// <summary>Scrolls the scroll view holding <paramref name="field"/> so the field shows, after the next layout.</summary>
+        /// <summary>
+        /// The sheet's own scroll view around a field: the outermost one inside the sheet. A control may scroll
+        /// itself inside it (the code editor does); scrolling that one would leave the field under the keyboard.
+        /// </summary>
+        static ScrollView SheetScrollOf(VisualElement field)
+        {
+            ScrollView scroll = null;
+            for (var e = field.hierarchy.parent; e != null; e = e.hierarchy.parent)
+            {
+                if (e is ScrollView s) scroll = s;
+                if (e.ClassListContains(SheetManager.SheetClass)) break;
+            }
+            return scroll;
+        }
+
+        static VisualElement FitElementOf(VisualElement field)
+        {
+            for (var e = field; e != null; e = e.hierarchy.parent)
+            {
+                if (e.ClassListContains(KeyboardFitClass)) return e;
+                if (e.ClassListContains(SheetManager.SheetClass)) break;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Caps a tall element around the field (<see cref="KeyboardFitClass"/>) to the room the sheet's view has
+        /// left above the keyboard. True when its height changed, so the sheet scrolls to it again.
+        /// </summary>
+        bool FitAboveKeyboard(VisualElement field)
+        {
+            var fit = FitElementOf(field);
+            if (fit != _fitted) RestoreFit();
+            if (fit == null) return false;
+            var scroll = SheetScrollOf(field);
+            float room = scroll != null ? scroll.contentViewport.layout.height : float.NaN;
+            if (float.IsNaN(room) || room <= 0f) return false;
+            const float gap = 8f;
+            float cap = Mathf.Max(60f, room - gap);
+            bool capped = fit.style.height.keyword == StyleKeyword.Undefined && fit == _fitted;
+            float natural = capped ? _fittedNatural : fit.layout.height;
+            if (float.IsNaN(natural)) return false;
+            if (natural <= cap)
+            {
+                if (!capped) return false;
+                RestoreFit();
+                return true;
+            }
+            if (capped && Mathf.Abs(fit.style.height.value.value - cap) < 1f) return false;
+            if (!capped) _fittedNatural = natural;
+            _fitted = fit;
+            fit.style.height = cap;
+            return true;
+        }
+
+        float _fittedNatural;
+
+        void AlignFittedTop(VisualElement field)
+        {
+            _scrolledTo = field;
+            var scroll = SheetScrollOf(field);
+            if (scroll == null) return;
+            var view = scroll.contentViewport.worldBound;
+            float top = _fitted.worldBound.yMin;
+            if (float.IsNaN(view.yMin) || float.IsNaN(top)) return;
+            const float gap = 4f;
+            float delta = top - view.yMin - gap;
+            if (Mathf.Abs(delta) > 0.5f) scroll.scrollOffset = new Vector2(scroll.scrollOffset.x, Mathf.Max(0f, scroll.scrollOffset.y + delta));
+        }
+
+        void RestoreFit()
+        {
+            if (_fitted != null) _fitted.style.height = StyleKeyword.Null;
+            _fitted = null;
+        }
+
         void ScrollSheetTo(VisualElement field)
         {
             _scrolledTo = field;
-            ScrollView scroll = null;
-            for (var e = field.hierarchy.parent; e != null && scroll == null; e = e.hierarchy.parent) scroll = e as ScrollView;
+            var scroll = SheetScrollOf(field);
             if (scroll == null) return;
-            scroll.schedule.Execute(() => { if (field.panel != null) scroll.ScrollTo(field); });
+            // A tall control around the field shows whole (it was fitted above the keyboard); a plain field itself.
+            var target = FitElementOf(field) ?? field;
+            scroll.schedule.Execute(() => { if (target.panel != null) scroll.ScrollTo(target); });
         }
 
         void ResetLift()
@@ -699,6 +788,7 @@ namespace Tinyverse.UI
             _lifted = null;
             _lift = 0f;
             _liftRight = 0f;
+            RestoreFit();
         }
 
         /// <summary>The panel a field sits in: a registered sheet, or the element just below a layer.</summary>
