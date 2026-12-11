@@ -359,6 +359,30 @@ namespace Tinyverse.Building.Tests
         }
 
         [UnityTest]
+        public IEnumerator ATouchTheSystemCancelsPutsAHandleDragBack()
+        {
+            var start = new Vector3(0, 0.5f, 0);
+            reg.Upsert(Box(1, start));
+            c.Tool = BuildTool.Move;
+            c.Select(1);
+            yield return null;
+            float grab = 0.6f * GizmoSize(start);
+            var off = new Vector2(0, -20f);
+            var end = Px(start + Vector3.right * (grab + 3f)) + off;
+
+            yield return Drag(t => Px(start + Vector3.right * (grab + 3f * t)) + off, 12, lift: false);
+            Assert.That(c.IsDragging, Is.True);
+
+            // Home, a call or an edge gesture: Android cancels the touch instead of lifting it.
+            yield return Finger(TouchPhase.Canceled, end, id: 1);
+            Assert.That(c.IsDragging, Is.False);
+            reg.TryGet(1, out var back);
+            Assert.That(back.Position.x, Is.EqualTo(0f).Within(1e-3f), "the object is back where it was");
+            Assert.That(c.CanUndo, Is.False, "nothing was committed");
+            Assert.That(c.SelectedId, Is.EqualTo(1UL), "the selection is kept");
+        }
+
+        [UnityTest]
         public IEnumerator RotatingByFingerTurnsTheObjectAboutTheRing()
         {
             var start = new Vector3(0, 0.5f, 0);

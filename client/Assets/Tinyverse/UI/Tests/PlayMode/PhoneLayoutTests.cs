@@ -810,6 +810,25 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator HintsSayTapOnATouchscreenAndClickOnADesktop()
+        {
+            yield return Settle();
+            var nothing = UI.RootElement.Q<Label>("inspectorNothing");
+            var recent = UI.RootElement.Q<Label>("connectRecentEmpty");
+            Assert.That(nothing.text, Does.Contain("click an object"));
+            Assert.That(recent.text, Does.Contain("Click one").And.Contain("double-click"));
+
+            UI.InputMode = UIInputMode.Touchscreen;
+            yield return Settle();
+            Assert.That(nothing.text, Does.Contain("tap an object").And.Not.Contain("click"));
+            Assert.That(recent.text, Does.Contain("Tap one").And.Contain("double-tap").And.Not.Contain("lick"));
+
+            UI.InputMode = UIInputMode.Desktop;
+            yield return Settle();
+            Assert.That(nothing.text, Does.Contain("click an object"), "and back again");
+        }
+
+        [UnityTest]
         public IEnumerator OnADesktopTheScriptTabStillPutsTheCaretInTheCode()
         {
             UI.ShowScreen(UIScreen.Hud);
