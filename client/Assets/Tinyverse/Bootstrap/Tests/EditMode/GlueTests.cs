@@ -246,6 +246,24 @@ namespace Tinyverse.Bootstrap.Tests
     public sealed class ErrorTextTests
     {
         [Test]
+        public void APasswordRefusalSaysWhichItIsWithoutRepeatingTheServer()
+        {
+            Assert.AreEqual("Wrong password for this world.",
+                ErrorText.DescribeConnect(P.ErrorCode.AuthFailed, "wrong password", sentPassword: true));
+            Assert.AreEqual("This world needs a password. Enter it under Password.",
+                ErrorText.DescribeConnect(P.ErrorCode.AuthFailed, "this world needs a password; set `password` in Hello", sentPassword: false));
+        }
+
+        [Test]
+        public void OtherConnectRefusalsReadAsBefore()
+        {
+            Assert.AreEqual(ErrorText.Describe(P.ErrorCode.Banned, "banned by a world owner"),
+                ErrorText.DescribeConnect(P.ErrorCode.Banned, "banned by a world owner", sentPassword: true));
+            Assert.AreEqual(ErrorText.Describe(P.ErrorCode.WorldFull, ""),
+                ErrorText.DescribeConnect(P.ErrorCode.WorldFull, "", sentPassword: false));
+        }
+
+        [Test]
         public void EveryCode_HasItsOwnSentence()
         {
             var codes = Enum.GetValues(typeof(P.ErrorCode)).Cast<P.ErrorCode>().ToList();
