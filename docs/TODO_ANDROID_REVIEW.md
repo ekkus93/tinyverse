@@ -320,13 +320,25 @@ Open findings, not fixed:
 - Phone Settings still offers "Mouse sensitivity" and "Fullscreen".
 - A Connect error pushes the Connect button down (known).
 - Every file pick reconnects (Android's background network block, D8).
-- The reconnect after a file pick also clears the Build selection; the
-  object has to be tapped again before setting Picture or Mesh (D8).
-- With the Build sheet open, the joystick's reserved left 40% leaves only
-  about 14% of a landscape phone's width where a finger can place (D4).
-- A refused connection reads "Could not reach ...: mono-io-layer-error
-  (111)", a raw socket error, where "nothing is answering at that address"
-  is meant.
+
+Fixed on December 10 (night), on branch `review-findings`, not yet checked
+on the phone:
+
+- The reconnect after a file pick cleared the Build selection. A reconnect
+  now remembers the picks and reselects those that still exist once the
+  snapshot is in (`BuildGlue.Reconnecting`/`SnapshotComplete`,
+  `BuildController.SelectPicks`); `BuildReconnectSessionTests`.
+- With the Build sheet open, the joystick's left 40% of the screen left
+  about 14% of the width for placing. The zone is now 40% of the world left
+  of an open sheet (`TouchGestures.WorldRight`, `UIRoot.OpenSheetLeftPx`),
+  about 33% of the width on the A54; the whole screen without a sheet.
+  `TouchGesturesTests`, `BuildTouchscreenSessionTests`.
+- A refused connection read "Could not reach ...: mono-io-layer-error
+  (111)". Both transports now word refused, unreachable host, no network
+  and timeout, by .NET code or raw Linux errno (`Net/SocketFailure.cs`):
+  "Nothing is answering at that address (is the world running, and on this
+  port?)". `SocketFailureTests`, including a real closed port on `ws://`
+  and `wss://`.
 
 ## Integration and release
 
