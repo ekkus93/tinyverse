@@ -25,6 +25,9 @@ namespace Tinyverse.Building
 
         readonly TapDetector taps = new TapDetector();
         readonly HashSet<int> fingersDown = new HashSet<int>();
+        // A lifted finger stays in its Ended or Canceled phase on later frames; each lift counts once.
+        HashSet<int> liftsSeen = new HashSet<int>();
+        HashSet<int> liftsNow = new HashSet<int>();
         int buildFinger = -1;
         Vector2 fingerPosition;
 
@@ -89,6 +92,7 @@ namespace Tinyverse.Building
             taps.DpScale = DpScaleOverride > 0f ? DpScaleOverride : Mathf.Max(1f, Screen.dpi / 160f);
             float now = Clock();
             bool pressed = false, released = false, tapped = false;
+            liftsNow.Clear();
             var touches = ts.touches;
             for (int i = 0; i < touches.Count; i++)
             {
@@ -118,6 +122,18 @@ namespace Tinyverse.Building
                         break;
                     case TouchPhase.Ended:
                     case TouchPhase.Canceled:
+                        liftsNow.Add(id);
+                        if (liftsSeen.Contains(id)) break;
+                        if (!fingersDown.Contains(id))
+                        {
+                            // Landed and lifted between two polls, as a quick tap does: it is never seen Began.
+                            taps.FingerDown(id, t.startPosition.ReadValue(), now);
+                            if (buildFinger < 0 && fingersDown.Count == 0)
+                            {
+                                buildFinger = id;
+                                pressed = true;
+                            }
+                        }
                         fingersDown.Remove(id);
                         bool tap = phase == TouchPhase.Ended ? taps.FingerUp(id, pos, now) : false;
                         if (phase == TouchPhase.Canceled) taps.Cancel(id);
@@ -131,6 +147,7 @@ namespace Tinyverse.Building
                         break;
                 }
             }
+            (liftsSeen, liftsNow) = (liftsNow, liftsSeen);
             if (buildFinger < 0 && !released) return false;
             f = new BuildInputFrame
             {
