@@ -382,7 +382,12 @@ under the tabs; typing twelve lines, the view followed the caret (lines
 8-13 shown, the caret on 13); Back closed the keyboard and the editor got
 its full height back. Small leftover: after the keyboard closes the sheet
 stays scrolled a little, so the SCRIPT heading and the example buttons sit
-above the top until scrolled back.
+above the top until scrolled back. Fixed on December 11 (branch
+`script-page-scroll`, not yet on the phone): the keyboard avoidance now
+remembers where the sheet was scrolled before the keyboard came and puts
+it back when the keyboard goes (`UIRoot.ResetLift`).
+`PhoneLayoutTests.WhenTheKeyboardGoesTheSheetScrollsBackToWhereItWas`
+(fails without the fix: the sheet stayed 55 points down).
 
 Fixed on December 10 (night), merged in `9535cc5`, and checked on the A54
 the same night (see below):
