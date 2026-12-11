@@ -38,8 +38,7 @@ impl Draft<'_> {
     /// it, on the floor there, inside the bounds and clear of solid objects.
     /// If every spot is taken, `spawn` after all.
     pub(super) fn arrival(&self, spawn: Vec3) -> Vec3 {
-        let others: Vec<Vec3> =
-            self.presences().map(|p| p.avatar.transform.position).collect();
+        let others: Vec<Vec3> = self.presences().map(|p| p.avatar.transform.position).collect();
         let taken = |at: Vec3| {
             others.iter().any(|o| {
                 Vec2::new(o.x - at.x, o.z - at.z).length() < SPACING_M && (o.y - at.y).abs() < 2.0

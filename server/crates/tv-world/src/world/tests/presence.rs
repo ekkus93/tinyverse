@@ -223,7 +223,11 @@ fn a_rejoining_user_takes_the_spawn_point_its_old_avatar_left() {
     let mut w = world_with(|c| c.spawn_point = Vec3::new(0.0, 0.0, 0.0));
     join(&mut w, "u1", Role::Visitor);
     let again = join(&mut w, "u1", Role::Visitor);
-    assert_eq!(w.avatar(again).unwrap().transform.position, Vec3::ZERO, "the old avatar is gone first");
+    assert_eq!(
+        w.avatar(again).unwrap().transform.position,
+        Vec3::ZERO,
+        "the old avatar is gone first"
+    );
 }
 
 #[test]
