@@ -324,6 +324,41 @@ namespace Tinyverse.Building.Tests
         }
 
         [UnityTest]
+        public IEnumerator ASecondFingerCancelsAHandleDragAndPutsTheObjectBack()
+        {
+            var start = new Vector3(0, 0.5f, 0);
+            reg.Upsert(Box(1, start));
+            c.Tool = BuildTool.Move;
+            c.Select(1);
+            yield return null;
+            float grab = 0.6f * GizmoSize(start);
+            var off = new Vector2(0, -20f);
+            var end = Px(start + Vector3.right * (grab + 3f)) + off;
+
+            yield return Drag(t => Px(start + Vector3.right * (grab + 3f * t)) + off, 12, lift: false);
+            Assert.That(c.IsDragging, Is.True);
+            reg.TryGet(1, out var moving);
+            Assert.That(moving.Position.x, Is.GreaterThan(0.1f), "the server has been sent the object moving (updates are throttled)");
+
+            yield return Finger(TouchPhase.Began, new Vector2(cam.pixelWidth * 0.9f, cam.pixelHeight * 0.5f), id: 2);
+            Assert.That(c.IsDragging, Is.False, "the second finger cancels the drag");
+            Assert.That(c.IsFingerGestureActive, Is.False, "and the build tools let go of the finger");
+            reg.TryGet(1, out var back);
+            Assert.That(back.Position.x, Is.EqualTo(0f).Within(1e-3f), "the object is back where it was");
+            Assert.That(c.CanUndo, Is.False, "nothing was committed to the history");
+
+            now += 0.1f;
+            yield return Finger(TouchPhase.Moved, end + new Vector2(80f, 0), id: 1);
+            yield return Finger(TouchPhase.Ended, new Vector2(cam.pixelWidth * 0.9f, cam.pixelHeight * 0.5f), id: 2);
+            yield return Finger(TouchPhase.Ended, end + new Vector2(80f, 0), id: 1);
+            yield return null;
+            reg.TryGet(1, out back);
+            Assert.That(back.Position.x, Is.EqualTo(0f).Within(1e-3f), "moving and lifting the fingers afterwards changes nothing");
+            Assert.That(c.CanUndo, Is.False);
+            Assert.That(c.SelectedId, Is.EqualTo(1UL), "the selection is kept");
+        }
+
+        [UnityTest]
         public IEnumerator RotatingByFingerTurnsTheObjectAboutTheRing()
         {
             var start = new Vector3(0, 0.5f, 0);
@@ -446,6 +481,31 @@ namespace Tinyverse.Building.Tests
             Assert.That(c.IsFingerGestureActive, Is.False);
             Assert.That(c.SelectedId, Is.EqualTo(nextId - 1), "the new object is selected as with a click");
             Assert.That(c.CanUndo, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator ASecondFingerCancelsAPlacementAndNothingIsPlaced()
+        {
+            c.Tool = BuildTool.Place;
+            var at = Px(new Vector3(1.2f, 0, 2.1f));
+            yield return Finger(TouchPhase.Began, at);
+            yield return null;
+            Assert.That(c.PreviewVisible, Is.True);
+
+            var second = at + new Vector2(150f, 0);
+            yield return Finger(TouchPhase.Began, second, id: 2);
+            Assert.That(c.PreviewVisible, Is.False, "the second finger drops the preview");
+            Assert.That(c.IsFingerGestureActive, Is.False);
+
+            now += 0.2f;
+            yield return Finger(TouchPhase.Ended, second, id: 2);
+            yield return Finger(TouchPhase.Ended, at, id: 1);
+            yield return null;
+            Assert.That(creates, Is.Empty, "lifting the fingers afterwards places nothing");
+            Assert.That(c.PreviewVisible, Is.False);
+
+            yield return Tap(Px(new Vector3(-1f, 0, 1f)));
+            Assert.That(creates.Count, Is.EqualTo(1), "and the next tap places as usual");
         }
 
         [UnityTest]
