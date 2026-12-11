@@ -873,6 +873,39 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator WhenTheKeyboardGoesTheSheetScrollsBackToWhereItWas()
+        {
+            UIDensity.DpiOverride = 200f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            UI.Build.SetSelection(new SelectedObjectInfo
+            {
+                Id = 7, Name = "Door", Shape = ShapeKind.Box, Scale = Vector3.one, Color = Color.white,
+                Material = MaterialKind.Matte, Solid = true, OwnerName = "Ada", Scripted = true,
+            });
+            UI.Build.Script.ShowScript(7, "say(\"hi\")\n", ScriptState.Running);
+            UI.Build.ShowScriptEditor();
+            yield return Settle();
+            var scroll = UI.Build.Root.Q<ScrollView>("buildTools");
+            var heading = UI.Build.Root.Q(className: "tv-script__title");
+            Assert.That(scroll.scrollOffset.y, Is.EqualTo(0f).Within(0.5f), "the Script page starts at its top");
+
+            UI.KeyboardCoverProvider = () => Screen.height * 0.42f;
+            UI.Build.Script.Code.Field.Focus();
+            yield return Settle();
+            yield return Settle();
+            Assert.That(scroll.scrollOffset.y, Is.GreaterThan(1f), "with the keyboard up the sheet scrolled to the editor");
+
+            UI.KeyboardCoverProvider = () => 0f;
+            yield return Settle();
+            yield return Settle();
+            Assert.That(scroll.scrollOffset.y, Is.EqualTo(0f).Within(0.5f), "the sheet is back where it was");
+            Assert.That(heading.worldBound.yMin, Is.GreaterThanOrEqualTo(scroll.contentViewport.worldBound.yMin - 0.5f),
+                "the SCRIPT heading is in view again");
+        }
+
+        [UnityTest]
         public IEnumerator WithoutAKeyboardNothingMoves()
         {
             UI.ShowScreen(UIScreen.Hud);

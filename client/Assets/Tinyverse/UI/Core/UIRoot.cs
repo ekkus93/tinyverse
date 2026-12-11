@@ -588,6 +588,12 @@ namespace Tinyverse.UI
             {
                 ResetLift();
                 _lifted = target;
+                // Remember where the sheet was scrolled before the keyboard came, to put it back when it goes.
+                if (target != null && field != null && Sheets.SheetMode && target.ClassListContains(SheetManager.SheetClass))
+                {
+                    _restoreScroll = SheetScrollOf(field);
+                    _restoreOffset = _restoreScroll != null ? _restoreScroll.scrollOffset : Vector2.zero;
+                }
             }
             if (target == null || field == null) return;
 
@@ -628,6 +634,8 @@ namespace Tinyverse.UI
         }
 
         VisualElement _scrolledTo;
+        ScrollView _restoreScroll;
+        Vector2 _restoreOffset;
         float _statusRight = -1f;
 
         /// <summary>
@@ -789,6 +797,16 @@ namespace Tinyverse.UI
             _lift = 0f;
             _liftRight = 0f;
             RestoreFit();
+            // The sheet goes back to where it was scrolled before the keyboard came (the field was in view there:
+            // it was tapped). Once now, and again after the sheet has its full height back.
+            var scroll = _restoreScroll;
+            var offset = _restoreOffset;
+            _restoreScroll = null;
+            if (scroll != null && scroll.panel != null)
+            {
+                scroll.scrollOffset = offset;
+                scroll.schedule.Execute(() => { if (scroll.panel != null) scroll.scrollOffset = offset; });
+            }
         }
 
         /// <summary>The panel a field sits in: a registered sheet, or the element just below a layer.</summary>
