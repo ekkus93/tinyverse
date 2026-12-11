@@ -416,10 +416,14 @@ worktrees and record evidence before ticking each item.
     owl (keeping its picture), clearing Mesh turns it back, Undo brings the
     owl back and Redo clears it. Both boxes are ticked: the cloud provider
     was skipped by the user's decision, the app is landscape only, so app
-    switching (every pick) stands for rotation. Small finding, not fixed:
-    server refusals read "That value is not allowed. (reason)", where the
-    first sentence adds nothing, and the app does not check a picture's
-    width and height before sending it.
+    switching (every pick) stands for rotation. Small finding: server
+    refusals of a value read "That value is not allowed. (reason)", where
+    the first sentence adds nothing. Fixed on `refusal-wording`: for
+    INVALID_ARGUMENT the server's reason is the message, as a sentence ("An
+    image is at most 1024 by 1024 pixels, got 1280 by 720."). Not done: the
+    app still does not check a picture's width and height before sending
+    it; the server's refusal now says why, and a second copy of the rule in
+    the app would have to be kept in step with the server.
     Cloud provider: skipped for now by the user's decision (December 10).
     The pick would need a personal cloud account on the test phone; the
     copy-and-cleanup path it exercises is covered by the Java boundary tests,
