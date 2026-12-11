@@ -7,7 +7,8 @@ using P = Tinyverse.Proto;
 
 namespace Tinyverse.Bootstrap.Tests
 {
-    /// <summary>Join and leave lines in chat: a quick AI agent visit (a one-shot tv-cli command) leaves none.</summary>
+    /// <summary>Join and leave lines in chat: a quick AI agent visit (a one-shot tv-cli command) leaves none, nor
+    /// does someone leaving and coming straight back (a phone reconnecting after a file pick).</summary>
     public sealed class JoinNoticeSessionTests
     {
         FakeSessionHarness h;
@@ -22,8 +23,8 @@ namespace Tinyverse.Bootstrap.Tests
         [TearDown]
         public void TearDown() => h?.Dispose();
 
-        void Join(ulong id, string name, P.ClientKind kind) =>
-            h.Server.Send(new P.ServerMessage { AvatarJoined = new P.AvatarJoined { Avatar = new P.AvatarInfo { Id = id, UserId = "u-" + id, Name = name, Kind = kind, Transform = new P.AvatarTransform() } } });
+        void Join(ulong id, string name, P.ClientKind kind, string user = null) =>
+            h.Server.Send(new P.ServerMessage { AvatarJoined = new P.AvatarJoined { Avatar = new P.AvatarInfo { Id = id, UserId = user ?? "u-" + id, Name = name, Kind = kind, Transform = new P.AvatarTransform() } } });
 
         void Leave(ulong id) => h.Server.Send(new P.ServerMessage { AvatarLeft = new P.AvatarLeft { AvatarId = id } });
 
@@ -49,7 +50,7 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.That(Says("Greeter joined"), Is.False, "not at once");
             yield return Wait.For(() => Says("Greeter joined (AI agent)."), (float)JoinNotices.AgentDelay + 5f, "the join line");
             Leave(41);
-            yield return Wait.For(() => Says("Greeter left."), 5f, "the leave line");
+            yield return Wait.For(() => Says("Greeter left."), (float)JoinNotices.ReturnWindow + 5f, "the leave line");
         }
 
         [UnityTest]
@@ -58,7 +59,22 @@ namespace Tinyverse.Bootstrap.Tests
             Join(42, "Sue", P.ClientKind.Human);
             yield return Wait.For(() => Says("Sue joined."), 2f, "the join line");
             Leave(42);
-            yield return Wait.For(() => Says("Sue left."), 2f, "the leave line");
+            yield return Wait.For(() => Says("Sue left."), (float)JoinNotices.ReturnWindow + 5f, "the leave line");
+        }
+
+        [UnityTest]
+        public IEnumerator SomeoneWhoComesStraightBackIsNotAnnouncedAgain()
+        {
+            Join(43, "Phone", P.ClientKind.Human, "u-phone");
+            yield return Wait.For(() => Says("Phone joined."), 2f, "the first join line");
+            int before = h.Session.Notices.Count(n => n.Contains("Phone"));
+            Leave(43);
+            yield return Wait.For(() => !h.Session.RemoteAvatars.ContainsKey(43), 5f, "the old avatar gone");
+            Join(44, "Phone", P.ClientKind.Human, "u-phone");
+            yield return Wait.For(() => h.Session.RemoteAvatars.ContainsKey(44), 5f, "the new avatar present");
+            float until = Time.unscaledTime + (float)JoinNotices.ReturnWindow + 0.5f;
+            while (Time.unscaledTime < until) yield return null;
+            Assert.That(h.Session.Notices.Count(n => n.Contains("Phone")), Is.EqualTo(before), "no leave or join line");
         }
     }
 }

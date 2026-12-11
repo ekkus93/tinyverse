@@ -210,6 +210,14 @@ within 1 m of it, on the first free spot on rings 1.2 m apart around it:
 beside it first, then behind, in front last; on the floor there, inside the
 bounds, clear of solid objects and of other avatars, and no more than 0.5 m
 above or below the spawn point. If none is free, on the spawn point itself.
+A user who left less than two minutes ago (a dropped connection, a phone
+reconnecting after a file pick), or who signs in again while still present,
+starts where that avatar stood and faces the same way, unless it was seated
+or the spot is now outside the bounds or inside a solid object; the same
+rule as above then moves it aside if someone else stands there. The server
+keeps these places in memory only. Clients hold a leave line in chat for 8
+seconds and show neither it nor the join if the same user comes back within
+that time.
 Walkable surfaces (floors, paths, sand) are usually thin and within a few
 centimetres of y = 0; a raised one (a stage, an upper floor) needs steps or a
 ramp, rising at most 0.4 m at a time, for `MoveTo` to find its way up.

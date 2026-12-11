@@ -466,7 +466,7 @@ namespace Tinyverse.Bootstrap
             Worn.Set(a.Id, a.Worn);
             if (announce)
             {
-                var line = joinNotices.Joined(a.Id, a.Name, ProtoConvert.IsAgent(a.Kind), Time.unscaledTimeAsDouble);
+                var line = joinNotices.Joined(a.Id, a.UserId, a.Name, ProtoConvert.IsAgent(a.Kind), Time.unscaledTimeAsDouble);
                 if (line != null) AddSystem(line);
                 hud.RefreshPeople();
             }
@@ -482,7 +482,7 @@ namespace Tinyverse.Bootstrap
                 remotes.Remove(id);
                 if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
             }
-            var line = joinNotices.Left(id, info?.Name, Time.unscaledTimeAsDouble);
+            var line = joinNotices.Left(id, info?.UserId, info?.Name, Time.unscaledTimeAsDouble);
             if (line != null) AddSystem(line);
             hud.RefreshPeople();
         }
