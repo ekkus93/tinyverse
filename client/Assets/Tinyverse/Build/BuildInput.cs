@@ -26,9 +26,11 @@ namespace Tinyverse.Building
 
         readonly TapDetector taps = new TapDetector();
         readonly HashSet<int> fingersDown = new HashSet<int>();
-        // A lifted finger stays in its Ended or Canceled phase on later frames; each lift counts once.
-        HashSet<int> liftsSeen = new HashSet<int>();
-        HashSet<int> liftsNow = new HashSet<int>();
+        // A lifted finger stays in its Ended or Canceled phase on later frames; each lift counts once. A lift is known by
+        // its touch id and start time together: Android gives the first finger on the screen the same id every time, so a
+        // new touch that lands and lifts within one frame, in the slot the last lift left, would look like that old lift.
+        HashSet<(int, double)> liftsSeen = new HashSet<(int, double)>();
+        HashSet<(int, double)> liftsNow = new HashSet<(int, double)>();
         // Fingers in any phase this poll. A finger down when the app lost the screen (Home, a call, the file picker)
         // can be missed lifting: the device cancels it while the app is not polling, and the next touch takes its
         // slot. Left in fingersDown, it would stop any later finger from ever becoming the build finger, so a finger
@@ -157,8 +159,9 @@ namespace Tinyverse.Building
                         break;
                     case TouchPhase.Ended:
                     case TouchPhase.Canceled:
-                        liftsNow.Add(id);
-                        if (liftsSeen.Contains(id)) break;
+                        var lift = (id, t.startTime.ReadValue());
+                        liftsNow.Add(lift);
+                        if (liftsSeen.Contains(lift)) break;
                         if (resumed && !fingersDown.Contains(id)) break;
                         if (!fingersDown.Contains(id))
                         {
