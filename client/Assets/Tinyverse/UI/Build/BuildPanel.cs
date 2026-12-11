@@ -46,9 +46,9 @@ namespace Tinyverse.UI
         int _maxTextLength = DefaultMaxFloatingTextLength;
         readonly Toggle _solid, _locked, _seat, _water;
         readonly Label _owner, _id;
-        readonly VisualElement _selBar, _selScriptDot;
-        readonly Label _selName, _selScriptText;
-        readonly Button _selObject, _selScript;
+        readonly VisualElement _tabs, _tabScriptDot;
+        readonly Button _tabBuild, _tabObject, _tabScript;
+        readonly VisualElement _pageBuild, _pageObject, _pageScript;
 
         public ColorPicker ColorPicker { get; }
         public Vector3Fields PositionFields { get; }
@@ -128,16 +128,19 @@ namespace Tinyverse.UI
             _redo.clicked += () => RedoRequested?.Invoke();
             _close.clicked += () => CloseRequested?.Invoke();
 
-            _selBar = Q<VisualElement>("buildSelectionBar");
-            _selName = Q<Label>("selbarName");
-            _selName.enableRichText = false;
-            _selObject = Q<Button>("selbarObject");
-            _selScript = Q<Button>("selbarScript");
-            _selScriptDot = Q<VisualElement>("selbarScriptDot");
-            _selScriptText = Q<Label>("selbarScriptText");
-            _selObject.tooltip = "Show the selected object's name, text, position and flags";
-            _selObject.clicked += ShowProperties;
-            _selScript.clicked += ShowScriptEditor;
+            _tabs = Q<VisualElement>("buildTabs");
+            _tabBuild = Q<Button>("buildTabBuild");
+            _tabObject = Q<Button>("buildTabObject");
+            _tabScript = Q<Button>("buildTabScript");
+            _tabScriptDot = Q<VisualElement>("buildTabScriptDot");
+            _pageBuild = Q<VisualElement>("buildPageBuild");
+            _pageObject = Q<VisualElement>("buildPageObject");
+            _pageScript = Q<VisualElement>("buildPageScript");
+            _tabBuild.tooltip = "Shapes, tools, colour and material";
+            _tabObject.tooltip = "The selected object: its name, text, position, flags, pictures and meshes";
+            _tabBuild.clicked += () => ShowTab(BuildTab.Build);
+            _tabObject.clicked += () => ShowTab(BuildTab.Object);
+            _tabScript.clicked += ShowScriptEditor;
 
             _disabled = Q<VisualElement>("buildDisabled");
             _disabledText = Q<Label>("buildDisabledText");
@@ -280,7 +283,7 @@ namespace Tinyverse.UI
 
             Script = new ScriptEditor(Q<VisualElement>("scriptSection"), confirm);
             Script.WideChanged += wide => UIUtil.SetClass(Root.parent ?? Root, "tv-build-slot--wide", wide);
-            Script.StatusChanged += _ => RefreshSelectionBar();
+            Script.StatusChanged += _ => RefreshTabs();
 
             PositionFields = new Vector3Fields(Q<VisualElement>("inspectorPosition")) { Step = 0.1f };
             RotationFields = new Vector3Fields(Q<VisualElement>("inspectorRotation"), r => Mathf.Repeat(r + 180f, 360f) - 180f) { Step = 15f };
@@ -323,6 +326,7 @@ namespace Tinyverse.UI
             SetUndoRedo(false, false);
             SetBuildAllowed(true);
             ClearSelection();
+            ShowTab(BuildTab.Build);
             Hide();
         }
 
@@ -409,12 +413,14 @@ namespace Tinyverse.UI
                 : reason;
             UIUtil.SetShown(_disabled, !allowed);
             UIUtil.SetShown(_tools, allowed);
-            RefreshSelectionBar();
+            UIUtil.SetShown(_tabs, allowed);
+            RefreshTabs();
         }
 
         /// <summary>Shows the selected object. With <paramref name="editable"/> false, the inspector is read-only.</summary>
         public void SetSelection(SelectedObjectInfo info, bool editable = true, bool canDuplicate = true)
         {
+            bool another = !HasSelection || Selection.Id != info.Id;
             HasSelection = true;
             Selection = info;
             UIUtil.SetShown(_nothing, false);
@@ -441,8 +447,11 @@ namespace Tinyverse.UI
             _duplicate.SetEnabled(canDuplicate && BuildAllowed);
             _duplicate.tooltip = canDuplicate ? "Duplicate (Ctrl+D)" : "The creator does not allow copying this selection.";
             Script.SetObject(info.Id, editable);
-            RefreshSelectionBar();
+            RefreshTabs();
             RefreshQuickActions();
+            // Picking an object with the Select tool is asking to look at it. Placing selects each new object too, and
+            // Move, Rotate and Scale act through the gizmo: those stay on the tools.
+            if (another && Tool == BuildTool.Select && Tab == BuildTab.Build) ShowTab(BuildTab.Object);
         }
 
         /// <summary>Updates only the transform, for live changes while a gizmo is dragged. Fields being typed in are left alone.</summary>
@@ -468,39 +477,40 @@ namespace Tinyverse.UI
             UIUtil.SetShown(_meta, false);
             SetInspectorReadOnly(false);
             Script.SetObject(null, false);
-            RefreshSelectionBar();
+            RefreshTabs();
             RefreshQuickActions();
+            if (Tab == BuildTab.Script) ShowTab(BuildTab.Object);
         }
 
-        // ------------------------------------------------------------------ selection bar
+        // ------------------------------------------------------------------ tabs
 
-        /// <summary>What the selection bar's script button says now (for tests).</summary>
-        public string SelectionBarScriptText => _selScriptText.text;
+        /// <summary>The page shown: the build tools, the selected object, or its script.</summary>
+        public BuildTab Tab { get; private set; } = BuildTab.Build;
 
-        /// <summary>True while the selection bar (above the scrolling body) is shown.</summary>
-        public bool SelectionBarShown => UIUtil.IsShown(_selBar);
+        /// <summary>Raised when the page shown changes.</summary>
+        public event Action<BuildTab> TabChanged;
 
-        /// <summary>True while the selection bar sits at the top of the scrolling tools rather than fixed above them.</summary>
-        public bool SelectionBarScrolls => _selBar.parent == ((ScrollView)_tools).contentContainer;
+        /// <summary>What the script tab's tooltip says the script is doing (for tests).</summary>
+        public string ScriptTabStatus => ScriptButtonText(Script.Status, HasSelection && Selection.Scripted);
 
-        /// <summary>
-        /// In the phone's sheet layout the selection bar scrolls with the tools, so that with the on-screen keyboard up
-        /// every field, its own included, can be scrolled above the keyboard. On a desktop it stays fixed above them.
-        /// </summary>
-        public void SetSelectionBarScrolls(bool scrolls)
+        /// <summary>Shows a page and scrolls it to the top. The script page needs a selection.</summary>
+        public void ShowTab(BuildTab tab)
         {
-            if (scrolls == SelectionBarScrolls) return;
+            if (tab == BuildTab.Script && !HasSelection) tab = BuildTab.Object;
+            bool changed = tab != Tab;
+            Tab = tab;
+            UIUtil.SetShown(_pageBuild, tab == BuildTab.Build);
+            UIUtil.SetShown(_pageObject, tab == BuildTab.Object);
+            UIUtil.SetShown(_pageScript, tab == BuildTab.Script);
+            UIUtil.SetClass(_tabBuild, "tv-segment--active", tab == BuildTab.Build);
+            UIUtil.SetClass(_tabObject, "tv-segment--active", tab == BuildTab.Object);
+            UIUtil.SetClass(_tabScript, "tv-segment--active", tab == BuildTab.Script);
             var scroll = (ScrollView)_tools;
-            if (scrolls)
-            {
-                scroll.contentContainer.Insert(0, _selBar);
-                return;
-            }
-            var panel = _tools.parent;
-            panel.Insert(panel.IndexOf(Q<VisualElement>("buildDisabled")), _selBar);
+            scroll.scrollOffset = Vector2.zero;
+            if (changed) TabChanged?.Invoke(tab);
         }
 
-        /// <summary>The label of the script button for a selection: what the object's script is doing, or that it may get one.</summary>
+        /// <summary>What the script's state is called: the script tab's tooltip.</summary>
         public static string ScriptButtonText(ScriptEditorStatus status, bool scripted)
         {
             switch (status)
@@ -514,17 +524,12 @@ namespace Tinyverse.UI
             }
         }
 
-        void RefreshSelectionBar()
+        void RefreshTabs()
         {
-            if (_selBar == null) return;
-            bool show = HasSelection && BuildAllowed;
-            UIUtil.SetShown(_selBar, show);
-            if (!show) return;
-            var info = Selection;
-            _selName.text = string.IsNullOrWhiteSpace(info.Name) ? "Unnamed object" : info.Name.Trim();
-            _selName.tooltip = _selName.text + " (#" + info.Id.ToString(CultureInfo.InvariantCulture) + ")";
+            if (_tabScript == null) return;
+            bool selected = HasSelection && BuildAllowed;
+            _tabScript.SetEnabled(selected);
             var status = Script.Status;
-            _selScriptText.text = ScriptButtonText(status, info.Scripted);
             string dot = status switch
             {
                 ScriptEditorStatus.Running => "running",
@@ -533,28 +538,23 @@ namespace Tinyverse.UI
                 _ => "stopped",
             };
             foreach (var d in new[] { "running", "failed", "connecting", "stopped" })
-                UIUtil.SetClass(_selScriptDot, "tv-dot--" + d, d == dot);
-            UIUtil.SetShown(_selScriptDot, status != ScriptEditorStatus.NoScript);
-            UIUtil.SetClass(_selScript, "tv-button--primary", status == ScriptEditorStatus.NoScript);
-            _selScript.tooltip = status == ScriptEditorStatus.NoScript
-                ? "Give this object a script: open the script editor"
-                : "Show this object's script";
+                UIUtil.SetClass(_tabScriptDot, "tv-dot--" + d, d == dot);
+            bool hasScript = selected && status != ScriptEditorStatus.NoScript
+                && !(status == ScriptEditorStatus.NotAllowed && !Selection.Scripted);
+            UIUtil.SetShown(_tabScriptDot, hasScript);
+            _tabScript.tooltip = selected ? ScriptTabStatus : "Select an object to see its script";
         }
 
-        /// <summary>Scrolls the panel to the selected object's script and puts the caret in it (the selection bar's script button).</summary>
+        /// <summary>Shows the selected object's script and puts the caret in it (the Script tab).</summary>
         public void ShowScriptEditor()
         {
             if (!HasSelection) return;
-            ScrollToTop(Q<VisualElement>("scriptSection"));
+            ShowTab(BuildTab.Script);
             Script.FocusCode();
         }
 
-        /// <summary>Scrolls the panel to the selected object's properties (the selection bar's other button).</summary>
-        public void ShowProperties()
-        {
-            if (!HasSelection) return;
-            ScrollToTop(Root.Q(className: "tv-inspector__header") ?? Q<VisualElement>("buildInspector"));
-        }
+        /// <summary>Shows the selected object's properties (the Object tab).</summary>
+        public void ShowProperties() => ShowTab(BuildTab.Object);
 
         /// <summary>The scroll position (pixels from the top of the body) that would put the element at the top, or null before layout.</summary>
         internal float? ScrollOffsetFor(VisualElement element)
@@ -564,19 +564,6 @@ namespace Tinyverse.UI
             float y = element.worldBound.y - scroll.contentContainer.worldBound.y;
             if (float.IsNaN(y)) return null;
             return Mathf.Max(0f, y - 4f);
-        }
-
-        void ScrollToTop(VisualElement element)
-        {
-            var scroll = (ScrollView)_tools;
-            var y = ScrollOffsetFor(element);
-            if (y.HasValue) scroll.scrollOffset = new Vector2(0f, y.Value);
-            // Before the first layout (or right after a change of the content), once more when it is laid out.
-            scroll.schedule.Execute(() =>
-            {
-                var again = ScrollOffsetFor(element);
-                if (again.HasValue) scroll.scrollOffset = new Vector2(0f, again.Value);
-            });
         }
 
         static Button LinkButton(string text, string tooltip)
@@ -771,8 +758,10 @@ namespace Tinyverse.UI
         internal string OwnerText => _owner.text;
         internal string IdText => _id.text;
         internal bool NothingSelectedShown => UIUtil.IsShown(_nothing);
-        internal Button SelectionBarScriptButton => _selScript;
-        internal Button SelectionBarPropertiesButton => _selObject;
+        internal Button BuildTabButton => _tabBuild;
+        internal Button ObjectTabButton => _tabObject;
+        internal Button ScriptTabButton => _tabScript;
+        internal VisualElement ScriptTabDot => _tabScriptDot;
         internal ScrollView Body => (ScrollView)_tools;
 
         static Button IconButton(IconKind icon, string label, string cls)

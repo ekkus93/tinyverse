@@ -2,21 +2,18 @@
     <ui:Style src="Build.uss" />
     <ui:VisualElement name="buildPanel" class="tv-panel tv-build">
         <ui:VisualElement class="tv-row tv-build__header">
-            <ui:Label text="Build" class="tv-build__title" />
-            <ui:VisualElement class="tv-spacer" />
+            <!-- The panel's pages: the build tools, the selected object, its script. -->
+            <ui:VisualElement name="buildTabs" class="tv-segments tv-build__tabs">
+                <ui:Button name="buildTabBuild" text="Build" class="tv-segment tv-build__tab" />
+                <ui:Button name="buildTabObject" text="Object" class="tv-segment tv-build__tab" />
+                <ui:Button name="buildTabScript" class="tv-segment tv-build__tab tv-build__tab-script">
+                    <ui:VisualElement name="buildTabScriptDot" class="tv-dot tv-build__tab-dot" picking-mode="Ignore" />
+                    <ui:Label text="Script" class="tv-build__tab-text" picking-mode="Ignore" />
+                </ui:Button>
+            </ui:VisualElement>
             <ui:Button name="buildUndo" class="tv-icon-button" />
             <ui:Button name="buildRedo" class="tv-icon-button" />
             <ui:Button name="buildClose" class="tv-icon-button" />
-        </ui:VisualElement>
-
-        <ui:VisualElement name="buildSelectionBar" class="tv-row tv-build__selbar">
-            <ui:Label name="selbarName" class="tv-build__selbar-name" />
-            <ui:VisualElement class="tv-spacer" />
-            <ui:Button name="selbarObject" text="Properties" class="tv-build__selbar-button" />
-            <ui:Button name="selbarScript" class="tv-build__selbar-button tv-build__selbar-script">
-                <ui:VisualElement name="selbarScriptDot" class="tv-dot tv-build__selbar-dot" picking-mode="Ignore" />
-                <ui:Label name="selbarScriptText" class="tv-build__selbar-script-text" picking-mode="Ignore" />
-            </ui:Button>
         </ui:VisualElement>
 
         <ui:VisualElement name="buildDisabled" class="tv-build__disabled">
@@ -25,6 +22,7 @@
         </ui:VisualElement>
 
         <ui:ScrollView name="buildTools" mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Auto" class="tv-build__body">
+            <ui:VisualElement name="buildPageBuild" class="tv-build__page">
             <ui:Label text="SHAPE" class="tv-section__title tv-build__first-title" />
             <ui:VisualElement name="buildShapes" class="tv-build__shapes" />
 
@@ -59,8 +57,10 @@
 
             <ui:Label text="MATERIAL" class="tv-section__title tv-section" />
             <ui:VisualElement name="buildMaterials" class="tv-build__materials" />
+            </ui:VisualElement>
 
-            <ui:VisualElement class="tv-row tv-section tv-inspector__header">
+            <ui:VisualElement name="buildPageObject" class="tv-build__page">
+            <ui:VisualElement class="tv-row tv-inspector__header tv-build__page-first">
                 <ui:Label text="SELECTION" class="tv-section__title tv-inspector__title" />
                 <ui:VisualElement class="tv-spacer" />
                 <ui:VisualElement name="inspectorMeta" class="tv-row tv-inspector__meta">
@@ -139,8 +139,11 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
+            </ui:VisualElement>
+
+            <ui:VisualElement name="buildPageScript" class="tv-build__page">
             <ui:VisualElement name="scriptSection" class="tv-script">
-                <ui:VisualElement class="tv-row tv-section tv-script__header">
+                <ui:VisualElement class="tv-row tv-script__header tv-build__page-first">
                     <ui:Label text="SCRIPT" class="tv-section__title tv-script__title" />
                     <ui:VisualElement class="tv-spacer" />
                     <ui:Button name="scriptHelpButton" text="Help" class="tv-script__tool" />
@@ -172,6 +175,7 @@
                         <ui:Button name="scriptSave" text="Save" class="tv-button--primary tv-script__button" />
                     </ui:VisualElement>
                 </ui:VisualElement>
+            </ui:VisualElement>
             </ui:VisualElement>
         </ui:ScrollView>
     </ui:VisualElement>
