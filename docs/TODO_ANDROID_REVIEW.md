@@ -192,6 +192,21 @@ worktrees and record evidence before ticking each item.
   - [ ] Check gesture feel on the phone and record simultaneous walking
     and looking, pinching, flying, sitting and touching scripted objects.
   - Done when the screen boundary no longer prevents an intended pinch.
+  - Progress (December 11, 2026; branch `pinch-joystick`, not yet on the
+    phone): two world fingers that land together pinch whatever zones they
+    land in. "Together" means the second lands within 0.3 s of the first,
+    the first has not moved more than 12 dp, and they are within 300 dp
+    (about 2 cm) of each other; a joystick finger that pairs lets go of the
+    joystick before the avatar has moved (`TouchGestures.PairIntoPinch`).
+    A thumb that rests or walks before the other finger lands, and two
+    thumbs landing at once far apart (the two-thumb grip), still walk and
+    look; a finger on UI is never paired. After the pinch the finger left
+    keeps looking without a jump, and a fresh thumb walks again. Tests:
+    nine in `TouchGesturesTests` (both landing orders, a pinch wholly in the
+    zone, a resting thumb, a walking thumb, a dragging look finger, the
+    two-thumb grip, a UI finger, release and handoff) and
+    `TouchscreenControllerTests.APinchAcrossTheJoystickZonesEdgeZoomsWithoutWalking`
+    in both orders through the real driver. No existing test changed.
 
 - [ ] **A3 Verify finger building and resolve cancellation**
   - Owns the Build key map, finger input and relevant tests.
