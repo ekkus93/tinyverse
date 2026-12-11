@@ -297,6 +297,11 @@ worktrees and record evidence before ticking each item.
     (`InputSystemBuildInput`); test
     `ATapWithinOneFrameAfterAnotherLiftIsStillATap` fails without the fix.
     All 125 Build EditMode tests pass.
+  - Checked on the A54 (December 11, 2026; APK from master `08bb2ed`): after
+    Home and back, the first tap on the ground in Place mode placed a box,
+    twice in a row. Seen once: right after a fresh install, the Connect
+    button needed a second tap; that is the Connect screen, not the build
+    input, and likely the app still loading. Watch for it.
 
 ## Uploads and documentation
 
