@@ -29,6 +29,12 @@ namespace Tinyverse.Building
         // A lifted finger stays in its Ended or Canceled phase on later frames; each lift counts once.
         HashSet<int> liftsSeen = new HashSet<int>();
         HashSet<int> liftsNow = new HashSet<int>();
+        // Fingers in any phase this poll. A finger down when the app lost the screen (Home, a call, the file picker)
+        // can be missed lifting: the device cancels it while the app is not polling, and the next touch takes its
+        // slot. Left in fingersDown, it would stop any later finger from ever becoming the build finger, so a finger
+        // that is gone is dropped before this poll's touches are read.
+        readonly HashSet<int> onScreen = new HashSet<int>();
+        readonly List<int> gone = new List<int>();
         // A lift is only news if this input was polling when it happened: on the first poll, or after a pause (Build
         // closed, a hitch), a finger already lifted is an old touch (the tap that opened Build, an earlier test's).
         const float PollGap = 0.25f;
@@ -101,7 +107,23 @@ namespace Tinyverse.Building
             lastPoll = now;
             bool pressed = false, released = false, tapped = false, cancelled = false;
             liftsNow.Clear();
+            onScreen.Clear();
             var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+                if (touches[i].phase.ReadValue() != TouchPhase.None) onScreen.Add(touches[i].touchId.ReadValue());
+            gone.Clear();
+            foreach (var id in fingersDown) if (!onScreen.Contains(id)) gone.Add(id);
+            foreach (var id in gone)
+            {
+                fingersDown.Remove(id);
+                taps.Cancel(id);
+                if (id == buildFinger)
+                {
+                    // Its gesture is cancelled, not committed: nobody saw where the finger lifted.
+                    buildFinger = -1;
+                    cancelled = true;
+                }
+            }
             for (int i = 0; i < touches.Count; i++)
             {
                 var t = touches[i];
