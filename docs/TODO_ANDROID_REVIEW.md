@@ -336,6 +336,24 @@ needs the phone:
   the sheet layout the error heads the recent-worlds column
   (`ConnectScreen.SetCompact`); the desktop keeps it above Connect.
 
+Checked on the Galaxy A54 on December 11, APK from master `5e65a4f`,
+Vulkan:
+
+- Navigation column: with the keyboard up, the Build sheet ended just left
+  of the navigation column on the Script page and on the Object page (the
+  focused Picture field fully in view), and reached the edge again once the
+  keyboard closed.
+- Script header: Help, Wide and Reload drawn as text, level with SCRIPT.
+- Settings: no Mouse sensitivity or Fullscreen; the SSAO hint inside its
+  row with the border below it.
+- Connect error: joining port 7879 showed "Nothing is answering at that
+  address..." at the top of the recent-worlds column; Connect did not move.
+
+Open finding from that check: the Script tab puts the caret in the code
+editor at once, so on a phone the keyboard comes up over most of the page
+when you only want to read the script. On a phone, open the keyboard only
+when the code is tapped.
+
 Fixed on December 10 (night), merged in `9535cc5`, and checked on the A54
 the same night (see below):
 
