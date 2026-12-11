@@ -38,6 +38,8 @@ namespace Tinyverse.Building
             if (!(c.IsTextInputFocused?.Invoke() ?? false))
                 HandleKeys(f);
 
+            if (f.Cancel) CancelFingerGesture();
+
             var cam = c.Camera;
             bool hasRay = f.HasPointer && cam != null && TryRay(cam, f.Pointer, out _);
             Ray ray = hasRay ? cam.ScreenPointToRay(f.Pointer) : default;
@@ -172,8 +174,7 @@ namespace Tinyverse.Building
 
             if ((k & BuildKeys.Escape) != 0)
             {
-                if (c.Drag.Dragging) c.CancelDrag();
-                else if (FingerPlacing) { FingerPlacing = false; fingerPlaceArmed = false; c.Place.Hide(); }
+                if (c.Drag.Dragging || FingerPlacing) CancelFingerGesture();
                 else c.Select(null);
                 return;
             }
@@ -198,6 +199,15 @@ namespace Tinyverse.Building
             if ((k & BuildKeys.Digit5) != 0) c.Tool = BuildTool.Scale;
             if ((k & BuildKeys.G) != 0) c.SnapEnabled = !c.SnapEnabled;
             if ((k & (BuildKeys.Delete | BuildKeys.Backspace)) != 0) c.DeleteSelection();
+        }
+
+        // Escape, or a second finger: a drag puts the object back, a finger placement places nothing.
+        void CancelFingerGesture()
+        {
+            if (c.Drag.Dragging) c.CancelDrag();
+            FingerPlacing = false;
+            fingerPlaceArmed = false;
+            c.Place.Hide();
         }
 
         internal void HideVisuals()

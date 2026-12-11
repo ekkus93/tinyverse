@@ -16,10 +16,11 @@ namespace Tinyverse.Building
     /// <para>By finger (SPEC_ANDROID 5; <see cref="BuildInputFrame.Touch"/>): tap an object to select it, tap empty ground
     /// to clear; the <see cref="MultiSelect"/> toggle makes taps add and remove (as Shift+click); a handle within
     /// <see cref="GizmoGeometry.TouchPickRadiusDp"/> of the finger is grabbed and dragged as with the mouse; with the Place
-    /// tool the preview follows the finger and the object is placed when it lifts.</para>
+    /// tool the preview follows the finger and the object is placed when it lifts. A second finger landing cancels the
+    /// finger's drag or placement (<see cref="BuildInputFrame.Cancel"/>), as Escape does with the mouse.</para>
     /// <para>Key and modifier map for touchscreens: 1-5 the tool row; G the Snap toggle; Delete and Backspace the Delete
     /// button; Ctrl+D the Duplicate button; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z the Undo and Redo buttons; Shift+click the
-    /// Multi toggle; Escape tap on empty ground (deselect) or lifting the finger (a drag ends, there is no cancel);
+    /// Multi toggle; Escape tap on empty ground (deselect) or a second finger (cancels a drag or placement);
     /// B and P the HUD shortcut row.</para>
     /// <para>This class is the public face and holds the glue-set state, the events and the registry's callbacks. The work
     /// is done by plain classes it owns: <see cref="BuildSelection"/>, <see cref="BuildGizmo"/>, <see cref="BuildDrag"/>,

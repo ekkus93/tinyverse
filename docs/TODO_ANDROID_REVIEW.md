@@ -220,13 +220,31 @@ worktrees and record evidence before ticking each item.
 
 - [ ] **A3 Verify finger building and resolve cancellation**
   - Owns the Build key map, finger input and relevant tests.
-  - [ ] Map Escape to a pre-commit finger cancellation or record the host's
+  - [x] Map Escape to a pre-commit finger cancellation or record the host's
     acceptance of lift followed by Undo and update the key map.
   - [ ] Exercise select and clear, Multi, all gizmo modes, placement,
     duplicate, delete, undo and redo in the simulator and on the phone.
     Record Place versus Look and joystick suspension during a drag.
   - Done when the simulator and real-frame device evidence cover the agreed
     key map and Linux mouse building still passes.
+  - Progress (December 11, 2026; branch `finger-cancel`): a second finger
+    landing while the build finger is down cancels its gesture before
+    commit, as Escape does with the mouse. A handle drag puts the object
+    back (and asks the server for the start state if updates were already
+    sent), with nothing in the undo history; a Place-tool preview places
+    nothing. The build finger is let go at once and its later lifting is
+    not reported (`BuildInputFrame.Cancel`, `InputSystemBuildInput`,
+    `BuildInputHandler.CancelFingerGesture`). A second finger had nothing
+    else to do during a build gesture, since the camera and joystick are
+    held still then. Key map updated in `BuildController`,
+    `TouchscreenGlue` and SPEC_ANDROID section 5. Tests:
+    `ASecondFingerCancelsAHandleDragAndPutsTheObjectBack` and
+    `ASecondFingerCancelsAPlacementAndNothingIsPlaced` (both fail without
+    the fix), and the input test for a second finger rewritten as
+    `ASecondFingerCancelsTheBuildFingersGestureAndLetsGoOfIt`: it used to
+    assert that the first finger stayed the build finger. All 122 Build
+    EditMode and 76 Build PlayMode tests pass. Still open: the phone and
+    simulator run-through in the second box.
 
 ## Uploads and documentation
 

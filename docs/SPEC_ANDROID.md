@@ -128,6 +128,10 @@ and changes only how it is driven:
   the finger is picked by screen distance, not by an exact ray hit.
 - **Drag to place:** a new object from the catalogue follows the finger and
   is placed when it is lifted, as a mouse drag does.
+- **Cancel:** a second finger landing during a handle drag or a placement
+  cancels it before anything is committed, as Escape does with the mouse:
+  the object goes back where it was, or nothing is placed. Lifting the
+  fingers afterwards does nothing.
 - **Every other key in build mode** (tools 1–5, delete, duplicate, undo,
   redo, snapping) gets a toolbar button. The first build task lists every key
   and modifier in `Build/` and `UI/Build/` and maps each one.
