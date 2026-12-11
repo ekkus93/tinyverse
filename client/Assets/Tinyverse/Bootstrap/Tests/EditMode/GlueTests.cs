@@ -551,3 +551,26 @@ namespace Tinyverse.Bootstrap.Tests
     }
 
 }
+
+namespace Tinyverse.Bootstrap.Tests
+{
+    public sealed class CameraViewRuleTests
+    {
+        static PrimData Prim(Color color, bool water = false) =>
+            new PrimData { Id = 1, Color = color, Water = water, Solid = false, Scale = Vector3.one };
+
+        [Test]
+        public void AnOpaqueNonSolidObjectKeepsTheCameraOut()
+        {
+            Assert.That(WorldSession.HidesView(Prim(new Color(0.95f, 0.94f, 0.9f, 1f))), Is.True, "an awning");
+        }
+
+        [Test]
+        public void WaterAndSeeThroughObjectsLetTheCameraThrough()
+        {
+            Assert.That(WorldSession.HidesView(Prim(new Color(0.2f, 0.4f, 0.8f, 1f), water: true)), Is.False, "water");
+            Assert.That(WorldSession.HidesView(Prim(new Color(0.7f, 0.8f, 0.9f, 0.4f))), Is.False, "glass");
+            Assert.That(WorldSession.HidesView(Prim(new Color(1f, 1f, 1f, 0f))), Is.False, "an invisible marker");
+        }
+    }
+}

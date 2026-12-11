@@ -1183,6 +1183,10 @@ the screen clear of the status bar and panels, with a few buttons beside it.
 - The camera still follows the avatar: the cube changes the direction it
   looks from, never what it looks at. The underside of the cube is never
   reached, because the camera stays above the ground.
+- The camera moves in front of anything between it and the avatar, so the
+  view never sits inside an object: solid objects, and non-solid ones drawn
+  opaque (an awning, a sign) that avatars walk through. Water and
+  see-through objects let it pass.
 - The cube respects the same limits as the mouse (tilt range, zoom from
   first person out to the maximum distance) and is inactive where the mouse
   controls are (while typing, in menus).
