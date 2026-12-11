@@ -538,6 +538,16 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
     and every leave of someone announced still show at once. Client only,
     no protocol change. Tests: `JoinNoticesTests` (EditMode) and
     `JoinNoticeSessionTests` (PlayMode).
+  - Checked on the A54 (December 11, 2026; APK from master `5272553`): three
+    `tv-cli look` runs left the chat empty; a `tv-cli connect` that stayed
+    showed "Stayer joined (AI agent)." after the wait and "Stayer left."
+    when it went.
+  - Seen there: an agent joins at the spawn point, right in front of the
+    camera, so it can hide your own avatar (a yellow shirt in front of a
+    purple one). The earlier "avatar's look changed after a reconnect" may
+    be the same: a leftover connection standing over yours. Not confirmed.
+  - Seen there: `tv-cli connect` does not leave when its stdin ends; it
+    stayed about 2 minutes until stopped. Test tool only.
 
 ## Integration and release
 
