@@ -680,9 +680,15 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         "Phone left." or "Phone joined.". Fixed. (A first repeat watched from
         the Linux player built before the fix and still showed both lines:
         the watching client hides them.)
-      - Found then, not fixed: on the phone the camera can sit inside a
-        nearby wall, turning part of the view white (beside a building at
-        (-14.6, 0, 3.5)).
+      - Found then: on the phone the camera could sit inside a nearby wall,
+        turning part of the view white (beside a building at (-14.6, 0,
+        3.5)). It was the cafe's awning, a non-solid object: its collider is
+        a trigger and the camera's obstacle cast ignored triggers. Fixed on
+        branch `camera-awning`: a non-solid object drawn opaque keeps the
+        camera out too; water and see-through objects do not
+        (`OrbitCamera.TriggerBlocksView`, `WorldSession.HidesView`;
+        `ATriggerKeepsTheCameraOutOnlyWhenItBlocksTheView`,
+        `CameraViewRuleTests`). Not yet seen on the phone.
       - A touch on the chat log in the bottom-left did not start the
         joystick; starting just above it did. The log sits where a left
         thumb rests. To confirm with a real thumb.
