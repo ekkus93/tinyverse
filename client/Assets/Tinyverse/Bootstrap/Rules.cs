@@ -83,6 +83,19 @@ namespace Tinyverse.Bootstrap
             return s + " (" + serverMessage.Trim() + ")";
         }
 
+        /// <summary>
+        /// A refused connection. A password refusal says which of the two it is, from whether a password was sent,
+        /// and leaves out the server's explanation, which only repeats it ("wrong password") or is written for agents.
+        /// </summary>
+        public static string DescribeConnect(P.ErrorCode code, string serverMessage, bool sentPassword)
+        {
+            if (code == P.ErrorCode.AuthFailed)
+                return sentPassword
+                    ? "Wrong password for this world."
+                    : "This world needs a password. Enter it under Password.";
+            return Describe(code, serverMessage);
+        }
+
         /// <summary>The text with a capital first letter and a closing full stop.</summary>
         static string AsSentence(string text)
         {
