@@ -117,6 +117,9 @@ namespace Tinyverse.Editor
         /// Builds the APK at <c>$TINYVERSE_BUILD_OUTPUT</c> or <see cref="DefaultOutput"/>. Signed with the release
         /// keystore when it exists and its passwords are set, else with the debug key, and says which.
         /// </summary>
+        /// <summary>Set to 1 for a debuggable development build (never release-signed).</summary>
+        public const string DevelopmentVariable = "TINYVERSE_ANDROID_DEVELOPMENT";
+
         public static void Build()
         {
             int code = 1;
@@ -132,7 +135,11 @@ namespace Tinyverse.Editor
                 output = Path.GetFullPath(output);
                 Directory.CreateDirectory(Path.GetDirectoryName(output));
 
-                signed = UseReleaseKeystoreIfAvailable();
+                // A development build is debuggable, so adb can read the app's own files (run-as) for checks
+                // such as the picker cache. Never release-signed: a debuggable release would let anyone read them.
+                bool development = Environment.GetEnvironmentVariable(DevelopmentVariable) == "1";
+                signed = !development && UseReleaseKeystoreIfAvailable();
+                if (development) Debug.Log($"[AndroidBuild] development build ({DevelopmentVariable}=1): debuggable, debug-signed");
                 Debug.Log(signed
                     ? "[AndroidBuild] signing with the release keystore"
                     : $"[AndroidBuild] signing with the debug key (no release keystore at {ReleaseKeystore} with " +
@@ -144,7 +151,7 @@ namespace Tinyverse.Editor
                     locationPathName = output,
                     target = BuildTarget.Android,
                     targetGroup = BuildTargetGroup.Android,
-                    options = BuildOptions.None,
+                    options = development ? BuildOptions.Development : BuildOptions.None,
                 });
                 var summary = report.summary;
                 Debug.Log($"[AndroidBuild] {summary.result}: {summary.outputPath}, {summary.totalSize} bytes, " +
