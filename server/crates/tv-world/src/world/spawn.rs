@@ -2,6 +2,8 @@
 //! another avatar already stands there, so two arrivals never share one spot
 //! and an agent never appears inside your own avatar in front of the camera.
 
+use std::f32::consts::FRAC_1_SQRT_2 as D;
+
 use glam::{Vec2, Vec3};
 
 use super::collision;
@@ -18,16 +20,8 @@ const RINGS: usize = 4;
 /// Directions around the spawn point, in the order they are tried: beside it
 /// first, then behind it, and in front (where templates put their scene,
 /// since the spawn point faces +Z) last.
-const AROUND: [(f32, f32); 8] = [
-    (-1.0, 0.0),
-    (1.0, 0.0),
-    (-0.7071, -0.7071),
-    (0.7071, -0.7071),
-    (0.0, -1.0),
-    (-0.7071, 0.7071),
-    (0.7071, 0.7071),
-    (0.0, 1.0),
-];
+const AROUND: [(f32, f32); 8] =
+    [(-1.0, 0.0), (1.0, 0.0), (-D, -D), (D, -D), (0.0, -1.0), (-D, D), (D, D), (0.0, 1.0)];
 /// A free spot's floor may be at most this far above or below the spawn
 /// point's, metres: no landing on a roof or at the foot of a drop.
 const MAX_RISE_M: f32 = 0.5;
