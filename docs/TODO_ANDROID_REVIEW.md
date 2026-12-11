@@ -342,9 +342,9 @@ worktrees and record evidence before ticking each item.
     after a picker failure. December 10: the APK built from `phone-fixes`
     compiles the changed Java, and on the phone a cancel followed by a pick
     works.
-  - [ ] On the phone, check Downloads and a cloud provider, cancel, rotation
+  - [x] On the phone, check Downloads and a cloud provider, cancel, rotation
     or app switching, cache cleanup and an octet-stream GLB.
-  - [ ] Verify a PNG/JPEG and a valid 512 KiB–1 MiB GLB on phone and Linux.
+  - [x] Verify a PNG/JPEG and a valid 512 KiB–1 MiB GLB on phone and Linux.
     Check invalid and oversized files and mesh assignment, clear, undo and redo.
   - Done when failed copies leave the cache clean and normal uploads work
     end to end.
@@ -404,6 +404,22 @@ worktrees and record evidence before ticking each item.
     join made one new user, the reconnects after three file picks in a row
     all kept it (the server logged no other new user), and a box placed
     afterwards shows "by you".
+  - Linux (December 11, 2026), a player built from master `a7e69ed`, driven
+    through the desktop Build panel (a file path in File) against a local
+    town: a 1024x576 PNG (287 KiB) and a 1024x576 JPEG (65 KiB) upload and
+    show on a box; a 1.2 MB picture is refused in the app ("larger than the
+    512 KiB limit"); a 1280x720 PNG and random bytes named `.png` are
+    refused by the server with the reason in the panel; `tv-owl.glb`
+    (949 KB) uploads; a truncated GLB is refused by the server ("its length
+    field does not match the file size") and a 7.6 MB GLB in the app
+    ("larger than the 1024 KiB limit"); Mesh `tv-owl` turns the box into the
+    owl (keeping its picture), clearing Mesh turns it back, Undo brings the
+    owl back and Redo clears it. Both boxes are ticked: the cloud provider
+    was skipped by the user's decision, the app is landscape only, so app
+    switching (every pick) stands for rotation. Small finding, not fixed:
+    server refusals read "That value is not allowed. (reason)", where the
+    first sentence adds nothing, and the app does not check a picture's
+    width and height before sending it.
     Cloud provider: skipped for now by the user's decision (December 10).
     The pick would need a personal cloud account on the test phone; the
     copy-and-cleanup path it exercises is covered by the Java boundary tests,
