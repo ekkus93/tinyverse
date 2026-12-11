@@ -356,6 +356,18 @@ wanted to read the script. On a touchscreen the tab now leaves the caret out
 and a tap in the code brings the keyboard up; a desktop still gets the caret
 (`BuildPanel.CaretOnScriptTab`, set by UIRoot from the input mode).
 `PhoneLayoutTests.OnATouchscreenTheScriptTabLeavesTheKeyboardDown_UntilTheCodeIsTapped`.
+Checked on the A54 on December 11 with an APK from master `56c69fd`: the
+Script tab opened with the keyboard down and the whole page in view; a tap
+in the code brought the keyboard up; Back closed it and gave the page its
+height back.
+
+Open finding from that check (it predates the fix): with the keyboard up,
+the code editor itself is not in view. The sheet shows only the SCRIPT
+header, the status and the top of the example buttons above the keyboard,
+so on a phone you cannot see the lines you type. The editor is taller than
+the room above the keyboard, and the scroll-to-field logic does not handle
+a field that tall. Scroll so the editor's top lines sit just above the
+keyboard, or shrink the editor to the room left while the keyboard is up.
 
 Fixed on December 10 (night), merged in `9535cc5`, and checked on the A54
 the same night (see below):
