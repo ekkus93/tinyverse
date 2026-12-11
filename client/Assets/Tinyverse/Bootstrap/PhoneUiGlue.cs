@@ -8,7 +8,9 @@ namespace Tinyverse.Bootstrap
     /// <summary>
     /// Sets <see cref="UIRoot.InputMode"/> from the last input used (SPEC_ANDROID 4.1): a finger on a
     /// touchscreen switches to touchscreen, a key press or mouse move back to desktop. Escape alone does not count:
-    /// Android sends its Back button as Escape, and a phone stays in touchscreen mode when Back is used. A mobile platform
+    /// Android sends its Back button as Escape, and a phone stays in touchscreen mode when Back is used. Nor do keys
+    /// while a text field has focus: the on-screen keyboard sends some of its keys (Backspace on an empty field) as
+    /// key events, and typing is no sign of a desk either way. A mobile platform
     /// starts in touchscreen mode. The start-up options <c>--input-mode</c>, <c>--ui-dpi</c> and
     /// <c>--ui-safe-area</c> fix the mode, the density and the safe area (for screenshots and tests).
     /// </summary>
@@ -69,7 +71,7 @@ namespace Tinyverse.Bootstrap
             if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
             var mode = ModeFor(device);
             if (!mode.HasValue) return;
-            if (device is Keyboard keyboard && !PressesAKeyOtherThanEscape(eventPtr, keyboard)) return;
+            if (device is Keyboard keyboard && (ui.IsTextInputFocused || !PressesAKeyOtherThanEscape(eventPtr, keyboard))) return;
             ui.InputMode = mode.Value;
         }
     }
