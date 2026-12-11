@@ -665,9 +665,14 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         avatar back at the spawn point, and everyone else saw "Phone left."
         and "Phone joined." each time. A user rejoining within two minutes
         now starts where they left (`tv-world` presence tests), and a leave
-        line waits 8 s and shows with its join only if the user does not
-        come back (`JoinNoticesTests`, `JoinNoticeSessionTests`). Not yet
-        seen on the phone.
+        line waits and shows with its join only if the user does not come
+        back (`JoinNoticesTests`, `JoinNoticeSessionTests`). On the A54
+        (December 11, APK from `8788aa4`, Linux player in the same town) a
+        pick brought the phone back at exactly (-10.7, 0, -6.7), but the
+        desktop still showed "Phone left." and "Phone joined.": Android cut
+        the network about 4 s into the picker and the phone came back 8.4 s
+        later, past the 8 s window. The gap is the time spent in the picker,
+        so on branch `leave-window` the window is 30 s.
       - A touch on the chat log in the bottom-left did not start the
         joystick; starting just above it did. The log sits where a left
         thumb rests. To confirm with a real thumb.
