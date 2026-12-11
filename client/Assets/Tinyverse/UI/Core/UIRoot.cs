@@ -336,6 +336,8 @@ namespace Tinyverse.UI
             UIUtil.SetClass(_root, "tv-desktop", _inputMode == UIInputMode.Desktop);
             ApplyTouchCompensation();
             Hud?.Hint.SetSuppressed(_inputMode == UIInputMode.Touchscreen);
+            var build = Hud?.Build;
+            if (build != null) build.CaretOnScriptTab = _inputMode != UIInputMode.Touchscreen;
         }
 
         void RefreshSheetClasses()
