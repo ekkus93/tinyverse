@@ -53,7 +53,12 @@ namespace Tinyverse.UI.Tests
             OwnerName = "you", Text = text,
         };
 
-        void Select(ulong id, bool editable = true) => B.SetSelection(Obj(id), editable);
+        /// <summary>Selects an object and opens the Script tab, where the editor lives.</summary>
+        void Select(ulong id, bool editable = true)
+        {
+            B.SetSelection(Obj(id), editable);
+            B.ShowTab(BuildTab.Script);
+        }
 
         void Type(string text) => Change(S.Code.Field, text);
 
@@ -459,6 +464,7 @@ namespace Tinyverse.UI.Tests
             Assert.That(UI.IsTextInputFocused, Is.False);
             Assert.That(UI.HandleKey(Key.Digit3), Is.True, "shortcuts back");
 
+            B.ShowTab(BuildTab.Object); // the floating-text field is on the Object page
             B.FloatingTextField.Focus();
             yield return null;
             Assert.That(UI.IsTextInputFocused, Is.True, "the floating-text field too");

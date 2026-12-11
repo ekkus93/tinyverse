@@ -21,6 +21,9 @@ namespace Tinyverse.UI
 
     public enum BuildTool { Place, Select, Move, Rotate, Scale }
 
+    /// <summary>The build panel's pages: the tools, the selected object, its script.</summary>
+    public enum BuildTab { Build, Object, Script }
+
     public enum MaterialKind { Matte, Glossy, Metal, Glass, Emissive }
 
     public enum ToastKind { Info, Warning, Error }

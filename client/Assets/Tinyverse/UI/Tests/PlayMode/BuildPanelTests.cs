@@ -353,79 +353,123 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
-        public void TheSelectionBarSaysWhatTheScriptDoes()
+        public void TheScriptTabSaysWhatTheScriptDoes()
         {
-            Assert.That(B.SelectionBarShown, Is.False, "nothing selected: no bar");
+            Assert.That(B.ScriptTabButton.enabledSelf, Is.False, "nothing selected: no script to show");
             var door = Sample;
             door.Scripted = true;
             B.SetSelection(door);
-            Assert.That(B.SelectionBarShown, Is.True);
-            var bar = B.SelectionBarScriptButton.parent;
-            Assert.That(bar.parent, Is.SameAs(B.Body.parent), "outside the scrolling body, always in view");
-            Assert.That(bar.parent.IndexOf(bar), Is.LessThan(bar.parent.IndexOf(B.Body)), "above it");
-            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Script"), "loading");
+            Assert.That(B.ScriptTabButton.enabledSelf, Is.True);
+            Assert.That(B.ScriptTabStatus, Is.EqualTo("Script"), "loading");
             B.Script.ShowScript(door.Id, "function on_touch(who) end", ScriptState.Running);
-            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Script running"));
+            Assert.That(B.ScriptTabStatus, Is.EqualTo("Script running"));
+            Assert.That(B.ScriptTabButton.tooltip, Is.EqualTo("Script running"));
+            Assert.That(UIUtil.IsShown(B.ScriptTabDot), Is.True);
+            Assert.That(B.ScriptTabDot.ClassListContains("tv-dot--running"), Is.True);
             B.Script.ShowScript(door.Id, "x =", ScriptState.Failed, "oops", 1);
-            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Script error"));
+            Assert.That(B.ScriptTabStatus, Is.EqualTo("Script error"));
+            Assert.That(B.ScriptTabDot.ClassListContains("tv-dot--failed"), Is.True);
 
-            // An object without a script invites one.
+            // An object without a script: no dot, and the tooltip invites one.
             var box = Sample;
             box.Id = 7;
             B.SetSelection(box);
             B.Script.ShowScript(box.Id, "", ScriptState.None);
-            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Add script"));
-            Assert.That(B.SelectionBarScriptButton.ClassListContains("tv-button--primary"), Is.True);
+            Assert.That(B.ScriptTabStatus, Is.EqualTo("Add script"));
+            Assert.That(UIUtil.IsShown(B.ScriptTabDot), Is.False);
 
-            // Someone else's object: the bar still says whether it has a script.
+            // Someone else's object: the tab still says whether it has a script.
             var theirs = door;
             theirs.Id = 8;
             B.SetSelection(theirs, editable: false);
-            Assert.That(B.SelectionBarScriptText, Is.EqualTo("Scripted"));
+            Assert.That(B.ScriptTabStatus, Is.EqualTo("Scripted"));
 
             B.ClearSelection();
-            Assert.That(B.SelectionBarShown, Is.False);
+            Assert.That(B.ScriptTabButton.enabledSelf, Is.False);
             B.SetSelection(door);
             B.SetBuildAllowed(false);
-            Assert.That(B.SelectionBarShown, Is.False, "no bar while building is off");
+            Assert.That(UIUtil.IsShown(B.Root.Q("buildTabs")), Is.False, "no tabs while building is off");
+        }
+
+        [Test]
+        public void EachTabShowsItsOwnPage()
+        {
+            bool Shown(string page) => UIUtil.IsShown(B.Root.Q(page));
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Build));
+            Assert.That(Shown("buildPageBuild") && !Shown("buildPageObject") && !Shown("buildPageScript"), Is.True);
+            Assert.That(B.BuildTabButton.ClassListContains("tv-segment--active"), Is.True);
+
+            Click(B.ObjectTabButton);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Object));
+            Assert.That(!Shown("buildPageBuild") && Shown("buildPageObject") && !Shown("buildPageScript"), Is.True);
+            Assert.That(B.NothingSelectedShown, Is.True, "with nothing selected the Object page says how to select");
+            Assert.That(B.ObjectTabButton.ClassListContains("tv-segment--active"), Is.True);
+            Assert.That(B.BuildTabButton.ClassListContains("tv-segment--active"), Is.False);
+
+            B.SetSelection(Sample);
+            Click(B.ScriptTabButton);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Script));
+            Assert.That(!Shown("buildPageBuild") && !Shown("buildPageObject") && Shown("buildPageScript"), Is.True);
+
+            B.ClearSelection();
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Object), "no script page without an object");
+            Click(B.BuildTabButton);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Build));
+            B.ShowScriptEditor();
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Build), "nothing to show");
+        }
+
+        [Test]
+        public void SelectingWithTheSelectToolShowsTheObject_PlacingAndTheGizmoToolsStayOnTheTools()
+        {
+            B.SetTool(BuildTool.Place);
+            B.SetSelection(Sample);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Build), "a placed object is selected; the tools stay");
+            B.ClearSelection();
+            B.SetTool(BuildTool.Move);
+            B.SetSelection(Sample);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Build), "Move acts through the gizmo");
+            B.ClearSelection();
+
+            B.SetTool(BuildTool.Select);
+            B.SetSelection(Sample);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Object), "the Select tool shows what was picked");
+            Click(B.BuildTabButton);
+            B.SetSelection(Sample);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Build), "the same object again (an update) does not pull the page away");
+            var other = Sample;
+            other.Id = 99;
+            B.SetSelection(other);
+            Assert.That(B.Tab, Is.EqualTo(BuildTab.Object), "another object does");
         }
 
         [UnityTest]
-        public System.Collections.IEnumerator TheScriptButtonBringsTheScriptIntoView()
+        public System.Collections.IEnumerator TheScriptTabShowsTheScriptWithTheCaretIn()
         {
             var door = Sample;
             door.Scripted = true;
             B.SetSelection(door);
             B.Script.ShowScript(door.Id, "function on_touch(who) end", ScriptState.Running);
+            B.Body.scrollOffset = new Vector2(0f, 200f);
+            Click(B.ScriptTabButton);
             yield return null;
             yield return null;
-            B.Body.scrollOffset = Vector2.zero;
-            yield return null;
+            Assert.That(B.Body.scrollOffset.y, Is.EqualTo(0f), "the page starts at its top");
             var section = B.Root.Q("scriptSection");
-            Assert.That(B.ScrollOffsetFor(section), Is.GreaterThan(100f), "the script starts far down the panel");
-            Click(B.SelectionBarScriptButton);
-            yield return null;
-            yield return null;
             float top = section.worldBound.y - B.Body.contentViewport.worldBound.y;
-            float max = B.Body.verticalScroller.highValue;
-            // At the top of the view, or as far as the panel scrolls when there is little below it.
-            Assert.That(top <= 12f || B.Body.scrollOffset.y >= max - 1f, Is.True, $"the Script section is at the top of the view (top {top}, offset {B.Body.scrollOffset.y} of {max})");
-            Assert.That(B.Body.scrollOffset.y, Is.GreaterThan(50f), "it scrolled");
-            Assert.That(top, Is.LessThan(B.Body.contentViewport.layout.height - 40f), "the script's header is in view");
+            Assert.That(top, Is.LessThan(12f), "the script's header at the top of the view");
             Assert.That(B.Script.Code.Field.focusController?.focusedElement, Is.Not.Null, "and the code has the caret");
 
-            Click(B.SelectionBarPropertiesButton);
+            Click(B.ObjectTabButton);
             yield return null;
             yield return null;
             var header = B.Root.Q(className: "tv-inspector__header");
             float headerTop = header.worldBound.y - B.Body.contentViewport.worldBound.y;
-            Assert.That(headerTop <= 12f || B.Body.scrollOffset.y >= B.Body.verticalScroller.highValue - 1f, Is.True,
-                "Properties brings the inspector to the top");
-            Assert.That(headerTop, Is.GreaterThanOrEqualTo(-1f), "its header in view");
+            Assert.That(headerTop, Is.InRange(-1f, 12f), "the Object page starts with the selection's header");
         }
 
         [UnityTest]
-        public System.Collections.IEnumerator AtTheNarrowWidthTheFlagsAndTheSelectionBarShowInFull()
+        public System.Collections.IEnumerator AtTheNarrowWidthTheFlagsAndTheTabsShowInFull()
         {
             var door = Sample;
             door.Name = "A rather long name for a door in the garden wall";
@@ -433,6 +477,7 @@ namespace Tinyverse.UI.Tests
             B.SetSelection(door);
             B.Script.ShowScript(door.Id, "", ScriptState.None);
             B.Script.SetWide(false);
+            B.ShowTab(BuildTab.Object);
             yield return null;
             yield return null;
             var view = B.Body.contentViewport.worldBound;
@@ -458,15 +503,20 @@ namespace Tinyverse.UI.Tests
                 $"Water too (row {B.Root.Q<Toggle>("inspectorWater").parent.layout.width:0.0} wide; toggles " +
                 string.Join(", ", new[] { "inspectorSolid", "inspectorLocked", "inspectorSeat", "inspectorWater" }.Select(n =>
                     { var t = B.Root.Q<Toggle>(n); return $"{t.layout.width:0.0}+{t.resolvedStyle.marginLeft:0}/{t.resolvedStyle.marginRight:0}"; })) + ")");
-            // The selection bar: the name on its own line, then both buttons inside the bar.
-            var bar = B.Root.Q("buildSelectionBar").worldBound;
-            foreach (var button in new VisualElement[] { B.SelectionBarPropertiesButton, B.SelectionBarScriptButton })
+            // The tabs: all three, and the undo, redo and close buttons, on the header's one row inside the panel,
+            // each tab's word whole.
+            var panel = B.Root.worldBound;
+            foreach (var tab in new[] { B.BuildTabButton, B.ObjectTabButton, B.ScriptTabButton })
             {
-                Assert.That(button.worldBound.xMax, Is.LessThanOrEqualTo(bar.xMax + 0.5f), button.name + " inside the bar");
-                Assert.That(button.worldBound.yMax, Is.LessThanOrEqualTo(bar.yMax + 0.5f), button.name);
+                Assert.That(tab.worldBound.xMax, Is.LessThanOrEqualTo(panel.xMax + 0.5f), tab.name + " inside the panel");
+                Assert.That(tab.worldBound.y, Is.EqualTo(B.BuildTabButton.worldBound.y).Within(1f), tab.name + " on one row");
+                var word = tab.Q<Label>(className: "tv-build__tab-text") ?? (TextElement)tab;
+                float need = word.MeasureTextSize(word.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                Assert.That(word.contentRect.width, Is.GreaterThanOrEqualTo(need - 0.5f), $"{tab.name}: \"{word.text}\" not cut short");
             }
-            var nameLabel = B.Root.Q("buildSelectionBar").Q<Label>(className: "tv-build__selbar-name");
-            Assert.That(nameLabel.worldBound.yMax, Is.LessThanOrEqualTo(B.SelectionBarPropertiesButton.worldBound.yMin + 0.5f), "the name above the buttons");
+            var close = B.Root.Q<Button>("buildClose");
+            Assert.That(close.worldBound.xMax, Is.LessThanOrEqualTo(panel.xMax + 0.5f), "close inside the panel");
+            Assert.That(close.worldBound.xMin, Is.GreaterThanOrEqualTo(B.ScriptTabButton.worldBound.xMax - 0.5f), "right of the tabs");
         }
 
         [Test]
@@ -487,6 +537,7 @@ namespace Tinyverse.UI.Tests
         public void ReadOnlyInspector()
         {
             B.SetSelection(Sample, editable: false);
+            B.ShowTab(BuildTab.Object);
             Assert.That(B.IsInspectorReadOnly, Is.True);
             Assert.That(B.NameField.isReadOnly, Is.True);
             Assert.That(B.PositionFields.Field(0).isReadOnly, Is.True);

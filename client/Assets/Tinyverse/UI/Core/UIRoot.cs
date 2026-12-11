@@ -335,7 +335,6 @@ namespace Tinyverse.UI
             if (_root == null) return;
             UIUtil.SetClass(_root, "tv-sheets", Sheets.SheetMode);
             UIUtil.SetClass(_root, "tv-sheet-open", Sheets.SheetMode && Sheets.AnyOpen);
-            Hud?.Build?.SetSelectionBarScrolls(Sheets.SheetMode);
         }
 
         /// <summary>Switches between Connect, Host and the in-world HUD. Overlays close; toasts stay.</summary>
