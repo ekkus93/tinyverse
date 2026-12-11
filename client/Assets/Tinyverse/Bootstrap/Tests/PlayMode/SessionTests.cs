@@ -168,7 +168,7 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Text == "local words" && l.Channel == UI.ChatChannel.Local), 5f, "local chat");
 
             cli.WriteLine("/quit");
-            yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Channel == UI.ChatChannel.System && l.Text.Contains("Echo left")), 5f, "the leave line");
+            yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Channel == UI.ChatChannel.System && l.Text.Contains("Echo left")), (float)JoinNotices.ReturnWindow + 5f, "the leave line");
 
             // Rejoin: the world chat is replayed from the server's history (local chat is not kept).
             h.Leave();

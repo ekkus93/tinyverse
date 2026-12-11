@@ -36,8 +36,9 @@ Out of scope, later phases:
 - Game controllers.
 
 A phone is one more client, named `tinyverse-unity/<version>` like the Linux
-one. Nothing changes on the server or in the protocol, with one exception the
-host approved on December 9, 2026 for meshes (section 3).
+one. Nothing changes on the server or in the protocol, with two exceptions the
+host approved: meshes on December 9, 2026, and the rejoin place on December
+11, 2026 (section 3).
 
 ## 2. Platform decisions
 
@@ -62,6 +63,11 @@ host approved on December 9, 2026 for meshes (section 3).
   15`, a field added and nothing renumbered, with `ObjectPatch.mesh` in
   `tv-world` and the server copying it. It lets an edit set or clear an
   object's mesh, as `texture` already could (SPEC 22.2).
+- A second approved exception (December 11, 2026): a user who rejoins within
+  two minutes of leaving starts where they left, not at the spawn point
+  (SPEC 2), because every file pick on a phone reconnects (Android blocks a
+  backgrounded app's network). It is a rule inside `tv-world`'s `join` and
+  `leave`; their signatures, `Command`, `Event` and the proto are unchanged.
 - **No new assemblies.** Android code goes into the existing ones under the
   existing rules: `Avatar`, `Build`, `World`, `UI` and `Host` reference
   none of the others, and `Bootstrap` holds the glue. Platform checks are
