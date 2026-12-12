@@ -21,7 +21,8 @@ namespace Tinyverse.Bootstrap
         readonly Func<WorldSession> session;
         bool openOnJoin;
         AvatarLook lookBefore;
-        float? distanceBefore;
+        // The camera before the editor turned it to face the avatar; put back when it closes.
+        float? distanceBefore, yawBefore, pitchBefore;
 
         public AppearancePanel Panel { get; }
 
@@ -69,9 +70,14 @@ namespace Tinyverse.Bootstrap
             if (s.Orbit != null)
             {
                 // Face the avatar from the front, a little to its right so the panel does not cover it.
+                if (!distanceBefore.HasValue)
+                {
+                    distanceBefore = s.Orbit.Distance;
+                    yawBefore = s.Orbit.Yaw;
+                    pitchBefore = s.Orbit.Pitch;
+                }
                 s.Orbit.Yaw = avatar.transform.eulerAngles.y + 160f;
                 s.Orbit.Pitch = 8f;
-                if (!distanceBefore.HasValue) distanceBefore = s.Orbit.Distance;
                 s.Orbit.Distance = 3.2f;
             }
         }
@@ -79,8 +85,13 @@ namespace Tinyverse.Bootstrap
         void RestoreCamera()
         {
             var orbit = session()?.Orbit;
-            if (orbit != null && distanceBefore.HasValue) orbit.Distance = distanceBefore.Value;
-            distanceBefore = null;
+            if (orbit != null && distanceBefore.HasValue)
+            {
+                orbit.Distance = distanceBefore.Value;
+                if (yawBefore.HasValue) orbit.Yaw = yawBefore.Value;
+                if (pitchBefore.HasValue) orbit.Pitch = pitchBefore.Value;
+            }
+            distanceBefore = yawBefore = pitchBefore = null;
         }
 
         /// <summary>After the session's own tick: keeps the avatar still while editing; opens on join if asked.</summary>

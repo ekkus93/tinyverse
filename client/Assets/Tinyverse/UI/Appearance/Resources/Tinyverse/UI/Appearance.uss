@@ -82,8 +82,11 @@
     margin: 0 0 var(--tv-space-2) 0;
 }
 
+/* Cancel and Done keep their height too: squeezed, the row's buttons spilled out of it, cut off at a phone's
+   bottom edge and, above a keyboard, over the field being typed in. The choices scroll instead. */
 .tv-appearance__footer {
     margin-top: var(--tv-space-4);
+    flex-shrink: 0;
 }
 
 .tv-appearance__hint {
