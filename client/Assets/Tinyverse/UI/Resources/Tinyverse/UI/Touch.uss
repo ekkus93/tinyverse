@@ -246,6 +246,16 @@
     background-color: var(--tv-ink);
 }
 
+/* On the desktop the owner's menu for a person opens beside the people panel; a sheet stands at the right edge,
+   so there it opens inside the sheet, over the list under the header. */
+.tv-root.tv-sheets .tv-person-actions {
+    left: var(--tv-space-3);
+    right: var(--tv-space-3);
+    top: 64px;
+    width: auto;
+    margin-left: 0;
+}
+
 /* Taller controls must not squeeze the build header (its tabs) or the people header. */
 .tv-root.tv-touch .tv-build__header,
 .tv-root.tv-touch .tv-people__header {

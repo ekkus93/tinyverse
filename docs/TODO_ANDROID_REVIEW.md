@@ -665,6 +665,15 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
       worked after. In fly mode Up moves higher and Down takes Up's walking
       place, so a press where Up was lands at once: likely the walkthrough's
       missed tap. Working as designed; noted, not changed.
+    - Owner admin on the A54 on December 11: the phone, made an owner, saw
+      the ⋮ button beside two stand-in visitors, but tapping it showed no
+      menu. The menu opens beside the people panel (`.tv-person-actions
+      { left: 100% }`), and on a phone that panel is a sheet at the right
+      edge, so it opened off the screen. Fixed on branch `admin-menu-phone`:
+      in the sheet layout it opens inside the sheet, over the list under the
+      header (`Touch.uss`; checked in
+      `PhoneLayoutTests.OnASmallScreenPanelsAreSheetsOneAtATime`). Kick, ban
+      and roles not yet tried on the phone.
     - Findings, not fixed:
       - Fixed on branch `resume-position` (host-approved server exception,
         SPEC_ANDROID 3): the reconnect after each file pick put the phone's
