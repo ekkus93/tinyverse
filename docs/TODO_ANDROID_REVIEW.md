@@ -736,6 +736,18 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         - After Done the camera stays in front of the avatar, facing it:
           `AppearanceController.RestoreCamera` puts back the distance only,
           not the yaw and pitch. The desktop does the same.
+        - Fixed (branch `appearance-fixes`, not yet seen on a device): the
+          Cancel/Done row keeps its height (`flex-shrink: 0`); squeezed, its
+          centred buttons spilled out above and below it, which caused both
+          the cut-off Done and the overlap. Typing a colour on a touchscreen,
+          the title and Cancel/Done step aside and the padding goes, since
+          above a two-thirds keyboard the sheet is under 100 points, too
+          short for them; they come back when the keyboard closes. The
+          camera now goes back to its direction as well as its distance.
+          Tests: `OnAPhoneCancelAndDoneStayWholeAndClearOfTheFields` (failed
+          before the fix: Done began 7 points above the end of the choices)
+          and `OnTheDesktopTypingAColourKeepsCancelAndDone`. The camera
+          change has no automated test.
       - Possibly: a scroll swipe that starts on an Object-tab text field
         focuses it and opens the keyboard. Seen with adb swipes only; needs
         a real thumb to tell.

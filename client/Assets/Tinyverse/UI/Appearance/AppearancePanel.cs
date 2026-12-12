@@ -102,7 +102,46 @@ namespace Tinyverse.UI
             Swatches(_bottom, ClothColors, c => Change(x => { x.Bottom = c; return x; }));
             HexField(_topHex, () => _choice.Top, c => Change(x => { x.Top = c; return x; }));
             HexField(_bottomHex, () => _choice.Bottom, c => Change(x => { x.Bottom = c; return x; }));
+
+            // Typing a colour on a touchscreen: the title and Cancel/Done step aside so the field has room above the
+            // keyboard (a landscape phone's keyboard leaves the sheet under 100 points); they come back when it closes.
+            _scroll = Q<ScrollView>("appearanceScroll");
+            Root.RegisterCallback<FocusInEvent>(e =>
+            {
+                var target = e.target as VisualElement;
+                _typingField = target?.GetFirstAncestorOfType<TextField>() ?? target as TextField;
+                SetTyping(_typingField != null);
+            });
+            Root.RegisterCallback<FocusOutEvent>(e =>
+            {
+                var next = e.relatedTarget as VisualElement;
+                if (next == null || !Root.Contains(next) || next.GetFirstAncestorOfType<TextField>() == null && !(next is TextField))
+                    SetTyping(false);
+            });
+            // Once the room is made, scroll the field into view again: the first scroll ran before the view grew.
+            Root.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                if (IsMakingRoomForKeyboard && _typingField?.panel != null && _scroll.Contains(_typingField)) _scroll.ScrollTo(_typingField);
+            });
             Hide();
+        }
+
+        readonly ScrollView _scroll;
+        TextField _typingField;
+        UIRoot _ui;
+
+        /// <summary>Set on the panel while a colour is typed on a touchscreen: the title and Cancel/Done are hidden.</summary>
+        public const string TypingClass = "tv-appearance--typing";
+
+        /// <summary>True while a colour is typed on a touchscreen and the title and Cancel/Done have stepped aside.</summary>
+        public bool IsMakingRoomForKeyboard { get; private set; }
+
+        void SetTyping(bool typing)
+        {
+            typing = typing && _ui != null && _ui.IsTouchscreen;
+            if (typing == IsMakingRoomForKeyboard) return;
+            IsMakingRoomForKeyboard = typing;
+            UIUtil.SetClass(Root, TypingClass, typing);
         }
 
         /// <summary>
@@ -111,7 +150,7 @@ namespace Tinyverse.UI
         /// </summary>
         public static AppearancePanel Attach(UIRoot ui)
         {
-            var panel = new AppearancePanel(UIResources.Clone(AssetPath));
+            var panel = new AppearancePanel(UIResources.Clone(AssetPath)) { _ui = ui };
             // In the HUD layer (so it keeps inside the safe area), which lies under the overlays: the menu covers it.
             var layer = ui.Hud.Root.parent ?? ui.RootElement;
             layer.Add(panel.Root);
@@ -201,6 +240,7 @@ namespace Tinyverse.UI
         {
             _original = current;
             SetChoice(current);
+            SetTyping(false); // closed while typing last time: no focus-out came
             Show();
         }
 

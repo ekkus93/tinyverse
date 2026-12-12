@@ -70,6 +70,79 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator OnAPhoneCancelAndDoneStayWholeAndClearOfTheFields()
+        {
+            // The same short phone sheet. The Cancel/Done row must keep its height: squeezed, its buttons spilled out
+            // of it, cut off at the screen's bottom edge and, above a keyboard, over the field being typed in.
+            UIDensity.DpiOverride = 280f;
+            try
+            {
+                UI.InputMode = UIInputMode.Touchscreen;
+                panel.Open(Start);
+                for (int i = 0; i < 4; i++) yield return null;
+                Assert.That(UI.IsSheetLayout, Is.True);
+                var scroll = panel.Root.Q<ScrollView>("appearanceScroll");
+                var done = panel.Root.Q<Button>("appearanceDone");
+                var cancel = panel.Root.Q<Button>("appearanceCancel");
+                AssertFooterWhole(scroll, done, cancel, "on a phone");
+
+                // A landscape phone's keyboard can cover two thirds of the screen.
+                float covered = Screen.height * 0.65f;
+                UI.KeyboardCoverProvider = () => covered;
+                var field = panel.Root.Q<TextField>("appearanceBottomHex");
+                field.Focus();
+                for (int i = 0; i < 4; i++) yield return null;
+                yield return new WaitForSecondsRealtime(0.8f);
+                for (int i = 0; i < 2; i++) yield return null;
+                // Too short for the row: the title and Cancel/Done step aside while typing, and the field has the room.
+                Assert.That(panel.IsMakingRoomForKeyboard, Is.True);
+                Assert.That(done.parent.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "Cancel and Done step aside");
+                float keyboardTop = UIDensity.KeyboardTop(Screen.height, covered, UI.PanelSettings.scale);
+                var view = scroll.contentViewport.worldBound;
+                Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 0.5f), "the trousers field clears the keyboard");
+                Assert.That(field.worldBound.yMin, Is.GreaterThanOrEqualTo(view.yMin - 0.5f), "and is inside the view");
+                Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(view.yMax + 0.5f), "and is not cut off below");
+
+                field.Blur();
+                UI.KeyboardCoverProvider = () => 0f;
+                for (int i = 0; i < 4; i++) yield return null;
+                Assert.That(panel.IsMakingRoomForKeyboard, Is.False);
+                AssertFooterWhole(scroll, done, cancel, "after the keyboard closes");
+            }
+            finally
+            {
+                UI.KeyboardCoverProvider = () => 0f;
+                UIDensity.DpiOverride = 0f;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OnTheDesktopTypingAColourKeepsCancelAndDone()
+        {
+            panel.Open(Start);
+            for (int i = 0; i < 3; i++) yield return null;
+            panel.TopHexField.Focus();
+            for (int i = 0; i < 3; i++) yield return null;
+            Assert.That(panel.IsMakingRoomForKeyboard, Is.False);
+            Assert.That(panel.Root.Q<Button>("appearanceDone").parent.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            panel.TopHexField.Blur();
+        }
+
+        void AssertFooterWhole(ScrollView scroll, Button done, Button cancel, string when)
+        {
+            var sheet = panel.Root.worldBound;
+            float screenBottom = UI.RootElement.worldBound.yMax;
+            foreach (var b in new[] { done, cancel })
+            {
+                Assert.That(b.worldBound.yMin, Is.GreaterThanOrEqualTo(scroll.worldBound.yMax - 0.5f), $"{when}: {b.text} lies below the choices");
+                Assert.That(b.worldBound.yMax, Is.LessThanOrEqualTo(sheet.yMax + 0.5f), $"{when}: {b.text} ends inside the sheet");
+                Assert.That(b.worldBound.yMax, Is.LessThanOrEqualTo(screenBottom + 0.5f), $"{when}: {b.text} ends on the screen");
+            }
+            var footer = done.parent;
+            Assert.That(footer.worldBound.height, Is.GreaterThanOrEqualTo(done.worldBound.height - 0.5f), $"{when}: the row is as tall as Done");
+        }
+
+        [UnityTest]
         public IEnumerator MenuButtonRequestsTheEditor()
         {
             Assert.That(panel.IsVisible, Is.False);
