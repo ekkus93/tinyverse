@@ -690,6 +690,26 @@ namespace Tinyverse.UI
             // Too narrow for even the world, the connection and Walk/Fly: the bar waits for the sheet to close.
             var visibility = room ? new StyleEnum<Visibility>(StyleKeyword.Null) : new StyleEnum<Visibility>(Visibility.Hidden);
             if (bar.style.visibility != visibility) bar.style.visibility = visibility;
+            UpdateToastRoom(sheet);
+        }
+
+        float _toastRight = -1f;
+
+        /// <summary>
+        /// With a sheet open, toasts are centred in the world left of it instead of across the whole screen, where
+        /// they were drawn over the sheet's top (its heading and first controls).
+        /// </summary>
+        void UpdateToastRoom(VisualElement sheet)
+        {
+            var toasts = Toasts?.Root;
+            var parent = toasts?.hierarchy.parent;
+            if (parent == null) return;
+            float right = -1f;
+            if (sheet != null && sheet.panel != null && !float.IsNaN(sheet.worldBound.xMin) && !float.IsNaN(parent.worldBound.xMax))
+                right = Mathf.Max(0f, parent.worldBound.xMax - sheet.worldBound.xMin) + StatusGap;
+            if (Mathf.Approximately(right, _toastRight)) return;
+            _toastRight = right;
+            toasts.style.right = right < 0f ? new StyleLength(StyleKeyword.Null) : new StyleLength(right);
         }
 
         /// <summary>Space between the status bar and an open sheet, in panel points.</summary>

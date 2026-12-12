@@ -305,6 +305,29 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator WithASheetOpenToastsShowLeftOfIt_NotOverIt()
+        {
+            UIDensity.DpiOverride = 280f; // a phone's density: the build panel is a sheet at the right edge
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.SetBuildMode(true);
+            yield return Settle();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            UI.Toasts.Warning("That is outside the world bounds.");
+            yield return Settle();
+            var sheet = UI.Sheets.OpenElement.worldBound;
+            var toast = UI.Toasts.Root[0].worldBound;
+            var screen = UI.Hud.Root.worldBound;
+            Assert.That(toast.xMax, Is.LessThanOrEqualTo(sheet.xMin + 0.5f), "the notice ends left of the build sheet");
+            Assert.That(toast.xMin, Is.GreaterThanOrEqualTo(screen.xMin - 0.5f), "and starts on the screen");
+
+            UI.SetBuildMode(false);
+            yield return Settle();
+            var centre = UI.Toasts.Root[0].worldBound.center.x;
+            Assert.That(centre, Is.EqualTo(screen.center.x).Within(2f), "with the sheet closed it is centred again");
+        }
+
+        [UnityTest]
         public IEnumerator OnALargeScreenPanelsStayFloatingAndTogether()
         {
             UI.ShowScreen(UIScreen.Hud);
