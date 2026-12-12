@@ -427,6 +427,7 @@ namespace Tinyverse.UI.Tests
         {
             UIDensity.DpiOverride = 200f;
             UI.ShowScreen(UIScreen.Hud);
+            UI.InputMode = UIInputMode.Touchscreen;
             panel.SetItems(new[]
             {
                 new InventoryItemInfo(1, "Hat", 1, true, true, true, true, WearPoint.Head, Vector3.zero, Quaternion.identity, Vector3.one),
@@ -481,8 +482,10 @@ namespace Tinyverse.UI.Tests
                 yield return Frames();
                 Assert.That(save.worldBound.yMax, Is.LessThanOrEqualTo(dialog.worldBound.yMax + 0.5f), "Save ends inside the dialog");
 
-                // The keyboard: the last size field is scrolled into view above it.
-                float covered = Screen.height * 0.4f;
+                // The keyboard: the last size field is scrolled into view above it. A landscape phone's keyboard can
+                // take two thirds of the screen (an Android 15 emulator's: 687 of 1080 pixels); the search field and
+                // the worn line step aside meanwhile, or the dialog had no room left.
+                float covered = Screen.height * 0.65f;
                 UI.KeyboardCoverProvider = () => covered;
                 var field = panel.FitField("sz");
                 field.Focus();
@@ -492,8 +495,13 @@ namespace Tinyverse.UI.Tests
                 Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 0.5f), "the size field clears the keyboard");
                 Assert.That(field.worldBound.yMin, Is.GreaterThanOrEqualTo(view.yMin - 0.5f), "and is inside the dialog's view");
                 Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(view.yMax + 0.5f), "and is not cut off below");
+                Assert.That(panel.IsMakingRoomForKeyboard, Is.True);
+                Assert.That(panel.Root.Q("inventorySearch").resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "the search field steps aside");
+                field.Blur();
                 UI.KeyboardCoverProvider = () => 0f;
                 yield return Frames();
+                Assert.That(panel.IsMakingRoomForKeyboard, Is.False);
+                Assert.That(panel.Root.Q("inventorySearch").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "and comes back");
             }
             finally
             {

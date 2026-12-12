@@ -165,6 +165,19 @@ namespace Tinyverse.UI.Tests
         static InventoryItemInfo Worn(ulong id, string name, WearPoint at) =>
             new InventoryItemInfo(id, name, 1, true, true, true, true, at, UnityEngine.Vector3.zero, UnityEngine.Quaternion.identity, UnityEngine.Vector3.one);
 
+        [UnityTest]
+        public IEnumerator OnTheDesktopTypingInADialogKeepsTheSearchField()
+        {
+            Panel.AddOrUpdate(Worn(3, "Hat", WearPoint.Head));
+            Panel.Show();
+            Panel.BeginAdjust(3);
+            yield return null;
+            Panel.FitField("sx").Focus();
+            yield return null;
+            Assert.That(Panel.IsMakingRoomForKeyboard, Is.False, "only a touchscreen has a keyboard to make room for");
+            Assert.That(Panel.Root.Q("inventorySearch").resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+        }
+
         [Test]
         public void RowsOfWornAndUnwornItemsHaveTheRightButtons()
         {
