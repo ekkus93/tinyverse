@@ -122,6 +122,7 @@ namespace Tinyverse.Bootstrap
         /// <summary>The application state changed: on a phone the screen stays on in a world and may sleep elsewhere.</summary>
         public void OnStateChanged(AppState s)
         {
+            if (s != AppState.InWorld && recovering != null) EndRecovery(); // Leave, switching worlds
             if (Mobile) host.SetKeepScreenOn(s == AppState.InWorld);
         }
 
@@ -141,6 +142,29 @@ namespace Tinyverse.Bootstrap
             recovering = null;
             recoverUntil = -1;
             if (mine && inTime && !kicked && Mobile) rejoinDue = true;
+        }
+
+        /// <summary>
+        /// A new session began (a fresh connection or a world switch): a recovery set up for an earlier one is void.
+        /// </summary>
+        public void OnSessionStarted() => EndRecovery();
+
+        /// <summary>
+        /// The connection of <paramref name="session"/> changed state. Reaching Connected is the reconnect the
+        /// recovery was set up for succeeding, which consumes it: a later failure of the same session, even inside
+        /// the old window, is an ordinary disconnect and not ours to rejoin.
+        /// </summary>
+        public void OnConnectionState(object session, Net.ConnectionState state)
+        {
+            if (state == Net.ConnectionState.Connected && session != null && ReferenceEquals(session, recovering))
+                EndRecovery();
+        }
+
+        void EndRecovery()
+        {
+            recovering = null;
+            recoverUntil = -1;
+            rejoinDue = false;
         }
 
         /// <summary>Once a frame: a rejoin decided in <see cref="OnSessionEnded(object, bool, double)"/> runs here,
