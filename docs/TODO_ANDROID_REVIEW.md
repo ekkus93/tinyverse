@@ -331,7 +331,7 @@ worktrees and record evidence before ticking each item.
     out (message in the panel, no toast, nothing cached, a late Ack ignored)
     and a dropped connection, both giving the controls back. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
 
-- [ ] **D8 Remove failed picker copies** (A4, A7)
+- [x] **D8 Remove failed picker copies** (A4, A7)
   - Owns the Java picker and its managed boundary tests.
   - [x] Guard provider open, copy and close together. Test an open exception,
     a partial copy failure, cancellation and a successful following pick.
@@ -435,6 +435,14 @@ worktrees and record evidence before ticking each item.
     and Downloads picks passed on the phone. The app itself never signs in to
     a cloud service: a provider such as Drive appears in Android's picker only
     if its own app is installed and signed in, and hands over just the file.
+  - Done (December 12, 2026): every box above is ticked and the done-when
+    holds. Failed copies leave the cache clean (`PickedCopyCheck`, 11 of
+    11, rerun on master `21a8e80`; the cache check on the A54 on December
+    11), and uploads work end to end from the phone and from Linux (both
+    above, and the two-client check in TODO_ANDROID.md AI). The cloud
+    provider stays skipped by the user's decision of December 10; if a
+    cloud pick is ever wanted, it is one phone check with a signed-in
+    provider app, not a code change.
 
 - [x] **D7 Update the Android spec for A7**
   - Owns the affected sections of `docs/SPEC_ANDROID.md`.
