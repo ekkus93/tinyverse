@@ -373,7 +373,9 @@ A4 uploads ──> A7 mesh uploads ───────────────
   - [ ] Merge everything; `check.sh`, EditMode, PlayMode, the Linux package
     and smoke pass.
   - [ ] A device checklist covering every in-scope item of section 1,
-    walked through on the phone by the host.
+    walked through on the phone by the host. The checklist is
+    [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md) (drafted December 12, 2026;
+    not yet walked).
   - [ ] Two-client check: the phone and a Linux client in one world, each
     seeing the other move, chat, build and upload.
     Done on an emulator on December 12, 2026, while the phone was away: the
