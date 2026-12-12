@@ -693,11 +693,12 @@ namespace Tinyverse.UI
             UpdateToastRoom(sheet);
         }
 
-        float _toastRight = -1f;
+        float _toastRight = -1f, _toastTop = -1f;
 
         /// <summary>
         /// With a sheet open, toasts are centred in the world left of it instead of across the whole screen, where
-        /// they were drawn over the sheet's top (its heading and first controls).
+        /// they were drawn over the sheet's top (its heading and first controls), and start below the status bar,
+        /// whose shortcut buttons wrap onto a second line beside a sheet and reach down into the toasts' usual place.
         /// </summary>
         void UpdateToastRoom(VisualElement sheet)
         {
@@ -707,9 +708,30 @@ namespace Tinyverse.UI
             float right = -1f;
             if (sheet != null && sheet.panel != null && !float.IsNaN(sheet.worldBound.xMin) && !float.IsNaN(parent.worldBound.xMax))
                 right = Mathf.Max(0f, parent.worldBound.xMax - sheet.worldBound.xMin) + StatusGap;
-            if (Mathf.Approximately(right, _toastRight)) return;
-            _toastRight = right;
-            toasts.style.right = right < 0f ? new StyleLength(StyleKeyword.Null) : new StyleLength(right);
+            if (!Mathf.Approximately(right, _toastRight))
+            {
+                _toastRight = right;
+                toasts.style.right = right < 0f ? new StyleLength(StyleKeyword.Null) : new StyleLength(right);
+            }
+
+            float top = -1f;
+            if (right >= 0f)
+            {
+                float bottom = float.NaN;
+                foreach (var e in new[] { Hud?.StatusBar?.Root, Hud?.Shortcuts?.Root })
+                {
+                    if (e == null || e.panel == null || e.resolvedStyle.display != DisplayStyle.Flex) continue;
+                    float y = e.worldBound.yMax;
+                    if (!float.IsNaN(y) && (float.IsNaN(bottom) || y > bottom)) bottom = y;
+                }
+                if (!float.IsNaN(bottom) && !float.IsNaN(parent.worldBound.yMin))
+                    top = Mathf.Max(0f, bottom - parent.worldBound.yMin) + StatusGap;
+            }
+            if (!Mathf.Approximately(top, _toastTop))
+            {
+                _toastTop = top;
+                toasts.style.top = top < 0f ? new StyleLength(StyleKeyword.Null) : new StyleLength(top);
+            }
         }
 
         /// <summary>Space between the status bar and an open sheet, in panel points.</summary>
