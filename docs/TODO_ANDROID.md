@@ -395,7 +395,9 @@ A4 uploads ──> A7 mesh uploads ───────────────
       top; it now follows the heading in the flow. The phone layout test
       `OnAPhoneAConnectErrorLeavesTheConnectButtonWhereItIs` checks the
       heading lies below the error and the hint below the heading (before
-      the fix the hint began 44 points above the heading's end).
+      the fix the hint began 44 points above the heading's end). Seen on the
+      emulator on December 12 (APK from `d39b69d`): the error, the heading
+      and the hint lay one below the other. Still to see on the A54.
     - The "That is outside the world bounds." notice is drawn over the top
       of the Build sheet, across its SHAPE heading. Fixed (branch
       `toast-over-sheet`): with a sheet open, toasts are centred in the
@@ -409,7 +411,10 @@ A4 uploads ──> A7 mesh uploads ───────────────
       the status bar (`UIRoot.UpdateToastRoom`); the same test, now on a
       790x590-point screen where the status bar shows beside the sheet,
       checks it (before the fix the notice began at 57 points, the buttons
-      ended at 102). Not yet seen on a device.
+      ended at 102). Seen on the emulator on December 12 (APK from
+      `8532206`): with the Build sheet open, "That position is outside the
+      world bounds." showed whole, left of the sheet and below the shortcut
+      buttons, all of which stayed in view. Still to see on the A54.
     - Linux's message arrived as "hello from iinux" for "Hello from Linux";
       most likely `xdotool` typing under Xvfb, since the emulator's text
       arrived exactly. A real keyboard would settle it.
