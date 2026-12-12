@@ -10,9 +10,16 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Temporary files go in the repo's own tmp/ (git-ignored), not the system /tmp.
-export TMPDIR="$root/tmp"
-mkdir -p "$TMPDIR"
+# Temporary files: the caller's TMPDIR if set, otherwise the repo's own tmp/ (git-ignored) rather than
+# the small system /tmp. Unity's build system makes an IPC socket about 32 characters below TMPDIR, and a
+# socket path holds at most 107 bytes, so a deep checkout needs a shorter TMPDIR, for example a directory
+# in the main checkout's tmp/.
+export TMPDIR="${TMPDIR:-$root/tmp}"
+mkdir -p "$TMPDIR" || { echo "cannot create TMPDIR=$TMPDIR" >&2; exit 1; }
+TMPDIR="$(cd "$TMPDIR" && pwd)"
+[ "${#TMPDIR}" -le 72 ] || echo "warning: TMPDIR=$TMPDIR is ${#TMPDIR} characters; Unity's IPC socket" \
+  "under it will be too long. Set TMPDIR to a shorter directory." >&2
+# unity.sh, which builds the player, keeps this TMPDIR and explains an IPC socket failure itself.
 dist="$root/dist"
 # Where cargo puts the release binaries; the player build is told to bundle the server from there.
 target_dir="${CARGO_TARGET_DIR:-$root/server/target}"
