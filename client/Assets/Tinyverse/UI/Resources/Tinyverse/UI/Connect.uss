@@ -43,11 +43,11 @@
     margin: 0 -4px;
 }
 
+/* In the flow under the heading, not pinned at a fixed height: on a phone an error heads the column and pushes
+   the heading down, and a pinned hint was drawn over it. Shown only while the list is empty. */
 .tv-connect__recent-empty {
-    position: absolute;
-    top: 56px;
-    left: var(--tv-space-5);
-    right: var(--tv-space-5);
+    margin-top: var(--tv-space-2);
+    white-space: normal;
     font-size: var(--tv-font-s);
 }
 
