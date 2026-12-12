@@ -719,6 +719,23 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         and its label show above the keyboard, "0.5" typed into it shows,
         and after the keyboard closes the search field and worn line come
         back and Save saves.
+      - Appearance and groups on the same emulator on December 11 (APK
+        from `23c08a8`): Menu → Appearance opened as a sheet with the camera
+        facing the avatar; Masculine, Afro, a darker skin and orange hair
+        previewed on each tap; `C03030` typed into the Top field showed
+        above the keyboard and turned the top red; khaki trousers and Done
+        kept the look. Not checked: whether others see it (`tv-cli look`
+        does not show appearance). Groups: Multi, two boxes, Link turned
+        the button to Unlink; changing one box's X moved both by 1.5 m
+        (`tv-cli look`); after Unlink, a single box picked alone moved
+        alone. Findings, not fixed:
+        - The Appearance sheet's Cancel/Done row sits at the bottom edge of
+          the screen; the Done button's bottom edge looks cut off.
+        - Typing a colour, the Cancel/Done row overlaps the bottom of the
+          focused hex field (the text stays readable).
+        - After Done the camera stays in front of the avatar, facing it:
+          `AppearanceController.RestoreCamera` puts back the distance only,
+          not the yaw and pitch. The desktop does the same.
       - Possibly: a scroll swipe that starts on an Object-tab text field
         focuses it and opens the keyboard. Seen with adb swipes only; needs
         a real thumb to tell.
