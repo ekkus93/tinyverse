@@ -533,3 +533,193 @@ impl Log {
         self.next
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tv_proto::v1::{
+        AvatarCorrection, AvatarJoined, AvatarLeft, AvatarStates, AvatarUpdated, Error, Kicked,
+        ObjectDeleted, ObjectSpec, ScriptInfo, avatar_states::Entry,
+    };
+
+    fn session() -> Session {
+        Session::from_welcome(Welcome {
+            avatar_id: 1,
+            user_id: "me".into(),
+            role: Role::Builder as i32,
+            ..Default::default()
+        })
+    }
+
+    fn msg(body: Body) -> ServerMessage {
+        ServerMessage { reply_to: 0, body: Some(body) }
+    }
+
+    fn at(x: f32, z: f32) -> Option<AvatarTransform> {
+        Some(AvatarTransform { position: Some(Vec3 { x, y: 0.0, z }), ..Default::default() })
+    }
+
+    fn events(notes: Vec<Note>) -> Vec<String> {
+        notes
+            .into_iter()
+            .filter_map(|n| match n {
+                Note::Event(e) => Some(e),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn ada() -> AvatarInfo {
+        AvatarInfo {
+            id: 2,
+            user_id: "u-ada".into(),
+            name: "Ada".into(),
+            kind: ClientKind::Human as i32,
+            role: Role::Visitor as i32,
+            transform: at(5.0, 0.0),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn avatars_join_move_change_and_leave() {
+        let mut s = session();
+        let joined = s.apply(&msg(Body::AvatarJoined(AvatarJoined { avatar: Some(ada()) })));
+        assert_eq!(events(joined), ["Ada joined (human, visitor)"]);
+        assert_eq!(s.name_of_user("u-ada").as_deref(), Some("Ada"));
+        assert_eq!(s.name_of_user("me").as_deref(), Some("you"));
+
+        // The own avatar joining is not news and is not listed among the others.
+        let me = AvatarInfo { id: 1, name: "Me".into(), ..Default::default() };
+        assert!(s.apply(&msg(Body::AvatarJoined(AvatarJoined { avatar: Some(me) }))).is_empty());
+        assert!(!s.avatars.contains_key(&1));
+
+        let states = AvatarStates {
+            states: vec![
+                Entry { avatar_id: 1, transform: at(1.0, 1.0) },
+                Entry { avatar_id: 2, transform: at(6.0, 2.0) },
+                Entry { avatar_id: 9, transform: at(9.0, 9.0) },
+            ],
+            ..Default::default()
+        };
+        assert!(s.apply(&msg(Body::AvatarStates(states))).is_empty());
+        assert_eq!((s.my_position().x, s.me_updates), (1.0, 1));
+        assert_eq!(s.avatars[&2].transform, at(6.0, 2.0));
+        assert!(!s.avatars.contains_key(&9), "a state for an unknown avatar adds nobody");
+
+        // An update without a transform keeps the last known position.
+        let renamed = AvatarInfo { name: "Ada L".into(), transform: None, ..ada() };
+        assert!(
+            s.apply(&msg(Body::AvatarUpdated(AvatarUpdated { avatar: Some(renamed) }))).is_empty()
+        );
+        assert_eq!(
+            (s.avatars[&2].name.as_str(), s.avatars[&2].transform.clone()),
+            ("Ada L", at(6.0, 2.0))
+        );
+
+        let left =
+            s.apply(&msg(Body::AvatarLeft(AvatarLeft { avatar_id: 2, ..Default::default() })));
+        assert_eq!(events(left), ["Ada L left"]);
+        assert!(s.avatars.is_empty());
+        assert!(
+            s.apply(&msg(Body::AvatarLeft(AvatarLeft { avatar_id: 2, ..Default::default() })))
+                .is_empty(),
+            "twice is nothing"
+        );
+    }
+
+    #[test]
+    fn corrections_and_own_updates_move_and_tell_the_agent() {
+        let mut s = session();
+        let c = AvatarCorrection { transform: at(3.0, 4.0), reason: "solid object".into() };
+        let notes = events(s.apply(&msg(Body::AvatarCorrection(c))));
+        assert_eq!((s.my_position().x, s.my_position().z, s.me_updates), (3.0, 4.0, 1));
+        assert_eq!(notes.len(), 1);
+        assert!(
+            notes[0].starts_with("the server moved you to ")
+                && notes[0].ends_with(": solid object"),
+            "{notes:?}"
+        );
+        let quiet = AvatarCorrection { transform: at(0.0, 0.0), reason: String::new() };
+        let notes = events(s.apply(&msg(Body::AvatarCorrection(quiet))));
+        assert!(!notes[0].contains(':'), "no reason, no colon: {notes:?}");
+
+        // The own avatar promoted: the role changes and is announced; the position stays.
+        s.apply(&msg(Body::AvatarCorrection(AvatarCorrection {
+            transform: at(7.0, 0.0),
+            reason: String::new(),
+        })));
+        let promoted = AvatarInfo {
+            id: 1,
+            name: "Me".into(),
+            role: Role::Owner as i32,
+            transform: None,
+            ..Default::default()
+        };
+        let notes =
+            events(s.apply(&msg(Body::AvatarUpdated(AvatarUpdated {
+                avatar: Some(promoted.clone()),
+            }))));
+        assert_eq!(notes, ["your role is now owner"]);
+        assert_eq!(
+            (s.role, s.me.name.as_str(), s.my_position().x),
+            (Role::Owner as i32, "Me", 7.0)
+        );
+        assert!(
+            s.apply(&msg(Body::AvatarUpdated(AvatarUpdated { avatar: Some(promoted) }))).is_empty(),
+            "same role, no news"
+        );
+    }
+
+    #[test]
+    fn deletions_kicks_script_failures_and_server_errors_are_logged() {
+        let mut s = session();
+        s.apply(&msg(Body::AvatarJoined(AvatarJoined { avatar: Some(ada()) })));
+        let chair = ObjectInfo {
+            id: 7,
+            spec: Some(ObjectSpec { name: "chair".into(), ..Default::default() }),
+            ..Default::default()
+        };
+        s.objects.insert(7, chair.clone());
+        s.objects.insert(8, ObjectInfo { id: 8, ..Default::default() });
+        let del = |id, by| msg(Body::ObjectDeleted(ObjectDeleted { id, by_avatar_id: by }));
+        assert_eq!(events(s.apply(&del(7, 2))), ["Ada deleted object 7 \"chair\""]);
+        assert_eq!(events(s.apply(&del(8, 0))), ["the server deleted object 8"]);
+        s.objects.insert(9, ObjectInfo { id: 9, ..Default::default() });
+        assert!(events(s.apply(&del(9, 1))).is_empty(), "own deletions are not news");
+        assert!(s.objects.is_empty());
+
+        assert_eq!(
+            events(s.apply(&msg(Body::Kicked(Kicked { reason: "spam".into() })))),
+            ["you were kicked: spam"]
+        );
+        s.objects.insert(7, chair);
+        let failed = |line| {
+            msg(Body::ScriptInfo(ScriptInfo {
+                object_id: 7,
+                error: "boom".into(),
+                error_line: line,
+                ..Default::default()
+            }))
+        };
+        let notes = events(s.apply(&failed(3)));
+        assert!(
+            notes[0]
+                .starts_with("the script of object 7 \"chair\" failed at line 3 and stopped: boom"),
+            "{notes:?}"
+        );
+        let notes = events(s.apply(&failed(0)));
+        assert!(notes[0].contains("failed and stopped: boom"), "{notes:?}");
+        let mut reply = failed(3);
+        reply.reply_to = 5;
+        assert!(s.apply(&reply).is_empty(), "a reply is the tool's to report");
+
+        let err =
+            msg(Body::Error(Error { code: 0, message: "slow down".into(), ..Default::default() }));
+        let notes = events(s.apply(&err));
+        assert!(
+            notes[0].starts_with("the server reported ") && notes[0].ends_with(": slow down"),
+            "{notes:?}"
+        );
+    }
+}
