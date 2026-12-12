@@ -669,11 +669,17 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
       the ⋮ button beside two stand-in visitors, but tapping it showed no
       menu. The menu opens beside the people panel (`.tv-person-actions
       { left: 100% }`), and on a phone that panel is a sheet at the right
-      edge, so it opened off the screen. Fixed on branch `admin-menu-phone`:
-      in the sheet layout it opens inside the sheet, over the list under the
-      header (`Touch.uss`; checked in
-      `PhoneLayoutTests.OnASmallScreenPanelsAreSheetsOneAtATime`). Kick, ban
-      and roles not yet tried on the phone.
+      edge, so it opened off the screen. Fixed (merged `cc52535`): in the
+      sheet layout it opens inside the sheet, over the list under the header
+      (`Touch.uss`; checked in
+      `PhoneLayoutTests.OnASmallScreenPanelsAreSheetsOneAtATime`).
+      Checked on an Android 15 emulator (2400x1080 landscape, host GPU) on
+      December 11 with the APK from `cc52535`, while the phone was away: the
+      menu opened fully on screen inside the sheet; Visitor gave "Alice is
+      now visitor." and Alice's client saw the change; Kick and Ban each
+      asked to confirm, then Alice got "Kicked by the host." and Bob
+      "Banned by the host.", and `tinyverse-server user list` showed Bob's
+      user banned. Still to try on the A54 itself.
     - Findings, not fixed:
       - Fixed on branch `resume-position` (host-approved server exception,
         SPEC_ANDROID 3): the reconnect after each file pick put the phone's
