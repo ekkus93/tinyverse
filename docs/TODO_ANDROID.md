@@ -372,6 +372,15 @@ A4 uploads ──> A7 mesh uploads ───────────────
 - [ ] **AI Integrate and release the first Android APK**
   - [ ] Merge everything; `check.sh`, EditMode, PlayMode, the Linux package
     and smoke pass.
+    Linux package and smoke from master `d8431ff` (December 12, 2026): the
+    package built clean (`tinyverse-linux-x86_64.tar.gz`, sha256
+    `299b9530a091e815bc73f35445e8688868008bd1ad49fb37226009e25fdf0a15`);
+    unpacked, its own `bin/tinyverse-server` hosted a fresh world and its
+    `bin/tv-cli smoke --owner-token-file` passed 23 of 23, admin included.
+    The code is that of `8532206`, whose EditMode (1,059 of 1,059) and
+    PlayMode (642 passed, 0 failed, 18 skipped) runs passed; only docs
+    changed since. Left open until the release revision, which the review's
+    AI repeats these on.
   - [ ] A device checklist covering every in-scope item of section 1,
     walked through on the phone by the host. The checklist is
     [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md) (drafted December 12, 2026;
@@ -420,7 +429,11 @@ A4 uploads ──> A7 mesh uploads ───────────────
       arrived exactly. A real keyboard would settle it.
     - One Place tap on the emulator made no box; the next one did. Seen once.
   - [ ] A release-signed APK with its sha256 recorded.
-  - [ ] Update [SPEC.md](SPEC.md) section 1 and the README for Android.
+  - [x] Update [SPEC.md](SPEC.md) section 1 and the README for Android.
+    Done December 12, 2026: SPEC.md section 1 names the Android app in its
+    goals (joining only, no hosting); the README covers building and
+    installing the APK, signing, the touchscreen controls and the Android
+    limitations. Revisit the README once a release APK is published.
   - Done when the device checklist passes and the APK is recorded.
 
 Hosting on the phone is out of scope (section 1) and has no task here.
