@@ -27,8 +27,8 @@
                     </ui:VisualElement>
                     <ui:VisualElement class="tv-connect__recent">
                         <ui:Label text="RECENT WORLDS" class="tv-section__title" />
-                        <ui:ScrollView name="connectRecentList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="tv-connect__recent-list" />
                         <ui:Label name="connectRecentEmpty" text="Worlds you visit appear here. Click one to fill in its address, double-click to join." class="tv-hint-text tv-connect__recent-empty" />
+                        <ui:ScrollView name="connectRecentList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="tv-connect__recent-list" />
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement name="connectBusy" class="tv-connect__busy">

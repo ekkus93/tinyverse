@@ -388,7 +388,12 @@ A4 uploads ──> A7 mesh uploads ───────────────
     selection kept. Still to repeat on the A54. Noticed, not fixed:
     - On the Connect screen, while the "Enter the address of a world" error
       shows, the RECENT WORLDS heading is drawn over the help line under it
-      (seen on the emulator; the desktop not checked).
+      (seen on the emulator; the desktop not checked). Fixed (branch
+      `connect-overlap`): the hint was pinned 56 points from the column's
+      top; it now follows the heading in the flow. The phone layout test
+      `OnAPhoneAConnectErrorLeavesTheConnectButtonWhereItIs` checks the
+      heading lies below the error and the hint below the heading (before
+      the fix the hint began 44 points above the heading's end).
     - The "That is outside the world bounds." notice is drawn over the top
       of the Build sheet, across its SHAPE heading.
     - Linux's message arrived as "hello from iinux" for "Hello from Linux";
