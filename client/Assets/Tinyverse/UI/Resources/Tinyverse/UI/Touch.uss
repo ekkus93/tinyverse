@@ -243,6 +243,18 @@
     border-width: 0;
 }
 
+/* Typing a colour in the Appearance sheet: the title and Cancel/Done step aside and the padding goes, so the field
+   has room above a large keyboard. The keyboard's own key closes it, and they come back. */
+.tv-root .tv-appearance.tv-appearance--typing .tv-appearance__header,
+.tv-root .tv-appearance.tv-appearance--typing .tv-appearance__footer {
+    display: none;
+}
+
+.tv-root .tv-appearance.tv-appearance--typing {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
 /* A sheet is opaque, so the status bar behind it does not show through. */
 .tv-root.tv-sheets .tv-people.tv-sheet,
 .tv-root.tv-sheets .tv-inventory.tv-sheet,
