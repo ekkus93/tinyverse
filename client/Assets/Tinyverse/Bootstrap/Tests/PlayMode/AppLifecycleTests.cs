@@ -148,6 +148,26 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [UnityTest]
+        public IEnumerator AfterTheResumeReconnectSucceeds_ASecondDisconnectInTheOldWindowIsNotRejoined()
+        {
+            yield return Start();
+            var session = app.Session;
+            app.Lifecycle.OnPause(true, 100);
+            Assert.IsTrue(session.Connection.ForceReconnect("the socket died while away"));
+            Assert.AreEqual(Net.ConnectionState.Reconnecting, session.Connection.State);
+            app.Lifecycle.OnPause(false, 400); // back while still reconnecting: the recovery window opens
+            yield return Wait.For(() => session.WelcomeCount == 2 && session.SnapshotComplete, 20f, "the reconnect");
+
+            // An independent, final disconnection of the same session, inside the old 30 s window.
+            session.Connection.Close();
+            yield return Wait.For(() => app.State == AppState.FrontEnd, 10f, "the front end");
+            yield return Wait.Seconds(1.5f);
+            Assert.AreEqual(AppState.FrontEnd, app.State, "no lifecycle rejoin");
+            Assert.IsNull(app.Session);
+            Assert.AreEqual(UIScreen.Connect, app.UI.Screen);
+        }
+
+        [UnityTest]
         public IEnumerator PauseOnTheConnectScreen_ChangesNothing()
         {
             server = new ServerFixture();

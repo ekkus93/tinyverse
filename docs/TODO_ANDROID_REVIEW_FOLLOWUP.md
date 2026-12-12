@@ -102,9 +102,9 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
 - [ ] **AR4 Consume the resume grace on recovery** (F4, G2, D2)
   - Owns `Bootstrap/AppLifecycle.cs`, `App.cs`, lifecycle notification glue
     and the lifecycle tests.
-  - [ ] Add a regression that reconnects after a qualifying resume, then
+  - [x] Add a regression that reconnects after a qualifying resume, then
     ends the same session again inside the old grace. Assert zero fallback rejoins.
-  - [ ] Clear recovery when the intended link comes back. Verify one rejoin
+  - [x] Clear recovery when the intended link comes back. Verify one rejoin
     for qualifying exhaustion in either callback order, and verify expiry,
     short and picker pauses, Leave, kick, switching and a new connection.
   - [ ] On the recorded A54 candidate, capture the order of pause, resume,
@@ -112,17 +112,39 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
     once with the same user. Record the manual Recent worlds case separately.
   - Done when recovery belongs to one interrupted link and the hardware
     evidence covers automatic fallback around resume.
+  - Code part done December 12, 2026 (fix `64c4283`); the A54 step waits for
+    the phone. Confirmed first: with a no-op stub, the new EditMode tests
+    for a second give-up inside the old window after a successful reconnect,
+    and for a new session, each saw one rejoin where none was due.
+  - Cause: `AppLifecycle` never saw connection state, so the recovery set up
+    on a resume while reconnecting stayed armed after that reconnect worked.
+    Now `App` forwards the session connection's `StateChanged` to
+    `AppLifecycle.OnConnectionState`: Connected for the recovering session
+    ends the recovery. A new session (`OnSessionStarted`) and leaving the
+    world (Leave, switching) end it too. A qualifying give-up still rejoins
+    once: the rejoin is decided before the Connect screen shows.
+  - Tests: EditMode `AppLifecycleTests` 25 of 25 (five new); PlayMode
+    `AppLifecyclePlayTests` 8 of 8, with the real-server sequence pause,
+    forced reconnect, resume, reconnect, close: the app stays on Connect.
 
 ## AR5 — Seed the scripted-touch fixture
 
 - [ ] **AR5 Make the scripted-touch walkthrough reproducible** (F5, G3, D5)
   - Owns `docs/ANDROID_CHECKLIST.md` and setup in the scratch test world.
-  - [ ] Add setup instructions for a named object near spawn with
+  - [x] Add setup instructions for a named object near spawn with
     `scripts/lua/counter.lua`. Include how to confirm it is running and touchable.
-  - [ ] Rehearse setup in a fresh `town` and record the object name and ID.
+  - [x] Rehearse setup in a fresh `town` and record the object name and ID.
   - [ ] During AR8, tap it on the A54 and click it on Linux. For each action,
     verify exactly one count increment and one chat line on both clients.
   - Done when the documented fixture gives a repeatable real-touch result.
+  - Setup done December 12, 2026 (`d51a3d1`). Rehearsed in a fresh `town`
+    (spawn (0, 0, -11) facing +Z): `touch-test`, a red cylinder at
+    (-1.5, 0.1, -8.5), got id 486 (use the id `create` prints); `script
+    set`/`get` said `running`; `look` listed it `scripted touchable`; touches
+    gave "Pressed once", "Pressed 2 times", "Pressed 3 times", one step each;
+    a watching connection saw `touch-test (object 486, script): owner
+    pressed the button. That makes 5.` Not checked: the chat line on the first
+    touch from zero.
 
 ## AR6 — Record reproducible A54 performance evidence
 
