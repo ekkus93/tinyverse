@@ -688,7 +688,7 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
       wearing it again brought back the saved fit; the hat stayed on while
       the avatar ran about 15 m. Not checked: whether other clients draw it
       (`tv-cli look` does not list worn items). Still to try on the A54.
-      Findings, not fixed:
+      Findings:
       - The Wear dialog's Cancel button sticks out below the dialog.
       - The Adjust form is cramped: its title "Adjust "Object" on the
         head:" is clipped at the bottom, the Position, Rotation and Size
@@ -696,6 +696,13 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
       - The keyboard covers the Adjust form's number fields and the
         inventory sheet does not scroll the field into view (the Build
         sheet's keyboard avoidance does not reach it).
+      - All three fixed on branch `wear-layout`: one cause, the dialogs had
+        no scroll view. On a short sheet their parts shrank into each other,
+        and the keyboard code (which scrolls the sheet's outermost scroll
+        view) had nothing to scroll. The Wear and Adjust content now sits in
+        a scroll view (`InventoryPanel.DialogBody`); checked in
+        `PhoneLayoutTests.OnAPhoneTheWearAndAdjustDialogsScrollInsteadOfOverlapping`.
+        Not yet seen on a device.
       - Possibly: a scroll swipe that starts on an Object-tab text field
         focuses it and opens the keyboard. Seen with adb swipes only; needs
         a real thumb to tell.

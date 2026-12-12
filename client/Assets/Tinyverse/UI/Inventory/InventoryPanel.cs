@@ -642,7 +642,8 @@ namespace Tinyverse.UI
             {
                 _model.TryGet(_wearing, out var item);
                 ulong id = _wearing;
-                _dialog.Add(UIUtil.PlainLabel($"Wear \"{item.Name}\" on:", "tv-person__name"));
+                var body = DialogBody();
+                body.Add(UIUtil.PlainLabel($"Wear \"{item.Name}\" on:", "tv-person__name"));
                 var taken = InventoryRules.TakenPoints(_model.Sorted());
                 foreach (var point in InventoryRules.WearPoints)
                 {
@@ -652,22 +653,23 @@ namespace Tinyverse.UI
                     bool free = !taken.Contains(p);
                     b.SetEnabled(free);
                     b.tooltip = free ? "" : "Something is worn here already.";
-                    _dialog.Add(b);
+                    body.Add(b);
                 }
                 var cancel = UIUtil.Button("Cancel", null, () => { _wearing = 0; Rebuild(); });
                 cancel.name = "inventoryWearCancel";
-                _dialog.Add(cancel);
+                body.Add(cancel);
             }
             else if (!giving && !rights && adjusting)
             {
                 _model.TryGet(_adjusting, out var item);
-                _dialog.Add(UIUtil.PlainLabel($"Adjust \"{item.Name}\" on the {InventoryRules.PointName(item.WornAt).ToLowerInvariant()}:", "tv-person__name"));
+                var body = DialogBody();
+                body.Add(UIUtil.PlainLabel($"Adjust \"{item.Name}\" on the {InventoryRules.PointName(item.WornAt).ToLowerInvariant()}:", "tv-person__name"));
                 var start = FitValues.Of(item);
                 float[] n = { start.Position.x, start.Position.y, start.Position.z, start.EulerDegrees.x, start.EulerDegrees.y, start.EulerDegrees.z, start.Scale.x, start.Scale.y, start.Scale.z };
                 string[] titles = { "Position (m)", "Rotation (degrees)", "Size (scale)" };
                 for (int set = 0; set < 3; set++)
                 {
-                    _dialog.Add(UIUtil.Label(titles[set], "tv-hint-text"));
+                    body.Add(UIUtil.Label(titles[set], "tv-hint-text"));
                     var line = new VisualElement();
                     line.AddToClassList("tv-row");
                     for (int axis = 0; axis < 3; axis++)
@@ -679,18 +681,18 @@ namespace Tinyverse.UI
                         _fitFields[i] = f;
                         line.Add(f);
                     }
-                    _dialog.Add(line);
+                    body.Add(line);
                 }
                 _fitError = UIUtil.Label("", "tv-error-text");
                 _fitError.name = "inventoryFitError";
                 UIUtil.SetShown(_fitError, false); // no note until there is an error to show
-                _dialog.Add(_fitError);
+                body.Add(_fitError);
                 var save = UIUtil.Button("Save", null, SaveFit);
                 save.name = "inventoryFitSave";
-                _dialog.Add(save);
+                body.Add(save);
                 var cancel = UIUtil.Button("Cancel", null, CancelAdjust);
                 cancel.name = "inventoryFitCancel";
-                _dialog.Add(cancel);
+                body.Add(cancel);
             }
             if (_adjusting == 0) System.Array.Clear(_fitDraft, 0, 9);
             if (giving)
@@ -733,6 +735,20 @@ namespace Tinyverse.UI
                 cancel.name = "inventoryRightsCancel";
                 _dialog.Add(cancel);
             }
+        }
+
+        /// <summary>
+        /// A scrolling box for the Wear and Adjust dialogs. On a short sheet the dialog has less height than its
+        /// content: without it the labels, fields and buttons shrank into each other, and the keyboard's scroll to a
+        /// focused field found nothing to scroll (UIRoot scrolls the sheet's outermost scroll view).
+        /// </summary>
+        ScrollView DialogBody()
+        {
+            var body = new ScrollView(ScrollViewMode.Vertical) { name = "inventoryDialogBody" };
+            body.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            body.style.flexShrink = 1;
+            _dialog.Add(body);
+            return body;
         }
 
         void BuildScriptDialog()
