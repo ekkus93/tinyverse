@@ -76,5 +76,22 @@ namespace Tinyverse.Bootstrap.Tests
             while (Time.unscaledTime < until) yield return null;
             Assert.That(h.Session.Notices.Count(n => n.Contains("Phone")), Is.EqualTo(before), "no leave or join line");
         }
+
+        [UnityTest]
+        public IEnumerator SomeoneWhoComesBackAfterTheWindowIsAnnouncedOnceEachInOrder()
+        {
+            Join(45, "Late", P.ClientKind.Human, "u-late");
+            yield return Wait.For(() => Says("Late joined."), 2f, "the first join line");
+            Leave(45);
+            yield return Wait.For(() => !h.Session.RemoteAvatars.ContainsKey(45), 5f, "the old avatar gone");
+            yield return Wait.For(() => Says("Late left."), (float)JoinNotices.ReturnWindow + 5f, "the leave line");
+            Join(46, "Late", P.ClientKind.Human, "u-late");
+            yield return Wait.For(() => h.Session.Notices.Count(n => n.Contains("Late joined.")) == 2, 5f, "the second join line");
+            var lateLines = h.Session.Notices.Where(n => n.Contains("Late")).ToArray();
+            Assert.That(lateLines.Length, Is.EqualTo(3), string.Join(" | ", lateLines));
+            Assert.That(lateLines[0], Does.Contain("Late joined."));
+            Assert.That(lateLines[1], Does.Contain("Late left."));
+            Assert.That(lateLines[2], Does.Contain("Late joined."));
+        }
     }
 }
