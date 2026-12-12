@@ -15,8 +15,21 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export TMPDIR="$root/tmp"
-mkdir -p "$TMPDIR"
+# Temporary files: the caller's TMPDIR if set, otherwise the repo's own tmp/ (git-ignored) rather than
+# the small system /tmp. Unity's build system makes an IPC socket about 32 characters below TMPDIR, and a
+# socket path holds at most 107 bytes, so a deep checkout needs a shorter TMPDIR, for example a directory
+# in the main checkout's tmp/.
+export TMPDIR="${TMPDIR:-$root/tmp}"
+mkdir -p "$TMPDIR" || { echo "cannot create TMPDIR=$TMPDIR" >&2; exit 1; }
+TMPDIR="$(cd "$TMPDIR" && pwd)"
+[ "${#TMPDIR}" -le 72 ] || echo "warning: TMPDIR=$TMPDIR is ${#TMPDIR} characters; Unity's IPC socket" \
+  "under it will be too long. Set TMPDIR to a shorter directory." >&2
+# Explains a failure caused by a TMPDIR too long for Unity's IPC socket, if the log shows one.
+ipc_hint() {
+  grep -q 'invalid length for use with domain sockets' "$1" 2>/dev/null || return 0
+  echo "Unity could not create its IPC socket under TMPDIR=$TMPDIR: the path is too long." \
+    "Set TMPDIR to a shorter directory and run again." >&2
+}
 project="$(cd "${1:-$root/client}" && pwd)"
 editor_version="$(sed -n 's/^m_EditorVersion: //p' "$project/ProjectSettings/ProjectVersion.txt")"
 unity="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/$editor_version/Editor/Unity}"
@@ -36,7 +49,7 @@ status=0
 TINYVERSE_BUILD_OUTPUT="$out" "$unity" -batchmode -nographics -projectPath "$project" -buildTarget Android \
   -executeMethod Tinyverse.Editor.AndroidBuild.Build -logFile "$log" || status=$?
 grep -E '\[AndroidBuild\]|error CS|Error building|BuildFailedException' "$log" | sort -u | head -40
-[ $status -eq 0 ] && [ -f "$out" ] || { echo "the Android build failed; see $log" >&2; exit 1; }
+[ $status -eq 0 ] && [ -f "$out" ] || { ipc_hint "$log"; echo "the Android build failed; see $log" >&2; exit 1; }
 
 aapt="$(ls -d "$android"/SDK/build-tools/*/ | sort -V | tail -1)aapt"
 echo "== what the APK holds"
