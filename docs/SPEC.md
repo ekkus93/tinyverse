@@ -12,11 +12,14 @@ things together. There is no goal.
 ### Goals
 
 - One host, one world, a handful of visitors (target 16 concurrent, hard cap 64).
-- Humans join through a Unity desktop client. AI agents join through the same
-  network API, with no Unity involved.
+- Humans join through the Unity client, on the Linux desktop or as an
+  Android app. AI agents join through the same network API, with no Unity
+  involved.
 - Everything built in the world persists on the host's disk.
 - The server is a single small Rust binary with no external services.
-- Linux first. Mac, Windows and mobile clients come later.
+- Linux first. An Android app that joins worlds hosted elsewhere came next
+  (planned December 9, 2026 in [SPEC_ANDROID.md](SPEC_ANDROID.md)); hosting on
+  a phone is out of its scope. Mac, Windows and iOS clients come later.
 
 ### Non-goals for v1
 
