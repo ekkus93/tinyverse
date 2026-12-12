@@ -21,6 +21,26 @@ Done at the PC, not by the host:
   `TINYVERSE_PASSWORD=… tinyverse-server password <dir> --set-from-env`, then
   `tinyverse-server run <dir> --bind <LAN address> --self-signed`. Keep the
   `join with wss://…#sha256=…` line it prints.
+- [ ] Add the touch fixture to the fresh `town`, before the phone joins. The
+  template's only scripted object is the timer-driven clock sign, so nothing
+  in it reacts to a tap. With the world running, and its URL and the owner
+  token (`<dir>/owner.token`) given to `tv-cli` (add `--ca-file <dir>/cert.pem`
+  for a self-signed `wss://`):
+  ```
+  TV="tv-cli --url <world URL> --token-file <dir>/owner.token"
+  $TV create --shape cylinder --pos=-1.5,0.1,-8.5 --scale 0.8,0.2,0.8 \
+      --color '#d94f30' --object-name touch-test --text "Touch me"
+  $TV script set <id> scripts/lua/counter.lua
+  ```
+  `create` prints the new object with its `<id>`. The spawn point is
+  (0, 0, -11) facing +Z, so `touch-test` is a red disc about 3 m ahead and a
+  little left of where the phone arrives, inside the 10 m touch radius.
+  Confirm it is running and touchable:
+  `$TV script get <id> >/dev/null` says `running`; `$TV touch <id>` says
+  `touched object <id>`; `$TV look --radius 6` lists `touch-test` as
+  `scripted touchable` with its text counting up ("Pressed once"). Its count
+  is stored, so recreate the world, or `$TV script set <id> …` on a new
+  object, to start again from zero. Note the id for section 3.
 - [ ] Start a second `town`, no password, with `--no-tls` on another port,
   for the plain `ws://` step.
 - [ ] Start the Linux player on the PC and join the same world as `Linux`.
@@ -64,8 +84,11 @@ Done at the PC, not by the host:
 
 - [ ] Tap a bench. The avatar sits; the stand-up button appears. Tap it to
   stand.
-- [ ] Tap a scripted object in the town (one that reacts to a touch). It
-  reacts as it does on the desktop.
+- [ ] Tap `touch-test`, the red disc a few metres ahead of the spawn point
+  (setup above). Its floating count goes up by exactly one, and one chat line
+  "Phone pressed the button. That makes N." shows on the phone and on Linux.
+- [ ] Click the same disc on Linux. Again exactly one more on the floating
+  count and one chat line, on both clients, the same as the phone's tap.
 - [ ] Lock the phone for a few seconds, then unlock it. The app reconnects
   by itself and you are where you were.
 
