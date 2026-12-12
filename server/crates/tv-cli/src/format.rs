@@ -400,7 +400,7 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
         )),
         SBody::AssetData(a) => one(format!("asset {}: {} bytes", a.name, a.data.len())),
         SBody::InventoryScript(s) if s.source.is_empty() => {
-            one(format!("inventory item {}: no script{reply}", s.item_id))
+            one(format!("inventory item {}: no script", s.item_id))
         }
         SBody::InventoryScript(s) => {
             let mut lines = vec![format!("inventory item {} script:{reply}", s.item_id)];
@@ -543,5 +543,272 @@ mod tests {
             object_line(&object)
                 .contains("owner holder creator maker copy=false transfer=true modify=false")
         );
+    }
+
+    fn msg(reply_to: u32, body: SBody) -> ServerMessage {
+        ServerMessage { reply_to, body: Some(body) }
+    }
+
+    fn at(x: f32, y: f32, z: f32) -> Option<AvatarTransform> {
+        Some(AvatarTransform { position: Some(Vec3 { x, y, z }), ..Default::default() })
+    }
+
+    fn item(id: u64, name: &str, objects: usize) -> tv_proto::v1::InventoryItem {
+        tv_proto::v1::InventoryItem {
+            id,
+            name: name.into(),
+            objects: vec![ObjectSpec::default(); objects],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_roster_follows_avatar_and_object_messages() {
+        use tv_proto::v1::{
+            AvatarCorrection, AvatarJoined, AvatarLeft, AvatarStates, AvatarUpdated, ObjectCreated,
+            ObjectDeleted, ObjectInfo, ObjectUpdated, Snapshot, avatar_states::Entry,
+        };
+        let mut r = Roster { self_id: 1, ..Default::default() };
+        let ada = AvatarInfo { id: 2, name: "Ada".into(), ..Default::default() };
+        let me = AvatarInfo { id: 1, name: "Me".into(), ..Default::default() };
+        let obj = |id: u64, name: &str| ObjectInfo {
+            id,
+            spec: Some(ObjectSpec { name: name.into(), ..Default::default() }),
+            ..Default::default()
+        };
+        r.apply(&msg(
+            0,
+            SBody::Snapshot(Snapshot {
+                avatars: vec![me.clone()],
+                objects: vec![obj(5, "box")],
+                ..Default::default()
+            }),
+        ));
+        assert_eq!((r.avatars.len(), r.objects.len()), (1, 1));
+        r.apply(&msg(0, SBody::AvatarJoined(AvatarJoined { avatar: Some(ada.clone()) })));
+        assert_eq!(r.name(2), "Ada");
+        let renamed = AvatarInfo { name: "Ada L".into(), ..ada.clone() };
+        r.apply(&msg(0, SBody::AvatarUpdated(AvatarUpdated { avatar: Some(renamed) })));
+        assert_eq!(r.name(2), "Ada L");
+        r.apply(&msg(
+            0,
+            SBody::AvatarStates(AvatarStates {
+                states: vec![
+                    Entry { avatar_id: 2, transform: at(3.0, 0.0, 4.0) },
+                    Entry { avatar_id: 99, transform: at(9.0, 9.0, 9.0) },
+                ],
+                ..Default::default()
+            }),
+        ));
+        assert_eq!(r.avatars[&2].transform, at(3.0, 0.0, 4.0));
+        assert!(!r.avatars.contains_key(&99), "a state for an unknown avatar adds nobody");
+        r.apply(&msg(
+            0,
+            SBody::AvatarCorrection(AvatarCorrection {
+                transform: at(1.0, 2.0, 3.0),
+                reason: "blocked".into(),
+            }),
+        ));
+        assert_eq!(r.avatars[&1].transform, at(1.0, 2.0, 3.0), "a correction moves this client");
+        r.apply(&msg(
+            0,
+            SBody::ObjectCreated(ObjectCreated {
+                object: Some(obj(6, "cone")),
+                ..Default::default()
+            }),
+        ));
+        r.apply(&msg(
+            0,
+            SBody::ObjectUpdated(ObjectUpdated {
+                object: Some(obj(5, "big box")),
+                ..Default::default()
+            }),
+        ));
+        assert_eq!(
+            (
+                r.objects[&5].spec.as_ref().unwrap().name.as_str(),
+                r.objects[&6].spec.as_ref().unwrap().name.as_str()
+            ),
+            ("big box", "cone")
+        );
+        r.apply(&msg(0, SBody::ObjectDeleted(ObjectDeleted { id: 6, ..Default::default() })));
+        assert!(!r.objects.contains_key(&6));
+        let left = msg(0, SBody::AvatarLeft(AvatarLeft { avatar_id: 2 }));
+        r.apply(&left);
+        assert_eq!(r.name(2), "Ada L", "kept until the left line is printed");
+        r.forget_left(&left);
+        assert_eq!(r.name(2), "avatar 2");
+        assert_eq!(r.who().len(), 1);
+        assert!(r.who()[0].contains("(you)"), "{:?}", r.who());
+    }
+
+    #[test]
+    fn every_avatar_message_reads_as_one_line() {
+        use tv_proto::v1::{
+            AvatarCorrection, AvatarJoined, AvatarStates, AvatarUpdated, AvatarWorn,
+            avatar_states::Entry,
+        };
+        let mut roster = Roster::default();
+        roster.avatars.insert(2, AvatarInfo { id: 2, name: "Ada".into(), ..Default::default() });
+        let d = |m: ServerMessage| describe(&m, &roster);
+        assert_eq!(
+            d(msg(0, SBody::AvatarJoined(AvatarJoined { avatar: None }))),
+            ["+ joined: (no avatar info)"]
+        );
+        assert_eq!(
+            d(msg(0, SBody::AvatarUpdated(AvatarUpdated { avatar: None }))),
+            ["~ updated: (no avatar info)"]
+        );
+        let ada = AvatarInfo {
+            id: 2,
+            name: "Ada".into(),
+            transform: at(1.0, 0.0, 0.0),
+            ..Default::default()
+        };
+        let line = &d(msg(0, SBody::AvatarUpdated(AvatarUpdated { avatar: Some(ada) })))[0];
+        assert!(
+            line.starts_with("~ updated: Ada") && line.contains("(1.00, 0.00, 0.00)"),
+            "{line}"
+        );
+        let states = AvatarStates {
+            states: vec![
+                Entry { avatar_id: 2, transform: at(1.0, 2.0, 3.0) },
+                Entry { avatar_id: 8, transform: None },
+            ],
+            ..Default::default()
+        };
+        let line = &d(msg(0, SBody::AvatarStates(states)))[0];
+        assert!(line.starts_with("states: Ada (1.00, 2.00, 3.00)"), "{line}");
+        assert!(line.contains("; avatar 8 (0.00, 0.00, 0.00)"), "{line}");
+        let line = &d(msg(
+            0,
+            SBody::AvatarCorrection(AvatarCorrection {
+                transform: at(0.5, 0.0, 0.0),
+                reason: "solid".into(),
+            }),
+        ))[0];
+        assert!(
+            line.starts_with("! correction: (0.50, 0.00, 0.00)") && line.ends_with("(solid)"),
+            "{line}"
+        );
+        assert_eq!(
+            d(msg(
+                0,
+                SBody::AvatarWorn(AvatarWorn { avatar_id: 2, items: vec![item(1, "hat", 1)] })
+            )),
+            ["~ worn by Ada (avatar 2): 1 items"]
+        );
+    }
+
+    #[test]
+    fn inventory_asset_and_observation_messages_read_plainly() {
+        use tv_proto::v1::{
+            AssetData, InventoryList, InventoryRemoved, InventoryScript, InventoryUpdated,
+            Observation,
+        };
+        let roster = Roster::default();
+        let d = |m: ServerMessage| describe(&m, &roster);
+        assert_eq!(
+            d(msg(
+                3,
+                SBody::InventoryList(InventoryList {
+                    items: vec![item(4, "hat", 1), item(5, "house", 12)]
+                })
+            )),
+            [
+                "inventory: 2 items [reply to 3]",
+                "  item 4 \"hat\" (1 objects)",
+                "  item 5 \"house\" (12 objects)"
+            ]
+        );
+        assert_eq!(
+            d(msg(0, SBody::InventoryUpdated(InventoryUpdated { item: Some(item(4, "hat", 1)) }))),
+            ["~ inventory: item 4 \"hat\" (1 objects)"]
+        );
+        assert_eq!(
+            d(msg(0, SBody::InventoryUpdated(InventoryUpdated { item: None }))),
+            ["~ inventory: (no item)"]
+        );
+        assert_eq!(
+            d(msg(0, SBody::InventoryRemoved(InventoryRemoved { item_id: 4 }))),
+            ["- inventory item 4 removed"]
+        );
+        assert_eq!(
+            d(msg(6, SBody::AssetData(AssetData { name: "tile".into(), data: vec![0; 24] }))),
+            ["asset tile: 24 bytes [reply to 6]"]
+        );
+        assert_eq!(
+            d(msg(7, SBody::InventoryScript(InventoryScript { item_id: 4, ..Default::default() }))),
+            ["inventory item 4: no script [reply to 7]"]
+        );
+        assert_eq!(
+            d(msg(
+                8,
+                SBody::InventoryScript(InventoryScript {
+                    item_id: 4,
+                    source: "a = 1\nb = 2".into(),
+                    member: 0
+                })
+            )),
+            ["inventory item 4 script: [reply to 8]", "  a = 1", "  b = 2"]
+        );
+        let obs = Observation { summary: "quiet".into(), truncated: true, ..Default::default() };
+        let lines = d(msg(9, SBody::Observation(obs)));
+        assert!(
+            lines[0].contains("(truncated): quiet") && lines[0].ends_with("[reply to 9]"),
+            "{lines:?}"
+        );
+        assert_eq!(d(ServerMessage { reply_to: 0, body: None }), ["(empty message)"]);
+    }
+
+    #[test]
+    fn join_object_and_error_messages_read_plainly() {
+        use tv_proto::v1::{
+            Ack, ChatMessage, Error, Kicked, ObjectCreated, ObjectDeleted, ObjectInfo,
+            ObjectUpdated, Pong, Snapshot, Welcome,
+        };
+        let mut roster = Roster::default();
+        roster.avatars.insert(2, AvatarInfo { id: 2, name: "Ada".into(), ..Default::default() });
+        let d = |m: ServerMessage| describe(&m, &roster);
+        let w = Welcome { avatar_id: 5, user_id: "u5".into(), role: 2, ..Default::default() };
+        let line = &d(msg(0, SBody::Welcome(w)))[0];
+        assert!(line.starts_with("welcome: avatar 5 user u5 role "), "{line}");
+        let snap =
+            Snapshot { avatars: vec![AvatarInfo::default()], last: true, ..Default::default() };
+        assert_eq!(d(msg(0, SBody::Snapshot(snap))), ["snapshot: 1 avatars, 0 objects (last)"]);
+        assert_eq!(
+            d(msg(0, SBody::Snapshot(Snapshot::default()))),
+            ["snapshot: 0 avatars, 0 objects"]
+        );
+        assert_eq!(d(msg(0, SBody::ChatMessage(ChatMessage { entry: None }))), ["(empty chat)"]);
+        let obj = ObjectInfo {
+            id: 7,
+            spec: Some(ObjectSpec { name: "bell".into(), ..Default::default() }),
+            ..Default::default()
+        };
+        let created = ObjectCreated { object: Some(obj.clone()), by_avatar_id: 2 };
+        let line = &d(msg(0, SBody::ObjectCreated(created)))[0];
+        assert!(
+            line.starts_with("+ object 7")
+                && line.contains("\"bell\"")
+                && line.ends_with("(by Ada)"),
+            "{line}"
+        );
+        let updated = ObjectUpdated { object: Some(obj), by_avatar_id: 9 };
+        let line = &d(msg(0, SBody::ObjectUpdated(updated)))[0];
+        assert!(line.starts_with("~ object 7") && line.ends_with("(by avatar 9)"), "{line}");
+        assert_eq!(
+            d(msg(0, SBody::ObjectDeleted(ObjectDeleted { id: 7, by_avatar_id: 2 }))),
+            ["- object 7 deleted (by Ada)"]
+        );
+        let line = &d(msg(4, SBody::Error(Error { code: 999, message: "odd".into() })))[0];
+        assert_eq!(line, "error code 999: odd [reply to 4]");
+        assert_eq!(d(msg(0, SBody::Kicked(Kicked { reason: "spam".into() }))), ["kicked: spam"]);
+        assert_eq!(d(msg(3, SBody::Ack(Ack::default()))), ["ok [reply to 3]"]);
+        let line = &d(msg(
+            0,
+            SBody::Pong(Pong { client_time_ms: crate::client::now_ms(), ..Default::default() }),
+        ))[0];
+        assert!(line.starts_with("pong: round trip ") && line.ends_with(" ms"), "{line}");
     }
 }
