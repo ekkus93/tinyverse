@@ -702,7 +702,23 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
         view) had nothing to scroll. The Wear and Adjust content now sits in
         a scroll view (`InventoryPanel.DialogBody`); checked in
         `PhoneLayoutTests.OnAPhoneTheWearAndAdjustDialogsScrollInsteadOfOverlapping`.
-        Not yet seen on a device.
+        Merged (`af03171`). On the emulator (December 11, APK from
+        `af03171`) both dialogs fit and scroll: Cancel and Save sit inside
+        their dialog, and a swipe starting on a button scrolls without
+        pressing it. But the keyboard still hid the Adjust fields: the
+        emulator's keyboard covers 687 of 1080 pixels, the test's 40%, and
+        the inventory's title, search field and worn line left the dialog
+        70 pixels. Fixed on branch `inventory-keyboard`: on a touchscreen,
+        while a text field in the dialog has focus, the search field and
+        the worn line step aside, the dialog drops its own frame (Touch.uss
+        `tv-inventory--typing`), and the field is scrolled into view again
+        once the dialog has grown. The test now uses a 65% keyboard; a
+        desktop test checks nothing steps aside there
+        (`InventoryPanelTests.OnTheDesktopTypingInADialogKeepsTheSearchField`).
+        On the emulator with the APK from the branch: the last size field
+        and its label show above the keyboard, "0.5" typed into it shows,
+        and after the keyboard closes the search field and worn line come
+        back and Save saves.
       - Possibly: a scroll swipe that starts on an Object-tab text field
         focuses it and opens the keyboard. Seen with adb swipes only; needs
         a real thumb to tell.
