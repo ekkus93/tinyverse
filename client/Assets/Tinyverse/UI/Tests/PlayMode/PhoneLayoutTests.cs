@@ -422,6 +422,85 @@ namespace Tinyverse.UI.Tests
             Assert.That(picture.worldBound.yMin, Is.GreaterThanOrEqualTo(-0.5f), "and is still on screen");
         }
 
+        // The inventory sheet at a phone's density (about 380 points tall), holding a hat worn on the head.
+        IEnumerator OpenInventorySheet(InventoryPanel panel)
+        {
+            UIDensity.DpiOverride = 200f;
+            UI.ShowScreen(UIScreen.Hud);
+            panel.SetItems(new[]
+            {
+                new InventoryItemInfo(1, "Hat", 1, true, true, true, true, WearPoint.Head, Vector3.zero, Quaternion.identity, Vector3.one),
+                new InventoryItemInfo(2, "Cone", 1),
+            });
+            panel.Show();
+            yield return Frames();
+            Assert.That(UI.IsSheetLayout, Is.True);
+            Assert.That(panel.Root.ClassListContains(SheetManager.SheetClass), Is.True);
+        }
+
+        // The parts of a dialog lie one below the other, none overlapping the next, and each is as tall as it wants.
+        static void AssertStacked(ScrollView body, string what)
+        {
+            var parts = new List<VisualElement>();
+            foreach (var c in body.contentContainer.Children())
+                if (c.resolvedStyle.display == DisplayStyle.Flex) parts.Add(c);
+            Assert.That(parts.Count, Is.GreaterThan(2), what);
+            for (int i = 1; i < parts.Count; i++)
+                Assert.That(parts[i].worldBound.yMin, Is.GreaterThanOrEqualTo(parts[i - 1].worldBound.yMax - 0.5f),
+                    $"{what}: {parts[i].name} does not overlap {parts[i - 1].name}");
+        }
+
+        [UnityTest]
+        public IEnumerator OnAPhoneTheWearAndAdjustDialogsScrollInsteadOfOverlapping()
+        {
+            var panel = InventoryPanel.Create(UI);
+            try
+            {
+                yield return OpenInventorySheet(panel);
+                var dialog = panel.Root.Q("inventoryDialog");
+
+                panel.BeginWear(2);
+                yield return Frames();
+                var body = dialog.Q<ScrollView>("inventoryDialogBody");
+                Assert.That(body, Is.Not.Null, "the Wear dialog scrolls");
+                AssertStacked(body, "Wear");
+                var cancel = dialog.Q<Button>("inventoryWearCancel");
+                body.ScrollTo(cancel);
+                yield return Frames();
+                Assert.That(cancel.worldBound.yMax, Is.LessThanOrEqualTo(dialog.worldBound.yMax + 0.5f), "Cancel ends inside the dialog");
+                Click(cancel);
+                yield return Frames();
+
+                panel.BeginAdjust(1);
+                yield return Frames();
+                body = dialog.Q<ScrollView>("inventoryDialogBody");
+                Assert.That(body, Is.Not.Null, "the Adjust dialog scrolls");
+                AssertStacked(body, "Adjust");
+                var save = dialog.Q<Button>("inventoryFitSave");
+                body.ScrollTo(save);
+                yield return Frames();
+                Assert.That(save.worldBound.yMax, Is.LessThanOrEqualTo(dialog.worldBound.yMax + 0.5f), "Save ends inside the dialog");
+
+                // The keyboard: the last size field is scrolled into view above it.
+                float covered = Screen.height * 0.4f;
+                UI.KeyboardCoverProvider = () => covered;
+                var field = panel.FitField("sz");
+                field.Focus();
+                yield return Settle();
+                float keyboardTop = UIDensity.KeyboardTop(Screen.height, covered, UI.PanelSettings.scale);
+                var view = body.contentViewport.worldBound;
+                Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(keyboardTop + 0.5f), "the size field clears the keyboard");
+                Assert.That(field.worldBound.yMin, Is.GreaterThanOrEqualTo(view.yMin - 0.5f), "and is inside the dialog's view");
+                Assert.That(field.worldBound.yMax, Is.LessThanOrEqualTo(view.yMax + 0.5f), "and is not cut off below");
+                UI.KeyboardCoverProvider = () => 0f;
+                yield return Frames();
+            }
+            finally
+            {
+                panel.Detach();
+            }
+        }
+
         // The Build sheet at a phone's density, on Properties, with a box selected.
         IEnumerator OpenPropertiesSheet()
         {
