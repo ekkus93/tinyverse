@@ -617,13 +617,11 @@ mod tests {
             ("Ada L", at(6.0, 2.0))
         );
 
-        let left =
-            s.apply(&msg(Body::AvatarLeft(AvatarLeft { avatar_id: 2, ..Default::default() })));
+        let left = s.apply(&msg(Body::AvatarLeft(AvatarLeft { avatar_id: 2 })));
         assert_eq!(events(left), ["Ada L left"]);
         assert!(s.avatars.is_empty());
         assert!(
-            s.apply(&msg(Body::AvatarLeft(AvatarLeft { avatar_id: 2, ..Default::default() })))
-                .is_empty(),
+            s.apply(&msg(Body::AvatarLeft(AvatarLeft { avatar_id: 2 }))).is_empty(),
             "twice is nothing"
         );
     }
@@ -714,8 +712,7 @@ mod tests {
         reply.reply_to = 5;
         assert!(s.apply(&reply).is_empty(), "a reply is the tool's to report");
 
-        let err =
-            msg(Body::Error(Error { code: 0, message: "slow down".into(), ..Default::default() }));
+        let err = msg(Body::Error(Error { code: 0, message: "slow down".into() }));
         let notes = events(s.apply(&err));
         assert!(
             notes[0].starts_with("the server reported ") && notes[0].ends_with(": slow down"),
