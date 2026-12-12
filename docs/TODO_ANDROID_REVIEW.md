@@ -680,6 +680,25 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
       asked to confirm, then Alice got "Kicked by the host." and Bob
       "Banned by the host.", and `tinyverse-server user list` showed Bob's
       user banned. Still to try on the A54 itself.
+    - Wearing and fitting on the same emulator on December 11 (APK from
+      `cc52535`), while the phone was away: a cone taken into the inventory
+      left the world ("1 / 200 items"); Wear on Head put it on the head
+      ("1 of 5 worn"); Adjust with size 0.5 and raised 0.25 m, then Save,
+      made it a small hat on top of the head; Take off removed it, and
+      wearing it again brought back the saved fit; the hat stayed on while
+      the avatar ran about 15 m. Not checked: whether other clients draw it
+      (`tv-cli look` does not list worn items). Still to try on the A54.
+      Findings, not fixed:
+      - The Wear dialog's Cancel button sticks out below the dialog.
+      - The Adjust form is cramped: its title "Adjust "Object" on the
+        head:" is clipped at the bottom, the Position, Rotation and Size
+        labels overlap their fields, and Save overlaps the size row.
+      - The keyboard covers the Adjust form's number fields and the
+        inventory sheet does not scroll the field into view (the Build
+        sheet's keyboard avoidance does not reach it).
+      - Possibly: a scroll swipe that starts on an Object-tab text field
+        focuses it and opens the keyboard. Seen with adb swipes only; needs
+        a real thumb to tell.
     - Findings, not fixed:
       - Fixed on branch `resume-position` (host-approved server exception,
         SPEC_ANDROID 3): the reconnect after each file pick put the phone's
