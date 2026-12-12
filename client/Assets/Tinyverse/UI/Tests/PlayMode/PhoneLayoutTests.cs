@@ -307,24 +307,34 @@ namespace Tinyverse.UI.Tests
         [UnityTest]
         public IEnumerator WithASheetOpenToastsShowLeftOfIt_NotOverIt()
         {
-            UIDensity.DpiOverride = 280f; // a phone's density: the build panel is a sheet at the right edge
+            // About 790x590 points: under 600 tall, so sheets, and as wide as a phone, so the status bar stays shown
+            // beside the build sheet with its shortcut buttons wrapped onto a second line, as on a phone.
+            UIDensity.DpiOverride = 130f;
             UI.InputMode = UIInputMode.Touchscreen;
             UI.ShowScreen(UIScreen.Hud);
             UI.SetBuildMode(true);
             yield return Settle();
             Assert.That(UI.IsSheetLayout, Is.True);
-            UI.Toasts.Warning("That is outside the world bounds.");
+            Assert.That(UI.Hud.StatusBar.Root.resolvedStyle.visibility, Is.EqualTo(Visibility.Visible), "the status bar has room beside the sheet");
+            UI.Toasts.Warning("That position is outside the world bounds.");
             yield return Settle();
             var sheet = UI.Sheets.OpenElement.worldBound;
             var toast = UI.Toasts.Root[0].worldBound;
             var screen = UI.Hud.Root.worldBound;
             Assert.That(toast.xMax, Is.LessThanOrEqualTo(sheet.xMin + 0.5f), "the notice ends left of the build sheet");
             Assert.That(toast.xMin, Is.GreaterThanOrEqualTo(screen.xMin - 0.5f), "and starts on the screen");
+            // Beside a sheet the shortcut buttons wrap onto a second line under the status bar; the notice stays
+            // below them rather than covering them.
+            foreach (var row in new[] { UI.Hud.StatusBar.Root, UI.Hud.Shortcuts.Root })
+                if (row.resolvedStyle.display == DisplayStyle.Flex && row.resolvedStyle.visibility == Visibility.Visible)
+                    Assert.That(toast.yMin, Is.GreaterThanOrEqualTo(row.worldBound.yMax - 0.5f), $"the notice starts below {row.name}");
+            Assert.That(toast.yMax, Is.LessThanOrEqualTo(screen.yMax + 0.5f), "and ends on the screen");
 
             UI.SetBuildMode(false);
             yield return Settle();
             var centre = UI.Toasts.Root[0].worldBound.center.x;
             Assert.That(centre, Is.EqualTo(screen.center.x).Within(2f), "with the sheet closed it is centred again");
+            Assert.That(UI.Toasts.Root.style.top.keyword, Is.EqualTo(StyleKeyword.Null), "and back at its usual height");
         }
 
         [UnityTest]

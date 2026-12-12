@@ -401,7 +401,15 @@ A4 uploads ──> A7 mesh uploads ───────────────
       `toast-over-sheet`): with a sheet open, toasts are centred in the
       world left of it (`UIRoot.UpdateToastRoom`) and are no wider than
       that room (`Touch.uss`). Checked in the phone layout test
-      `WithASheetOpenToastsShowLeftOfIt_NotOverIt`. Not yet seen on a device.
+      `WithASheetOpenToastsShowLeftOfIt_NotOverIt`. Seen on the emulator on
+      December 12 (APK from `d39b69d`): the notice showed whole left of the
+      sheet, but now over the shortcut buttons, which wrap onto a second
+      line under the status bar beside a sheet. Fixed (branch
+      `toast-below-status`): with a sheet open the toasts also start below
+      the status bar (`UIRoot.UpdateToastRoom`); the same test, now on a
+      790x590-point screen where the status bar shows beside the sheet,
+      checks it (before the fix the notice began at 57 points, the buttons
+      ended at 102). Not yet seen on a device.
     - Linux's message arrived as "hello from iinux" for "Hello from Linux";
       most likely `xdotool` typing under Xvfb, since the emulator's text
       arrived exactly. A real keyboard would settle it.
