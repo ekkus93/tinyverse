@@ -51,17 +51,36 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
 
 ## AR2 — Enforce the 30-second notice deadline
 
-- [ ] **AR2 Announce returns at or past the deadline** (F2)
+- [x] **AR2 Announce returns at or past the deadline** (F2)
   - Owns `Bootstrap/JoinNotices.cs`, its `WorldSession` call sites and the
     EditMode and PlayMode join-notice tests.
-  - [ ] Test a matching return just before, at and after the deadline with
+  - [x] Test a matching return just before, at and after the deadline with
     no intervening notice tick. Reproduce a 31-second return after a tick
     at 29 seconds and compare with a tick at 30 seconds.
-  - [ ] Apply the deadline at join handling. Show an expired leave before
+  - [x] Apply the deadline at join handling. Show an expired leave before
     the normal join announcement and ensure each appears once.
-  - [ ] Run the session dispatch test and preserve quick reconnect silence,
+  - [x] Run the session dispatch test and preserve quick reconnect silence,
     ordinary human notices and quiet short agent visits.
   - Done when the notice result agrees across both tick orders.
+  - Done December 12, 2026 (fix `37226dc`). Full checks: `check.sh` passed;
+    EditMode 1,069 of 1,069; PlayMode 643 passed, 0 failed, 21 opt-in skips.
+    Confirmed first, against the old
+    behaviour: returns exactly at and just after the deadline with no tick
+    printed nothing (the leave was cancelled silently); a 31-second return
+    printed nothing unticked or after a tick at 29 s but both lines after a
+    tick at 30 s; an agent returning late was not announced as having left.
+  - Cause: `JoinNotices.Joined` cancelled any pending leave of the user
+    without comparing the join time with the leave's stored deadline. Now
+    a return before the deadline is silent; at or after it, "X left." is
+    added first and the join follows the usual rule (at once for a person,
+    after 3 s for an agent), with the same `now >= deadline` test as `Tick`.
+    `WorldSession.OnAvatarJoined` shows the expired leave before the join.
+  - Tests: EditMode `JoinNoticesTests` 13 of 13 (five new); PlayMode
+    `SomeoneWhoComesBackAfterTheWindowIsAnnouncedOnceEachInOrder` (joined,
+    left, joined). The exact-deadline frame is covered in EditMode only: the
+    PlayMode harness cannot place a join in the frame the deadline passes.
+    Other leaves that expire in the same frame show on the next tick, just
+    after the join line.
 
 ## AR3 — Support custom Unity temporary paths
 

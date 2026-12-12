@@ -481,7 +481,10 @@ namespace Tinyverse.Bootstrap
             Worn.Set(a.Id, a.Worn);
             if (announce)
             {
-                var line = joinNotices.Joined(a.Id, a.UserId, a.Name, ProtoConvert.IsAgent(a.Kind), Time.unscaledTimeAsDouble);
+                dueNotices.Clear();
+                var line = joinNotices.Joined(a.Id, a.UserId, a.Name, ProtoConvert.IsAgent(a.Kind), Time.unscaledTimeAsDouble, dueNotices);
+                foreach (var expired in dueNotices) AddSystem(expired);
+                dueNotices.Clear();
                 if (line != null) AddSystem(line);
                 hud.RefreshPeople();
             }
