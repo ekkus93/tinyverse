@@ -633,7 +633,7 @@ mod tests {
         );
         r.apply(&msg(0, SBody::ObjectDeleted(ObjectDeleted { id: 6, ..Default::default() })));
         assert!(!r.objects.contains_key(&6));
-        let left = msg(0, SBody::AvatarLeft(AvatarLeft { avatar_id: 2, ..Default::default() }));
+        let left = msg(0, SBody::AvatarLeft(AvatarLeft { avatar_id: 2 }));
         r.apply(&left);
         assert_eq!(r.name(2), "Ada L", "kept until the left line is printed");
         r.forget_left(&left);
@@ -786,8 +786,7 @@ mod tests {
             spec: Some(ObjectSpec { name: "bell".into(), ..Default::default() }),
             ..Default::default()
         };
-        let created =
-            ObjectCreated { object: Some(obj.clone()), by_avatar_id: 2, ..Default::default() };
+        let created = ObjectCreated { object: Some(obj.clone()), by_avatar_id: 2 };
         let line = &d(msg(0, SBody::ObjectCreated(created)))[0];
         assert!(
             line.starts_with("+ object 7")
@@ -795,17 +794,14 @@ mod tests {
                 && line.ends_with("(by Ada)"),
             "{line}"
         );
-        let updated = ObjectUpdated { object: Some(obj), by_avatar_id: 9, ..Default::default() };
+        let updated = ObjectUpdated { object: Some(obj), by_avatar_id: 9 };
         let line = &d(msg(0, SBody::ObjectUpdated(updated)))[0];
         assert!(line.starts_with("~ object 7") && line.ends_with("(by avatar 9)"), "{line}");
         assert_eq!(
             d(msg(0, SBody::ObjectDeleted(ObjectDeleted { id: 7, by_avatar_id: 2 }))),
             ["- object 7 deleted (by Ada)"]
         );
-        let line = &d(msg(
-            4,
-            SBody::Error(Error { code: 999, message: "odd".into(), ..Default::default() }),
-        ))[0];
+        let line = &d(msg(4, SBody::Error(Error { code: 999, message: "odd".into() })))[0];
         assert_eq!(line, "error code 999: odd [reply to 4]");
         assert_eq!(d(msg(0, SBody::Kicked(Kicked { reason: "spam".into() }))), ["kicked: spam"]);
         assert_eq!(d(msg(3, SBody::Ack(Ack::default()))), ["ok [reply to 3]"]);
