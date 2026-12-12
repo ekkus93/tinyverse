@@ -260,6 +260,21 @@ namespace Tinyverse.UI.Tests
             Assert.That(UI.People.Root.layout.height, Is.EqualTo(UI.Hud.Root.layout.height).Within(1f));
             Assert.That(UI.People.Root.layout.xMax, Is.EqualTo(UI.Hud.Root.layout.width).Within(1f), "at the right edge");
 
+            UI.People.SetPeople(new[]
+            {
+                new PersonInfo(1, "u1", "Ada", false, Role.Owner, true),
+                new PersonInfo(2, "u2", "Bo", false, Role.Builder, false),
+            });
+            Assert.That(UI.People.OpenActions(2), Is.True);
+            yield return Frames();
+            var menu = UI.People.Actions.Root.worldBound;
+            var screen = UI.Hud.Root.worldBound;
+            Assert.That(menu.width, Is.GreaterThan(100f), "the owner's menu has room");
+            Assert.That(menu.xMin, Is.GreaterThanOrEqualTo(screen.xMin - 0.5f), "the owner's menu starts on the screen");
+            Assert.That(menu.xMax, Is.LessThanOrEqualTo(screen.xMax + 0.5f), "the owner's menu ends on the screen, not past the sheet");
+            Assert.That(menu.yMin, Is.InRange(screen.yMin, screen.yMax), "the owner's menu starts on the screen (this test screen is too short to hold all of it)");
+            UI.People.Actions.Close();
+
             UI.SetBuildMode(true);
             Assert.That(UI.People.IsVisible, Is.False, "opening the build sheet closes the people sheet");
             Assert.That(UI.Build.IsVisible, Is.True);
