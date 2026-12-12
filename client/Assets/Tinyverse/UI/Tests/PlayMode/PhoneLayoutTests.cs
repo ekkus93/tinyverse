@@ -871,6 +871,14 @@ namespace Tinyverse.UI.Tests
             Assert.That(error.yMin, Is.GreaterThanOrEqualTo(card.yMin - 0.5f), "the error is on the card");
             Assert.That(error.yMax, Is.LessThanOrEqualTo(card.yMax + 0.5f), "all of it");
             Assert.That(UI.Connect.ErrorText, Does.StartWith("Could not reach"));
+
+            // Pushed down by the error, the recent-worlds heading and the hint under it still lie one below the other.
+            var recent = UI.Connect.Root.Q(className: "tv-connect__recent");
+            var heading = recent.Q<Label>(className: "tv-section__title").worldBound;
+            var hint = UI.Connect.Root.Q<Label>("connectRecentEmpty").worldBound;
+            Assert.That(heading.yMin, Is.GreaterThanOrEqualTo(error.yMax - 0.5f), "the heading lies below the error");
+            Assert.That(hint.yMin, Is.GreaterThanOrEqualTo(heading.yMax - 0.5f), "the hint lies below the heading");
+            Assert.That(hint.yMax, Is.LessThanOrEqualTo(recent.worldBound.yMax + 0.5f), "and inside the column");
         }
 
         [UnityTest]
