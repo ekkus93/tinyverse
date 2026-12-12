@@ -16,19 +16,21 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
 
 ## AR1 — Keep late upload replies quiet
 
-- [ ] **AR1 Fix reply routing after an upload timeout** (F1, D6)
+- [x] **AR1 Fix reply routing after an upload timeout** (F1, D6)
   - Owns `Bootstrap/UploadGlue.cs`, the matching session error/request
     routing, `Net` if needed, and focused upload tests.
-  - [ ] Extend `UploadTimeoutAndDropTests` to send a delayed Error for a
+  - [x] Extend `UploadTimeoutAndDropTests` to send a delayed Error for a
     timed-out upload while a retry is pending. Assert one panel outcome per
     request, no delayed toast, and that only the retry's Ack updates its cache.
-  - [ ] Retain enough connection-scoped reply ownership to settle late
+  - [x] Retain enough connection-scoped reply ownership to settle late
     responses quietly. Reclaim tracking state and keep unrelated errors visible.
-  - [ ] Run the in-time refusal, late Ack, connection drop, image and mesh
+  - [x] Run the in-time refusal, late Ack, connection drop, image and mesh
     cache, and picker cleanup regressions. Record the focused results.
   - Done when an old response cannot change a retry's status, cache or controls.
-  - Fixed December 12, 2026 (branch `ar1-late-upload-replies`), not yet
-    on master. Confirmed first: on `7b3e930` the new test failed, the late
+  - Done December 12, 2026 (branch `ar1-late-upload-replies`, fix
+    `9c1f1d4`). Full checks: `check.sh` passed; EditMode 1,059 of 1,059;
+    PlayMode 641 passed, 0 failed, 21 skipped (opt-in review, performance,
+    compatibility and graphics-device tests). Confirmed first: on `7b3e930` the new test failed, the late
     refusal for the timed-out upload showed as a toast ("The upload was too
     slow."); the retry's status, cache and controls were not touched, since
     they follow only the awaited reply.
