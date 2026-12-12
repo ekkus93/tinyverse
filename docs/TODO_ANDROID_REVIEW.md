@@ -748,6 +748,13 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
           before the fix: Done began 7 points above the end of the choices)
           and `OnTheDesktopTypingAColourKeepsCancelAndDone`. The camera
           change has no automated test.
+        - Seen on the emulator on December 12 (APK from `046818f`): Cancel
+          and Done whole below the choices; typing `2E7D32` in the trousers
+          field, the title and Cancel/Done stepped aside and the field
+          showed whole above the keyboard; ✓ brought them back and the
+          trousers turned green; after Done, and after Cancel, the camera
+          was back behind the avatar with the same view as before. Still to
+          see on the A54.
       - Possibly: a scroll swipe that starts on an Object-tab text field
         focuses it and opens the keyboard. Seen with adb swipes only; needs
         a real thumb to tell.
