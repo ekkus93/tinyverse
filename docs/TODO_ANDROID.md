@@ -376,6 +376,25 @@ A4 uploads ──> A7 mesh uploads ───────────────
     walked through on the phone by the host.
   - [ ] Two-client check: the phone and a Linux client in one world, each
     seeing the other move, chat, build and upload.
+    Done on an emulator on December 12, 2026, while the phone was away: the
+    APK from `046818f` on an Android 15 emulator and the Linux player from
+    the same revision (under Xvfb, driven with `xdotool`) in one `town`.
+    Each saw the other join and move; chat arrived on both under the
+    sender's name; the emulator's cone and box showed on Linux and Linux's
+    sphere on the emulator; the emulator picked a PNG with Android's file
+    picker, uploaded it and put it on its box, and Linux uploaded a PNG by
+    path onto its sphere, and each saw the other's picture. The file pick
+    reconnected the emulator, which came back at the same spot with its
+    selection kept. Still to repeat on the A54. Noticed, not fixed:
+    - On the Connect screen, while the "Enter the address of a world" error
+      shows, the RECENT WORLDS heading is drawn over the help line under it
+      (seen on the emulator; the desktop not checked).
+    - The "That is outside the world bounds." notice is drawn over the top
+      of the Build sheet, across its SHAPE heading.
+    - Linux's message arrived as "hello from iinux" for "Hello from Linux";
+      most likely `xdotool` typing under Xvfb, since the emulator's text
+      arrived exactly. A real keyboard would settle it.
+    - One Place tap on the emulator made no box; the next one did. Seen once.
   - [ ] A release-signed APK with its sha256 recorded.
   - [ ] Update [SPEC.md](SPEC.md) section 1 and the README for Android.
   - Done when the device checklist passes and the APK is recorded.
