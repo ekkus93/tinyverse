@@ -124,18 +124,168 @@ before checking off each item.
 
 ## T3 — Rust line coverage (needs approval)
 
-- [ ] **T3 Measure per-file line coverage**
-  - [ ] Get the host's approval to install the rustup `llvm-tools` component
+- [x] **T3 Measure per-file line coverage**
+  - [x] Get the host's approval to install the rustup `llvm-tools` component
     and `cargo-llvm-cov`, at versions matching rustc's LLVM 23. Otherwise
     record T3 as declined.
-  - [ ] Run `cargo llvm-cov --workspace` with a private `CARGO_TARGET_DIR`
+  - [x] Run `cargo llvm-cov --workspace` with a private `CARGO_TARGET_DIR`
     under `tmp/`. Record per-crate coverage, per-file coverage for files of
     150 or more lines, and the 10 least-covered production files with what
     their uncovered lines do.
-  - [ ] Add follow-up items here, each scoped separately. Delete the private
+  - [x] Add follow-up items here, each scoped separately. Delete the private
     target.
+
+### T3 results (December 12, 2026)
+
+Approved by the host on December 12 ("Do T3"). Revision `3a8cc8f`, rustc
+1.99.1 (LLVM 23.1.1), rustup `llvm-tools` from that toolchain,
+`cargo-llvm-cov` 0.9.4 (`cargo install --locked`). `cargo llvm-cov
+--workspace --no-report` with `CARGO_TARGET_DIR=tmp/cov-target`: every test
+passed. Lines are llvm-cov's executable lines; "production" leaves out
+`tests/`, `tests.rs` and `*_tests.rs` files. All files: lines 93.41%,
+regions 92.57%, functions 93.05%.
+
+| Crate | Production lines | Covered | Missed |
+|---|---:|---:|---:|
+| tv-cli | 3,964 | 84.2% | 627 |
+| tv-mcp | 3,658 | 92.0% | 292 |
+| tv-proto | 29 | 89.7% | 3 |
+| tv-script | 2,313 | 96.5% | 80 |
+| tv-server | 6,256 | 94.1% | 369 |
+| tv-store | 816 | 92.9% | 58 |
+| tv-tls | 304 | 90.1% | 30 |
+| tv-world | 5,119 | 99.6% | 20 |
+| all | 22,459 | 93.4% | 1,479 |
+
+Production files of 150 lines or more (58), lowest first:
+
+| Covered | Lines | File |
+|---:|---:|---|
+| 74.8% | 412 | tv-cli/src/format.rs |
+| 76.8% | 396 | tv-cli/src/smoke/objects.rs |
+| 78.1% | 292 | tv-cli/src/smoke/scripts.rs |
+| 79.5% | 375 | tv-mcp/src/model.rs |
+| 80.3% | 381 | tv-cli/src/client.rs |
+| 83.3% | 180 | tv-server/src/ratelimit.rs |
+| 83.7% | 196 | tv-cli/src/bots.rs |
+| 84.7% | 327 | tv-cli/src/smoke/avatars.rs |
+| 85.3% | 163 | tv-cli/src/cli/session.rs |
+| 86.4% | 447 | tv-mcp/src/world.rs |
+| 86.7% | 180 | tv-cli/src/smoke/session.rs |
+| 87.4% | 206 | tv-store/src/codec.rs |
+| 87.5% | 367 | tv-cli/src/smoke/mod.rs |
+| 88.1% | 226 | tv-mcp/src/rpc.rs |
+| 90.1% | 304 | tv-tls/src/lib.rs |
+| 90.3% | 207 | tv-mcp/src/tools/info.rs |
+| 91.3% | 481 | tv-server/src/session.rs |
+| 91.5% | 472 | tv-server/src/scripts.rs |
+| 92.2% | 638 | tv-server/src/glb.rs |
+| 92.2% | 600 | tv-server/src/hub.rs |
+| 92.3% | 246 | tv-mcp/src/format.rs |
+| 92.7% | 150 | tv-server/src/hub/transitions.rs |
+| 93.3% | 509 | tv-server/src/cli.rs |
+| 93.8% | 288 | tv-server/src/tls.rs |
+| 94.1% | 289 | tv-server/src/convert/inbound.rs |
+| 94.3% | 210 | tv-mcp/src/tools/objects.rs |
+| 94.5% | 581 | tv-store/src/lib.rs |
+| 94.8% | 267 | tv-server/src/assets.rs |
+| 94.8% | 194 | tv-server/src/hub/assets.rs |
+| 95.3% | 150 | tv-mcp/src/tools/moving.rs |
+| 95.7% | 253 | tv-server/src/terrain.rs |
+| 95.7% | 163 | tv-script/src/shared.rs |
+| 96.5% | 404 | tv-script/src/script.rs |
+| 96.6% | 232 | tv-server/src/template.rs |
+| 96.6% | 177 | tv-server/src/hub/fanout.rs |
+| 97.1% | 242 | tv-world/src/terrain.rs |
+| 97.5% | 678 | tv-script/src/natives.rs |
+| 97.6% | 594 | tv-mcp/src/tools/inventory.rs |
+| 98.0% | 248 | tv-cli/src/motion.rs |
+| 98.1% | 210 | tv-cli/src/repl.rs |
+| 98.3% | 177 | tv-server/src/lib.rs |
+| 98.6% | 573 | tv-script/src/pattern.rs |
+| 98.7% | 450 | tv-mcp/src/tools.rs |
+| 98.7% | 384 | tv-server/src/config.rs |
+| 98.9% | 190 | tv-mcp/src/tools/scripts.rs |
+| 99.1% | 422 | tv-world/src/world/scripting.rs |
+| 99.1% | 346 | tv-server/src/convert/outbound.rs |
+| 99.2% | 248 | tv-world/src/world/observe.rs |
+| 99.4% | 315 | tv-world/src/world/objects.rs |
+| 99.6% | 229 | tv-cli/src/parse.rs |
+| 99.7% | 601 | tv-world/src/world/collision.rs |
+| 99.7% | 341 | tv-world/src/world/movement.rs |
+| 99.8% | 503 | tv-world/src/world/pathfind.rs |
+| 100% | 239 | tv-server/src/persist.rs |
+| 100% | 360 | tv-world/src/world.rs |
+| 100% | 460 | tv-world/src/world/draft.rs |
+| 100% | 586 | tv-world/src/world/inventory.rs |
+| 100% | 254 | tv-world/src/world/object_map.rs |
+
+The 10 least-covered production files of 20 lines or more, and what their
+uncovered lines do:
+
+- `tv-cli/src/cli/asset.rs`, 0% of 42: the whole `tv-cli asset put` and
+  `asset get` command (read a file, send AssetPut, write AssetData). No test
+  runs it. See T5.
+- `tv-cli/src/format.rs`, 74.8% of 412: `Roster::apply` for avatar updates,
+  corrections, states and object messages, and `describe` lines for
+  observations, inventory, worn items, scripts and asset data, which
+  `connect` and `watch` print. See T6.
+- `tv-mcp/src/main.rs`, 75.4% of 65: startup failures (an empty or
+  unreadable token file, a bad `--url`, the runtime not starting), each
+  printing one line and exiting.
+- `tv-cli/src/main.rs`, 76.2% of 21: the process entry turning a failure
+  into an exit status; tests call the library, not the binary's `main`.
+- `tv-cli/src/smoke/objects.rs`, 76.8% of 396: the branches that report a
+  failed smoke check (wrong reply, missing event, timeout). They run only
+  against a misbehaving server.
+- `tv-script/src/errors.rs`, 77.6% of 98: wording for errors that do not
+  come from Lua code (out of memory, a syntax error reaching the run path,
+  mlua's internal errors, "internal error in the script engine").
+- `tv-cli/src/smoke/scripts.rs`, 78.1% of 292: as `smoke/objects.rs`, the
+  failure reports of the script checks.
+- `tv-cli/src/tls.rs`, 79.3% of 82: `describe`'s wording for TLS failures
+  other than the tested ones (other certificate errors, an untrusted
+  certificate when a CA file was given).
+- `tv-mcp/src/model.rs`, 79.5% of 375: the world model's handling of
+  AvatarJoined, AvatarLeft, AvatarStates, AvatarCorrection and
+  AvatarUpdated, which `look` and `who` report from. See T7.
+- `tv-cli/src/client.rs`, 80.3% of 381: `body_name` and `error_code_name`
+  for message kinds that no test gets unexpectedly (they name the wrong
+  reply in diagnostics), and timeout and closed-connection branches of
+  request helpers.
+
+Not worth follow-ups: smoke's failure reports, startup errors that print
+and exit, and the engine-bug wording in `errors.rs` and `client.rs`. The
+private target (8.4 GB) and the reports were deleted.
+
   - Done when a dated coverage table with the revision and tool versions is
     recorded, or T3 is declined.
+
+## T5 — `tv-cli asset` (from T3)
+
+- [ ] **T5 Test `tv-cli asset put` and `asset get` end to end**
+  - [ ] Against a real server in a temporary world: put a small PNG, get it
+    back to another path, and compare the bytes; get an unknown name and
+    check the error and exit status.
+  - Done when `tv-cli/src/cli/asset.rs` is covered and `check.sh` passes.
+
+## T6 — `tv-cli` message lines (from T3)
+
+- [ ] **T6 Unit-test `format::describe` and `Roster::apply` for every body**
+  - [ ] One test per server message body not yet covered (observation,
+    inventory list, updated and removed, avatar worn, script info with and
+    without `reply_to`, inventory script, asset data, avatar updated,
+    correction and states), checking the printed line and the roster.
+  - Done when every `SBody` arm in `format.rs` is covered.
+
+## T7 — `tv-mcp` world model (from T3)
+
+- [ ] **T7 Unit-test the world model's avatar events**
+  - [ ] Feed `model.rs` AvatarJoined, AvatarLeft, AvatarStates,
+    AvatarCorrection and AvatarUpdated, and check what `look` and `who`
+    then report (names, positions, the agent's own position after a
+    correction, a left avatar gone).
+  - Done when those arms of `model.rs` are covered and `check.sh` passes.
 
 ## T4 — Offline Claude tool-loop suites
 
