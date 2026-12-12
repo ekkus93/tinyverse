@@ -420,7 +420,11 @@ A4 uploads ──> A7 mesh uploads ───────────────
       arrived exactly. A real keyboard would settle it.
     - One Place tap on the emulator made no box; the next one did. Seen once.
   - [ ] A release-signed APK with its sha256 recorded.
-  - [ ] Update [SPEC.md](SPEC.md) section 1 and the README for Android.
+  - [x] Update [SPEC.md](SPEC.md) section 1 and the README for Android.
+    Done December 12, 2026: SPEC.md section 1 names the Android app in its
+    goals (joining only, no hosting); the README covers building and
+    installing the APK, signing, the touchscreen controls and the Android
+    limitations. Revisit the README once a release APK is published.
   - Done when the device checklist passes and the APK is recorded.
 
 Hosting on the phone is out of scope (section 1) and has no task here.
