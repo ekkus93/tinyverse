@@ -1,0 +1,138 @@
+# Tinyverse Android Review Follow-up TODO
+
+Work from the December 12, 2026 audit of `dea95c2`. See the
+[follow-up specification](SPEC_ANDROID_REVIEW_FOLLOWUP.md) for acceptance
+criteria and the [previous review TODO](TODO_ANDROID_REVIEW.md) for prior
+results. Record the revision and the result before checking off a task.
+
+## Work order
+
+AR1, AR2 and AR4 cover separate runtime paths. Coordinate their Bootstrap
+changes before integration. AR3 enables Unity runs in deeper worktrees. AR5
+prepares the scripted fixture. Rehearse AR6 and AR7 as hardware is available,
+then collect release acceptance on the AR8 candidate. If device checks uncover
+a runtime issue, fix it and repeat the affected checks with the rebuilt,
+recorded APK. Schedule the shared Galaxy A54 with the host.
+
+## AR1 — Keep late upload replies quiet
+
+- [ ] **AR1 Fix reply routing after an upload timeout** (F1, D6)
+  - Owns `Bootstrap/UploadGlue.cs`, the matching session error/request
+    routing, `Net` if needed, and focused upload tests.
+  - [ ] Extend `UploadTimeoutAndDropTests` to send a delayed Error for a
+    timed-out upload while a retry is pending. Assert one panel outcome per
+    request, no delayed toast, and that only the retry's Ack updates its cache.
+  - [ ] Retain enough connection-scoped reply ownership to settle late
+    responses quietly. Reclaim tracking state and keep unrelated errors visible.
+  - [ ] Run the in-time refusal, late Ack, connection drop, image and mesh
+    cache, and picker cleanup regressions. Record the focused results.
+  - Done when an old response cannot change a retry's status, cache or controls.
+
+## AR2 — Enforce the 30-second notice deadline
+
+- [ ] **AR2 Announce returns at or past the deadline** (F2)
+  - Owns `Bootstrap/JoinNotices.cs`, its `WorldSession` call sites and the
+    EditMode and PlayMode join-notice tests.
+  - [ ] Test a matching return just before, at and after the deadline with
+    no intervening notice tick. Reproduce a 31-second return after a tick
+    at 29 seconds and compare with a tick at 30 seconds.
+  - [ ] Apply the deadline at join handling. Show an expired leave before
+    the normal join announcement and ensure each appears once.
+  - [ ] Run the session dispatch test and preserve quick reconnect silence,
+    ordinary human notices and quiet short agent visits.
+  - Done when the notice result agrees across both tick orders.
+
+## AR3 — Support custom Unity temporary paths
+
+- [ ] **AR3 Honor the caller's `TMPDIR` across Unity entry points** (F3)
+  - Owns `scripts/unity.sh`, `scripts/package-linux.sh` and
+    `scripts/package-android.sh`.
+  - [ ] Preserve a supplied `TMPDIR` across direct and nested calls. Keep
+    the existing project-local default when unset and create the directory.
+  - [ ] Check default and override handling for all three scripts, with a
+    spaced path case. Surface the Bee IPC error if the chosen path is too long.
+  - [ ] Run Unity tests in a deep isolated worktree using a short repo-local
+    override. Record the path used and verify the test result XML was written.
+  - Done when a long checkout path no longer prevents a build or test with the override.
+
+## AR4 — Clear recovery on a successful reconnect
+
+- [ ] **AR4 Consume the resume grace on recovery** (F4, G2, D2)
+  - Owns `Bootstrap/AppLifecycle.cs`, `App.cs`, lifecycle notification glue
+    and the lifecycle tests.
+  - [ ] Add a regression that reconnects after a qualifying resume, then
+    ends the same session again inside the old grace. Assert zero fallback rejoins.
+  - [ ] Clear recovery when the intended link comes back. Verify one rejoin
+    for qualifying exhaustion in either callback order, and verify expiry,
+    short and picker pauses, Leave, kick, switching and a new connection.
+  - [ ] On the recorded A54 candidate, capture the order of pause, resume,
+    exhaustion and Wi-Fi restoration. Demonstrate the automatic fallback
+    once with the same user. Record the manual Recent worlds case separately.
+  - Done when recovery belongs to one interrupted link and the hardware
+    evidence covers automatic fallback around resume.
+
+## AR5 — Seed the scripted-touch fixture
+
+- [ ] **AR5 Make the scripted-touch walkthrough reproducible** (F5, G3, D5)
+  - Owns `docs/ANDROID_CHECKLIST.md` and setup in the scratch test world.
+  - [ ] Add setup instructions for a named object near spawn with
+    `scripts/lua/counter.lua`. Include how to confirm it is running and touchable.
+  - [ ] Rehearse setup in a fresh `town` and record the object name and ID.
+  - [ ] During AR8, tap it on the A54 and click it on Linux. For each action,
+    verify exactly one count increment and one chat line on both clients.
+  - Done when the documented fixture gives a repeatable real-touch result.
+
+## AR6 — Record reproducible A54 performance evidence
+
+- [ ] **AR6 Measure the Android rendering budgets** (G1, D4, A6)
+  - Owns the test scenes and measurements. Use the AR8 artifact for final evidence.
+  - [ ] Set up the `town` and 10,000-object views. For the latter use the
+    fixed camera position, look target and field of view from the spec.
+  - [ ] On Vulkan and GLES3, document water, terrain, AO and gizmos on an
+    owned object. Measure both scenes using the Mobile profile.
+  - [ ] Record revision, APK hash, phone and Android version, API, settings,
+    camera, power state, sample length and fps. Report the comparison with
+    30 fps for `town` and 20 fps for the benchmark, applying the A6 miss policy.
+  - Done when all scene/API pairs have traceable results and any misses are recorded.
+
+## AR7 — Check finger building and thumb gestures
+
+- [ ] **AR7 Complete the device input evidence** (G3, G5, A3)
+  - Owns the touch tests and device notes. If a defect is confirmed, owns
+    the affected touch routing or UI layout and its regression test.
+  - [ ] Repeat A3 in Device Simulator or record the host's approval of a
+    specific substitute. Capture selection and clear, Multi, each gizmo,
+    placement, duplicate, delete, undo and redo.
+  - [ ] On the A54, record Place versus Look, joystick suspension during a
+    handle drag, and cancellation before commit. Check Linux mouse building.
+  - [ ] With a real thumb, record drag behavior starting on and beside the
+    chat log and swipe behavior starting on an Object-tab text field. Test
+    ordinary chat scrolling and a deliberate tap to edit.
+  - [ ] Fix any confirmed input or reachability problem, add focused coverage
+    and repeat the physical check. Record the result if the issue does not reproduce.
+  - Done when the agreed simulator and physical evidence covers the key map
+    and both thumb questions have recorded outcomes.
+
+## AR8 — Finish integrated acceptance
+
+- [ ] **AR8 Verify and record the Android release candidate** (G4, AI)
+  - Owns integration, package provenance and the dated release evidence.
+  - [ ] Build the server, run `scripts/check.sh`, `scripts/unity.sh test-edit`
+    and `scripts/unity.sh test-play`. Build the Linux package with
+    `scripts/package-linux.sh` and run `tv-cli smoke` against its extracted
+    server and a scratch world. Record counts, skips and warnings.
+  - [ ] Build with `scripts/package-android.sh`. Verify the APK with
+    `apksigner verify --print-certs` and compare its signer fingerprint with
+    the expected release certificate. Record that fingerprint, revision,
+    SHA-256, app ID, version name and version code.
+  - [ ] With the host's A54 available, record its OS, install that APK, and
+    complete [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md). Record LAN and
+    pinned joins, wrong-fingerprint refusal, and app logcat results.
+  - [ ] In one scratch world verify phone-to-Linux and Linux-to-phone
+    movement, chat, building and uploads. Complete owner, wear/fit,
+    appearance and group checks and attach AR4–AR7 evidence for the candidate.
+  - [ ] Link the dated results and artifact identity from `TODO_ANDROID.md`
+    and `TODO_ANDROID_REVIEW.md`. Update `SPEC.md` §1 and `README.md` for
+    the confirmed Android release.
+  - Done when the integrated checks, signed artifact verification and phone
+    walkthrough have evidence for the release revision.
