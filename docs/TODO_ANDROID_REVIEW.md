@@ -69,13 +69,13 @@ worktrees and record evidence before ticking each item.
     locked phone and on unlock it rejoined by itself with the same user id
     ("Reconnected.").
 
-- [ ] **D3 Keep focused fields and Upload visible** (A1, A3, A4, A7)
+- [x] **D3 Keep focused fields and Upload visible** (A1, A3, A4, A7)
   - Owns `UI/Core/UIRoot.cs`, Build panel layout and phone layout tests.
   - [x] Review the candidate scroll-to-focus, scrolling selection bar and
     wrapped upload row. Preserve the desktop layout.
   - [x] Test lower field focus with a keyboard-sized viewport, keyboard
     dismissal, safe-area insets, and Upload with long success and error text.
-  - [ ] Capture every applicable panel in Device Simulator at two phone
+  - [x] Capture every applicable panel in Device Simulator at two phone
     sizes, including Build controls. Compare with Linux desktop captures.
     (Captured as Linux player shots under Xvfb, as A1 did, not in the
     Device Simulator itself; below.)
@@ -117,6 +117,22 @@ worktrees and record evidence before ticking each item.
     shortcut buttons wrapped onto a second line) and hides it when even the
     shortcut buttons would not fit, with tests for both; retaken captures
     show it at both phone sizes. The Device Simulator itself was not used. Branch `android-review-2`: `check.sh` passed; EditMode 1,015 of 1,015; PlayMode 611, 590 passed, 0 failed, 21 skipped (Linux target).
+  - Captures retaken (December 12, 2026) from master `c0ddd90` with a fresh
+    Linux player under Xvfb, `--screenshot-tour` against a `town` joined as
+    its owner (`OWNER=1`, so the Object tab's fields are editable; a first
+    run as a visitor selected the locked town square and had no field to
+    focus): 2160x972 at 400 dpi and 1600x720 at 280 dpi with a 60,0,40,24
+    safe area (both touch), and 1366x768 desktop; 11 tour shots each, no
+    exceptions. Connect, menu, settings, people, chat, the Build, Object and
+    Script tabs, Object with Picture focused above a 42% cover, inventory
+    and appearance all fit at both phone sizes, inside the safe area, with
+    Cancel and Done whole; the desktop keeps its floating panels and the
+    cover changes nothing there. Beside the cover the sheet ends left of the
+    pretend navigation column (6% of the width), as intended. The phone
+    shots do not reach Upload, which sits below the tour's scroll; Upload
+    and its status were seen inside the panel on the A54 on December 10.
+    Not committed. The host accepted the Linux player captures in place of
+    the Device Simulator (December 12), which closes the box and D3.
 
 ## Rendering and gestures
 
