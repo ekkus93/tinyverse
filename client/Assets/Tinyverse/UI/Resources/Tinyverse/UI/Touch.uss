@@ -235,6 +235,14 @@
     top: 76px;
 }
 
+/* Typing in an inventory dialog: a landscape keyboard leaves the sheet a strip, so the dialog's frame (a panel in a
+   panel) gives its padding and border to the field; the search field and worn line step aside in code. */
+.tv-root .tv-inventory.tv-inventory--typing #inventoryDialog {
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+}
+
 /* A sheet is opaque, so the status bar behind it does not show through. */
 .tv-root.tv-sheets .tv-people.tv-sheet,
 .tv-root.tv-sheets .tv-inventory.tv-sheet,
