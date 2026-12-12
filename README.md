@@ -3,8 +3,8 @@
 Tiny 3D multiuser world.
 
 Tinyverse is a small, self-hosted virtual world. One person hosts a world on their
-own computer; friends join it with the desktop client, and AI agents join it over the
-same network protocol. Everyone has an avatar, walks or flies around, chats, and builds
+own computer; friends join it with the desktop client or the Android app, and AI agents
+join it over the same network protocol. Everyone has an avatar, walks or flies around, chats, and builds
 with primitive shapes (boxes, spheres, cylinders, cones, wedges, planes). Everything
 built is saved on the host's disk.
 
@@ -24,7 +24,7 @@ The design is in [`docs/SPEC.md`](docs/SPEC.md); the task plan in [`docs/TODO.md
 
 - `server/`: a Rust workspace. `tinyverse-server` owns one world and stores it in SQLite;
   `tv-cli` is a text client, bot and smoke tester; `tv-mcp` is an MCP bridge for AI assistants.
-- `client/`: the Unity desktop client (Unity 6000.6, URP).
+- `client/`: the Unity client (Unity 6000.6, URP), built for the Linux desktop and for Android.
 - `proto/tinyverse/v1/`: the protocol (protobuf over one WebSocket), the contract between them.
 - `agents/`: example agents, the greeter and the scripter.
 
@@ -72,6 +72,18 @@ A downloadable package (player, bundled server, `tv-cli`, `tv-mcp` and a README)
 ```sh
 scripts/package-linux.sh           # writes dist/tinyverse-linux-x86_64.tar.gz
 ```
+
+The Android app, with the SDK, NDK and JDK that come with Unity's Android module:
+
+```sh
+scripts/package-android.sh         # writes dist/tinyverse-<version>-arm64.apk
+adb install -r dist/tinyverse-*-arm64.apk
+```
+
+It is release-signed when `~/.config/tinyverse/android-release.keystore` exists and
+`TINYVERSE_ANDROID_KEYSTORE_PASS`, `TINYVERSE_ANDROID_KEY_ALIAS` and `TINYVERSE_ANDROID_KEY_PASS`
+are set, and debug-signed otherwise (the build says which). Keep the keystore and its passwords out of
+the repository.
 
 `scripts/check.sh` runs the Rust formatting, lint and tests and checks that the generated C# is current.
 `scripts/compat.sh` builds the server at two earlier revisions (cached in `tmp/compat/`) and runs the
@@ -162,6 +174,28 @@ only `wss://host:port` and the world's certificate is not one your system trusts
 its fingerprint and asks whether to trust it; compare it with the end of the host's address first.
 The client remembers the certificate for that address, and refuses to connect if it ever changes,
 offering to forget the old one (do that only if the host says they made a new certificate).
+
+### On an Android phone
+
+The app needs Android 8.0 or later on a 64-bit ARM phone, and runs in landscape. Install the APK
+(`adb install -r`, or copy it to the phone and open it), then connect as above: the address, a name,
+and the password if there is one. A `wss://…#sha256=…` address works the same way. The app joins
+worlds hosted on another computer; it cannot host one.
+
+| On the screen | Action |
+|---|---|
+| left thumb, in the left part of the screen | a joystick appears where it lands; pushed to the edge it runs |
+| one finger dragged anywhere else | look around |
+| two-finger pinch | zoom |
+| **Fly**, **Up**, **Down** (bottom right) | fly on or off; up and down while flying (Up jumps when walking) |
+| tap | touch an object, or sit on a seat; the joystick, **Up** or **Fly** stands you up |
+| buttons under the status bar | chat, people, build, inventory and the menu |
+| Android back | closes the top panel, or opens the menu (like Esc) |
+
+In build mode the toolbar has a button for every key: the tools, **Multi** to add to the selection,
+duplicate, delete, undo and redo, and snapping. Drag the gizmo handles with a finger; a second finger
+during a drag or a placement cancels it. **Choose...** under Pictures and meshes opens Android's file picker for pictures and
+GLB meshes.
 
 ## Add an AI agent
 
@@ -311,7 +345,8 @@ runs, nothing can be clicked, and nobody can save a script.
 - The client needs hardware-accelerated graphics; an integrated GPU is enough.
 - Joining works on a local network or through a port you forward yourself; there is no relay or
   NAT traversal.
-- Linux only, for both the client and the server.
+- The server and the desktop client are Linux only. The Android app joins worlds but cannot host
+  one; there is no iOS, Windows or Mac client yet.
 - No voice chat.
 - Scripts cannot yet create or delete objects, move avatars, or run on avatars. Undoing the deletion
   of a scripted object brings the object back with its script (its stored values are lost), and a
