@@ -27,6 +27,25 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
   - [ ] Run the in-time refusal, late Ack, connection drop, image and mesh
     cache, and picker cleanup regressions. Record the focused results.
   - Done when an old response cannot change a retry's status, cache or controls.
+  - Fixed December 12, 2026 (branch `ar1-late-upload-replies`), not yet
+    on master. Confirmed first: on `7b3e930` the new test failed, the late
+    refusal for the timed-out upload showed as a toast ("The upload was too
+    slow."); the retry's status, cache and controls were not touched, since
+    they follow only the awaited reply.
+  - Cause: a request's seq left `SessionRequests.Handled` when it ended, so
+    a later Error with that `reply_to` fell through to the generic toast.
+    Now requests end with `SessionRequests.Release`, which remembers the
+    last 256 ended seqs; `WorldSession.OnError` drops a reply to one of them
+    quietly, and the set is cleared when the link goes to Reconnecting or
+    Disconnected. Uploads, `SessionRequests.Request`, asset fetches and
+    guarded deletes all release this way. Errors that are not replies to an
+    ended request still toast.
+  - Tests (`UploadTimeoutAndDropTests`): a late Error for the timed-out
+    upload while the retry is pending (no toast, retry still Uploading and
+    busy, nothing cached; then the retry's Ack ends it and caches it; a
+    push Error and a reply to an unknown seq still toast), and ended
+    requests forgotten when the link drops. With the upload, mesh, picker,
+    asset fetch and guarded-delete suites: 35 of 35.
 
 ## AR2 — Enforce the 30-second notice deadline
 

@@ -129,7 +129,7 @@ namespace Tinyverse.Bootstrap
             finally
             {
                 conn.Error -= onLate;
-                requests.Handled.Remove(seq);
+                requests.Release(seq);
             }
         }
 
