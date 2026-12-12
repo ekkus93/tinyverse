@@ -44,16 +44,37 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
 
 ## AR3 — Support custom Unity temporary paths
 
-- [ ] **AR3 Honor the caller's `TMPDIR` across Unity entry points** (F3)
+- [x] **AR3 Honor the caller's `TMPDIR` across Unity entry points** (F3)
   - Owns `scripts/unity.sh`, `scripts/package-linux.sh` and
     `scripts/package-android.sh`.
-  - [ ] Preserve a supplied `TMPDIR` across direct and nested calls. Keep
+  - [x] Preserve a supplied `TMPDIR` across direct and nested calls. Keep
     the existing project-local default when unset and create the directory.
-  - [ ] Check default and override handling for all three scripts, with a
+  - [x] Check default and override handling for all three scripts, with a
     spaced path case. Surface the Bee IPC error if the chosen path is too long.
-  - [ ] Run Unity tests in a deep isolated worktree using a short repo-local
+  - [x] Run Unity tests in a deep isolated worktree using a short repo-local
     override. Record the path used and verify the test result XML was written.
   - Done when a long checkout path no longer prevents a build or test with the override.
+  - Done December 12, 2026 (branch `ar3-tmpdir`, fix `23a4d8e`). The three
+    scripts use `${TMPDIR:-<checkout>/tmp}`, create it and make it absolute;
+    the Linux packager's nested `unity.sh` inherits it. Each warns when
+    TMPDIR is over 72 characters, and `unity.sh` (compile, tests, build) and
+    the Android packager print "Unity could not create its IPC socket under
+    TMPDIR=…: the path is too long" when the log shows the failure.
+  - Reproduced first on `5ca97d7` in a worktree whose `tmp/` path is 127
+    characters: compile failed with "Scripts have compiler errors" only; the
+    log held `ArgumentOutOfRangeException: The path '…/tmp//g5bqks7h.cip/
+    ipc_1411702_htc_0' is of an invalid length for use with domain sockets`
+    (Bee's IPC socket, about 32 characters below TMPDIR).
+  - Handling checked with a stand-in Unity (`UNITY_EDITOR`) that records the
+    TMPDIR it gets: unset gives `<checkout>/tmp`; `tmp/ar3x` and
+    `tmp/ar3 spaced dir` are kept and created, for `unity.sh`,
+    `package-android.sh` and `package-linux.sh` through its nested call.
+  - Real Unity in the same deep worktree at `23a4d8e`: the default TMPDIR
+    gives the warning and the IPC explanation; with
+    `TMPDIR=/home/phil/work/tinyverse/tmp/u` (31 characters) `unity.sh
+    test-edit` passed (1,059 total, 1,051 passed, 0 failed, 8 skipped: the
+    real-server host tests, as the worktree had no server build) and wrote
+    `client/Logs/EditMode-results.xml`. Package and smoke evidence is AR8's.
 
 ## AR4 — Clear recovery on a successful reconnect
 

@@ -9,9 +9,21 @@
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Temporary files go in the repo's own tmp/ (git-ignored), not the system /tmp.
-export TMPDIR="$root/tmp"
-mkdir -p "$TMPDIR"
+# Temporary files: the caller's TMPDIR if set, otherwise the repo's own tmp/ (git-ignored) rather than
+# the small system /tmp. Unity's build system makes an IPC socket about 32 characters below TMPDIR, and a
+# socket path holds at most 107 bytes, so a deep checkout needs a shorter TMPDIR, for example a directory
+# in the main checkout's tmp/.
+export TMPDIR="${TMPDIR:-$root/tmp}"
+mkdir -p "$TMPDIR" || { echo "cannot create TMPDIR=$TMPDIR" >&2; exit 1; }
+TMPDIR="$(cd "$TMPDIR" && pwd)"
+[ "${#TMPDIR}" -le 72 ] || echo "warning: TMPDIR=$TMPDIR is ${#TMPDIR} characters; Unity's IPC socket" \
+  "under it will be too long. Set TMPDIR to a shorter directory." >&2
+# Explains a failure caused by a TMPDIR too long for Unity's IPC socket, if the log shows one.
+ipc_hint() {
+  grep -q 'invalid length for use with domain sockets' "$1" 2>/dev/null || return 0
+  echo "Unity could not create its IPC socket under TMPDIR=$TMPDIR: the path is too long." \
+    "Set TMPDIR to a shorter directory and run again." >&2
+}
 cmd="${1:-}"
 project="$(cd "${2:-$root/client}" && pwd)"
 version="$(sed -n 's/^m_EditorVersion: //p' "$project/ProjectSettings/ProjectVersion.txt")"
@@ -37,7 +49,7 @@ run_tests() {
   local status=$?
   echo "== $platform tests (exit $status)"
   summarise "$xml" || status=1
-  [ $status -eq 0 ] || { grep -E 'error CS|Scripts have compiler errors' "$log" | sort -u | head -40; echo "log: $log"; }
+  [ $status -eq 0 ] || { grep -E 'error CS|Scripts have compiler errors' "$log" | sort -u | head -40; ipc_hint "$log"; echo "log: $log"; }
   return $status
 }
 
@@ -47,6 +59,7 @@ case "$cmd" in
     status=$?
     if [ $status -ne 0 ]; then
       grep -E 'error CS|Scripts have compiler errors' "$logs/import.log" | sort -u | head -60
+      ipc_hint "$logs/import.log"
       echo "compile failed; log: $logs/import.log" >&2
     else
       echo "compile ok"
@@ -60,6 +73,7 @@ case "$cmd" in
       -executeMethod Tinyverse.Editor.BuildScript.BuildLinux -logFile "$logs/build.log"
     status=$?
     grep -E '\[BuildScript\]|error CS' "$logs/build.log" | sort -u | head -40
+    [ $status -eq 0 ] || ipc_hint "$logs/build.log"
     exit $status ;;
   run)
     shift; [ $# -gt 0 ] && shift
