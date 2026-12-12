@@ -307,11 +307,14 @@ namespace Tinyverse.Bootstrap
         public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode, bool running = false, bool swimming = false) =>
             HudGlue.StatusMoveMode(seated, mode, running, swimming);
 
+        /// <summary>How many ended requests the session remembers, to drop their late replies (for tests).</summary>
+        public int SettledRequestCount => requests.SettledCount;
+
         bool ISessionView.IsDisposed => disposed;
 
         void OnError(P.Error e, uint replyTo)
         {
-            if (replyTo != 0 && requests.Handled.Remove(replyTo)) return;
+            if (replyTo != 0 && (requests.Handled.Remove(replyTo) || requests.IsSettled(replyTo))) return;
             if (replyTo != 0 && seats.HandleError(e, replyTo)) return;
             if (replyTo != 0 && scripts.HandleError(e, replyTo)) return;
             hud.Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
@@ -321,7 +324,11 @@ namespace Tinyverse.Bootstrap
         {
             hud.ConnectionStateChanged(s);
             if (s == Net.ConnectionState.Reconnecting) Debug.Log("[Session] connection lost, reconnecting: " + conn.LastLostReason);
-            if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected) assets.Reset(clearDecoded: false, newConnection: true);
+            if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected)
+            {
+                assets.Reset(clearDecoded: false, newConnection: true);
+                requests.ForgetSettled();
+            }
         }
 
         void RoleChanged()

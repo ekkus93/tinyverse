@@ -69,12 +69,43 @@ namespace Tinyverse.Bootstrap
         /// <summary>Seqs of requests whose errors are reported by the code awaiting them.</summary>
         public readonly HashSet<uint> Handled = new HashSet<uint>();
 
+        // Requests that have ended, by a reply, a timeout, a cancellation or a lost link (SPEC_ANDROID_REVIEW_FOLLOWUP
+        // AR1). A reply that comes after its request ended belongs to that request and is dropped quietly, so a late
+        // refusal reaches neither the error toast nor a retry. The newest MaxSettled are kept, and the set is cleared
+        // when the link changes: a new link never answers the old one's seqs.
+        const int MaxSettled = 256;
+        readonly HashSet<uint> settled = new HashSet<uint>();
+        readonly Queue<uint> settledOrder = new Queue<uint>();
+
         public SessionRequests(TinyverseConnection conn, ISessionView view, Action<string, ToastKind> toast)
         {
             this.conn = conn;
             this.view = view;
             this.toast = toast;
         }
+
+        /// <summary>Ends a request claimed in <see cref="Handled"/>: a reply that still comes for it is dropped.</summary>
+        public void Release(uint seq)
+        {
+            if (seq == 0) return;
+            Handled.Remove(seq);
+            if (!settled.Add(seq)) return;
+            settledOrder.Enqueue(seq);
+            if (settledOrder.Count > MaxSettled) settled.Remove(settledOrder.Dequeue());
+        }
+
+        /// <summary>Whether <paramref name="seq"/> is a request that has already ended.</summary>
+        public bool IsSettled(uint seq) => seq != 0 && settled.Contains(seq);
+
+        /// <summary>Forgets the ended requests, when the link they belonged to is gone.</summary>
+        public void ForgetSettled()
+        {
+            settled.Clear();
+            settledOrder.Clear();
+        }
+
+        /// <summary>How many ended requests are remembered (for tests).</summary>
+        public int SettledCount => settled.Count;
 
         /// <summary>
         /// Sends a request and reports a refusal through <paramref name="onError"/> (default: a toast)
@@ -107,7 +138,7 @@ namespace Tinyverse.Bootstrap
             }
             finally
             {
-                Handled.Remove(seq);
+                Release(seq);
             }
         }
     }

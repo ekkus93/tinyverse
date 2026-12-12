@@ -16,17 +16,38 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
 
 ## AR1 — Keep late upload replies quiet
 
-- [ ] **AR1 Fix reply routing after an upload timeout** (F1, D6)
+- [x] **AR1 Fix reply routing after an upload timeout** (F1, D6)
   - Owns `Bootstrap/UploadGlue.cs`, the matching session error/request
     routing, `Net` if needed, and focused upload tests.
-  - [ ] Extend `UploadTimeoutAndDropTests` to send a delayed Error for a
+  - [x] Extend `UploadTimeoutAndDropTests` to send a delayed Error for a
     timed-out upload while a retry is pending. Assert one panel outcome per
     request, no delayed toast, and that only the retry's Ack updates its cache.
-  - [ ] Retain enough connection-scoped reply ownership to settle late
+  - [x] Retain enough connection-scoped reply ownership to settle late
     responses quietly. Reclaim tracking state and keep unrelated errors visible.
-  - [ ] Run the in-time refusal, late Ack, connection drop, image and mesh
+  - [x] Run the in-time refusal, late Ack, connection drop, image and mesh
     cache, and picker cleanup regressions. Record the focused results.
   - Done when an old response cannot change a retry's status, cache or controls.
+  - Done December 12, 2026 (branch `ar1-late-upload-replies`, fix
+    `9c1f1d4`). Full checks: `check.sh` passed; EditMode 1,059 of 1,059;
+    PlayMode 641 passed, 0 failed, 21 skipped (opt-in review, performance,
+    compatibility and graphics-device tests). Confirmed first: on `7b3e930` the new test failed, the late
+    refusal for the timed-out upload showed as a toast ("The upload was too
+    slow."); the retry's status, cache and controls were not touched, since
+    they follow only the awaited reply.
+  - Cause: a request's seq left `SessionRequests.Handled` when it ended, so
+    a later Error with that `reply_to` fell through to the generic toast.
+    Now requests end with `SessionRequests.Release`, which remembers the
+    last 256 ended seqs; `WorldSession.OnError` drops a reply to one of them
+    quietly, and the set is cleared when the link goes to Reconnecting or
+    Disconnected. Uploads, `SessionRequests.Request`, asset fetches and
+    guarded deletes all release this way. Errors that are not replies to an
+    ended request still toast.
+  - Tests (`UploadTimeoutAndDropTests`): a late Error for the timed-out
+    upload while the retry is pending (no toast, retry still Uploading and
+    busy, nothing cached; then the retry's Ack ends it and caches it; a
+    push Error and a reply to an unknown seq still toast), and ended
+    requests forgotten when the link drops. With the upload, mesh, picker,
+    asset fetch and guarded-delete suites: 35 of 35.
 
 ## AR2 — Enforce the 30-second notice deadline
 
