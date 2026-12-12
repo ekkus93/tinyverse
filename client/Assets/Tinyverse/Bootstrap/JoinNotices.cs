@@ -23,10 +23,20 @@ namespace Tinyverse.Bootstrap
         readonly List<ulong> dueJoins = new List<ulong>();
         readonly List<string> dueLeaves = new List<string>();
 
-        /// <summary>The line to show now for a join, or null if it waits or is a return.</summary>
-        public string Joined(ulong id, string userId, string name, bool agent, double now)
+        /// <summary>
+        /// The line to show now for a join, or null if it waits or is a return. The decision uses <paramref name="now"/>
+        /// and the stored deadline, not whether <see cref="Tick"/> has run: a same-user return before the deadline
+        /// cancels the leave and shows nothing; at or after it the expired leave line is added to
+        /// <paramref name="lines"/> (to show before the returned join line) and the join follows the normal policy.
+        /// </summary>
+        public string Joined(ulong id, string userId, string name, bool agent, double now, List<string> lines)
         {
-            if (!string.IsNullOrEmpty(userId) && leaving.Remove(userId)) return null; // back again: nothing to say
+            if (!string.IsNullOrEmpty(userId) && leaving.TryGetValue(userId, out var gone))
+            {
+                leaving.Remove(userId);
+                if (now < gone.At) return null; // back in time: nothing to say
+                lines.Add($"{gone.Name} left.");
+            }
             if (!agent) return $"{name} joined.";
             pending[id] = (name, now + AgentDelay);
             return null;
