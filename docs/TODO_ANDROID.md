@@ -397,7 +397,11 @@ A4 uploads ──> A7 mesh uploads ───────────────
       heading lies below the error and the hint below the heading (before
       the fix the hint began 44 points above the heading's end).
     - The "That is outside the world bounds." notice is drawn over the top
-      of the Build sheet, across its SHAPE heading.
+      of the Build sheet, across its SHAPE heading. Fixed (branch
+      `toast-over-sheet`): with a sheet open, toasts are centred in the
+      world left of it (`UIRoot.UpdateToastRoom`) and are no wider than
+      that room (`Touch.uss`). Checked in the phone layout test
+      `WithASheetOpenToastsShowLeftOfIt_NotOverIt`. Not yet seen on a device.
     - Linux's message arrived as "hello from iinux" for "Hello from Linux";
       most likely `xdotool` typing under Xvfb, since the emulator's text
       arrived exactly. A real keyboard would settle it.

@@ -107,6 +107,17 @@
     border-radius: 0;
 }
 
+/* With a sheet open the toasts are centred left of it (UIRoot sets the row's right edge); there a toast is
+   no wider than that room (its text wraps), rather than running off the screen's left edge. */
+.tv-root.tv-sheets.tv-sheet-open .tv-toasts {
+    padding: 0 var(--tv-space-3);
+}
+
+.tv-root.tv-sheets.tv-sheet-open .tv-toast {
+    max-width: 100%;
+    flex-shrink: 1;
+}
+
 /* The view cube would sit under an open sheet. */
 .tv-root.tv-sheets.tv-sheet-open .tv-viewcube {
     visibility: hidden;
