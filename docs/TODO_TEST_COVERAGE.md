@@ -263,29 +263,45 @@ private target (8.4 GB) and the reports were deleted.
 
 ## T5 — `tv-cli asset` (from T3)
 
-- [ ] **T5 Test `tv-cli asset put` and `asset get` end to end**
-  - [ ] Against a real server in a temporary world: put a small PNG, get it
+- [x] **T5 Test `tv-cli asset put` and `asset get` end to end**
+  - [x] Against a real server in a temporary world: put a small PNG, get it
     back to another path, and compare the bytes; get an unknown name and
     check the error and exit status.
   - Done when `tv-cli/src/cli/asset.rs` is covered and `check.sh` passes.
+  - Done December 12, 2026: `the_asset_commands_work_against_the_real_server`
+    in `tv-cli/tests/real_server.rs` puts a PNG header and gets the same
+    bytes back, and checks an unknown name, an unreadable file and a
+    non-image fail with exit 1. `asset.rs` lines 0% to 71.4%; left uncovered
+    are a reply of the wrong kind and a failed write.
 
 ## T6 — `tv-cli` message lines (from T3)
 
-- [ ] **T6 Unit-test `format::describe` and `Roster::apply` for every body**
-  - [ ] One test per server message body not yet covered (observation,
+- [x] **T6 Unit-test `format::describe` and `Roster::apply` for every body**
+  - [x] One test per server message body not yet covered (observation,
     inventory list, updated and removed, avatar worn, script info with and
     without `reply_to`, inventory script, asset data, avatar updated,
     correction and states), checking the printed line and the roster.
   - Done when every `SBody` arm in `format.rs` is covered.
+  - Done December 12, 2026: four tests in `format.rs`; every `describe` arm
+    and every `Roster::apply` arm is covered (`format.rs` lines 74.8% to
+    97.3%, the file's tests included; left are `Roster::from_client`, an
+    unknown move mode, and the chat history lines). They found a bug, fixed
+    here: an inventory item with no script printed `[reply to N]` twice.
 
 ## T7 — `tv-mcp` world model (from T3)
 
-- [ ] **T7 Unit-test the world model's avatar events**
-  - [ ] Feed `model.rs` AvatarJoined, AvatarLeft, AvatarStates,
+- [x] **T7 Unit-test the world model's avatar events**
+  - [x] Feed `model.rs` AvatarJoined, AvatarLeft, AvatarStates,
     AvatarCorrection and AvatarUpdated, and check what `look` and `who`
     then report (names, positions, the agent's own position after a
     correction, a left avatar gone).
   - Done when those arms of `model.rs` are covered and `check.sh` passes.
+  - Done December 12, 2026: three tests in `model.rs` cover AvatarJoined,
+    AvatarLeft, AvatarStates, AvatarCorrection and AvatarUpdated (own and
+    others'), object deletions, kicks, pushed script failures and server
+    errors (`model.rs` lines 79.5% to 87.0%). Measured with
+    `cargo llvm-cov -p tv-cli -p tv-mcp`; the real-server tests need
+    `tinyverse-server` in `llvm-cov-target/debug/`, or they skip.
 
 ## T4 — Offline Claude tool-loop suites
 

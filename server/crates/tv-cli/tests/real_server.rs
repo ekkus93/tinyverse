@@ -279,6 +279,63 @@ async fn the_script_commands_work_against_the_real_server() {
 }
 
 #[tokio::test]
+async fn the_asset_commands_work_against_the_real_server() {
+    let Some(bin) = server_binary() else { return };
+    let server = Server::start(&bin, false);
+    let url = server.url.as_str();
+    let dir = server.dir.path().to_path_buf();
+    let token = dir.join("owner.token");
+    std::fs::write(&token, server.owner_token()).unwrap();
+    let tok = token.to_str().unwrap();
+    let base = ["--url", url, "--token-file", tok];
+    let cli = |args: &[&str]| {
+        let argv: Vec<String> = base.iter().chain(args).map(|s| s.to_string()).collect();
+        async move {
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            common::run_cli_err(&argv).await
+        }
+    };
+
+    // A PNG header of 4 by 2 pixels and a few more bytes: the server reads only the header.
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend_from_slice(&13u32.to_be_bytes());
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&4u32.to_be_bytes());
+    png.extend_from_slice(&2u32.to_be_bytes());
+    png.extend_from_slice(&[8, 6, 0, 0, 0, 1, 2, 3, 4]);
+    let src = dir.join("tile.png");
+    std::fs::write(&src, &png).unwrap();
+
+    let (code, out, _) = cli(&["asset", "put", "tile", src.to_str().unwrap()]).await;
+    assert_eq!(code, EXIT_OK, "{out}");
+    assert_eq!(out.trim(), format!("stored the asset tile ({} bytes)", png.len()));
+
+    let back = dir.join("back.png");
+    let (code, out, _) = cli(&["asset", "get", "tile", back.to_str().unwrap()]).await;
+    assert_eq!(code, EXIT_OK, "{out}");
+    assert_eq!(
+        out.trim(),
+        format!("wrote the asset tile ({} bytes) to {}", png.len(), back.display())
+    );
+    assert_eq!(std::fs::read(&back).unwrap(), png, "the same bytes come back");
+
+    let missing = dir.join("missing.png");
+    let (code, out, err) = cli(&["asset", "get", "nothing", missing.to_str().unwrap()]).await;
+    assert_eq!(code, EXIT_FAILED, "{out}{err}");
+    assert!(!missing.exists(), "nothing is written for an unknown asset");
+
+    let (code, out, err) =
+        cli(&["asset", "put", "tile2", dir.join("absent.png").to_str().unwrap()]).await;
+    assert_eq!(code, EXIT_FAILED, "{out}{err}");
+    assert!(format!("{out}{err}").contains("cannot read"), "{out}{err}");
+
+    let junk = dir.join("junk.png");
+    std::fs::write(&junk, b"not an image").unwrap();
+    let (code, out, err) = cli(&["asset", "put", "junk", junk.to_str().unwrap()]).await;
+    assert_eq!(code, EXIT_FAILED, "{out}{err}");
+}
+
+#[tokio::test]
 async fn the_sit_commands_work_against_the_real_server() {
     let Some(bin) = server_binary() else { return };
     let server = Server::start(&bin, false);
