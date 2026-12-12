@@ -130,6 +130,65 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(0, host.Rejoins);
         }
 
+        // F4: the reconnect the recovery was set up for succeeded; a later, independent failure of the same session
+        // inside the old window is the normal disconnect, not a lifecycle rejoin.
+        [Test]
+        public void ASuccessfulReconnect_EndsTheRecovery_SoASecondFailureInTheOldWindowDoesNotRejoin()
+        {
+            var session = ResumeLongWhileReconnecting();
+            host.ConnectionState = Tinyverse.Net.ConnectionState.Connected;
+            life.OnConnectionState(session, Tinyverse.Net.ConnectionState.Connected);
+            host.ConnectionState = Tinyverse.Net.ConnectionState.Reconnecting;
+            life.OnConnectionState(session, Tinyverse.Net.ConnectionState.Reconnecting);
+            GiveUp(session, 405); // well inside the 30 s window
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void ReconnectingStatesBeforeTheSuccess_KeepTheRecovery()
+        {
+            var session = ResumeLongWhileReconnecting();
+            life.OnConnectionState(session, Tinyverse.Net.ConnectionState.Reconnecting);
+            life.OnConnectionState(session, Tinyverse.Net.ConnectionState.Connecting);
+            life.OnConnectionState(session, Tinyverse.Net.ConnectionState.Joining);
+            GiveUp(session, 405);
+            life.Tick();
+            Assert.AreEqual(1, host.Rejoins);
+        }
+
+        [Test]
+        public void AnotherSessionsReconnect_DoesNotEndTheRecovery()
+        {
+            var session = ResumeLongWhileReconnecting();
+            life.OnConnectionState(new object(), Tinyverse.Net.ConnectionState.Connected);
+            GiveUp(session, 405);
+            life.Tick();
+            Assert.AreEqual(1, host.Rejoins);
+        }
+
+        [Test]
+        public void ANewSession_InvalidatesAnEarlierRecovery()
+        {
+            var session = ResumeLongWhileReconnecting();
+            life.OnSessionStarted();
+            GiveUp(session, 405);
+            life.Tick();
+            Assert.AreEqual(0, host.Rejoins);
+        }
+
+        [Test]
+        public void AGiveUpBeforeTheResume_RejoinsOnceEvenIfTheReconnectSucceededEarlier()
+        {
+            // Other order: the session gave up while away; a stale success report must not matter after that.
+            var session = host.CurrentSession;
+            life.OnPause(true, 100);
+            life.OnConnectionState(session, Tinyverse.Net.ConnectionState.Connected);
+            GiveUp(session, 120);
+            life.OnPause(false, 130);
+            Assert.AreEqual(1, host.Rejoins);
+        }
+
         [Test]
         public void LeavingDuringTheGrace_NeverRejoins()
         {
