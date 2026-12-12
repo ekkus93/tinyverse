@@ -131,6 +131,58 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [UnityTest]
+        public IEnumerator ALateErrorForATimedOutUpload_ReachesNeitherTheRetryNorAToast()
+        {
+            var panel = h.UI.Build;
+            h.Session.UploadImage(path, "brick", panel);
+            yield return h.WaitFor(Kind.AssetPut, 1, _ => { });
+            uint first = h.Server.Of(Kind.AssetPut)[0].Seq;
+            yield return Wait.For(() => ControlsEnabled(panel), 5f, "the first upload to time out");
+            int notices = h.Session.Notices.Count;
+
+            // The retry is pending when the first request's refusal finally arrives.
+            h.Session.UploadImage(path, "brick", panel);
+            yield return h.WaitFor(Kind.AssetPut, 2, _ => { });
+            uint retry = h.Server.Of(Kind.AssetPut)[1].Seq;
+            Assert.AreNotEqual(first, retry);
+            h.Server.Send(new P.ServerMessage
+            {
+                ReplyTo = first,
+                Error = new P.Error { Code = P.ErrorCode.InvalidArgument, Message = "the upload was too slow" },
+            });
+            yield return FakeSessionHarness.Frames(3);
+            Assert.AreEqual(notices, h.Session.Notices.Count, "no toast for the settled request: " + string.Join(" | ", h.Session.Notices));
+            Assert.That(panel.UploadStatus, Does.StartWith("Uploading brick"), "the retry is still in flight");
+            Assert.IsFalse(ControlsEnabled(panel), "the retry still owns the controls");
+            Assert.That(TextureAssets.Get("brick"), Is.Null);
+
+            // Only the retry's own Ack ends it and fills the cache.
+            h.Server.Send(new P.ServerMessage { ReplyTo = retry, Ack = new P.Ack() });
+            yield return Wait.For(() => ControlsEnabled(panel), 5f, "the retry to finish");
+            Assert.That(panel.UploadStatus, Does.StartWith("Uploaded brick"));
+            Assert.That(TextureAssets.Get("brick"), Is.Not.Null);
+            Assert.AreEqual(notices, h.Session.Notices.Count);
+
+            // Errors that are not replies to a settled request still reach the toast.
+            h.Server.Send(new P.ServerMessage { Error = new P.Error { Code = P.ErrorCode.PermissionDenied, Message = "not allowed" } });
+            h.Server.Send(new P.ServerMessage { ReplyTo = retry + 1000, Error = new P.Error { Code = P.ErrorCode.NotFound, Message = "no such thing" } });
+            yield return FakeSessionHarness.Frames(3);
+            Assert.AreEqual(notices + 2, h.Session.Notices.Count, string.Join(" | ", h.Session.Notices));
+        }
+
+        [UnityTest]
+        public IEnumerator EndedRequestsAreForgotten_WhenTheLinkDrops()
+        {
+            var panel = h.UI.Build;
+            h.Session.UploadImage(path, "brick", panel);
+            yield return h.WaitFor(Kind.AssetPut, 1, _ => { });
+            yield return Wait.For(() => ControlsEnabled(panel), 5f, "the upload to time out");
+            Assert.That(h.Session.SettledRequestCount, Is.GreaterThanOrEqualTo(1), "the timed-out upload is remembered");
+            h.Server.Current.Drop();
+            yield return Wait.For(() => h.Session.SettledRequestCount == 0, 5f, "the lost link to clear it");
+        }
+
+        [UnityTest]
         public IEnumerator AnUploadWhoseConnectionDropsEnds_AndTheControlsComeBack()
         {
             var panel = h.UI.Build;
