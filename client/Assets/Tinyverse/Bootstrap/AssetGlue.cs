@@ -68,7 +68,7 @@ namespace Tinyverse.Bootstrap
                 else payload = new AssetPayload(reply.AssetData.Data.ToByteArray());
             }
             catch (Exception e) when (FailureOf(e).HasValue) { failure = FailureOf(e); }
-            finally { requests.Handled.Remove(seq); }
+            finally { requests.Release(seq); }
             if (view.IsDisposed) return;
             // Every path settles the request, so the scheduler can free its slot (a stale result is discarded there).
             if (failure.HasValue) failed(failure.Value);

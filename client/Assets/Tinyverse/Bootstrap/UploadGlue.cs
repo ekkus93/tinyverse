@@ -124,7 +124,7 @@ namespace Tinyverse.Bootstrap
             }
             finally
             {
-                requests.Handled.Remove(seq);
+                requests.Release(seq);
                 if (!view.IsDisposed) panel.SetUploadBusy(false);
             }
         }
