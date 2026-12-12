@@ -153,6 +153,29 @@ namespace Tinyverse.UI
             _dialog = new VisualElement { name = "inventoryDialog" };
             _dialog.AddToClassList("tv-panel");
             root.Add(_dialog);
+            // Typing on a touchscreen: the keyboard can take two thirds of a landscape screen, and the sheet ends
+            // above it. The search field and the worn line step aside meanwhile, so the dialog has room to scroll the
+            // field into view (on an emulator the dialog was left 70 pixels).
+            _dialog.RegisterCallback<FocusInEvent>(e =>
+            {
+                var target = e.target as VisualElement;
+                // The focus lands on the text box inside a field: scroll to the whole field, its frame included.
+                _typingField = IsTextInput(target) ? (target?.GetFirstAncestorOfType<TextField>() ?? target) : null;
+                SetTyping(_typingField != null);
+            });
+            // The dialog grows once they have stepped aside: the field was scrolled into the smaller view before, and
+            // its top would be left above the larger one.
+            _dialog.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                if (!IsMakingRoomForKeyboard || _typingField?.panel == null) return;
+                var body = _dialog.Q<ScrollView>("inventoryDialogBody");
+                if (body != null && body.Contains(_typingField)) body.ScrollTo(_typingField);
+            });
+            _dialog.RegisterCallback<FocusOutEvent>(e =>
+            {
+                var next = e.relatedTarget as VisualElement;
+                if (next == null || !_dialog.Contains(next) || !IsTextInput(next)) SetTyping(false);
+            });
 
             _list = new ScrollView(ScrollViewMode.Vertical) { name = "inventoryList" };
             _list.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
@@ -603,7 +626,8 @@ namespace Tinyverse.UI
             UIUtil.SetClass(_worn, "tv-error-text", !InventoryRules.CanWearMore(wornNow, _maxWorn));
             bool canPlace = InventoryRules.CanPlace(_role);
             _note.text = canPlace ? "" : "Visitors can't place items. Ask an owner to make you a builder.";
-            UIUtil.SetShown(_note, !canPlace);
+            _noteWanted = !canPlace;
+            UIUtil.SetShown(_note, _noteWanted && !IsMakingRoomForKeyboard);
             _list.Clear();
             var items = _model.Sorted();
             var shown = new List<InventoryItemInfo>();
@@ -735,6 +759,33 @@ namespace Tinyverse.UI
                 cancel.name = "inventoryRightsCancel";
                 _dialog.Add(cancel);
             }
+        }
+
+        /// <summary>Whether the search field and the worn line are out of the way of a keyboard (see the constructor).</summary>
+        public bool IsMakingRoomForKeyboard { get; private set; }
+
+        /// <summary>On the panel while it makes room for a keyboard.</summary>
+        public const string TypingClass = "tv-inventory--typing";
+
+        void SetTyping(bool typing)
+        {
+            typing = typing && _ui != null && _ui.IsTouchscreen;
+            if (typing == IsMakingRoomForKeyboard) return;
+            IsMakingRoomForKeyboard = typing;
+            UIUtil.SetClass(Root, TypingClass, typing); // Touch.uss: the dialog's own frame gives up its room too
+            UIUtil.SetShown(_search, !typing);
+            UIUtil.SetShown(_worn, !typing);
+            UIUtil.SetShown(_note, _noteWanted && !typing);
+        }
+
+        bool _noteWanted;
+        VisualElement _typingField;
+
+        static bool IsTextInput(VisualElement e)
+        {
+            for (; e != null; e = e.hierarchy.parent)
+                if (e is TextField || e.ClassListContains(UIRoot.KeyboardFitClass)) return true;
+            return false;
         }
 
         /// <summary>
