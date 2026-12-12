@@ -62,7 +62,9 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
   - [x] Run the session dispatch test and preserve quick reconnect silence,
     ordinary human notices and quiet short agent visits.
   - Done when the notice result agrees across both tick orders.
-  - Done December 12, 2026 (fix `37226dc`). Confirmed first, against the old
+  - Done December 12, 2026 (fix `37226dc`). Full checks: `check.sh` passed;
+    EditMode 1,069 of 1,069; PlayMode 643 passed, 0 failed, 21 opt-in skips.
+    Confirmed first, against the old
     behaviour: returns exactly at and just after the deadline with no tick
     printed nothing (the leave was cancelled silently); a 31-second return
     printed nothing unticked or after a tick at 29 s but both lines after a
