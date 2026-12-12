@@ -42,6 +42,7 @@ namespace Tinyverse.Bootstrap
         bool hostedSession;
         bool shutDown;
         (string address, string name, string password)? rejoin;
+        Action<Net.ConnectionState> sessionStateHandler;
         (string address, string name, string password) lastJoin;
 
         public AppState State { get; private set; } = AppState.FrontEnd;
@@ -430,6 +431,10 @@ namespace Tinyverse.Bootstrap
                 Hosted = hosted,
             });
             Session.Ended += OnSessionEnded;
+            Lifecycle.OnSessionStarted();
+            var started = Session;
+            sessionStateHandler = st => Lifecycle.OnConnectionState(started, st);
+            conn.StateChanged += sessionStateHandler;
             // The Host screen said "Joining your world…" meanwhile; back to the running status.
             if (hosted && hosting.Current != null) UI.Host.SetState(UIHostState.Running, "Running at " + hosting.Current.LocalUrl);
             UI.Connect.SetBusy(false);
@@ -451,6 +456,8 @@ namespace Tinyverse.Bootstrap
         {
             if (Session == null) return;
             Session.Ended -= OnSessionEnded;
+            if (sessionStateHandler != null && Session.Connection != null) Session.Connection.StateChanged -= sessionStateHandler;
+            sessionStateHandler = null;
             Session.Dispose();
             Session = null;
             appliedOrbit = null;
