@@ -230,6 +230,8 @@ the generated `Tinyverse.Proto` types. A0 checks on a device that:
 
 - A **Mobile** quality level for URP: render scale 0.8, soft shadows off,
   one shadow cascade, ambient occlusion off, MSAA 2x. Android starts on it.
+  Its renderer has no SSAO, so Settings hides the ambient-occlusion setting
+  wherever the current pipeline has none to switch (December 13, 2026).
 - Frame rate cap 60, and 30 when the battery saver is on.
 - Budget, checked on the test phone: the `town` template at 30 fps or more,
   and the 10,000-object benchmark scene at 20 fps or more. Missing either is

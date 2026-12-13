@@ -180,6 +180,8 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(0.4f, app.Session.Orbit.OrbitSensitivity, 1e-5f);
             Assert.AreEqual(1.25f, app.UI.UIScale);
             Assert.AreEqual(0.4f, AudioListener.volume, 1e-5f);
+            Assert.AreEqual(Tinyverse.World.AmbientOcclusion.Available, app.UI.Settings.AmbientOcclusionSettingShown,
+                "the ambient-occlusion setting is offered exactly when the pipeline has SSAO");
             if (Tinyverse.World.AmbientOcclusion.Available)
             {
                 Assert.IsFalse(Tinyverse.World.AmbientOcclusion.IsOn, "ambient occlusion is off by default");
