@@ -314,6 +314,26 @@
     min-height: 0;
 }
 
+/* Collapsing the log (touchscreens only): the button sits at the panel's top right, the log keeps its newest lines. */
+.tv-chat__collapse {
+    display: none;
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--tv-radius);
+    background-color: var(--tv-ink-60);
+}
+
+.tv-root.tv-touch .tv-chat__collapse {
+    display: flex;
+}
+
+.tv-chat--collapsed .tv-chat__log {
+    max-height: 40px;
+}
+
 .tv-chat-line {
     flex-direction: row;
     flex-wrap: wrap;

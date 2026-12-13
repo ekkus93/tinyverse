@@ -10,6 +10,9 @@ namespace Tinyverse.UI
     /// Chat scrollback and input. The input opens with Enter (via <see cref="UIRoot"/>) and closes
     /// with Enter (sending) or Escape; Tab switches local / world while typing; Up / Down recall
     /// earlier messages. The panel fades when idle.
+    /// <para>On a touchscreen a small button at its top right collapses the log to its newest lines and back
+    /// (<see cref="Collapsed"/>): on a phone the log covers most of the joystick's zone, and in build mode most of the
+    /// world the build panel leaves (AR7, the A54 on December 12). A collapsed log still scrolls.</para>
     /// </summary>
     public sealed class ChatPanel : UIPanel
     {
@@ -25,6 +28,8 @@ namespace Tinyverse.UI
         readonly TextField _input;
         readonly Button _channelChip;
         readonly Label _counter;
+        readonly Button _collapse;
+        readonly Icon _collapseIcon;
         readonly ScrollbackTracker _tracker = new ScrollbackTracker();
         readonly List<ChatLine> _lines = new List<ChatLine>();
         readonly List<string> _history = new List<string>();
@@ -95,10 +100,46 @@ namespace Tinyverse.UI
             Root.RegisterCallback<PointerEnterEvent>(_ => { _hovered = true; Wake(); });
             Root.RegisterCallback<PointerLeaveEvent>(_ => _hovered = false);
 
+            _collapseIcon = new Icon(IconKind.Minus);
+            _collapse = new Button(() => Collapsed = !Collapsed) { name = "chatCollapse", focusable = false };
+            _collapse.AddToClassList("tv-icon-button");
+            _collapse.AddToClassList("tv-chat__collapse");
+            _collapse.Add(_collapseIcon);
+            Root.Add(_collapse);
+            SetCollapsedLook(false);
+
             UIUtil.SetShown(_inputRow, false);
             UIUtil.SetShown(_newHint, false);
             UIUtil.SetShown(_counter, false);
             SetChannel(ChatChannel.Local);
+        }
+
+        /// <summary>
+        /// True while the log is collapsed to its newest lines. The button that toggles it shows only on a touchscreen
+        /// (the root's <c>tv-touch</c> class); collapsing scrolls to the newest line.
+        /// </summary>
+        public bool Collapsed
+        {
+            get => Root.ClassListContains("tv-chat--collapsed");
+            set
+            {
+                if (value == Collapsed) return;
+                UIUtil.SetClass(Root, "tv-chat--collapsed", value);
+                SetCollapsedLook(value);
+                if (value) ScrollToBottom();
+                CollapsedChanged?.Invoke(value);
+            }
+        }
+
+        /// <summary>Raised when <see cref="Collapsed"/> changes.</summary>
+        public event Action<bool> CollapsedChanged;
+
+        internal Button CollapseButton => _collapse;
+
+        void SetCollapsedLook(bool collapsed)
+        {
+            _collapseIcon.Kind = collapsed ? IconKind.Plus : IconKind.Minus;
+            _collapse.tooltip = collapsed ? "Show more chat" : "Show less chat";
         }
 
         /// <summary>Appends a line; the oldest lines beyond <see cref="MaxLines"/> are dropped.</summary>
