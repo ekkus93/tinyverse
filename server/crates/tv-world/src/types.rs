@@ -170,7 +170,8 @@ pub struct Avatar {
     pub appearance: Appearance,
     pub transform: AvatarTransform,
     /// The items the avatar wears (SPEC 19.5), in ascending id order, each
-    /// with `worn_at` set. Empty when it joins: worn state is not stored.
+    /// with `worn_at` set. Empty when it joins, unless it returns quickly
+    /// (SPEC 2) and wears again what it wore: worn state is not stored.
     pub worn: Vec<InventoryItem>,
 }
 

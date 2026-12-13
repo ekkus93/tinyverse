@@ -217,8 +217,9 @@ A user who left less than two minutes ago (a dropped connection, a phone
 reconnecting after a file pick), or who signs in again while still present,
 starts where that avatar stood and faces the same way, unless it was seated
 or the spot is now outside the bounds or inside a solid object; the same
-rule as above then moves it aside if someone else stands there. The server
-keeps these places in memory only. Clients hold a leave line in chat for 30
+rule as above then moves it aside if someone else stands there. It also
+wears again what that avatar wore (SPEC 19.5). The server keeps these places
+in memory only. Clients hold a leave line in chat for 30
 seconds (long enough to choose a file on a phone, whose network Android cuts
 a few seconds into the picker) and show neither it nor the join if the same
 user comes back within that time.
@@ -1105,7 +1106,12 @@ Decisions made during the build that differ from or extend 19.1 to 19.9.
   into someone else's inventory (repairs R3.2, 2026-12-06).
 - **Worn state** exists only while the avatar is in the world. Leaving,
   being kicked or banned takes everything off; the items stay in the
-  inventory. Deleting a worn item takes it off. Giving a worn item, or placing
+  inventory. A quick return (SPEC 2: back within two minutes, or signing in
+  again while still present) puts the same items back on the same points,
+  each with the fit it kept, and their worn scripts get `on_wear` again
+  (AR9, 2026-12-13, so a phone's file pick does not undress it). Not after a
+  kick or a ban, and not an item since given away or removed, a point now
+  taken, or anything past the worn or script limits. Deleting a worn item takes it off. Giving a worn item, or placing
   one that would move, is refused until it is taken off.
 - **Worn scripts.** `on_wear` and `on_take_off` (the latter also when the
   wearer leaves). A touch on a worn item works only within touch range of

@@ -51,7 +51,7 @@ impl World {
 /// The rules, computed in a draft (DESIGN_PREVIEW_COMMIT 4).
 impl Draft<'_> {
     /// The items `user` wears, in ascending id order. A read of all items.
-    fn worn_by(&self, user: &UserId) -> Vec<InventoryItem> {
+    pub(super) fn worn_by(&self, user: &UserId) -> Vec<InventoryItem> {
         self.items().filter(|item| &item.owner == user && item.worn_at.is_some()).cloned().collect()
     }
 
@@ -105,6 +105,39 @@ impl Draft<'_> {
             .collect();
         events.push(Event::new(Audience::All, EventKind::AvatarWorn { avatar, items: Vec::new() }));
         events
+    }
+
+    /// On a quick rejoin: puts back on the items `user` wore when they left
+    /// (or on the avatar a new sign-in replaces), each on its old point and
+    /// with the fit it kept. An item no longer held, already worn, on a point
+    /// now taken, beyond the worn limit, or whose script would pass the script
+    /// limit stays off. Returns the items whose worn script now runs; the
+    /// caller announces them to the host (which runs `on_wear`). Call before
+    /// the avatar is inserted.
+    pub(super) fn rewear(
+        &mut self,
+        user: &UserId,
+        items: Vec<(EntityId, AttachPoint)>,
+    ) -> Vec<EntityId> {
+        let max_worn = self.config().limits.max_worn_items;
+        let max_scripts = self.config().limits.max_scripted_objects;
+        let mut running = Vec::new();
+        for (item_id, point) in items {
+            let held = self.item(item_id).is_some_and(|i| &i.owner == user && i.worn_at.is_none());
+            let worn = self.worn_by(user);
+            if !held || worn.len() >= max_worn || worn.iter().any(|w| w.worn_at == Some(point)) {
+                continue;
+            }
+            self.item_mut(item_id).expect("checked above").worn_at = Some(point);
+            if self.worn_script_runs(item_id) {
+                if self.scripted_count() > max_scripts {
+                    self.item_mut(item_id).expect("checked above").worn_at = None;
+                    continue;
+                }
+                running.push(item_id);
+            }
+        }
+        running
     }
 
     /// The number of items `user` holds. A read of all items.

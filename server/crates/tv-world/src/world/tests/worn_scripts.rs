@@ -70,6 +70,40 @@ fn position_of(events: &[Event], kind: fn(&EventKind) -> bool) -> usize {
     events.iter().position(|e| kind(&e.kind)).expect("event present")
 }
 
+// --- a quick rejoin ---
+
+#[test]
+fn a_quick_rejoin_starts_the_worn_script_again() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let (item, _) = scripted_item(&mut w, a);
+    wear(&mut w, a, item).unwrap();
+    let left = w.leave(a, T0 + 1_000);
+    assert_eq!(stopped(&left).map(|(i, _)| i), Some(item), "on_take_off at the leave");
+    let (a2, events) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    let (started_item, wearer) = started(&events).expect("WornScriptStarted");
+    assert_eq!((started_item, wearer.id), (item, a2));
+    assert_eq!(wearer.worn.len(), 1, "the wearer already wears it");
+    assert!(w.worn_script_runs(item));
+}
+
+#[test]
+fn a_quick_rejoin_leaves_a_script_off_past_the_script_limit() {
+    let mut w = world_with(|c| c.limits.max_scripted_objects = 1);
+    let a = join(&mut w, "a", Role::Builder);
+    let (item, _) = scripted_item(&mut w, a);
+    wear(&mut w, a, item).unwrap();
+    w.leave(a, T0 + 1_000);
+    // Meanwhile another scripted object takes the only slot.
+    let b = join(&mut w, "b", Role::Builder);
+    let x = create(&mut w, b, spec_at(Vec3::new(-3.0, 0.5, 3.0)));
+    w.set_script_flags(x, true, false).unwrap();
+    let (a2, events) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert!(started(&events).is_none());
+    assert!(w.avatar(a2).unwrap().worn.is_empty(), "stays off");
+    assert_eq!(w.inventory_item(item).unwrap().worn_at, None);
+}
+
 // --- take and place move the script ---
 
 #[test]

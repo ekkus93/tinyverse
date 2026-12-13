@@ -68,6 +68,10 @@ host approved: meshes on December 9, 2026, and the rejoin place on December
   (SPEC 2), because every file pick on a phone reconnects (Android blocks a
   backgrounded app's network). It is a rule inside `tv-world`'s `join` and
   `leave`; their signatures, `Command`, `Event` and the proto are unchanged.
+  Extended (December 13, 2026, task AR9, approved by the host): the same
+  quick return also wears again what the avatar wore, with its fits, and
+  starts its worn scripts with `on_wear`. Same place in the code, same
+  unchanged contracts.
 - **No new assemblies.** Android code goes into the existing ones under the
   existing rules: `Avatar`, `Build`, `World`, `UI` and `Host` reference
   none of the others, and `Bootstrap` holds the glue. Platform checks are

@@ -34,8 +34,8 @@ use crate::command::{Command, JoinRequest};
 use crate::error::WorldError;
 use crate::event::{Audience, Event, EventKind};
 use crate::types::{
-    Avatar, AvatarTransform, ChatEntry, EntityId, MoveMode, Object, ObjectPatch, UserId,
-    WorldConfig,
+    AttachPoint, Avatar, AvatarTransform, ChatEntry, EntityId, MoveMode, Object, ObjectPatch,
+    UserId, WorldConfig,
 };
 
 /// The complete state of one world: who is present, what has been built, and
@@ -55,22 +55,26 @@ pub struct World {
     next_id: EntityId,
     /// Retained world chat, oldest first.
     chat: chat::ChatLog,
-    /// Where users who left recently stood, so a quick rejoin (a phone
-    /// reconnecting after a file pick, a dropped connection) starts there
-    /// instead of at the spawn point. In memory only.
+    /// Where users who left recently stood and what they wore, so a quick
+    /// rejoin (a phone reconnecting after a file pick, a dropped connection)
+    /// starts there, wearing the same items, instead of at the spawn point
+    /// with nothing on. In memory only.
     departures: std::collections::HashMap<UserId, Departure>,
 }
 
-/// Where a user stood when their avatar left the world.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Where a user stood and what they wore when their avatar left the world.
+#[derive(Clone, Debug, PartialEq)]
 struct Departure {
-    position: glam::Vec3,
-    yaw: f32,
+    /// Position and yaw, unless the avatar was seated.
+    place: Option<(glam::Vec3, f32)>,
+    /// The worn items and their attachment points, in ascending id order.
+    /// Each item keeps its own fit.
+    worn: Vec<(EntityId, AttachPoint)>,
     left_at_ms: i64,
 }
 
 /// How long a departure is remembered, milliseconds: a rejoin within this
-/// time starts where the user left.
+/// time starts where the user left, wearing what they wore.
 pub const REJOIN_WINDOW_MS: i64 = 120_000;
 
 /// An avatar plus the bookkeeping the rules need about it.
@@ -182,12 +186,16 @@ impl World {
         now_ms: i64,
     ) -> Result<(EntityId, Vec<Event>), WorldError> {
         self.departures.retain(|_, d| now_ms - d.left_at_ms < REJOIN_WINDOW_MS);
-        let resume = match self.avatar_of_user(&request.user_id) {
-            Some(present) => Self::standing(present),
-            None => self.departures.get(&request.user_id).map(|d| (d.position, d.yaw)),
+        let (resume, rewear) = match self.avatar_of_user(&request.user_id) {
+            Some(present) => (Self::standing(present), Self::wearing(present)),
+            None => self
+                .departures
+                .get(&request.user_id)
+                .map(|d| (d.place, d.worn.clone()))
+                .unwrap_or_default(),
         };
         let user = request.user_id.clone();
-        let joined = self.host_write(now_ms, |d| d.join(request, resume, now_ms));
+        let joined = self.host_write(now_ms, |d| d.join(request, resume, rewear, now_ms));
         if joined.is_ok() {
             self.departures.remove(&user);
         }
@@ -200,6 +208,11 @@ impl World {
         t.seated_on.is_none().then_some((t.position, t.yaw))
     }
 
+    /// What an avatar wears: each item and its attachment point.
+    fn wearing(avatar: &Avatar) -> Vec<(EntityId, AttachPoint)> {
+        avatar.worn.iter().filter_map(|item| item.worn_at.map(|at| (item.id, at))).collect()
+    }
+
     /// Removes an avatar. Returns `AvatarLeft` for everyone else, or nothing
     /// if the avatar is not present (for example because it was kicked). A
     /// seated avatar frees its seat, and the host also receives
@@ -208,13 +221,12 @@ impl World {
         self.departures.retain(|_, d| now_ms - d.left_at_ms < REJOIN_WINDOW_MS);
         if let Some(present) = self.avatar(avatar) {
             let user = present.user_id.clone();
-            match Self::standing(present) {
-                Some((position, yaw)) => {
-                    self.departures.insert(user, Departure { position, yaw, left_at_ms: now_ms });
-                }
-                None => {
-                    self.departures.remove(&user);
-                }
+            let place = Self::standing(present);
+            let worn = Self::wearing(present);
+            if place.is_none() && worn.is_empty() {
+                self.departures.remove(&user);
+            } else {
+                self.departures.insert(user, Departure { place, worn, left_at_ms: now_ms });
             }
         }
         let ((), events) = self
@@ -535,6 +547,7 @@ impl Draft<'_> {
         &mut self,
         request: JoinRequest,
         resume: Option<(glam::Vec3, f32)>,
+        rewear: Vec<(EntityId, AttachPoint)>,
         now_ms: i64,
     ) -> Result<(EntityId, Vec<Event>), WorldError> {
         let config = self.config();
@@ -565,6 +578,8 @@ impl Draft<'_> {
         };
         // Beside it if someone already stands there.
         let spawn = self.arrival(spawn);
+        let rewear = self.rewear(&request.user_id, rewear);
+        let worn = self.worn_by(&request.user_id);
         let avatar = Avatar {
             id,
             user_id: request.user_id,
@@ -580,9 +595,15 @@ impl Draft<'_> {
                 animation: "idle".to_owned(),
                 seated_on: None,
             },
-            worn: Vec::new(),
+            worn,
         };
         events.push(Event::new(Audience::AllExcept(id), EventKind::AvatarJoined(avatar.clone())));
+        events.extend(rewear.into_iter().map(|item| {
+            Event::new(
+                Audience::Host,
+                EventKind::WornScriptStarted { item, wearer: Box::new(avatar.clone()) },
+            )
+        }));
         let allowance = Allowance::fresh(&config.limits, avatar.transform.move_mode, now_ms);
         self.insert_presence(
             id,
