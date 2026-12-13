@@ -211,7 +211,7 @@ waits on the host's choice of approach.
 
 ## AR6 — Record reproducible A54 performance evidence
 
-- [ ] **AR6 Measure the Android rendering budgets** (G1, D4, A6)
+- [x] **AR6 Measure the Android rendering budgets** (G1, D4, A6)
   - Owns the test scenes and measurements. Use the AR8 artifact for final evidence.
   - [x] Set up the `town` and 10,000-object views. For the latter use the
     fixed camera position, look target and field of view from the spec.
@@ -328,6 +328,10 @@ waits on the host's choice of approach.
       - A joystick drag was still ignored at times, then worked on retry.
       - The view cube stayed usable throughout, so the session was not
         blocking input for a focused text field.
+  - Closed as is (approved by the host, 2026-12-13): the release APK's
+    10,000-object result at the approximate vantage stands in for the fixed
+    camera, backed by the development build's fixed-camera numbers above.
+  - Done December 13, 2026.
 
 
 ## AR7 — Check finger building and thumb gestures
@@ -445,7 +449,7 @@ waits on the host's choice of approach.
   - [ ] In one scratch world verify phone-to-Linux and Linux-to-phone
     movement, chat, building and uploads. Complete owner, wear/fit,
     appearance and group checks and attach AR4–AR7 evidence for the candidate.
-    (All done below except AR6's final numbers on this artifact.)
+    (All done below; AR6's numbers on this artifact are recorded under AR6.)
   - [ ] Link the dated results and artifact identity from `TODO_ANDROID.md`
     and `TODO_ANDROID_REVIEW.md`. Update `SPEC.md` §1 and `README.md` for
     the confirmed Android release.
