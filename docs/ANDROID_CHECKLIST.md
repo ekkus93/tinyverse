@@ -131,10 +131,15 @@ visitors with `tv-cli connect --name Alice --stay` and `--name Bob --stay`.
 
 ## 7. Building
 
+While the build panel is open, the left 40% of the world view is still the
+joystick: a tap there walks, it does not select or place. Tap objects and
+ground to the right of it.
+
 - [ ] Open Build. Pick Box and Place, then tap the ground. A box appears
   there.
-- [ ] Drag a box from the shape row onto the ground. It follows the finger
-  and is placed when lifted.
+- [ ] With Place still on, put a finger on the ground, slide it and lift. The
+  preview follows the finger and the box is placed where it lifts. (Shapes
+  are not dragged out of the shape row.)
 - [ ] Start a drag and put a second finger down. The drag is cancelled and
   nothing is placed.
 - [ ] Select the box (Select tool, tap it). Drag the move, rotate and scale
@@ -142,7 +147,8 @@ visitors with `tv-cli connect --name Alice --stay` and `--name Bob --stay`.
 - [ ] Start a handle drag and put a second finger down. The box goes back.
 - [ ] Undo and Redo. The last change goes and comes back.
 - [ ] Duplicate the box, then Delete the copy.
-- [ ] In the Object tab, change the name and colour. Linux sees the change.
+- [ ] Change the name in the Object tab and the colour in the Build tab's
+  Colour picker. Linux sees both.
 - [ ] *(open check)* Start a scroll in the Object tab with the finger on a
   text field. Note whether the keyboard opens.
 - [ ] Turn on Multi, tap two boxes, Link. Move one: both move. Unlink, then
@@ -162,8 +168,9 @@ visitors with `tv-cli connect --name Alice --stay` and `--name Bob --stay`.
   phone and on Linux.
 - [ ] Choose a GLB and upload it, then type its name in Mesh. The box takes
   the mesh's shape. Empty Mesh: it is a box again.
-- [ ] Choose a file over the limit (a PNG over 512 KB). The panel refuses it
-  with the size and the limit.
+- [ ] Choose a file over the limit (a PNG over 512 KB) and Upload. The
+  panel refuses it, naming the limit ("The picture is larger than the 512
+  KiB limit.").
 - [ ] Linux uploads a picture onto its sphere. Phone sees it.
 
 ## 9. Settings and the back button
