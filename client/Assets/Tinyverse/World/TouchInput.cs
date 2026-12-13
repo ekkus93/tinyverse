@@ -91,6 +91,9 @@ namespace Tinyverse.World
 
         public void Cancel(int id) => down.Remove(id);
 
+        /// <summary>True while the finger is down as far as the detector knows.</summary>
+        public bool IsDown(int id) => down.ContainsKey(id);
+
         public void Reset() => down.Clear();
     }
 
@@ -116,6 +119,14 @@ namespace Tinyverse.World
         public float DpScaleOverride { get; set; }
 
         public TapDetector Taps => taps;
+
+        // A touch's lifts seen by the previous poll and this one, by (id, start time): a lift counts once.
+        HashSet<(int, double)> liftsSeen = new HashSet<(int, double)>();
+        HashSet<(int, double)> liftsNow = new HashSet<(int, double)>();
+
+        // After a gap this long between polls, a finger first seen moving or lifted was down before: not a landing.
+        const float PollGap = 0.25f;
+        float lastPoll = float.NegativeInfinity;
 
         public InputSystemTouchInput()
         {
@@ -146,7 +157,10 @@ namespace Tinyverse.World
             if (ts == null) return false;
             taps.DpScale = DpScaleOverride > 0f ? DpScaleOverride : Mathf.Max(1f, Screen.dpi / 160f);
             float now = Clock();
+            bool resumed = now - lastPoll > PollGap;
+            lastPoll = now;
             bool tapped = false;
+            liftsNow.Clear();
             var touches = ts.touches;
             for (int i = 0; i < touches.Count; i++)
             {
@@ -162,9 +176,20 @@ namespace Tinyverse.World
                         break;
                     case TouchPhase.Moved:
                     case TouchPhase.Stationary:
+                        // Landed and moved within one input update: the touch never reads Began. It landed where it started.
+                        if (!taps.IsDown(id) && !resumed) taps.FingerDown(id, t.startPosition.ReadValue(), now);
                         taps.FingerMove(id, pos);
                         break;
                     case TouchPhase.Ended:
+                        var lift = (id, t.startTime.ReadValue());
+                        liftsNow.Add(lift);
+                        if (liftsSeen.Contains(lift)) break;
+                        if (!taps.IsDown(id))
+                        {
+                            // Landed and lifted within one input update, as a quick tap can: it is never seen Began.
+                            if (resumed) break;
+                            taps.FingerDown(id, t.startPosition.ReadValue(), now);
+                        }
                         if (taps.FingerUp(id, pos, now))
                         {
                             tapped = true;
@@ -176,6 +201,7 @@ namespace Tinyverse.World
                         break;
                 }
             }
+            (liftsSeen, liftsNow) = (liftsNow, liftsSeen);
             return tapped;
         }
 

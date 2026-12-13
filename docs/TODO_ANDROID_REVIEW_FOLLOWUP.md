@@ -681,6 +681,39 @@ waits on the host's choice of approach.
       - Not seen in AR7's real-thumb session, so it may be how adb injects
         touches. Still open: a recheck with a thumb, or a readout of the
         touch controller's `Active` and `Suspended` state, would settle it.
+      - Cause found and fixed December 13, 2026 (branch `touch-began-race`):
+        - The Input System overwrites a touch's phase as its events arrive.
+          When a finger lands and moves within one input update, the touch
+          reads Moved and is never seen Began. When it lands and lifts
+          within one, it reads Ended only.
+        - The joystick and look controller (`TouchscreenController`) only
+          took a finger it saw Began. Others were taken for fingers that
+          began while the controls were off, so the whole drag was
+          ignored. adb's swipes send their first move within milliseconds
+          of landing, so they hit this often; a slower thumb rarely did,
+          which fits AR7.
+        - The build tools (`BuildInput`) had the same gap for drags (they
+          already caught quick taps). World taps (`TouchInput`) lost a tap
+          that landed and lifted within one update, perhaps the emulator's
+          Place tap that made no box.
+        - Now each reader lands such a finger where it started
+          (`startPosition`), so it is judged by where it landed (UI,
+          joystick zone, build finger).
+          - The controller still ignores a finger that was down while the
+            controls were off, until it lifts.
+          - The build and tap readers still ignore fingers after a gap in
+            polling, and count a lift once.
+        - Tests that land and move (or lift) in one update failed before
+          the fix:
+          - `TouchscreenControllerTests.AFingerThatLandsAndMovesInOneUpdateStillDrivesTheJoystick`
+          - `ALookDragThatLandsAndMovesInOneUpdateStillTurnsTheCamera`
+          - `TouchscreenBuildInputTests.AFingerFirstSeenMovingIsAPressWhereItLandedThenADrag`
+          - `TouchscreenTapTests.AQuickTapWithinOneUpdateIsAClickOnce`
+        - Two more tests check that nothing new is taken: a finger landing
+          on the UI, and one held while the controls were off.
+        - `check.sh` passed; EditMode 1,078 of 1,078; PlayMode 652 passed,
+          0 failed, 21 skipped.
+        - Not yet rechecked on the A54 (in use).
     - In fly mode the raised Up button covers the bottom of the view cube.
     - The Object tab shows a linked or freshly placed box's Y as 0.501 where
       the server has 0.50.

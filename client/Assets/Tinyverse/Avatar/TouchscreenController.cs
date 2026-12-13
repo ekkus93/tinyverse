@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
@@ -55,6 +56,11 @@ namespace Tinyverse.Avatars
 
         bool wasActive;
         bool wasJoystick;
+
+        // Touches on the screen while the controls were off, by (id, start time): ignored until they lift, even when
+        // first seen moving.
+        readonly HashSet<(int, double)> heldWhileOff = new HashSet<(int, double)>();
+        readonly List<(int, double)> scratch = new List<(int, double)>();
         Vector2 lastOrigin, lastThumb;
 
         public Func<Vector2, bool> IsOverUI
@@ -77,6 +83,7 @@ namespace Tinyverse.Avatars
             {
                 if (wasActive) Release();
                 wasActive = false;
+                if (ts != null) RememberHeldFingers(ts);
                 return;
             }
             wasActive = true;
@@ -85,6 +92,7 @@ namespace Tinyverse.Avatars
             Gestures.WorldRight = WorldRight?.Invoke() ?? 0f;
 
             var touches = ts.touches;
+            if (heldWhileOff.Count > 0) ForgetLiftedHeldFingers(ts);
             for (int i = 0; i < touches.Count; i++)
             {
                 var t = touches[i];
@@ -100,7 +108,12 @@ namespace Tinyverse.Avatars
                         break;
                     case TouchPhase.Moved:
                     case TouchPhase.Stationary:
-                        Gestures.FingerMove(id, pos); // a finger that began while we were off stays unknown, so ignored
+                        // Landed and moved within one input update: the touch never reads Began (the Input System
+                        // overwrites the phase), so it lands here, where it started. A finger that was down while the
+                        // controls were off stays unknown, so ignored.
+                        if (!Gestures.HasFinger(id) && !heldWhileOff.Contains((id, t.startTime.ReadValue())))
+                            Gestures.FingerDown(id, t.startPosition.ReadValue(), Time.unscaledTime);
+                        Gestures.FingerMove(id, pos);
                         break;
                     case TouchPhase.Ended:
                     case TouchPhase.Canceled:
@@ -125,6 +138,31 @@ namespace Tinyverse.Avatars
                 Gestures.TakePinchRatio();
             }
             NotifyChanged();
+        }
+
+        static bool InProgress(TouchPhase p) => p == TouchPhase.Began || p == TouchPhase.Moved || p == TouchPhase.Stationary;
+
+        void RememberHeldFingers(Touchscreen ts)
+        {
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+                if (InProgress(touches[i].phase.ReadValue()))
+                    heldWhileOff.Add((touches[i].touchId.ReadValue(), touches[i].startTime.ReadValue()));
+        }
+
+        void ForgetLiftedHeldFingers(Touchscreen ts)
+        {
+            scratch.Clear();
+            foreach (var held in heldWhileOff)
+            {
+                bool down = false;
+                var touches = ts.touches;
+                for (int i = 0; i < touches.Count && !down; i++)
+                    down = InProgress(touches[i].phase.ReadValue()) && touches[i].touchId.ReadValue() == held.Item1
+                           && touches[i].startTime.ReadValue() == held.Item2;
+                if (!down) scratch.Add(held);
+            }
+            foreach (var lifted in scratch) heldWhileOff.Remove(lifted);
         }
 
         void Release()

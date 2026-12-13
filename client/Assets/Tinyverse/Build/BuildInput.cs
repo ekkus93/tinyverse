@@ -166,38 +166,19 @@ namespace Tinyverse.Building
                         // A touch reads Began until its next event: only its first poll is a landing. A later poll must
                         // not land it again in the tap detector, where a resting finger forgotten above would come back.
                         if (fingersDown.Contains(id)) { taps.FingerMove(id, pos); break; }
-                        if (fingersDown.Add(id))
-                        {
-                            bool resting = IsRestingZone != null && IsRestingZone(pos);
-                            if (resting) restingFingers.Add(id);
-                            // Beside resting fingers only, this finger counts as alone, so its lift can still be a tap.
-                            else if (OnlyRestingBesides(id)) ForgetRestingTaps();
-                            if (buildFinger < 0 && OnlyRestingBesides(id))
-                            {
-                                buildFinger = id;
-                                fingerPosition = pos;
-                                pressed = true;
-                            }
-                            else if (buildFinger >= 0 && id != buildFinger && !resting && restingFingers.Contains(buildFinger)
-                                     && !(IsGestureActive?.Invoke() ?? false))
-                            {
-                                // A thumb resting on the joystick, doing nothing for the tools: the new finger takes over.
-                                // The thumb's touch is no tap any more, and its lifting is not reported.
-                                taps.Cancel(buildFinger);
-                                buildFinger = id;
-                                fingerPosition = pos;
-                                pressed = true;
-                            }
-                            else if (buildFinger >= 0 && id != buildFinger)
-                            {
-                                buildFinger = -1;
-                                cancelled = true;
-                            }
-                        }
-                        taps.FingerDown(id, pos, now);
+                        Land(id, pos, now, ref pressed, ref cancelled);
                         break;
                     case TouchPhase.Moved:
                     case TouchPhase.Stationary:
+                        if (!fingersDown.Contains(id) && !resumed)
+                        {
+                            // Landed and moved within one input update: the touch never reads Began (the Input System
+                            // overwrites the phase). It lands where it started, and the press is reported there; the
+                            // next poll moves it. After a gap it was down before, and stays ignored.
+                            Land(id, t.startPosition.ReadValue(), now, ref pressed, ref cancelled);
+                            taps.FingerMove(id, pos);
+                            break;
+                        }
                         taps.FingerMove(id, pos);
                         if (id == buildFinger) fingerPosition = pos;
                         break;
@@ -255,6 +236,40 @@ namespace Tinyverse.Building
                 Cancel = cancelled,
             };
             return true;
+        }
+
+        // A finger landing: the first with only resting fingers besides drives the tools; another cancels its gesture.
+        void Land(int id, Vector2 pos, float now, ref bool pressed, ref bool cancelled)
+        {
+            if (fingersDown.Add(id))
+            {
+                bool resting = IsRestingZone != null && IsRestingZone(pos);
+                if (resting) restingFingers.Add(id);
+                // Beside resting fingers only, this finger counts as alone, so its lift can still be a tap.
+                else if (OnlyRestingBesides(id)) ForgetRestingTaps();
+                if (buildFinger < 0 && OnlyRestingBesides(id))
+                {
+                    buildFinger = id;
+                    fingerPosition = pos;
+                    pressed = true;
+                }
+                else if (buildFinger >= 0 && id != buildFinger && !resting && restingFingers.Contains(buildFinger)
+                         && !(IsGestureActive?.Invoke() ?? false))
+                {
+                    // A thumb resting on the joystick, doing nothing for the tools: the new finger takes over.
+                    // The thumb's touch is no tap any more, and its lifting is not reported.
+                    taps.Cancel(buildFinger);
+                    buildFinger = id;
+                    fingerPosition = pos;
+                    pressed = true;
+                }
+                else if (buildFinger >= 0 && id != buildFinger)
+                {
+                    buildFinger = -1;
+                    cancelled = true;
+                }
+            }
+            taps.FingerDown(id, pos, now);
         }
 
         public BuildInputFrame Poll()

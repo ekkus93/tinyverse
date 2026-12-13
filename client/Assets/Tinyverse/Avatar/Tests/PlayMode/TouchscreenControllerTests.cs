@@ -236,6 +236,67 @@ namespace Tinyverse.Avatars.Tests
             Assert.That(controller.Gestures.JoystickActive, Is.True, "a new finger is");
         }
 
+        // A finger whose first move comes in the same input update as its landing: the touch reads Moved, never Began
+        // (the Input System overwrites the phase). adb's swipes do this nearly every time; a fast thumb can too.
+        void LandAndMove(int id, Vector2 from, Vector2 to)
+        {
+            Touch(id, TouchPhase.Began, from);
+            Touch(id, TouchPhase.Moved, to);
+        }
+
+        [Test]
+        public void AFingerThatLandsAndMovesInOneUpdateStillDrivesTheJoystick()
+        {
+            Frame();
+            LandAndMove(1, new Vector2(300f, 400f), new Vector2(300f, 430f));
+            Frame();
+            Assert.That(controller.Gestures.JoystickActive, Is.True, "the finger is the joystick's");
+            Assert.That(controller.Gestures.JoystickOrigin, Is.EqualTo(new Vector2(300f, 400f)), "centred where it landed");
+            Assert.That(controller.Controls.Move.y, Is.GreaterThan(0.3f), "and pushed already");
+            Touch(1, TouchPhase.Moved, new Vector2(300f, 460f));
+            Frame();
+            Assert.That(controller.Controls.Run, Is.True);
+            Touch(1, TouchPhase.Ended, new Vector2(300f, 460f));
+            Frame();
+            Assert.That(controller.Controls.Move, Is.EqualTo(Vector2.zero));
+        }
+
+        [Test]
+        public void ALookDragThatLandsAndMovesInOneUpdateStillTurnsTheCamera()
+        {
+            float yaw = orbit.Yaw;
+            Frame();
+            LandAndMove(1, new Vector2(1500f, 500f), new Vector2(1600f, 500f));
+            Frame();
+            Assert.That(orbit.Yaw - yaw, Is.EqualTo(100f * orbit.OrbitSensitivity).Within(1e-3f), "turned by the whole drag");
+            Assert.That(controller.Controls.Move, Is.EqualTo(Vector2.zero));
+        }
+
+        [Test]
+        public void AFingerThatLandsOnUIAndMovesInOneUpdateStaysTheUIs()
+        {
+            overUI = true;
+            float yaw = orbit.Yaw;
+            Frame();
+            LandAndMove(1, new Vector2(1900f, 500f), new Vector2(1500f, 500f));
+            Frame();
+            Assert.That(orbit.Yaw, Is.EqualTo(yaw), "judged where it landed, on the UI");
+        }
+
+        [Test]
+        public void AFingerHeldWhileInactiveStaysIgnoredThoughItIsFirstSeenMoving()
+        {
+            bool active = false;
+            controller.Active = () => active;
+            LandAndMove(1, new Vector2(300f, 400f), new Vector2(300f, 430f));
+            Frame(); // off: a menu is open
+            active = true;
+            Touch(1, TouchPhase.Moved, new Vector2(300f, 460f));
+            Frame();
+            Assert.That(controller.Gestures.JoystickActive, Is.False, "it was down before the controls came back");
+            Assert.That(controller.Controls.Move, Is.EqualTo(Vector2.zero));
+        }
+
         [Test]
         public void NoCameraOrAvatarIsNeededToReadTheJoystick()
         {
