@@ -180,15 +180,57 @@ off each item.
       `tools/gallery/meshes/*.glb`. After a clean stop (world saved, exit 0) and restart (64 objects,
       31 assets loaded): the same 64 objects, ids and refs, and the five meshes again identical.
 
-- [ ] **G1 Record the missing benchmark percentiles**
-  - [ ] Recover the original per-run results or run
+- [x] **G1 Record the missing benchmark percentiles**
+  - [x] Recover the original per-run results or run
     `scripts/bench.sh --runs 3` on the qualifying quiet GPU setup from
     [BENCHMARK.md](BENCHMARK.md).
-  - [ ] Record revision, hardware, workload, settings, warm-up and sample
+  - [x] Record revision, hardware, workload, settings, warm-up and sample
     counts, and each run's mean, median, p95, p99, maximum and slow-frame count.
     Record the 60 fps verdict and retain the dated historical result.
   - Done when durable evidence includes the missing median and p95 from
     a qualifying run.
+  - The original per-run files were not recovered, so the benchmark was run
+    again.
+  - Run (2026-12-13 12:19): `scripts/bench.sh --runs 3 --no-build` at
+    revision `d72a2e7`.
+    - The player was built at 11:25 by `bench.sh` at `96702c4`. Nothing under
+      `client/` changed between the two revisions; only the server and docs
+      did.
+    - It started at load 1.86 (limit 2.0), after VLC, htop and Chromium were
+      closed. The script found no other Unity, cargo or busy process. Its
+      own runs raised the load to 5.15.
+  - Hardware: AMD Ryzen 7 5825U (16 threads, 27,989 MB RAM). AMD Radeon
+    Graphics (RADV RENOIR), Vulkan 1.1.0 [25.0.7], not a software renderer.
+    Unity 6000.6.11f1. The RDP display `:10`, batch mode, `-force-vulkan`.
+  - Workload and settings: the `plain` variant, 10,000 objects (six shapes,
+    five materials), ground 512 m, time of day 14, SSAO off.
+    - A 1280x720 render texture with 4x MSAA (pipeline asset 1x). A 70° camera
+      at (0, 12, -90) looking at (0, 1, 10), rendered exactly once per frame
+      (1.000 renders per frame, 0 frames off).
+    - Vsync off, frame rate uncapped. 120 warm-up and 900 measured frames per
+      run.
+  - Results, frame times in ms (351 draw calls and 57 SetPass calls in every
+    run):
+
+    | Run | Mean | Median | p95 | p99 | Max | Frames over 16.7 ms |
+    |---|---|---|---|---|---|---|
+    | 1 | 9.80 | 9.64 | 11.00 | 12.64 | 13.60 | 0 of 900 |
+    | 2 | 9.80 | 9.66 | 10.93 | 12.20 | 13.87 | 0 of 900 |
+    | 3 | 9.73 | 9.59 | 10.87 | 11.85 | 14.73 | 0 of 900 |
+
+    - The spread of the means is 0.7%. Each run's `results.json` says
+      `passed`.
+  - 60 fps verdict: **met.** Mean and p95 are under 16.7 ms in every run, and
+    no frame of 2,700 is over it.
+  - Kept as it was: the dated result of 2026-12-08 at `06f331f` (plain means
+    9.72, 9.65 and 9.68 ms, p99 11.3 ms, max 12.5–14.8 ms, 0 of 2,700
+    frames over 16.7 ms; no median or p95 recorded). See
+    [TODO_FOLLOWUP_FINDINGS.md](TODO_FOLLOWUP_FINDINGS.md). This run's
+    means are about 1% higher.
+  - Not counted: a run at 11:25 the same day (built at `96702c4`). VLC was
+    using more than half a core and the load rose to 9.5; its means were
+    11.64, 11.20 and 15.60 ms, a 39% spread.
+  - Done December 13, 2026.
 
 - [ ] **M2 Verify a fresh Linux host and separate client**
   - [ ] Use the recorded I1 package with `window-fit` (`d0e25a2`, sha256 `3d88fd81…`, in `tmp/m2-package/`) on a fresh supported
