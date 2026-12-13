@@ -38,6 +38,9 @@ Hold the phone in landscape, both thumbs as in ordinary use.
   normally would. Note whether the log ever gets in the way of walking.
 - [ ] Scroll the log back to "line 1" and down to "line 40". The log should
   scroll smoothly without the avatar moving.
+- [ ] Tap the **−** button at the log's top right: the log shrinks to its
+  newest lines and the area beside it is free for walking. Tap **+** to
+  bring it back.
 - [ ] Tap the chat box, type "hi" and send it. The watcher should see it.
 
 ## 2. Placing and looking
@@ -46,12 +49,14 @@ Open Build.
 
 - [ ] Pick Box and Place. **Tap** the ground: a box appears where you
   tapped.
-- [ ] Still with Place, **drag** across the ground: the view turns and no
-  box is placed. Note if a box appears.
-- [ ] Drag a box from the shape row onto the ground: it follows the finger
-  and is placed when you lift it.
-- [ ] Start that drag again and put a second finger down: the drag is
+- [ ] Still with Place, put a finger on the ground and **slide** it, then
+  lift: the preview follows the finger and the box is placed where it
+  lifts. (There is no drag from the shape row: the shape row only picks the
+  shape.)
+- [ ] Start that slide again and put a second finger down: the placement is
   cancelled. Lift both fingers: nothing is placed.
+- [ ] Pick Select and drag across empty ground: the view turns and nothing
+  is placed or selected.
 
 ## 3. Handles
 
@@ -67,6 +72,8 @@ Open Build.
 
 - [ ] Undo, then Redo: the last change goes and comes back.
 - [ ] Duplicate the box, then Delete the copy.
+- [ ] Selecting switches the Build panel to its Object tab; that is by
+  design. Go back to the Build tab for the next steps.
 - [ ] Turn on Multi, tap two boxes: both are selected. Tap one again: only
   the other stays selected. Turn Multi off.
 - [ ] Tap empty ground: the selection clears.
@@ -83,8 +90,9 @@ Open Build.
 ## 6. Linux (the agent)
 
 - [ ] In the Linux player, with the mouse: select an object, drag each
-  handle, drag a shape from the catalogue to place it, Escape during a
-  handle drag (the object goes back), Undo and Redo.
+  handle (move, rotate, scale), place with the Place tool (the preview
+  follows the pointer and a click places), Escape during a handle drag (the
+  object goes back), Undo and Redo (buttons and Ctrl+Z, Ctrl+Y).
 
 ## Afterwards (the agent)
 
