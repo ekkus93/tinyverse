@@ -28,7 +28,10 @@ namespace Tinyverse.Bootstrap
             frameRate.Check();
             args = ClientPlatform.ReadsCommandLine(ClientPlatform.Current)
                 ? CommandLine.FromEnvironment()
-                : CommandLine.Parse(System.Array.Empty<string>());
+                : Debug.isDebugBuild && ClientPlatform.Current == RuntimePlatform.Android
+                    ? CommandLine.ForPhoneDevelopment(LaunchExtra("tinyverse"))
+                    : CommandLine.Parse(System.Array.Empty<string>());
+            foreach (var e in args.Errors) Debug.LogWarning("[Bootstrap] " + e);
             Debug.Log("[Bootstrap] Tinyverse " + Application.version);
             app = new App(args, transform);
             Application.quitting += OnQuitting;
@@ -102,7 +105,79 @@ namespace Tinyverse.Bootstrap
 
             if (args.DemoCamera)
                 yield return DemoCamera();
+
+            if (args.BenchmarkView > 0f)
+                yield return BenchmarkView(args.BenchmarkView);
         }
+
+        /// <summary>A string extra of the Android launch intent, or null (and always null off Android).</summary>
+        static string LaunchExtra(string name)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var intent = activity.Call<AndroidJavaObject>("getIntent"))
+                    return intent.Call<string>("getStringExtra", name);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Bootstrap] cannot read the launch intent: " + e.Message);
+            }
+#endif
+            return null;
+        }
+
+        /// <summary>
+        /// <c>--benchmark-view</c> (SPEC_ANDROID_REVIEW_FOLLOWUP AR6): once the world has arrived, holds the camera of the
+        /// 10,000-object benchmark (<see cref="Tinyverse.World.SceneBenchmark"/>: at (0, 12, -90) looking at (0, 1, 10),
+        /// 70 degree field of view) with the UI hidden, for <paramref name="seconds"/>, then gives the view back. The log
+        /// says when it starts and ends, and what renders: graphics API, screen and camera pixels, quality level,
+        /// render scale and MSAA.
+        /// </summary>
+        IEnumerator BenchmarkView(float seconds)
+        {
+            float waited = 0f;
+            while ((app.Session == null || !app.Session.SnapshotComplete) && waited < 120f)
+            {
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            var session = app.Session;
+            if (session == null) yield break;
+            yield return new WaitForSecondsRealtime(3f);
+            var cam = app.Camera;
+            var orbit = session.Orbit;
+            if (orbit != null) orbit.enabled = false;
+            var ui = app.UI.RootElement;
+            var display = ui.style.display;
+            ui.style.display = UnityEngine.UIElements.DisplayStyle.None;
+            float fov = cam.fieldOfView;
+            cam.transform.SetPositionAndRotation(BenchmarkPosition, Quaternion.LookRotation(BenchmarkTarget - BenchmarkPosition));
+            cam.fieldOfView = BenchmarkFieldOfView;
+            var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                "[Bootstrap] benchmark view on for {0:0.#} s: api {1}, screen {2}x{3}, camera {4}x{5}, quality {6}, render scale {7:0.##}, MSAA {8}, fov {9:0}, target fps {10}",
+                seconds, SystemInfo.graphicsDeviceType, Screen.width, Screen.height, cam.pixelWidth, cam.pixelHeight,
+                QualitySettings.names[QualitySettings.GetQualityLevel()], urp != null ? urp.renderScale : 1f,
+                urp != null ? urp.msaaSampleCount : QualitySettings.antiAliasing, cam.fieldOfView, Application.targetFrameRate));
+            float until = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < until && app.Session == session)
+            {
+                // Hold the pose, in case anything else moved the camera.
+                cam.transform.SetPositionAndRotation(BenchmarkPosition, Quaternion.LookRotation(BenchmarkTarget - BenchmarkPosition));
+                yield return null;
+            }
+            cam.fieldOfView = fov;
+            ui.style.display = display;
+            if (orbit != null) orbit.enabled = true;
+            Debug.Log("[Bootstrap] benchmark view off");
+        }
+
+        static readonly Vector3 BenchmarkPosition = new Vector3(0f, 12f, -90f);
+        static readonly Vector3 BenchmarkTarget = new Vector3(0f, 1f, 10f);
+        const float BenchmarkFieldOfView = 70f;
 
         /// <summary>
         /// <c>--demo-camera</c>: drives the view cube as a pointer would (SPEC 20) and takes a shot after each step:

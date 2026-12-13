@@ -29,7 +29,10 @@ namespace Tinyverse.Bootstrap
     /// --input-mode desktop|touch                            fix the input mode (touch shows the phone controls)
     /// --ui-dpi &lt;n&gt;                                         scale the UI by density as a phone of that dpi (160 = 1 point per dp)
     /// --ui-safe-area "l,t,r,b"                              pretend the safe area leaves these pixel margins
+    /// --benchmark-view &lt;seconds&gt;                           once in the world, hold the 10,000-object benchmark's camera
     /// </code>
+    /// A phone reads no command line. A development build on a phone reads only <c>--benchmark-view</c>, from the
+    /// launch intent's <c>tinyverse</c> extra (<see cref="ForPhoneDevelopment"/>).
     /// </summary>
     public sealed class CommandLine
     {
@@ -58,6 +61,11 @@ namespace Tinyverse.Bootstrap
         public Tinyverse.UI.UIInputMode? InputMode;
         public float UiDpi;
         public Vector4? UiSafeArea;
+        /// <summary>
+        /// <c>--benchmark-view</c>: seconds to hold the camera of the 10,000-object benchmark (SPEC_ANDROID_REVIEW_FOLLOWUP
+        /// AR6) once in the world, with the UI hidden, for measuring frame rates on a phone. 0 is off.
+        /// </summary>
+        public float BenchmarkView;
 
         /// <summary>Problems with the arguments, as sentences; the rest are still applied.</summary>
         public readonly List<string> Errors = new List<string>();
@@ -128,10 +136,27 @@ namespace Tinyverse.Bootstrap
                         }
                     case "--ui-dpi": c.UiDpi = Dpi(a, Next(), c); break;
                     case "--ui-safe-area": SafeArea(Next(), c); break;
+                    case "--benchmark-view": c.BenchmarkView = Seconds(a, Next(), c); break;
                 }
             }
             if (c.ConnectAddress != null && c.HostWorldDirectory != null)
                 c.Errors.Add("--connect and --host cannot be used together; hosting wins.");
+            return c;
+        }
+
+        /// <summary>
+        /// The options a development build on a phone takes from its launch intent's <c>tinyverse</c> extra (words
+        /// separated by spaces): only <c>--benchmark-view</c>. Everything else is ignored, so an intent cannot point the
+        /// app at a world or a file.
+        /// </summary>
+        public static CommandLine ForPhoneDevelopment(string extra)
+        {
+            var all = Parse(string.IsNullOrWhiteSpace(extra)
+                ? Array.Empty<string>()
+                : extra.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            var c = new CommandLine { BenchmarkView = all.BenchmarkView };
+            foreach (var e in all.Errors)
+                if (e.StartsWith("--benchmark-view", StringComparison.Ordinal)) c.Errors.Add(e);
             return c;
         }
 
