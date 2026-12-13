@@ -248,10 +248,122 @@ fn leaving_clears_worn_and_announces_but_keeps_the_item() {
     assert!(events.iter().any(|e| matches!(e.kind, EventKind::AvatarLeft { id } if id == a)));
     let item = w.inventory_item(id).expect("stays in the inventory");
     assert_eq!(item.worn_at, None);
-    // Back again: nothing is worn.
-    let a2 = join(&mut w, "a", Role::Builder);
+    // Back after the rejoin window: nothing is worn.
+    let late = T0 + super::super::REJOIN_WINDOW_MS;
+    let (a2, _) = w.join(request("a", "a", Role::Builder), late).unwrap();
     assert!(w.avatar(a2).unwrap().worn.is_empty());
+    assert_eq!(w.inventory_item(id).unwrap().worn_at, None);
     assert!(w.avatar(b).unwrap().worn.is_empty());
+}
+
+// --- a quick rejoin wears the same items (a phone's file pick) ---
+
+#[test]
+fn a_quick_rejoin_wears_the_same_items_with_their_fits() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let hat = new_item(&mut w, a);
+    let bag = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    wear(&mut w, a, bag, AttachPoint::Back).unwrap();
+    let small = Vec3::splat(0.5);
+    let turned = Quat::from_rotation_y(0.5);
+    fit(&mut w, a, hat, Vec3::new(0.0, 0.1, 0.0), turned, small).unwrap();
+    w.leave(a, T0 + 1_000);
+    assert_eq!(w.inventory_item(hat).unwrap().worn_at, None, "off while away");
+
+    let (a2, events) = w.join(request("a", "a", Role::Builder), T0 + 20_000).unwrap();
+    assert_eq!(worn_ids(&w, a2), vec![hat, bag]);
+    let worn = &w.avatar(a2).unwrap().worn;
+    assert_eq!(worn[0].worn_at, Some(AttachPoint::Head));
+    assert_eq!(worn[1].worn_at, Some(AttachPoint::Back));
+    assert_eq!(worn[0].fit_scale, small, "the fit is kept");
+    assert!(approx_quat(worn[0].fit_rotation, turned));
+    assert_eq!(w.inventory_item(hat).unwrap().worn_at, Some(AttachPoint::Head));
+    // Others see the items in the join itself.
+    let joined = events
+        .iter()
+        .find_map(|e| match &e.kind {
+            EventKind::AvatarJoined(avatar) => Some(avatar.clone()),
+            _ => None,
+        })
+        .expect("AvatarJoined");
+    assert_eq!(joined.worn.iter().map(|i| i.id).collect::<Vec<_>>(), vec![hat, bag]);
+}
+
+#[test]
+fn a_new_sign_in_replacing_the_avatar_keeps_what_it_wears() {
+    // A phone back from the file picker before the server saw it go.
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let hat = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    let a2 = join(&mut w, "a", Role::Builder);
+    assert_ne!(a, a2);
+    assert_eq!(worn_ids(&w, a2), vec![hat]);
+}
+
+#[test]
+fn a_seated_leaver_keeps_its_items_though_not_its_place() {
+    let mut w = world_with(|c| c.spawn_point = Vec3::ZERO);
+    let a = join(&mut w, "a", Role::Builder);
+    let hat = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    let chair = ObjectSpec {
+        position: Vec3::new(0.0, 0.45, 2.0),
+        scale: Vec3::new(0.5, 0.1, 0.5),
+        seat: true,
+        ..ObjectSpec::default()
+    };
+    let seat = create(&mut w, a, chair);
+    w.apply(a, Command::Sit { id: seat }, T0).unwrap();
+    w.leave(a, T0 + 1_000);
+    let (a2, _) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert_eq!(worn_ids(&w, a2), vec![hat]);
+    assert_eq!(w.avatar(a2).unwrap().transform.seated_on, None);
+}
+
+#[test]
+fn a_kicked_user_comes_back_wearing_nothing() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let owner = join(&mut w, "owner", Role::Owner);
+    let hat = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    let kick = Command::Kick { user_id: "a".into(), reason: String::new() };
+    w.apply(owner, kick, T0).unwrap();
+    w.leave(a, T0 + 100); // the session closes after the kick
+    let (a2, _) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert!(worn_ids(&w, a2).is_empty());
+}
+
+#[test]
+fn an_item_given_away_meanwhile_is_not_worn_again() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let hat = new_item(&mut w, a);
+    let bag = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    wear(&mut w, a, bag, AttachPoint::Back).unwrap();
+    w.leave(a, T0 + 1_000);
+    let given = InventoryItem { owner: "b".into(), ..w.inventory_item(hat).unwrap().clone() };
+    let kept = w.inventory_item(bag).unwrap().clone();
+    w.load_inventories(vec![given, kept]);
+    let (a2, _) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert_eq!(worn_ids(&w, a2), vec![bag]);
+    assert_eq!(w.inventory_item(hat).unwrap().worn_at, None);
+}
+
+#[test]
+fn another_user_does_not_wear_a_leavers_items() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let hat = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    w.leave(a, T0 + 1_000);
+    let b = join(&mut w, "b", Role::Builder);
+    assert!(worn_ids(&w, b).is_empty());
+    assert_eq!(w.inventory_item(hat).unwrap().worn_at, None);
 }
 
 #[test]

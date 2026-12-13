@@ -168,6 +168,50 @@ async fn leaving_runs_on_take_off_and_keeps_what_it_stored() {
 }
 
 #[tokio::test]
+async fn a_quick_rejoin_wears_the_hat_again_with_its_fit_and_on_wear() {
+    // A phone's file pick: the connection drops and the same user is back
+    // within seconds (SPEC 2, 19.5; AR9).
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "wearer").await;
+    let mut b = join(&server, "friend").await;
+    let object = scripted_box(&mut a, HAT).await;
+    let item = take(&mut a, object).await;
+    wear(&mut a, item.id).await;
+    hear(&mut b, "worn by wearer 1").await;
+    a.send(C::InventoryFit(v1::InventoryFit {
+        item_id: item.id,
+        position: Some(v(0.0, 0.1, 0.0)),
+        rotation: None,
+        scale: Some(v(0.5, 0.5, 0.5)),
+    }))
+    .await;
+    b.recv_where("the fit", |m| match &m.body {
+        Some(S::AvatarWorn(w)) => w.items.iter().any(|i| i.fit_scale == Some(v(0.5, 0.5, 0.5))),
+        _ => false,
+    })
+    .await;
+    let token = a.welcome.session_token.clone();
+    a.client.close().await;
+    b.recv_where("AvatarLeft", |m| matches!(m.body, Some(S::AvatarLeft(_)))).await;
+
+    let a = join_with(&server, tv_proto::Encoding::Binary, with_token("wearer", &token)).await;
+    // The returning avatar wears the hat in its own Welcome, with the fit,
+    // and others see it in the join.
+    let me = a.welcome.avatar.as_ref().unwrap();
+    assert_eq!(me.worn.len(), 1, "{:?}", me.worn);
+    assert_eq!(me.worn[0].id, item.id);
+    assert_eq!(me.worn[0].worn_at, AttachPoint::Head as i32);
+    assert_eq!(me.worn[0].fit_scale, Some(v(0.5, 0.5, 0.5)));
+    let joined = b.recv_where("AvatarJoined", |m| matches!(m.body, Some(S::AvatarJoined(_)))).await;
+    let Some(S::AvatarJoined(j)) = joined.body else { unreachable!() };
+    assert_eq!(j.avatar.unwrap().worn.len(), 1);
+    // And the script hears the wear again, with what it stored.
+    hear(&mut b, "worn by wearer 2").await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn scripts_of_items_in_the_inventory_do_not_run() {
     let world = TestWorld::new();
     let server = world.start().await;

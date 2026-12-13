@@ -560,7 +560,7 @@ waits on the host's choice of approach.
 
 ## AR9 — Keep worn items through a file-pick reconnect
 
-- [ ] **AR9 Decide and fix: a file pick takes worn items off** (found in AR8)
+- [x] **AR9 Decide and fix: a file pick takes worn items off** (found in AR8)
   - The problem: Android drops the app's network while the file picker is
     open, so every pick on a phone is a leave and a rejoin.
     - SPEC 19 says "Leaving, being kicked or banned takes everything off".
@@ -575,7 +575,8 @@ waits on the host's choice of approach.
     Like the return-place rule, it keeps their signatures, `Command`,
     `Event` and the proto unchanged, but it needs the host's approval as a
     contract exception.
-  - [ ] Choose one:
+  - [x] Choose one (the host chose Server, with `on_wear` run again, on
+    2026-12-13):
     - **Server:** keep a departing user's worn items, and their fits, beside
       the remembered place (`world.rs`, the recent-leaver memory). Put them
       back on when the same user rejoins within two minutes.
@@ -589,14 +590,66 @@ waits on the host's choice of approach.
       - No contract change.
       - But worn scripts see a take-off and a wear, other people may see the
         items blink, and it only covers file picks, not other quick drops.
-  - [ ] Update SPEC 19 (and SPEC_ANDROID if it is an exception) with the
+  - [x] Update SPEC 19 (and SPEC_ANDROID if it is an exception) with the
     rule, and add tests:
     - Server option: rejoin within the window restores items and fits; a
       kick, a ban, a deleted item and a late rejoin do not.
     - Client option: a simulated pick and reconnect re-wears with the same
       fits.
-  - [ ] On the A54, wear an adjusted hat, upload a picture, and check the
+  - [x] On the A54, wear an adjusted hat, upload a picture, and check the
     hat is still on with its fit after the reconnect, on the phone and on
     Linux.
   - Done when a file pick on the phone no longer takes worn items off, and
     the spec says so.
+  - Fix (branch `ar9-keep-worn`):
+    - `tv-world` (`world.rs`, `world/inventory.rs`): a departure now records
+      the worn items and their points as well as the place, and is kept for
+      a seated leaver too (items only).
+      - `join` puts them back on (`Draft::rewear`), on the old points with
+        the fits the items kept, for a return within `REJOIN_WINDOW_MS`, and
+        for a sign-in that replaces a present avatar (a phone back before
+        the server saw the drop).
+      - An item no longer held, a point taken, the worn limit or the script
+        limit keeps it off.
+      - A kick or a ban records no departure, so nothing comes back.
+      - Each item whose worn script runs gets `WornScriptStarted`, so the
+        server runs `on_wear` again; the returning avatar's Welcome and
+        everyone's `AvatarJoined` carry the worn list.
+      - Signatures, `Command`, `Event` and the proto are unchanged.
+    - No client change: the client takes its own worn list from Welcome and
+      asks for its inventory again after every Welcome.
+    - Spec: SPEC 2 (the return rule), SPEC 19 (worn state), the
+      SPEC_ANDROID exception, and the `Avatar::worn` doc.
+    - Tests:
+      - `tv-world` `wearing`:
+        `a_quick_rejoin_wears_the_same_items_with_their_fits`,
+        `a_new_sign_in_replacing_the_avatar_keeps_what_it_wears`,
+        `a_seated_leaver_keeps_its_items_though_not_its_place`,
+        `a_kicked_user_comes_back_wearing_nothing`,
+        `an_item_given_away_meanwhile_is_not_worn_again`,
+        `another_user_does_not_wear_a_leavers_items`; the old
+        "back again: nothing is worn" check now rejoins after the window.
+      - `tv-world` `worn_scripts`:
+        `a_quick_rejoin_starts_the_worn_script_again`,
+        `a_quick_rejoin_leaves_a_script_off_past_the_script_limit`.
+      - `tv-server` `worn_scripts` (over the wire):
+        `a_quick_rejoin_wears_the_hat_again_with_its_fit_and_on_wear`.
+    - `check.sh` passed: 1,058 Rust tests passed, 0 failed, 4 ignored.
+    - EditMode 1,076 of 1,076; PlayMode 666 tests: 645 passed, 0 failed,
+      21 skipped (opt-in), the real-server tests included.
+    - A54 (2026-12-13), the installed release APK `dd1f3c2a…b0e7` (the
+      client is unchanged) against a `town` world served from this branch
+      over `ws://` on the LAN, driven by adb:
+      - Built a box, took it into inventory, wore it on the head and
+        adjusted its size to 0.4.
+      - First pick (`tv-test-picture.png`): the server logged the leave at
+        19:50:59 and the same user's join at 19:51:19. "Reconnected.", with
+        the hat still on and small; Items says "1 of 5 worn", "Worn on:
+        head". The Linux player, joining afterwards, showed Phone wearing
+        the small hat.
+      - Second pick (`tv-test-ting.glb`), with Linux present throughout:
+        leave 19:53:35, join 19:53:48. Linux saw Phone go and come back
+        wearing the small hat; the phone showed it too.
+      - The hat was not scripted, so `on_wear` on the phone was not
+        checked; the wire test covers it.
+  - Done December 13, 2026.
