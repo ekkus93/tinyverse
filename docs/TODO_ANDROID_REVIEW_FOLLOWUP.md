@@ -240,7 +240,9 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
     … -e tinyverse '--benchmark-view 75'`); it holds (0, 12, -90) looking at
     (0, 1, 10) with a 70 degree field of view, the UI hidden, and logs the
     API, screen and camera pixels, quality level, render scale and MSAA.
-    Release builds still read no start-up options. The benchmark numbers are
+    Release builds still read no start-up options. Branch checks: `check.sh`
+    passed; EditMode 1,071 of 1,071; PlayMode 643 passed, 0 failed, 21 opt-in
+    skips. The benchmark numbers are
     from a development build. Visuals today: the town, fountain water and
     ground look the same on both APIs; terrain and the gizmo handles were last
     compared on December 10 (D4) and are still to be repeated on the AR8
