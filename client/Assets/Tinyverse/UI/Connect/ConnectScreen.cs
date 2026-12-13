@@ -45,7 +45,7 @@ namespace Tinyverse.UI
         public string DisplayName => _name.value ?? "";
         public string Password => _password.value ?? "";
         public bool IsBusy { get; private set; }
-        public string ErrorText => UIUtil.IsShown(_error) ? _error.text : null;
+        public string ErrorText => UIUtil.IsShown(_error) && !_errorHeld ? _error.text : null;
         public IReadOnlyList<RecentWorld> RecentWorlds => _recent;
         public int SelectedRecentIndex => _selectedRecent;
 
@@ -112,11 +112,29 @@ namespace Tinyverse.UI
 
         public void ShowError(string message)
         {
+            _errorHeld = false;
+            _error.style.visibility = StyleKeyword.Null;
             _error.text = message ?? "";
             UIUtil.SetShown(_error, !string.IsNullOrEmpty(message));
         }
 
         public void ClearError() => ShowError(null);
+
+        // True while a dismissed error beside the recent worlds still keeps its space (DismissErrorBesideRecent).
+        bool _errorHeld;
+
+        /// <summary>
+        /// Picking a recent world dismisses the error. Beside the recent worlds the error heads their column, so
+        /// removing it would move every row up between the two taps of a double-tap, and the second tap would join
+        /// the world below the one meant (the A54, December 12). There the error is hidden but keeps its space until
+        /// the next error, a submit, or the screen is shown again.
+        /// </summary>
+        void DismissErrorBesideRecent()
+        {
+            if (!ErrorBesideRecent || !UIUtil.IsShown(_error)) { ClearError(); return; }
+            _errorHeld = true;
+            _error.style.visibility = Visibility.Hidden;
+        }
 
         /// <summary>
         /// On a phone-sized screen the form has no room for an error: under the fields it pushed Connect off the
@@ -206,7 +224,7 @@ namespace Tinyverse.UI
             if (index < 0 || index >= _recent.Count) return;
             _selectedRecent = index;
             SetAddress(_recent[index].Address);
-            ClearError();
+            DismissErrorBesideRecent();
             for (int i = 0; i < _recentList.contentContainer.childCount; i++)
                 UIUtil.SetClass(_recentList.contentContainer[i], "tv-recent--selected", i == index);
         }
@@ -231,6 +249,7 @@ namespace Tinyverse.UI
 
         protected override void OnShown()
         {
+            if (_errorHeld) ClearError();
             var first = string.IsNullOrEmpty(Address) ? _address : string.IsNullOrEmpty(DisplayName) ? _name : (Focusable)_connect;
             Root.schedule.Execute(() => { if (IsVisible && !IsBusy) first.Focus(); });
         }

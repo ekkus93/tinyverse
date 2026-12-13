@@ -915,6 +915,45 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator OnAPhoneTheFirstTapOfADoubleTapDoesNotMoveTheRecentWorlds()
+        {
+            // The A54, December 12: the first tap removed the error over the list, the rows moved up, and the second
+            // tap joined the world below the one meant.
+            UIDensity.DpiOverride = 200f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Connect);
+            UI.Connect.SetDisplayName("Phone");
+            UI.Connect.SetRecentWorlds(new[]
+            {
+                new RecentWorld("Town", "ws://192.168.50.210:7881/ws", System.DateTime.Now.AddMinutes(-1)),
+                new RecentWorld("Island", "ws://192.168.50.210:7878/ws", System.DateTime.Now.AddDays(-1)),
+            });
+            UI.Connect.ShowError("Could not reconnect after 8 attempts: Connecting timed out after 10 s");
+            yield return Settle();
+            Assert.That(UI.Connect.ErrorBesideRecent, Is.True);
+            var first = UI.Connect.RecentRow(0).worldBound;
+
+            PointerDown(UI.Connect.RecentRow(0), 1);
+            yield return Settle();
+            Assert.That(UI.Connect.ErrorText, Is.Null, "the tap dismisses the error");
+            Assert.That(UI.Connect.RecentRow(0).worldBound.y, Is.EqualTo(first.y).Within(0.5f), "but the rows stay put");
+
+            var got = new List<ConnectRequest>();
+            UI.Connect.ConnectRequested += got.Add;
+            PointerDown(UI.Connect.RecentRow(0), 2);
+            Assert.That(got.Count, Is.EqualTo(1));
+            Assert.That(got[0].Address, Is.EqualTo("ws://192.168.50.210:7881/ws"), "the second tap joins the same world");
+
+            UI.Connect.ShowError("Another error");
+            Assert.That(UI.Connect.ErrorText, Is.EqualTo("Another error"), "a later error shows again");
+            PointerDown(UI.Connect.RecentRow(1), 1);
+            UI.ShowScreen(UIScreen.Host);
+            UI.ShowScreen(UIScreen.Connect);
+            yield return Settle();
+            Assert.That(UI.Connect.RecentRow(0).worldBound.y, Is.LessThan(first.y - 1f), "shown again, the held space is gone");
+        }
+
+        [UnityTest]
         public IEnumerator OnADesktopAConnectErrorStaysAboveTheConnectButton()
         {
             UI.ShowScreen(UIScreen.Connect);
