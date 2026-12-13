@@ -31,6 +31,37 @@ namespace Tinyverse.Net.Tests
         }
 
         [Test]
+        public void AnAttemptCutOffByANetworkChangeIsWorded()
+        {
+            // The A54, December 12: Wi-Fi coming back aborted a connect in flight, shown as "mono-io-layer-error (103)".
+            Assert.That(SocketFailure.Describe(new SocketException(103)), Is.EqualTo(SocketFailure.Interrupted));
+            Assert.That(SocketFailure.Describe(new SocketException(104)), Is.EqualTo(SocketFailure.Interrupted));
+            Assert.That(SocketFailure.Describe(new SocketException((int)SocketError.ConnectionAborted)), Is.EqualTo(SocketFailure.Interrupted));
+            Assert.That(SocketFailure.Describe(new SocketException((int)SocketError.ConnectionReset)), Is.EqualTo(SocketFailure.Interrupted));
+            Assert.That(SocketFailure.Describe(new SocketException(100)), Is.EqualTo(SocketFailure.NetworkUnreachable));
+            var wrapped = new WebSocketException("Unable to connect to the remote server", new WebException("connect failed", new SocketException(103)));
+            Assert.That(SocketFailure.Describe(wrapped), Is.EqualTo(SocketFailure.Interrupted));
+        }
+
+        /// <summary>A SocketException with Mono's placeholder message, as Android produces for an errno it cannot map.</summary>
+        sealed class MonoUnnamedSocketException : SocketException
+        {
+            public MonoUnnamedSocketException(int errno) : base(errno) { }
+            public override string Message => $"mono-io-layer-error ({NativeErrorCode})";
+        }
+
+        [Test]
+        public void AnyOtherUnnamedMonoErrorStillReadsAsWords()
+        {
+            string text = SocketFailure.Describe(new MonoUnnamedSocketException(71));
+            Assert.That(text, Is.EqualTo(SocketFailure.Unknown(71)));
+            Assert.That(text, Does.Not.Contain("mono-io-layer"));
+            Assert.That(text, Does.Contain("71"));
+            // A known errno with the placeholder message gets its proper words.
+            Assert.That(SocketFailure.Describe(new MonoUnnamedSocketException(111)), Is.EqualTo(SocketFailure.Refused));
+        }
+
+        [Test]
         public void TheSocketErrorIsFoundUnderWrappers()
         {
             var wrapped = new WebSocketException("Unable to connect to the remote server",
