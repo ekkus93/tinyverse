@@ -240,6 +240,70 @@ namespace Tinyverse.Building.Tests
             Assert.That(next.Cancel, Is.False);
         }
 
+        // The joystick's zone in these tests: the left 300 pixels.
+        void RestOnTheLeft(bool gesture = false)
+        {
+            input.IsRestingZone = p => p.x < 300f;
+            input.IsGestureActive = () => gesture;
+        }
+
+        [Test]
+        public void AThumbRestingOnTheJoystickLetsTheOtherHandsFingerDrive()
+        {
+            // The A54, December 12: with the left thumb held on the joystick, a handle drag did nothing.
+            RestOnTheLeft();
+            Touch(1, TouchPhase.Began, new Vector2(100f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.True, "alone, the thumb is the build finger (it may tap an object there)");
+            Touch(2, TouchPhase.Began, new Vector2(900f, 300f));
+            var f = input.Poll();
+            Assert.That(f.PrimaryPressed, Is.True, "the other finger takes over: it can grab a handle");
+            Assert.That(f.Cancel, Is.False, "nothing was under way to cancel");
+            Assert.That(f.Pointer, Is.EqualTo(new Vector2(900f, 300f)));
+
+            Touch(2, TouchPhase.Moved, new Vector2(950f, 320f));
+            var move = input.Poll();
+            Assert.That(move.PrimaryHeld, Is.True);
+            Assert.That(move.Pointer, Is.EqualTo(new Vector2(950f, 320f)), "and drives the pointer");
+            now += 0.5f;
+            Touch(2, TouchPhase.Ended, new Vector2(950f, 320f));
+            Assert.That(input.Poll().PrimaryReleased, Is.True, "its lifting commits");
+
+            Touch(3, TouchPhase.Began, new Vector2(700f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.True, "with the thumb still resting, the next finger drives too");
+            now += 0.1f;
+            Touch(3, TouchPhase.Ended, new Vector2(700f, 300f));
+            Assert.That(input.Poll().Tapped, Is.True, "and taps");
+
+            Touch(1, TouchPhase.Ended, new Vector2(100f, 300f));
+            var up = input.Poll();
+            Assert.That(up.PrimaryReleased, Is.False, "the thumb's lifting is not reported");
+            Assert.That(up.Tapped, Is.False);
+        }
+
+        [Test]
+        public void DuringAGestureAnyOtherFingerStillCancels()
+        {
+            RestOnTheLeft(gesture: true);
+            Touch(1, TouchPhase.Began, new Vector2(100f, 300f));
+            input.Poll();
+            Touch(2, TouchPhase.Began, new Vector2(900f, 300f));
+            var f = input.Poll();
+            Assert.That(f.Cancel, Is.True, "the thumb was dragging a handle in its zone: a second finger cancels it");
+            Assert.That(f.PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void AThumbLandingOnTheJoystickDuringADragCancelsIt()
+        {
+            RestOnTheLeft(gesture: true);
+            Touch(1, TouchPhase.Began, new Vector2(900f, 300f));
+            input.Poll();
+            Touch(2, TouchPhase.Began, new Vector2(100f, 300f));
+            var f = input.Poll();
+            Assert.That(f.Cancel, Is.True, "a second finger landing during a drag cancels it, as in SPEC_ANDROID 5");
+            Assert.That(f.PrimaryPressed, Is.False);
+        }
+
         [Test]
         public void AFingerThatLandsWhileAnotherIsDownNeverBecomesTheBuildFinger()
         {
