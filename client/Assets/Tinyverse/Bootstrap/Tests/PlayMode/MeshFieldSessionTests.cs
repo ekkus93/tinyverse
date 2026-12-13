@@ -47,6 +47,14 @@ namespace Tinyverse.Bootstrap.Tests
         P.ObjectUpdate LastUpdate() => h.Server.Of(Kind.ObjectUpdate).Last().ObjectUpdate;
         int Updates() => h.Server.Of(Kind.ObjectUpdate).Count;
 
+        /// <summary>
+        /// The server's echo has reached the world. The field alone is not enough: an edit shows in it at once, before
+        /// the echo, and the next edit's update only carries what differs from the world's copy. So an undo sent before
+        /// the echo of a clear has arrived leaves the mesh out (the flaky failures at "undo puts the mesh back" and
+        /// "redo clears it again").
+        /// </summary>
+        bool Echoed(string mesh) => MeshField.value == mesh && !h.Session.Build.HasUnconfirmedEdit(Crate);
+
         void Echo(string mesh)
         {
             var o = FakeServer.Object(Crate, "Crate", new Vector3(1, 0.5f, 3));
@@ -94,14 +102,14 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => Updates() == 1, 5f, "the clearing update");
             Assert.That(LastUpdate().HasMesh && LastUpdate().Mesh == "", "an empty name removes the mesh");
             Echo("");
-            yield return Wait.For(() => MeshField.value == "", 5f, "the cleared mesh to be shown");
+            yield return Wait.For(() => Echoed(""), 5f, "the clearing echo");
             Assert.That(Panel.CanUndo);
 
             h.Session.Build.Undo();
             yield return Wait.For(() => Updates() == 2, 5f, "the undo's update");
             Assert.That(LastUpdate().Mesh, Is.EqualTo("pieta"), "undo puts the mesh back");
             Echo("pieta");
-            yield return Wait.For(() => MeshField.value == "pieta", 5f, "the echo");
+            yield return Wait.For(() => Echoed("pieta"), 5f, "the undo's echo");
             Assert.That(Panel.CanRedo);
 
             h.Session.Build.Redo();
