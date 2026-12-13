@@ -383,6 +383,20 @@ namespace Tinyverse.Bootstrap
             return u;
         }
 
+        /// <summary>
+        /// An ObjectUpdate carrying the fields of <paramref name="next"/> that differ from <paramref name="current"/> or,
+        /// when given, from <paramref name="pending"/>: the last update sent that the server has not echoed yet. The
+        /// world's copy does not show that update, so a field it set and the next one puts back (an undo sent before
+        /// the echo) would otherwise be left out, and the server would keep the earlier value. A field that is the same
+        /// as the server's anyway costs nothing.
+        /// </summary>
+        public static P.ObjectUpdate ToUpdate(PrimData current, PrimData next, PrimData? pending)
+        {
+            var u = ToUpdate(current, next);
+            if (pending.HasValue) u.MergeFrom(ToUpdate(pending.Value, next));
+            return u;
+        }
+
         /// <summary>An ObjectUpdate that sets every field.</summary>
         public static P.ObjectUpdate ToFullUpdate(PrimData d) => new P.ObjectUpdate
         {

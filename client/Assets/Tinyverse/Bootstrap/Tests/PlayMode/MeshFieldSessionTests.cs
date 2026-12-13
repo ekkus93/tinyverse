@@ -118,6 +118,23 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [UnityTest]
+        public IEnumerator AnUndoBeforeTheClearingEchoStillPutsTheMeshBack()
+        {
+            Echo("pieta");
+            yield return Wait.For(() => Echoed("pieta"), 5f, "the mesh to be shown");
+            Panel.CommitMesh("");
+            yield return Wait.For(() => Updates() == 1, 5f, "the clearing update");
+            Assert.That(h.Session.Build.HasUnconfirmedEdit(Crate), Is.True, "the clear's echo has not arrived");
+            h.Session.Build.Undo();
+            yield return Wait.For(() => Updates() == 2, 5f, "the undo's update");
+            Assert.That(LastUpdate().HasMesh && LastUpdate().Mesh == "pieta",
+                "the undo's update carries the mesh, though the world's copy still shows it; sent: " + LastUpdate());
+            Echo("");
+            Echo("pieta");
+            yield return Wait.For(() => Echoed("pieta"), 5f, "the server's echoes, the undo last");
+        }
+
+        [UnityTest]
         public IEnumerator ANameTooLongIsCut_AndNothingHappensWithoutASelection()
         {
             Panel.CommitMesh(new string('a', 60));

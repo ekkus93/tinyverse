@@ -168,6 +168,33 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void Update_AlsoCarriesWhatDiffersFromTheUnechoedUpdate()
+        {
+            var world = new PrimData { Id = 7, Name = "a", Mesh = "pieta", Position = Vector3.one, Rotation = Quaternion.identity, Scale = Vector3.one, Color = Color.red };
+            var cleared = world;
+            cleared.Mesh = "";
+            // An undo sent before the clear's echo: the world still shows "pieta", but the server will have "".
+            var undo = ProtoConvert.ToUpdate(world, world, cleared);
+            Assert.IsTrue(undo.HasMesh, "the mesh goes back even though the world's copy already shows it");
+            Assert.AreEqual("pieta", undo.Mesh);
+            Assert.IsFalse(undo.HasName);
+            Assert.IsNull(undo.Position);
+            Assert.IsFalse(ProtoConvert.ToUpdate(world, world, null).HasMesh, "nothing pending: only what differs from the world");
+
+            // Both differences are carried, each with the new value.
+            var moved = cleared;
+            moved.Position = new Vector3(2, 1, 1);
+            var next = moved;
+            next.Color = Color.blue;
+            var u = ProtoConvert.ToUpdate(world, next, moved);
+            Assert.IsTrue(u.HasMesh);
+            Assert.AreEqual("", u.Mesh);
+            Assert.AreEqual(2f, u.Position.X);
+            Assert.IsNotNull(u.Color);
+            Assert.IsFalse(u.HasName);
+        }
+
+        [Test]
         public void Look_UsesAppearance_OrAStableColourFromTheUserId()
         {
             var derived = ProtoConvert.ToLook(null, "user-a").BodyColor;
