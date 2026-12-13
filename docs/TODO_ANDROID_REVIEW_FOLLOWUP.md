@@ -251,10 +251,10 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
 
 ## AR7 — Check finger building and thumb gestures
 
-- [ ] **AR7 Complete the device input evidence** (G3, G5, A3)
+- [x] **AR7 Complete the device input evidence** (G3, G5, A3)
   - Owns the touch tests and device notes. If a defect is confirmed, owns
     the affected touch routing or UI layout and its regression test.
-  - [ ] Repeat A3 in Device Simulator or record the host's approval of a
+  - [x] Repeat A3 in Device Simulator or record the host's approval of a
     specific substitute. Capture selection and clear, Multi, each gizmo,
     placement, duplicate, delete, undo and redo.
   - [x] On the A54, record Place versus Look, joystick suspension during a
@@ -336,6 +336,13 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
     touch shorter than a frame is lost and no touch can be a tap (taps are
     0.3 s at most). Selecting, Multi and the toolbar could not be checked
     this way.
+  - Substitute (approved by the host, 2026-12-13): in place of the Device
+    Simulator, the physical A54 session with a real finger (selection and
+    clear, Multi, each gizmo, placement, duplicate, delete, undo and redo,
+    above), the Linux mouse run, and the PlayMode tests with a simulated
+    `Touchscreen` (selection, multi-select, each gizmo mode, placing, undo
+    and redo, and the new resting-thumb cases).
+  - Done December 13, 2026.
 
 ## AR8 — Finish integrated acceptance
 
