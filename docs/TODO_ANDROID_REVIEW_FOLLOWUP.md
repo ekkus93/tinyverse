@@ -489,6 +489,27 @@ waits on the host's choice of approach.
         the class alone passed in 4 of 4 reruns (16 tests).
       - It looks like a race: the test waits for the second update and
         takes it to be the undo. Still to be fixed.
+      - Fixed December 13, 2026 (branch `mesh-test-race`). The cause:
+        - The test waited for the Mesh field to show each echo. But an edit
+          shows in the field at once, before its echo.
+        - `BuildGlue.OnBuildUpdate` sends only the fields that differ from
+          the world's copy. So when the undo ran before the clear's echo
+          arrived, the world's copy still said "pieta" and the undo's
+          update carried no mesh at all (`{ "id": "5" }`). The redo
+          failure at line 109 is the same race.
+        - A temporary test that undid before the echo arrived failed 3 of
+          3 runs with that empty update.
+        - The test now also waits until no edit of the crate awaits its
+          echo (`Echoed`), and passed 3 of 3 runs of its class.
+        - `check.sh` passed; EditMode 1,076 of 1,076; PlayMode 646 passed,
+          0 failed, 21 skipped.
+      - Finding, not fixed: the same thing can happen in the app. An undo
+        sent before the server's echo of the edit it undoes, or any edit
+        that sets a field back to the value the world's copy still has,
+        leaves that field out. The server keeps the earlier edit's value. The inspector shows the undone value until the echo
+        times out and then shows the server's again, so the undo is
+        silently lost. Comparing with the last state requested, not the
+        world's copy, would fix it.
   - Linux package: `scripts/package-linux.sh` made
     `dist/tinyverse-linux-x86_64.tar.gz`.
     - 81,064,078 bytes, SHA-256 `d6617c64…74fee`.
