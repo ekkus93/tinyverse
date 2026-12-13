@@ -410,6 +410,40 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator OnAPhoneTheChatLogCollapsesOutOfTheJoysticksWay()
+        {
+            // AR7, the A54 on December 12: the chat log covered most of the joystick's zone and could not be put away.
+            UIDensity.DpiOverride = 200f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            for (int i = 1; i <= 40; i++) UI.Chat.AddLine(new ChatLine(System.DateTime.Now, "Watcher", false, ChatChannel.World, "line " + i));
+            yield return Settle();
+            var button = UI.Chat.CollapseButton;
+            Assert.That(button.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "a touchscreen shows the button");
+            var log = UI.Chat.Root.Q<ScrollView>("chatLog");
+            float tall = UI.Chat.Root.worldBound.height;
+
+            Click(button);
+            yield return Settle();
+            Assert.That(UI.Chat.Collapsed, Is.True);
+            float shortHeight = UI.Chat.Root.worldBound.height;
+            Assert.That(shortHeight, Is.LessThan(tall * 0.5f), "collapsed, the log takes far less of the screen");
+            var last = log.contentContainer[log.contentContainer.childCount - 1].worldBound;
+            Assert.That(last.yMax, Is.LessThanOrEqualTo(log.worldBound.yMax + 1f), "the newest line still shows");
+            Assert.That(last.yMin, Is.GreaterThanOrEqualTo(log.worldBound.yMin - last.height * 0.5f), "in the visible part");
+            Assert.That(button.worldBound.yMin, Is.GreaterThanOrEqualTo(UI.Chat.Root.worldBound.yMin - 1f), "the button stays on the panel");
+
+            Click(button);
+            yield return Settle();
+            Assert.That(UI.Chat.Collapsed, Is.False);
+            Assert.That(UI.Chat.Root.worldBound.height, Is.EqualTo(tall).Within(2f), "and it comes back");
+
+            UI.InputMode = UIInputMode.Desktop;
+            yield return Frames();
+            Assert.That(button.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "the desktop has no such button");
+        }
+
+        [UnityTest]
         public IEnumerator TheChatBoxStaysAboveTheKeyboard()
         {
             UI.ShowScreen(UIScreen.Hud);
