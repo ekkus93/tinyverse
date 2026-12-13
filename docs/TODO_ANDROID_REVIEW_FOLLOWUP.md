@@ -12,7 +12,8 @@ changes before integration. AR3 enables Unity runs in deeper worktrees. AR5
 prepares the scripted fixture. Rehearse AR6 and AR7 as hardware is available,
 then collect release acceptance on the AR8 candidate. If device checks uncover
 a runtime issue, fix it and repeat the affected checks with the rebuilt,
-recorded APK. Schedule the shared Galaxy A54 with the host.
+recorded APK. Schedule the shared Galaxy A54 with the host. AR9, found in AR8,
+waits on the host's choice of approach.
 
 ## AR1 — Keep late upload replies quiet
 
@@ -534,7 +535,7 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
       during the picker, and SPEC 19's rule "leaving … takes everything off"
       applies. The hat came off at the first upload. The two-minute return
       rule restores the avatar's place but not what it wore. This is a spec
-      gap to decide on.
+      gap to decide on: task AR9.
     - **One-finger drags sometimes did nothing.** Several joystick pushes or
       camera drags in a row were ignored, then worked again, with no
       pattern found.
@@ -556,3 +557,46 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
       - Colour is in the Build tab.
       - The oversize message names the limit only.
       - With the panel open, taps in the left 40% are joystick taps.
+
+## AR9 — Keep worn items through a file-pick reconnect
+
+- [ ] **AR9 Decide and fix: a file pick takes worn items off** (found in AR8)
+  - The problem: Android drops the app's network while the file picker is
+    open, so every pick on a phone is a leave and a rejoin.
+    - SPEC 19 says "Leaving, being kicked or banned takes everything off".
+    - The two-minute return rule (SPEC 2, SPEC_ANDROID's second approved
+      exception) brings back where the avatar stood, but not what it wore.
+    - Seen in AR8 on `32204eb`: a hat worn on the head, with its fit
+      adjusted, came off at the first upload and stayed off after the
+      reconnect. The watching client saw "worn by Phone: 0 items" at the
+      leave, and no worn items after the rejoin.
+  - Owner: the host decides the approach first. The server-side option
+    changes behaviour inside the frozen `tv-world` `join` and `leave`.
+    Like the return-place rule, it keeps their signatures, `Command`,
+    `Event` and the proto unchanged, but it needs the host's approval as a
+    contract exception.
+  - [ ] Choose one:
+    - **Server:** keep a departing user's worn items, and their fits, beside
+      the remembered place (`world.rs`, the recent-leaver memory). Put them
+      back on when the same user rejoins within two minutes.
+      - Not after a kick or a ban.
+      - Not when an item has since been deleted, given away or placed.
+      - Decide whether `on_take_off` and `on_wear` run again. Probably not
+        for a quick return, as the leave line is already hidden for 30 s.
+    - **Client:** before a file pick, the client remembers what it wears.
+      After the reconnect, it sends the same Wear commands with the saved
+      fits.
+      - No contract change.
+      - But worn scripts see a take-off and a wear, other people may see the
+        items blink, and it only covers file picks, not other quick drops.
+  - [ ] Update SPEC 19 (and SPEC_ANDROID if it is an exception) with the
+    rule, and add tests:
+    - Server option: rejoin within the window restores items and fits; a
+      kick, a ban, a deleted item and a late rejoin do not.
+    - Client option: a simulated pick and reconnect re-wears with the same
+      fits.
+  - [ ] On the A54, wear an adjusted hat, upload a picture, and check the
+    hat is still on with its fit after the reconnect, on the phone and on
+    Linux.
+  - Done when a file pick on the phone no longer takes worn items off, and
+    the spec says so.
