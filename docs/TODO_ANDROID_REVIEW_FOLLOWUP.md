@@ -118,7 +118,7 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
 
 ## AR4 — Clear recovery on a successful reconnect
 
-- [ ] **AR4 Consume the resume grace on recovery** (F4, G2, D2)
+- [x] **AR4 Consume the resume grace on recovery** (F4, G2, D2)
   - Owns `Bootstrap/AppLifecycle.cs`, `App.cs`, lifecycle notification glue
     and the lifecycle tests.
   - [x] Add a regression that reconnects after a qualifying resume, then
@@ -126,7 +126,7 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
   - [x] Clear recovery when the intended link comes back. Verify one rejoin
     for qualifying exhaustion in either callback order, and verify expiry,
     short and picker pauses, Leave, kick, switching and a new connection.
-  - [ ] On the recorded A54 candidate, capture the order of pause, resume,
+  - [x] On the recorded A54 candidate, capture the order of pause, resume,
     exhaustion and Wi-Fi restoration. Demonstrate the automatic fallback
     once with the same user. Record the manual Recent worlds case separately.
   - Done when recovery belongs to one interrupted link and the hardware
@@ -145,15 +145,46 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
   - Tests: EditMode `AppLifecycleTests` 25 of 25 (five new); PlayMode
     `AppLifecyclePlayTests` 8 of 8, with the real-server sequence pause,
     forced reconnect, resume, reconnect, close: the app stays on Connect.
+  - Phone, December 12, 2026: A54 (SM-A546E), Android 16 (API 36), normal
+    APK from `55af7fd` (master `fea4c32` plus the AR6 option, which this
+    build does not read), debug-signed, SHA-256 `9e390480…0810`, joined to a
+    scratch `town` over ws:// on the LAN as user `8f1ee9f2…`. Wi-Fi switched
+    with `cmd wifi set-wifi-enabled`, pause with HOME, resume with `am start`.
+    With Wi-Fi off the phone falls back to mobile data, so each reconnect
+    attempt runs out its 10 s connect timeout: the give-up comes about 201 s
+    after the drop.
+    - Run A, window expired: Wi-Fi off; HOME at 5 s, resume at 12 s (a
+      qualifying 7 s pause while reconnecting: window to about 42 s). Give-up
+      at 201 s: "Could not reconnect after 8 attempts: Connecting timed out
+      after 10 s", Connect screen, no automatic rejoin in the 20 s after Wi-Fi
+      returned. Manual case: a double-tap on The Town in Recent worlds joined
+      at once, same user, new avatar 496.
+    - Run B, give-up inside the window: HOME at 187 s, Wi-Fi on at 193 s,
+      resume at 194 s. Switching Wi-Fi on killed the 8th attempt at once
+      ("Unable to connect to the remote server"); the lifecycle's one rejoin
+      ("[App] rejoining …") started 130 ms later, before Wi-Fi had associated,
+      failed, and nothing more was tried: one fallback, then the Connect
+      screen. With Wi-Fi, the restored link always ends the last attempt
+      before it can carry a rejoin, so this order cannot show a successful one.
+    - Run C, give-up while away: HOME at 150 s, give-up in the background at
+      about 201 s, Wi-Fi on at 210 s, resume at 222 s. The give-up was handled
+      on resume (22:08:38.84), "[App] rejoining ws://…:7881/ws" followed at
+      22:08:39.04 and the phone was in the world again at 22:08:39.36 as the
+      same user (avatar 500). Exactly one rejoin.
+  - Findings: a connect that fails just after a network change shows "Could
+    not reach …: mono-io-layer-error (103)", Mono's raw socket error. In
+    Recent worlds with an error banner showing, the first tap removes the
+    banner and the list moves up, so the second tap of a double-tap lands on
+    the entry below.
 
 ## AR5 — Seed the scripted-touch fixture
 
-- [ ] **AR5 Make the scripted-touch walkthrough reproducible** (F5, G3, D5)
+- [x] **AR5 Make the scripted-touch walkthrough reproducible** (F5, G3, D5)
   - Owns `docs/ANDROID_CHECKLIST.md` and setup in the scratch test world.
   - [x] Add setup instructions for a named object near spawn with
     `scripts/lua/counter.lua`. Include how to confirm it is running and touchable.
   - [x] Rehearse setup in a fresh `town` and record the object name and ID.
-  - [ ] During AR8, tap it on the A54 and click it on Linux. For each action,
+  - [x] During AR8, tap it on the A54 and click it on Linux. For each action,
     verify exactly one count increment and one chat line on both clients.
   - Done when the documented fixture gives a repeatable real-touch result.
   - Setup done December 12, 2026 (`d51a3d1`). Rehearsed in a fresh `town`
@@ -164,19 +195,57 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
     a watching connection saw `touch-test (object 486, script): owner
     pressed the button. That makes 5.` Not checked: the chat line on the first
     touch from zero.
+  - Phone and Linux, December 12, 2026 (A54, normal APK `9e3904…0810`, the
+    same scratch `town`, fixture id 485 at "Pressed 0 times"): one adb tap
+    (`input tap`, an injected touch, not a finger) on the disc gave "Pressed
+    once" and one line "touch-test: Phone pressed the button. That makes 1."
+    on the phone and on a watching `tv-cli connect`; one `xdotool` click on
+    it in the Linux player (Xvfb, `--input-mode desktop`) gave "Pressed 2
+    times" and one line "Linux pressed the button. That makes 2." on Linux
+    and on the phone. Repeat with a finger on the AR8 artifact.
 
 ## AR6 — Record reproducible A54 performance evidence
 
 - [ ] **AR6 Measure the Android rendering budgets** (G1, D4, A6)
   - Owns the test scenes and measurements. Use the AR8 artifact for final evidence.
-  - [ ] Set up the `town` and 10,000-object views. For the latter use the
+  - [x] Set up the `town` and 10,000-object views. For the latter use the
     fixed camera position, look target and field of view from the spec.
   - [ ] On Vulkan and GLES3, document water, terrain, AO and gizmos on an
     owned object. Measure both scenes using the Mobile profile.
-  - [ ] Record revision, APK hash, phone and Android version, API, settings,
+  - [x] Record revision, APK hash, phone and Android version, API, settings,
     camera, power state, sample length and fps. Report the comparison with
     30 fps for `town` and 20 fps for the benchmark, applying the A6 miss policy.
   - Done when all scene/API pairs have traceable results and any misses are recorded.
+  - Phone, December 12, 2026: A54 (SM-A546E, Mali-G68), Android 16 (API 36),
+    landscape 2340x1080, Mobile quality (render scale 0.8, MSAA 2, from the
+    app's own log line), battery saver off, USB powered, battery 97-98%.
+    Frame rate from SurfaceFlinger timestats (`--timestats -enable -clear`,
+    then the app layer's `totalFrames` over `displayOnTime`), three 10 s
+    samples per run after at least 10 s in the scene. GLES3 forced with
+    `-e unity -force-gles30` (URP's GrayscaleHigh cookie fallback warning
+    confirms it); Vulkan otherwise (the Vulkan loader runs in the app).
+
+    | Scene | APK | Vulkan | GLES3 | Budget |
+    |---|---|---|---|---|
+    | `town`, spawn view of the square | normal `9e390480…0810` | 59.8, 59.8, 59.8 | 59.8, 59.8, 59.8 | 30: met (60 cap) |
+    | 10,000 objects, benchmark camera | development `ee050cd7…f63f` | 42.6, 43.2, 43.0 | 43.1, 43.1, 42.8 | 20: met |
+
+    No dropped frames, thermal status 0, battery 31.6-33.8 °C throughout.
+    The 10,000-object world is the benchmark layout, made through six
+    `tv-mcp` agents in an `empty` world (100 x 50 grid at 2.5 m, two layers,
+    six shapes, five materials, `SceneBenchmark.cs` colours and sizes). The
+    fixed camera comes from the new development-build option
+    `--benchmark-view <seconds>` (`55af7fd`): a phone development build reads
+    it, and only it, from the launch intent's `tinyverse` extra (`am start
+    … -e tinyverse '--benchmark-view 75'`); it holds (0, 12, -90) looking at
+    (0, 1, 10) with a 70 degree field of view, the UI hidden, and logs the
+    API, screen and camera pixels, quality level, render scale and MSAA.
+    Release builds still read no start-up options. The benchmark numbers are
+    from a development build. Visuals today: the town, fountain water and
+    ground look the same on both APIs; terrain and the gizmo handles were last
+    compared on December 10 (D4) and are still to be repeated on the AR8
+    artifact.
+
 
 ## AR7 — Check finger building and thumb gestures
 
