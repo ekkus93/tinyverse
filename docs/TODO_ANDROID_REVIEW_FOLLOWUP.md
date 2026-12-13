@@ -203,6 +203,10 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
     it in the Linux player (Xvfb, `--input-mode desktop`) gave "Pressed 2
     times" and one line "Linux pressed the button. That makes 2." on Linux
     and on the phone. Repeat with a finger on the AR8 artifact.
+  - On the AR8 release APK (`dd1f3c2a…b0e7`, 2026-12-13), again by adb
+    (80 ms `input swipe` presses), not a finger: the phone made it 2 and
+    then 3, and Linux made it 4, one step and one chat line each, seen on
+    both clients and by a watching `tv-cli connect`. See AR8.
 
 ## AR6 — Record reproducible A54 performance evidence
 
@@ -350,22 +354,205 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
   - Making the release keystore and signing the APK, done by the host:
     [ANDROID_RELEASE_SIGNING.md](ANDROID_RELEASE_SIGNING.md).
   - Owns integration, package provenance and the dated release evidence.
-  - [ ] Build the server, run `scripts/check.sh`, `scripts/unity.sh test-edit`
+  - [x] Build the server, run `scripts/check.sh`, `scripts/unity.sh test-edit`
     and `scripts/unity.sh test-play`. Build the Linux package with
     `scripts/package-linux.sh` and run `tv-cli smoke` against its extracted
     server and a scratch world. Record counts, skips and warnings.
-  - [ ] Build with `scripts/package-android.sh`. Verify the APK with
+  - [x] Build with `scripts/package-android.sh`. Verify the APK with
     `apksigner verify --print-certs` and compare its signer fingerprint with
     the expected release certificate. Record that fingerprint, revision,
     SHA-256, app ID, version name and version code.
-  - [ ] With the host's A54 available, record its OS, install that APK, and
+  - [x] With the host's A54 available, record its OS, install that APK, and
     complete [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md). Record LAN and
     pinned joins, wrong-fingerprint refusal, and app logcat results.
   - [ ] In one scratch world verify phone-to-Linux and Linux-to-phone
     movement, chat, building and uploads. Complete owner, wear/fit,
     appearance and group checks and attach AR4–AR7 evidence for the candidate.
+    (All done below except AR6's final numbers on this artifact.)
   - [ ] Link the dated results and artifact identity from `TODO_ANDROID.md`
     and `TODO_ANDROID_REVIEW.md`. Update `SPEC.md` §1 and `README.md` for
     the confirmed Android release.
   - Done when the integrated checks, signed artifact verification and phone
     walkthrough have evidence for the release revision.
+  - Candidate: revision `32204eb` (tree clean).
+  - Checks at `32204eb` (2026-12-13):
+    - Server build OK. `check.sh` passed: 1,049 Rust tests passed, 0 failed,
+      4 ignored; generated C# current.
+    - EditMode 1,076 of 1,076.
+    - PlayMode 666 tests: 643 passed, 1 failed, 22 skipped (opt-in).
+      - The failure: `MeshFieldSessionTests.ClearingTheMeshSendsAnEmptyName_AndUndoAndRedoRestoreAndRepeatIt`
+        at line 102, "undo puts the mesh back. Expected "pieta" But was
+        empty".
+      - It is intermittent. The same code passed 644 in the AR7 run, and
+        the class alone passed in 4 of 4 reruns (16 tests).
+      - It looks like a race: the test waits for the second update and
+        takes it to be the undo. Still to be fixed.
+  - Linux package: `scripts/package-linux.sh` made
+    `dist/tinyverse-linux-x86_64.tar.gz`.
+    - 81,064,078 bytes, SHA-256 `d6617c64…74fee`.
+    - Its `REVISION` says `32204eb…` and "tree clean".
+    - Extracted into a scratch directory, its own `tinyverse-server` ran a
+      fresh `town` world. Its `tv-cli smoke --owner-token-file` gave 23
+      passed, 0 failed, 0 skipped. Without the token, admin is the one skip.
+  - Release APK `dist/tinyverse-0.2.0-arm64.apk`:
+    - Built by the host with `scripts/package-android.sh` and the release
+      keystore at 02:44. The build log says
+      `[AndroidBuild] signing with the release keystore`.
+    - 58,540,635 bytes, SHA-256
+      `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`.
+    - App ID `net.tinyverse.app`, version name 0.2.0, version code 200,
+      target SDK 36, minimum SDK 26, arm64-v8a.
+    - `apksigner verify --print-certs`: verifies with scheme v2, one signer,
+      `CN=Tinyverse`, RSA 4096.
+    - Signer SHA-256 `7d0e7bfee0d1ed28ff97976da65d0df93113a58154bf60c2b1dc72e815b4ec9b`.
+      It matches the fingerprint keytool printed when the host made the key.
+    - The keystore and its password stay outside the repo.
+  - Phone: Galaxy A54 (SM-A546E), Android 16 (API 36), build
+    `BP4A.251205.006.A546EXXSNFZJ3`, security patch 2026-10-05.
+    - The debug build was removed and the release APK installed.
+    - The installed APK pulled back has the same SHA-256 and signer.
+    - It is not debuggable.
+  - Walkthrough (2026-12-13), driven over adb by Claude, with the host's
+    approval.
+    - Touches were injected with `input tap` and `input swipe`, not a
+      finger. In-world taps were 80 ms presses, since an instant
+      `input tap` is often missed in the world.
+    - Each step was checked by screenshot, the server log, a watching
+      `tv-cli connect` and the Linux player under Xvfb, joined as `Linux`.
+    - Two worlds:
+      - a TLS `town` with a password, on the LAN at `192.168.50.210:7882`
+        and pinned with `#sha256=`;
+      - a plain `ws://` `town` on port 7883.
+    - Items that need two fingers at once are covered by AR7's real-hand
+      session on the same client code (no client change since `4fe7d97`):
+      - pinch;
+      - walking and turning together;
+      - jumping while walking;
+      - a second finger cancelling a placement or a handle drag.
+
+    Results by checklist section:
+    1. Connect, all as expected:
+       - There is no Host option.
+       - An empty address gives an error, clear of the heading.
+       - A wrong `#sha256=` is refused: "The world's certificate does not
+         match the fingerprint…".
+       - A wrong password is refused: "Wrong password for this world.", and
+         the server logs `ERROR_CODE_AUTH_FAILED`.
+       - The right password joins with one Connect tap.
+       - Leave, then a double-tap on the Recent world with the password field
+         empty, rejoins as the same user.
+       - The `ws://` world joins.
+       - Locked and unlocked hours later, the app resumed and rejoined as the
+         same user 1.5 s after the resume (server log 10:08:35).
+    2. Moving:
+       - The joystick ring appears under the finger.
+       - A small push walks (0.5 m in 3 s) and the rim runs (3.7 m/s).
+       - A right-side drag turns the camera only.
+       - Fly passes:
+         - Up rises (to y 15.8).
+         - The joystick flies level.
+         - Holding Down lands, and the status goes back to Walk.
+       - An Up tap jumps (y 1.0).
+       - The view cube's +, − and top face work, and home resets.
+       - A drag on the chat log does not walk.
+    3. Touch: a press on the bench plank sits the avatar, and Up stands it
+       up.
+       - `touch-test` (id 485), on the AR8 artifact:
+         - Pressed on the phone, it went from 1 to 2 (2 to 3 after a rejoin),
+           with one line "Phone pressed the button. That makes 3." on the
+           phone, on Linux and in the watcher.
+         - Clicked on Linux, it went to 4, with one line "Linux pressed the
+           button. That makes 4." on Linux, on the phone and in the watcher.
+    4. Chat and people:
+       - The chat box stays above the keyboard.
+       - Phone's line shows on Linux, and Linux's line on the phone.
+       - The people list shows Phone (you), Linux and the watcher.
+    5. Owner admin, after `user set-role … owner` and a rejoin, with Alice and
+       Bob connected through `tv-cli`:
+       - The list shows Phone (you) as owner, with ⋮ beside the others.
+       - Alice's menu opens inside the sheet.
+       - "Alice is now visitor."
+       - Kick asks to confirm, then "Alice was kicked."
+       - Ban asks to confirm, then "Bob was banned."
+       - Both clients were told so ("Kicked by the host." and "Banned by the
+         host.").
+    6. Inventory, wearing, appearance:
+       - Taking a cone into inventory removes it from the world, and Items
+         lists it.
+       - The Wear dialog's Cancel is inside the dialog.
+       - Worn on the head, then Adjust: the size fields sit above the
+         keyboard. Set to 0.5, Save makes it a small hat.
+       - Taken off and worn again, the small fit is kept.
+       - Linux saw the hat.
+       - Appearance: Cancel and Done are whole at the bottom.
+       - The trousers hex field sits above the keyboard, and the colour
+         changes.
+       - Done restores the earlier camera view exactly.
+       - Linux saw the new colour.
+    7. Building:
+       - Place by tap works (box 505).
+       - Slide-to-place places where the finger lifts (cone 506).
+       - The move, rotate and scale handles each changed box 507 (y 0.5 to
+         2.0, 45° about X, z scale 2), and the camera stayed still.
+       - Undo and Redo work, and Duplicate made 508, which Delete removed.
+       - Name "phone-box" (Object tab) and colour #d97c6c (Build tab) both
+         reached Linux.
+       - Open check: a scroll started on a text field scrolls and does not
+         open the keyboard.
+       - Multi plus Link moved both boxes together. After Unlink, only one
+         moved.
+       - Script tab:
+         - The keyboard stays down until the code is tapped.
+         - The typed line shows above the keyboard.
+         - Closing the keyboard scrolls the page back.
+       - A tap on empty ground clears the selection (outside the joystick
+         zone, see below).
+       - Linux saw the boxes, and the phone saw Linux's sphere 511.
+    8. Uploading:
+       - Every pick reconnects with the box still selected and the file name
+         shown.
+       - `tv-test-picture.png` shows on box 514 on the phone and on Linux.
+       - `tv-test-ting.glb` (877 KB) gives the mesh's shape, and an empty
+         Mesh gives a box again.
+       - A 565 KB PNG is refused with "The picture is larger than the 512 KiB
+         limit."
+       - Linux uploaded `linux-pic` onto its sphere, and the phone showed it.
+    9. Settings and back:
+       - Interface size at 75% shrinks the UI with buttons still about 50 dp.
+         It was put back to 100%.
+       - Back closes Settings, then the menu. On the bare HUD it opens the
+         menu, and it closes the Build panel.
+       - The window keeps `FLAG_KEEP_SCREEN_ON`.
+    - Logcat: the only app exceptions are the refusals the walkthrough asked
+      for:
+      - the fingerprint refusal, 02:55;
+      - the wrong password, 02:57.
+      - The one other exception, `DeadObjectException`, is Android's own
+        ActivityManager talking to Google services.
+  - Findings, none of them blocking:
+    - **A file pick takes worn items off.** Android drops the connection
+      during the picker, and SPEC 19's rule "leaving … takes everything off"
+      applies. The hat came off at the first upload. The two-minute return
+      rule restores the avatar's place but not what it wore. This is a spec
+      gap to decide on.
+    - **One-finger drags sometimes did nothing.** Several joystick pushes or
+      camera drags in a row were ignored, then worked again, with no
+      pattern found.
+      - Attempts to make it happen on demand failed: opening and closing a
+        panel, a sideways push, and focusing a field then closing the
+        keyboard.
+      - Once, opening and closing the people sheet ended a run of failures.
+        Tapping home did not.
+      - Not seen in AR7's real-thumb session, so it may be how adb injects
+        touches. Still open: a recheck with a thumb, or a readout of the
+        touch controller's `Active` and `Suspended` state, would settle it.
+    - In fly mode the raised Up button covers the bottom of the view cube.
+    - The Object tab shows a linked or freshly placed box's Y as 0.501 where
+      the server has 0.50.
+    - After a later pick, the oversize error stays shown under Upload until
+      the next upload.
+    - Checklist corrected:
+      - Shapes are slide-placed in the world, not dragged from the shape row.
+      - Colour is in the Build tab.
+      - The oversize message names the limit only.
+      - With the panel open, taps in the left 40% are joystick taps.
