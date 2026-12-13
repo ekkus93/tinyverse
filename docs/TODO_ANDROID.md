@@ -369,8 +369,16 @@ A4 uploads ──> A7 mesh uploads ───────────────
 
 ## AI — Integration and release
 
-- [ ] **AI Integrate and release the first Android APK**
-  - [ ] Merge everything; `check.sh`, EditMode, PlayMode, the Linux package
+- [x] **AI Integrate and release the first Android APK**
+  - **Confirmed December 13, 2026** (the release APK
+    `dist/tinyverse-0.2.0-arm64.apk` from revision `32204eb`, SHA-256
+    `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`, signed
+    by `CN=Tinyverse` (certificate SHA-256 `7d0e7bfe…4ec9b`),
+    `net.tinyverse.app` 0.2.0 (code 200)). The dated checks, signature check,
+    A54 walkthrough, both-client checks and measurements are under AR8, AR7
+    and AR6 of
+    [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md#ar8--finish-integrated-acceptance).
+  - [x] Merge everything; `check.sh`, EditMode, PlayMode, the Linux package
     and smoke pass.
     Linux package and smoke from master `d8431ff` (December 12, 2026): the
     package built clean (`tinyverse-linux-x86_64.tar.gz`, sha256
@@ -381,11 +389,14 @@ A4 uploads ──> A7 mesh uploads ───────────────
     PlayMode (642 passed, 0 failed, 18 skipped) runs passed; only docs
     changed since. Left open until the release revision, which the review's
     AI repeats these on.
-  - [ ] A device checklist covering every in-scope item of section 1,
+  - [x] A device checklist covering every in-scope item of section 1,
     walked through on the phone by the host. The checklist is
-    [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md) (drafted December 12, 2026;
-    not yet walked).
-  - [ ] Two-client check: the phone and a Linux client in one world, each
+    [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md) (drafted December 12, 2026).
+    Walked on December 13, 2026 on the release APK, driven over adb by
+    Claude with the host's approval rather than by hand. The items that need
+    two fingers at once rest on AR7's real-hand session on the same client
+    code. See AR8.
+  - [x] Two-client check: the phone and a Linux client in one world, each
     seeing the other move, chat, build and upload.
     Done on an emulator on December 12, 2026, while the phone was away: the
     APK from `046818f` on an Android 15 emulator and the Linux player from
@@ -396,7 +407,8 @@ A4 uploads ──> A7 mesh uploads ───────────────
     picker, uploaded it and put it on its box, and Linux uploaded a PNG by
     path onto its sphere, and each saw the other's picture. The file pick
     reconnected the emulator, which came back at the same spot with its
-    selection kept. Still to repeat on the A54. Noticed, not fixed:
+    selection kept. Repeated on the A54 with the release APK on December 13,
+    2026 (AR8). Noticed, not fixed:
     - On the Connect screen, while the "Enter the address of a world" error
       shows, the RECENT WORLDS heading is drawn over the help line under it
       (seen on the emulator; the desktop not checked). Fixed (branch
@@ -428,12 +440,13 @@ A4 uploads ──> A7 mesh uploads ───────────────
       most likely `xdotool` typing under Xvfb, since the emulator's text
       arrived exactly. A real keyboard would settle it.
     - One Place tap on the emulator made no box; the next one did. Seen once.
-  - [ ] A release-signed APK with its sha256 recorded.
+  - [x] A release-signed APK with its sha256 recorded.
   - [x] Update [SPEC.md](SPEC.md) section 1 and the README for Android.
     Done December 12, 2026: SPEC.md section 1 names the Android app in its
     goals (joining only, no hosting); the README covers building and
     installing the APK, signing, the touchscreen controls and the Android
-    limitations. Revisit the README once a release APK is published.
+    limitations. Revisited December 13, 2026: the README names the confirmed
+    0.2.0 release with its SHA-256 and signer.
   - Done when the device checklist passes and the APK is recorded.
 
 Hosting on the phone is out of scope (section 1) and has no task here.
