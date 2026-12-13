@@ -49,6 +49,16 @@ One documented command measures how fast the client draws the 10,000-object scen
   (`TINYVERSE_PERF_DIR=... TINYVERSE_PROF_VARIANTS=baseline TINYVERSE_PROF_TOP=300`); its `hierarchy.txt` lists the
   render-graph passes. (The Unity profiler cannot record from the batch-mode player: it crashes taking a screenshot.)
 
+## On a phone
+
+The benchmark player is Linux only. On Android the same view is measured in the app itself: build a development APK
+(`TINYVERSE_ANDROID_DEVELOPMENT=1 scripts/package-android.sh`), start it with
+`adb shell "am start -n net.tinyverse.app/com.unity3d.player.UnityPlayerGameActivity -e tinyverse '--benchmark-view 75'"`
+(add `-e unity -force-gles30` for GLES3), and join a world holding the benchmark layout. Once the world has arrived the
+camera holds the benchmark's pose for that many seconds with the UI hidden, and the log line
+`[Bootstrap] benchmark view on …` gives the API, resolution, quality level, render scale and MSAA. Count presented
+frames with `dumpsys SurfaceFlinger --timestats` meanwhile. Release builds ignore the option.
+
 ## Quiet machine
 
 `bench.sh` refuses to start (exit 3) when another Unity editor or player or a cargo/rustc process is running

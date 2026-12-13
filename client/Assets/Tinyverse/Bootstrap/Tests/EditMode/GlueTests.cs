@@ -332,6 +332,35 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void BenchmarkView_TakesSeconds()
+        {
+            Assert.AreEqual(90f, CommandLine.Parse(new[] { "--benchmark-view", "90" }).BenchmarkView);
+            Assert.AreEqual(0f, CommandLine.Parse(new string[0]).BenchmarkView);
+            var bad = CommandLine.Parse(new[] { "--benchmark-view", "-3" });
+            Assert.AreEqual(0f, bad.BenchmarkView);
+            StringAssert.StartsWith("--benchmark-view", bad.Errors.Single());
+        }
+
+        [Test]
+        public void APhoneDevelopmentBuild_TakesOnlyTheBenchmarkView_FromItsLaunchExtra()
+        {
+            var c = CommandLine.ForPhoneDevelopment("--connect wss://elsewhere:7777 --token-file /sdcard/t --benchmark-view 75 --screenshot-dir /sdcard/x --demo-build");
+            Assert.AreEqual(75f, c.BenchmarkView);
+            Assert.IsNull(c.ConnectAddress);
+            Assert.IsNull(c.TokenFile);
+            Assert.IsNull(c.ScreenshotDirectory);
+            Assert.IsFalse(c.DemoBuild);
+            Assert.IsEmpty(c.Errors);
+
+            Assert.AreEqual(0f, CommandLine.ForPhoneDevelopment(null).BenchmarkView);
+            Assert.AreEqual(0f, CommandLine.ForPhoneDevelopment("  ").BenchmarkView);
+            var bad = CommandLine.ForPhoneDevelopment("--port nope --benchmark-view soon");
+            Assert.AreEqual(0f, bad.BenchmarkView);
+            Assert.AreEqual(1, bad.Errors.Count, string.Join("; ", bad.Errors));
+            StringAssert.StartsWith("--benchmark-view", bad.Errors[0]);
+        }
+
+        [Test]
         public void BadValues_AreReported()
         {
             var c = CommandLine.Parse(new[] { "--port", "99999", "--quit-after", "soon", "--connect" });
