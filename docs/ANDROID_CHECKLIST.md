@@ -73,8 +73,8 @@ Done at the PC, not by the host:
 - [ ] Pinch on the world. The camera zooms in and out. A pinch with one
   finger on the joystick side also zooms, and does not walk.
 - [ ] Tap Fly. Hold Up: the avatar rises. Push the joystick: it flies level.
-  Hold Down: it lands and the status goes back to Walk. (In fly mode Up moves
-  higher and Down takes Up's old place.)
+  Hold Down: it lands and the status goes back to Walk. (Up stays where it
+  is; Down appears under it, right of Fly. Nothing covers the view cube.)
 - [ ] Tap Up while walking. The avatar jumps.
 - [ ] Use the view cube and its + and − buttons. The view turns and zooms.
 - [ ] *(open check)* Rest the left thumb on the chat log and move it. Note

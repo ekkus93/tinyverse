@@ -32,12 +32,24 @@
     border-color: var(--tv-white-85);
 }
 
+/* Fly, then a column with Up above Down's place: two buttons tall (see TouchControls). */
 .tv-touch__cluster {
     position: absolute;
     right: 16px;
     bottom: 16px;
-    flex-direction: column;
+    flex-direction: row;
     align-items: flex-end;
+}
+
+.tv-root .tv-touch__cluster > .tv-touch__button {
+    margin-right: 6px;
+}
+
+/* Up and Down's room whether or not Down shows (2 x (72 + 6)); TouchControls.SetDpPoints sets it in dp. */
+.tv-touch__updown {
+    flex-direction: column;
+    justify-content: flex-start;
+    height: 156px;
 }
 
 .tv-root .tv-touch__button {

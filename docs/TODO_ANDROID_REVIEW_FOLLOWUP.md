@@ -715,6 +715,22 @@ waits on the host's choice of approach.
           0 failed, 21 skipped.
         - Not yet rechecked on the A54 (in use).
     - In fly mode the raised Up button covers the bottom of the view cube.
+      - Fixed December 13, 2026 (branch `fly-cluster-layout`). The column of
+        Up, Down and Fly was three buttons (about 250 points) tall while
+        flying. On the A54's 384-point-tall screen that reached the view
+        cube.
+      - The cluster is now two buttons tall. Fly is at the bottom, and to its
+        right Up sits above the place Down takes while flying.
+      - No button moves when flying starts or stops, so Down no longer
+        takes Up's place, the cause of the missed Up press in the December
+        11 rehearsal.
+      - Test `PhoneLayoutTests.OnAShortPhoneTheFlyingButtonsStayClearOfTheViewCube_AndUpStaysPut`
+        (A54 height):
+        - Before the change it failed: Up covered y 139–211 points, and the
+          cube spans y 76–168.
+        - All 50 phone layout tests pass with it.
+      - `check.sh` passed; EditMode 1,078 of 1,078; PlayMode 653 passed,
+        0 failed, 21 skipped. Not yet seen on the phone.
     - The Object tab shows a linked or freshly placed box's Y as 0.501 where
       the server has 0.50.
     - After a later pick, the oversize error stays shown under Upload until

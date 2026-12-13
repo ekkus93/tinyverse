@@ -81,11 +81,16 @@ namespace Tinyverse.UI
             joystick.Add(knob);
             root.Add(joystick);
 
+            // Two buttons tall, so a short landscape phone keeps it clear of the view cube: Fly at the bottom, and to its
+            // right Up above the place Down takes while flying. No button moves when flying starts or stops.
             var cluster = new VisualElement { name = "touchCluster", pickingMode = PickingMode.Ignore };
             cluster.AddToClassList("tv-touch__cluster");
-            cluster.Add(ClusterButton("touchUp", "Up"));
-            cluster.Add(ClusterButton("touchDown", "Down"));
             cluster.Add(ClusterButton("touchFly", "Fly"));
+            var upDown = new VisualElement { name = "touchUpDown", pickingMode = PickingMode.Ignore }; // Down's empty place lets touches through
+            upDown.AddToClassList("tv-touch__updown");
+            upDown.Add(ClusterButton("touchUp", "Up"));
+            upDown.Add(ClusterButton("touchDown", "Down"));
+            cluster.Add(upDown);
             root.Add(cluster);
             return root;
         }
@@ -99,6 +104,9 @@ namespace Tinyverse.UI
 
         /// <summary>The Fly, Up and Down buttons are this many dp square (the USS gives the same number in points).</summary>
         public const float ButtonDp = 72f;
+
+        /// <summary>Points between the buttons (their top margin in the USS, and Fly's right margin).</summary>
+        const float ButtonGap = 6f;
 
         /// <summary>
         /// Sizes the buttons in dp: <paramref name="pointsPerDp"/> is panel points per dp (dp scale / panel scale, 1 when
@@ -115,6 +123,8 @@ namespace Tinyverse.UI
                 b.style.borderTopLeftRadius = b.style.borderTopRightRadius = size * 0.5f;
                 b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = size * 0.5f;
             }
+            // Room for Up and Down (with their top margins) whether or not Down shows, so Up stays put.
+            _up.parent.style.height = 2f * (size + ButtonGap);
         }
 
         /// <summary>Fly is on: the button lights up and Down appears.</summary>
