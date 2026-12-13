@@ -13,10 +13,21 @@ use crate::{
     parse::{color_hex, kind_name, material_name, mode_name, role_name, shape_name},
 };
 
-/// Formats a vector as `(1.00, 0.00, -2.50)`.
+/// Formats a vector as `(1.00, 0.501, -2.50)`: see [`num`].
 pub fn vec(v: &Option<Vec3>) -> String {
     let v = v.unwrap_or_default();
-    format!("({:.2}, {:.2}, {:.2})", v.x, v.y, v.z)
+    format!("({}, {}, {})", num(v.x), num(v.y), num(v.z))
+}
+
+/// Two decimals, and a third when it is not zero: millimetres show (a placed
+/// object rests 1 mm above what it stands on, so a 1 m box on the ground is at
+/// 0.501, as the client's Object tab shows), and round values stay short.
+pub fn num(x: f32) -> String {
+    let s = format!("{x:.3}");
+    match s.strip_suffix('0') {
+        Some(short) => short.to_string(),
+        None => s,
+    }
 }
 
 /// The avatars and objects this client knows about.
@@ -414,6 +425,15 @@ pub fn describe(msg: &ServerMessage, roster: &Roster) -> Vec<String> {
 mod tests {
     use super::*;
     use tv_proto::v1::{ClientKind, ObjectSpec};
+
+    #[test]
+    fn vectors_show_millimetres_but_keep_round_values_short() {
+        let v = |x, y, z| Some(Vec3 { x, y, z });
+        assert_eq!(vec(&v(1.0, 0.501, -2.5)), "(1.00, 0.501, -2.50)");
+        assert_eq!(vec(&v(0.0, 0.5, 12.25)), "(0.00, 0.50, 12.25)");
+        assert_eq!(vec(&v(0.0004, -0.0016, 3.9996)), "(0.00, -0.002, 4.00)");
+        assert_eq!(vec(&None), "(0.00, 0.00, 0.00)");
+    }
 
     fn info(state: ScriptState, source: &str, error: &str, line: u32) -> ScriptInfo {
         ScriptInfo {

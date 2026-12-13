@@ -733,6 +733,15 @@ waits on the host's choice of approach.
         0 failed, 21 skipped. Not yet seen on the phone.
     - The Object tab shows a linked or freshly placed box's Y as 0.501 where
       the server has 0.50.
+      - Not a bug; corrected December 13, 2026 (host's choice). The box
+        really is at 0.501, on the server too.
+        - Placing lifts an object `BuildMath.RestGap` (1 mm) above what it
+          rests on, against z-fighting. The server stores the position as
+          sent.
+        - The "0.50" was `tv-cli`, which printed two decimals.
+        - `tv-cli` now adds a third decimal when it is not zero (`0.501`,
+          while 0.5 still prints `0.50`), so it agrees with the Object tab.
+          Test `format::tests::vectors_show_millimetres_but_keep_round_values_short`.
     - After a later pick, the oversize error stays shown under Upload until
       the next upload.
     - Checklist corrected:
