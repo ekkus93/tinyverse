@@ -510,6 +510,18 @@ waits on the host's choice of approach.
         times out and then shows the server's again, so the undo is
         silently lost. Comparing with the last state requested, not the
         world's copy, would fix it.
+        - Fixed (branch `undo-echo-race`):
+          - `BuildGlue` keeps the last update sent for each object until
+            the world's copy shows it.
+          - Meanwhile each update also carries what differs from that
+            unechoed update (`ProtoConvert.ToUpdate(current, next,
+            pending)`), so the undo's mesh is sent.
+          - A refused update or a new snapshot forgets it.
+          - Tests: `GlueTests.Update_AlsoCarriesWhatDiffersFromTheUnechoedUpdate`
+            and `MeshFieldSessionTests.AnUndoBeforeTheClearingEchoStillPutsTheMeshBack`,
+            the earlier temporary repro, which now passes.
+          - `check.sh` passed; EditMode 1,077 of 1,077; PlayMode 647
+            passed, 0 failed, 21 skipped.
   - Linux package: `scripts/package-linux.sh` made
     `dist/tinyverse-linux-x86_64.tar.gz`.
     - 81,064,078 bytes, SHA-256 `d6617c64…74fee`.

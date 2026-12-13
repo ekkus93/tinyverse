@@ -182,6 +182,7 @@ namespace Tinyverse.Bootstrap
 
         public void Welcomed(P.Welcome w)
         {
+            sentUnechoed.Clear(); // a new snapshot: nothing sent before is awaited
             var limits = w.Limits;
             int maxText = limits != null && limits.MaxTextChars > 0 ? (int)limits.MaxTextChars : BuildController.DefaultMaxTextLength;
             if (build != null) build.MaxTextLength = maxText;
@@ -292,12 +293,21 @@ namespace Tinyverse.Bootstrap
                 });
         }
 
+        // The last update sent for each object whose echo has not reached the world yet (see OnBuildUpdate).
+        readonly Dictionary<ulong, PrimData> sentUnechoed = new Dictionary<ulong, PrimData>();
+
         void OnBuildUpdate(ulong id, PrimData d)
         {
-            if (!objects.TryGet(id, out var current)) return;
-            var update = ProtoConvert.ToUpdate(current, d);
+            if (!objects.TryGet(id, out var current)) { sentUnechoed.Remove(id); return; }
+            // The world's copy shows the last update once its echo arrives; until then the update also carries what
+            // differs from that update, so an undo sent before the echo is not lost.
+            PrimData? pending = null;
+            if (sentUnechoed.TryGetValue(id, out var sent) && !BuildMath.SameState(sent, current)) pending = sent;
+            var update = ProtoConvert.ToUpdate(current, d, pending);
+            sentUnechoed[id] = d;
             requests.Request(new P.ClientMessage { ObjectUpdate = update }, null, error =>
             {
+                sentUnechoed.Remove(id);
                 build?.NotifyRefused(id, error);
                 toast(error, ToastKind.Error);
             });
