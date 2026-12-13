@@ -326,6 +326,16 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
     player log. (xdotool's `ctrl+z` presses and releases Ctrl within one
     frame, which the game does not see as a chord; holding Ctrl across
     frames, as a person does, works.)
+  - Device Simulator attempt (2026-12-13): the editor in GUI mode under
+    Xvfb, the simulator's Foldable Device folded and turned to landscape
+    (2658×960; its device list does not draw under Xvfb, so no closer
+    phone), joined to the same world. Touch mode, the chat collapse, the
+    Build button and slide-to-place worked (boxes 503 and 506). But the
+    editor renders in software there at under 2 frames per second, even at
+    the Mobile quality level with render scale 0.3 and no shadows, so a
+    touch shorter than a frame is lost and no touch can be a tap (taps are
+    0.3 s at most). Selecting, Multi and the toolbar could not be checked
+    this way.
 
 ## AR8 — Finish integrated acceptance
 
