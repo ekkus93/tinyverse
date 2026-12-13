@@ -182,6 +182,13 @@ The app needs Android 8.0 or later on a 64-bit ARM phone, and runs in landscape.
 and the password if there is one. A `wss://…#sha256=…` address works the same way. The app joins
 worlds hosted on another computer; it cannot host one.
 
+The first release is 0.2.0 (`net.tinyverse.app`, version code 200), built from `32204eb` and
+checked on a Galaxy A54 with Android 16 on December 13, 2026. To check a copy, compare
+`sha256sum tinyverse-0.2.0-arm64.apk` with
+`dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`. The signer certificate's SHA-256
+from `apksigner verify --print-certs` should be
+`7d0e7bfee0d1ed28ff97976da65d0df93113a58154bf60c2b1dc72e815b4ec9b` (`CN=Tinyverse`).
+
 | On the screen | Action |
 |---|---|
 | left thumb, in the left part of the screen | a joystick appears where it lands; pushed to the edge it runs |

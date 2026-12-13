@@ -651,20 +651,28 @@ Checked on the Galaxy A54 on December 10 (night), APK from master `93c0ba4`
 
 ## Integration and release
 
-- [ ] **AI Verify and record the first Android release**
-  - [ ] Run `scripts/check.sh` and both Unity suites with the current server
+- [x] **AI Verify and record the first Android release**
+  - **Confirmed December 13, 2026** (the release APK
+    `dist/tinyverse-0.2.0-arm64.apk` from revision `32204eb`, SHA-256
+    `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`, signed
+    by `CN=Tinyverse` (certificate SHA-256 `7d0e7bfe…4ec9b`),
+    `net.tinyverse.app` 0.2.0 (code 200)). The dated checks, signature check,
+    A54 walkthrough, both-client checks and measurements are under AR8, AR7
+    and AR6 of
+    [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md#ar8--finish-integrated-acceptance).
+  - [x] Run `scripts/check.sh` and both Unity suites with the current server
     built. Package Linux and run packaged smoke. Record counts, skips and
     warnings, including the new focused regressions.
-  - [ ] Build a release-signed APK from the integrated revision with
+  - [x] Build a release-signed APK from the integrated revision with
     `scripts/package-android.sh`. Verify its signature and record the
     revision, SHA-256, signer identity, app ID and version.
-  - [ ] Record the Galaxy A54 Android version and install the recorded APK
+  - [x] Record the Galaxy A54 Android version and install the recorded APK
     once the host makes the phone available. Check LAN `ws://`, pinned
     `wss://`, wrong fingerprint refusal and `adb logcat`.
-  - [ ] Complete the SPEC_ANDROID §1 phone walkthrough, including all
+  - [x] Complete the SPEC_ANDROID §1 phone walkthrough, including all
     prior open device checks above. Verify both clients see each other
     move, chat, build and upload in the same world.
-  - [ ] Link the dated build and device evidence from the original Android
+  - [x] Link the dated build and device evidence from the original Android
     tasks and update SPEC §1 and the README for the Android release.
   - Done when the integrated checks and the phone checklist pass against
     the recorded release APK.

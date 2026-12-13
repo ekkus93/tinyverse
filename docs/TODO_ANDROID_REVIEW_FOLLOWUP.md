@@ -431,7 +431,7 @@ waits on the host's choice of approach.
 
 ## AR8 — Finish integrated acceptance
 
-- [ ] **AR8 Verify and record the Android release candidate** (G4, AI)
+- [x] **AR8 Verify and record the Android release candidate** (G4, AI)
   - Making the release keystore and signing the APK, done by the host:
     [ANDROID_RELEASE_SIGNING.md](ANDROID_RELEASE_SIGNING.md).
   - Owns integration, package provenance and the dated release evidence.
@@ -446,15 +446,26 @@ waits on the host's choice of approach.
   - [x] With the host's A54 available, record its OS, install that APK, and
     complete [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md). Record LAN and
     pinned joins, wrong-fingerprint refusal, and app logcat results.
-  - [ ] In one scratch world verify phone-to-Linux and Linux-to-phone
+  - [x] In one scratch world verify phone-to-Linux and Linux-to-phone
     movement, chat, building and uploads. Complete owner, wear/fit,
     appearance and group checks and attach AR4–AR7 evidence for the candidate.
     (All done below; AR6's numbers on this artifact are recorded under AR6.)
-  - [ ] Link the dated results and artifact identity from `TODO_ANDROID.md`
+  - [x] Link the dated results and artifact identity from `TODO_ANDROID.md`
     and `TODO_ANDROID_REVIEW.md`. Update `SPEC.md` §1 and `README.md` for
     the confirmed Android release.
   - Done when the integrated checks, signed artifact verification and phone
     walkthrough have evidence for the release revision.
+  - **Release confirmed by the host on December 13, 2026:** the release APK `dist/tinyverse-0.2.0-arm64.apk` from revision `32204eb`, SHA-256 `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`, signed by `CN=Tinyverse` (certificate SHA-256 `7d0e7bfe…4ec9b`), `net.tinyverse.app` 0.2.0 (code 200).
+    - The evidence is the integrated checks, signature check and adb
+      walkthrough below, AR7's real-hand session on the same client code,
+      and AR6's measurements on this APK.
+    - The open findings below do not block it.
+    - Linked from the `AI` items of [TODO_ANDROID.md](TODO_ANDROID.md) and
+      [TODO_ANDROID_REVIEW.md](TODO_ANDROID_REVIEW.md). SPEC §1 and the
+      README name the release.
+    - AR9 changed only the server after this, so the APK is unaffected. A
+      host from `d72a2e7` on also keeps worn items through a file pick.
+  - Done December 13, 2026.
   - Candidate: revision `32204eb` (tree clean).
   - Checks at `32204eb` (2026-12-13):
     - Server build OK. `check.sh` passed: 1,049 Rust tests passed, 0 failed,
