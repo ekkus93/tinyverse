@@ -257,17 +257,75 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
   - [ ] Repeat A3 in Device Simulator or record the host's approval of a
     specific substitute. Capture selection and clear, Multi, each gizmo,
     placement, duplicate, delete, undo and redo.
-  - [ ] On the A54, record Place versus Look, joystick suspension during a
+  - [x] On the A54, record Place versus Look, joystick suspension during a
     handle drag, and cancellation before commit. Check Linux mouse building.
-  - [ ] With a real thumb, record drag behavior starting on and beside the
+  - [x] With a real thumb, record drag behavior starting on and beside the
     chat log and swipe behavior starting on an Object-tab text field. Test
     ordinary chat scrolling and a deliberate tap to edit.
-  - [ ] Fix any confirmed input or reachability problem, add focused coverage
+  - [x] Fix any confirmed input or reachability problem, add focused coverage
     and repeat the physical check. Record the result if the issue does not reproduce.
   - Done when the agreed simulator and physical evidence covers the key map
     and both thumb questions have recorded outcomes.
   - The physical steps, for the host with the phone and the agent at the PC:
     [ANDROID_AR7_STEPS.md](ANDROID_AR7_STEPS.md).
+  - Physical session (2026-12-12, the host's real thumb and finger): Galaxy
+    A54, Android 16, debug APK from `85e15bc` (SHA-256
+    `a14f0bb85c34c082944624fc14752f5a0c9c03e5bad3b15f800fa57906758578`),
+    a scratch `town` over `ws://` on the LAN, a `Watcher` on `tv-cli`.
+    - Chat log: a drag starting on the log scrolls it and the avatar stays
+      still; a drag beside it walks. Scrolling to line 1 and back works; "hi"
+      reached the watcher. The log is always shown on the HUD and sat in
+      the joystick's way, with no way to close it (finding 1).
+    - Place versus Look: a tap places; a slide previews under the finger and
+      places on lift; a second finger cancels and nothing is placed; with
+      Select a drag turns the view. (The guide first described a drag from
+      the shape row, which does not exist; corrected.) With chat and the
+      Build panel open little world is left in build mode.
+    - Handles: without a thumb down, move, rotate and scale work and the
+      camera and avatar stay still; a second finger puts the box back. With
+      the left thumb resting on the joystick the handles did nothing: the
+      thumb was the build finger, so the other hand's finger counted as a
+      second finger (finding 2).
+    - Toolbar: undo and redo; duplicate selects only the copy and Delete
+      removed it; Multi adds and a tap drops one box (a first try that
+      cleared both was a missed tap on small, distant boxes); a tap on
+      empty ground clears. Selecting switches the panel to the Object tab,
+      by design. Far-away objects are hard to hit (minor, not changed).
+    - Object tab: a scroll starting on the Name or Text field scrolls the
+      page without opening the keyboard; a deliberate tap opens it.
+    - Logcat: no exceptions apart from the usual AssetPackManager
+      `ClassNotFoundException`.
+  - Fixes (branches `fix-chat-collapse` `2a35365` and
+    `fix-resting-thumb-builds` `619d342`):
+    - Finding 1: on a touchscreen the chat log has a collapse button at its
+      top right (`chatCollapse`); collapsed it shows only its newest lines.
+      Test `OnAPhoneTheChatLogCollapsesOutOfTheJoysticksWay`.
+    - Finding 2: a finger landing in the joystick zone is a resting finger.
+      It does not block or cancel the build finger: another finger becomes
+      the build finger, and if the resting thumb was the build finger the
+      other hand's finger takes over while no gesture is running. During a
+      handle drag or placement any other finger, a resting thumb included,
+      still cancels. Tests `AThumbRestingOnTheJoystickLetsTheOtherHandsFingerDrive`,
+      `DuringAGestureAnyOtherFingerStillCancels` and
+      `AThumbLandingOnTheJoystickDuringADragCancelsIt`.
+    - Recheck with a real thumb on the A54 (debug APK from both fixes,
+      SHA-256 `43afb7289e5db3ebd0968ff22bd81648a6776e221360f5227a46b498f4f14da6`):
+      the log collapses and expands, and walking beside it is free; with the
+      thumb resting on the joystick, move, rotate and scale work from the
+      other hand; a further finger mid-drag puts the box back.
+    - Both fixes together: `check.sh` passed; EditMode 1,076 of 1,076;
+      PlayMode 644 passed, 0 failed, 22 skipped (opt-in review,
+      performance, compatibility and graphics-device tests).
+  - Linux mouse (2026-12-13, Linux player from both fixes, under Xvfb with
+    xdotool, the same world): a click with Place placed a box, the preview
+    following the pointer; click to select; the move arrow moved it 1.5 m in
+    0.25 m snaps; Escape during a Y drag put it back; the Y ring turned it
+    45°; the Y scale handle took it to 1.5; Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z
+    and the panel's undo and redo buttons each undid or redid the scale;
+    Ctrl+D duplicated and Delete removed the copy. No exceptions in the
+    player log. (xdotool's `ctrl+z` presses and releases Ctrl within one
+    frame, which the game does not see as a chord; holding Ctrl across
+    frames, as a person does, works.)
 
 ## AR8 — Finish integrated acceptance
 
