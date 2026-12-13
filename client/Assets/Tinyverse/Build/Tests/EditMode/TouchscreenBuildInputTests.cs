@@ -90,6 +90,27 @@ namespace Tinyverse.Building.Tests
         }
 
         [Test]
+        public void AFingerFirstSeenMovingIsAPressWhereItLandedThenADrag()
+        {
+            input.Poll(); // polling, as it does every frame in build mode
+            now += 0.02f;
+            // Landed and moved within one input update: the poll sees it only as Moved.
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Began, position = new Vector2(400f, 300f), pressure = 1f });
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Moved, position = new Vector2(440f, 300f), pressure = 1f });
+            InputSystem.Update();
+            var down = input.Poll();
+            Assert.That(down.Touch, Is.True);
+            Assert.That(down.PrimaryPressed, Is.True, "the handle under the landing is grabbed");
+            Assert.That(down.PrimaryHeld, Is.True);
+            Assert.That(down.Pointer, Is.EqualTo(new Vector2(400f, 300f)), "pressed where it landed");
+            now += 0.02f;
+            var drag = input.Poll();
+            Assert.That(drag.PrimaryPressed, Is.False);
+            Assert.That(drag.PrimaryHeld, Is.True);
+            Assert.That(drag.Pointer, Is.EqualTo(new Vector2(440f, 300f)), "then dragged");
+        }
+
+        [Test]
         public void AFingerFirstSeenLiftedIsAPressReleaseAndTap()
         {
             input.Poll(); // polling, as it does every frame in build mode

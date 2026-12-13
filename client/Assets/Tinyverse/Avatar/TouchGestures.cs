@@ -182,6 +182,9 @@ namespace Tinyverse.Avatars
             lastPinchDistance = PinchDistance();
         }
 
+        /// <summary>True while the finger is down and known (it landed while the controls were on).</summary>
+        public bool HasFinger(int id) => fingers.ContainsKey(id);
+
         /// <summary>A finger moved (also called for a finger that stood still).</summary>
         public void FingerMove(int id, Vector2 position)
         {

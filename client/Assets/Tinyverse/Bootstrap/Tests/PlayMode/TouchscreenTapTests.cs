@@ -54,6 +54,23 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void AQuickTapWithinOneUpdateIsAClickOnce()
+        {
+            input.Poll();
+            now += 0.02f;
+            // Landed and lifted within one input update: the poll sees the touch only as Ended.
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Began, position = new Vector2(400f, 300f), pressure = 1f });
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = TouchPhase.Ended, position = new Vector2(401f, 300f), pressure = 0f });
+            InputSystem.Update();
+            var up = input.Poll();
+            Assert.That(up.PrimaryPressed, Is.True, "a click");
+            Assert.That(up.Pointer, Is.EqualTo(new Vector2(401f, 300f)));
+            Assert.That(input.Poll().PrimaryPressed, Is.False, "once");
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.False, "still once after the next update");
+        }
+
+        [Test]
         public void ThereIsNoHoverBetweenTaps()
         {
             Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
