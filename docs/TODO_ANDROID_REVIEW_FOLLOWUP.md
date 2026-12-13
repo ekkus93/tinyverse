@@ -215,7 +215,7 @@ waits on the host's choice of approach.
   - Owns the test scenes and measurements. Use the AR8 artifact for final evidence.
   - [x] Set up the `town` and 10,000-object views. For the latter use the
     fixed camera position, look target and field of view from the spec.
-  - [ ] On Vulkan and GLES3, document water, terrain, AO and gizmos on an
+  - [x] On Vulkan and GLES3, document water, terrain, AO and gizmos on an
     owned object. Measure both scenes using the Mobile profile.
   - [x] Record revision, APK hash, phone and Android version, API, settings,
     camera, power state, sample length and fps. Report the comparison with
@@ -252,6 +252,82 @@ waits on the host's choice of approach.
     ground look the same on both APIs; terrain and the gizmo handles were last
     compared on December 10 (D4) and are still to be repeated on the AR8
     artifact.
+  - AR8 artifact, December 13, 2026: the release APK
+    `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`
+    (revision `32204eb`, version 0.2.0, code 200, Unity build type
+    "Release").
+    - Phone: the same A54 (SM-A546E), Android 16 (API 36), landscape
+      2340x1080.
+    - Power: battery saver off, USB powered, battery 95–96%, 33.2–34.9 °C.
+      Thermal status 0, rising to 1 (light) during the 10,000-object runs.
+    - Quality: Settings shows Graphics quality "Mobile", which is the only
+      level offered on Android, and field of view 70°. The release build
+      logs no quality line (that came from the development build's
+      `--benchmark-view`), so render scale 0.8 and MSAA 2 are the Mobile
+      level as built (SPEC_ANDROID 10).
+    - Method as before: SurfaceFlinger timestats, the app layer's
+      `totalFrames` over `displayOnTime`, three 10 s samples per run, at
+      least 10 s in the scene first.
+    - API: GLES3 was forced with `-e unity -force-gles30` and confirmed by
+      URP's GrayscaleHigh cookie fallback warning, with no Vulkan loader in
+      the process. Vulkan otherwise, confirmed by the Vulkan loader in the
+      app process.
+    - The worlds were served over `ws://` on the LAN from `d72a2e7`:
+      - a fresh `town`;
+      - the 10,000-object layout of `SceneBenchmark.cs` (100 x 50 grid at
+        2.5 m, two layers, six shapes, five materials, its colours, sizes
+        and rotations, ground 512 m, time of day 14), written straight into
+        a fresh `empty` world's database before its first start, with the
+        spawn point at (0, 0, -90);
+      - a fresh `hills` for terrain.
+    - Camera for the 10,000 objects: a release build reads no start-up
+      options, so `--benchmark-view` cannot hold the fixed camera.
+      - Instead the avatar arrived at (0, 0, -90) facing +Z and flew straight
+        up to y 10.0 (GLES3) and 10.2 (Vulkan). The game's own camera (70°,
+        behind and above the avatar) then looks down the grid with all of it
+        in view.
+      - That is close to, but not exactly, the benchmark vantage of
+        (0, 12, -90) looking at (0, 1, 10). The fixed-camera numbers remain
+        the development build's above.
+
+    | Scene | Vulkan | GLES3 | Budget |
+    |---|---|---|---|
+    | `town`, spawn view of the square | 59.8, 59.8, 59.8 | 59.7, 59.7, 59.7 | 30: met (60 cap) |
+    | 10,000 objects, avatar at (0, 10, -90) | 43.3, 43.9, 43.8 | 44.0, 44.3, 44.3 | 20: met |
+
+    - No dropped frames in any sample. No budget misses, so the A6 miss
+      policy has nothing to record.
+    - The 10,000-object numbers match the development build's
+      fixed-camera 42.6–43.2 fps.
+    - Visual checks on both APIs (screenshots compared side by side):
+      - Water: the fountain's water surface and jets look the same on both.
+      - Terrain: `hills` renders its shaded slopes, trees and shadows the
+        same on both.
+      - Gizmos on an owned box (#486): the Move arrows, Rotate rings and
+        Scale handles draw in red, green and blue on both.
+        - A Scale Y drag on GLES3 took the box to y-scale 2.0 on the
+          server.
+        - AR8 dragged each handle on Vulkan with this APK.
+      - Ambient occlusion: not available on Android, by design. Mobile is
+        the only quality level there, and `Mobile_Renderer.asset` has no
+        SSAO feature (SPEC_ANDROID 10: AO off).
+        - Finding: Settings still offers the "Ambient occlusion (SSAO)"
+          checkbox. Ticking it changes nothing: a Vulkan frame with it on
+          matched the frame with it off except for moving things (0.5% of
+          pixels, the clock text, water and idle avatar).
+        - `AmbientOcclusion.Available` is never consulted by the UI. Hiding
+          or disabling the setting when the pipeline has no SSAO would fix
+          it.
+        - The setting was put back to off.
+    - Logcat for the app: only Unity's usual AssetPackManager
+      `ClassNotFoundException`.
+    - On the AR8 touch finding:
+      - Fly ignored 80 ms `input swipe` presses but answered an instant
+        `input tap`. So some "dead controls" seen by adb are the injection,
+        not the app.
+      - A joystick drag was still ignored at times, then worked on retry.
+      - The view cube stayed usable throughout, so the session was not
+        blocking input for a focused text field.
 
 
 ## AR7 — Check finger building and thumb gestures
