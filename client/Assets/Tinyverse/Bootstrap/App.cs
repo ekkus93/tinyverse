@@ -596,6 +596,8 @@ namespace Tinyverse.Bootstrap
             UI.UIScale = s.UIScale;
             UI.ViewCube.SetVisible(!s.HideViewCube);
             Tinyverse.World.AmbientOcclusion.SetEnabled(s.AmbientOcclusion);
+            // Only where the pipeline (after the quality level above) has SSAO to switch; not on Android's Mobile level.
+            UI.Settings.ShowAmbientOcclusionSetting(Tinyverse.World.AmbientOcclusion.Available);
         }
 
         /// <summary>

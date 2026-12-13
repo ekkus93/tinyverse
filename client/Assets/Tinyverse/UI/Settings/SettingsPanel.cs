@@ -42,6 +42,7 @@ namespace Tinyverse.UI
         readonly DropdownField _quality;
         readonly Toggle _fullscreen;
         readonly Toggle _ambientOcclusion;
+        readonly VisualElement _ambientOcclusionHint;
         readonly Slider _volume;
         readonly Slider _uiScale;
         readonly Label _sensitivityValue, _fovValue, _volumeValue, _uiScaleValue;
@@ -66,6 +67,7 @@ namespace Tinyverse.UI
             _quality = Q<DropdownField>("settingsQuality");
             _fullscreen = Q<Toggle>("settingsFullscreen");
             _ambientOcclusion = Q<Toggle>("settingsAmbientOcclusion");
+            _ambientOcclusionHint = HintAfter(_ambientOcclusion.parent);
             _volume = Q<Slider>("settingsVolume");
             _uiScale = Q<Slider>("settingsUIScale");
             _sensitivityValue = Q<Label>("settingsSensitivityValue");
@@ -136,6 +138,31 @@ namespace Tinyverse.UI
 
         /// <summary>True while the desktop-only settings are shown.</summary>
         public bool DesktopOnlySettingsShown => UIUtil.IsShown(_fullscreen.parent);
+
+        /// <summary>
+        /// Shows or hides the ambient-occlusion setting and the hint under it. Hidden where the graphics pipeline has
+        /// no SSAO to switch (Android's only quality level, Mobile, SPEC_ANDROID 10), so the box is never one that
+        /// does nothing. The saved choice is kept either way. Shown by default.
+        /// </summary>
+        public void ShowAmbientOcclusionSetting(bool show)
+        {
+            UIUtil.SetShown(_ambientOcclusion.parent, show);
+            if (_ambientOcclusionHint != null) UIUtil.SetShown(_ambientOcclusionHint, show);
+        }
+
+        /// <summary>True while the ambient-occlusion setting is shown.</summary>
+        public bool AmbientOcclusionSettingShown => UIUtil.IsShown(_ambientOcclusion.parent);
+
+        /// <summary>The hint label that follows a setting's row, if there is one.</summary>
+        static VisualElement HintAfter(VisualElement row)
+        {
+            var parent = row?.parent;
+            if (parent == null) return null;
+            int i = parent.IndexOf(row) + 1;
+            if (i >= parent.childCount) return null;
+            var next = parent[i];
+            return next.ClassListContains("tv-setting__hint") ? next : null;
+        }
 
         /// <summary>Sets the names in the graphics-quality list (for example from <c>QualitySettings.names</c>).</summary>
         public void SetQualityLevels(IReadOnlyList<string> names)

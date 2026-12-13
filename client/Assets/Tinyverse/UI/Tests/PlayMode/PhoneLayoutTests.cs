@@ -917,6 +917,33 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator WithoutSsaoTheAmbientOcclusionSettingAndItsHintAreHidden()
+        {
+            UI.ShowScreen(UIScreen.Hud);
+            UI.OpenSettings();
+            yield return Frames();
+            var toggle = UI.Settings.Root.Q("settingsAmbientOcclusion");
+            var row = toggle.parent;
+            var hint = row.parent[row.parent.IndexOf(row) + 1];
+            Assert.That(hint.ClassListContains("tv-setting__hint"), Is.True, "the hint follows the row");
+            Assert.That(UI.Settings.AmbientOcclusionSettingShown, Is.True, "shown by default");
+            var saved = UI.Settings.Settings;
+            saved.AmbientOcclusion = true;
+            UI.Settings.SetSettings(saved);
+            UI.Settings.ShowAmbientOcclusionSetting(false);
+            yield return Frames();
+            Assert.That(UI.Settings.AmbientOcclusionSettingShown, Is.False);
+            Assert.That(row.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "no box that does nothing");
+            Assert.That(hint.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "and no hint for it");
+            Assert.That(UI.Settings.Root.Q("settingsQuality").parent.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex), "the rest stay");
+            Assert.That(UI.Settings.Settings.AmbientOcclusion, Is.True, "the saved choice is kept");
+            UI.Settings.ShowAmbientOcclusionSetting(true);
+            yield return Frames();
+            Assert.That(row.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(hint.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+        }
+
+        [UnityTest]
         public IEnumerator OnAPhoneAConnectErrorLeavesTheConnectButtonWhereItIs()
         {
             UIDensity.DpiOverride = 200f; // a phone's density: sheet layout, the form just fits the card

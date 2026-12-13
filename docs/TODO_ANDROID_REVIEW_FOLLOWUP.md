@@ -318,6 +318,16 @@ waits on the host's choice of approach.
         - `AmbientOcclusion.Available` is never consulted by the UI. Hiding
           or disabling the setting when the pipeline has no SSAO would fix
           it.
+        - Fixed (branch `ssao-setting`): `App.ApplySettings` shows the
+          setting only when `AmbientOcclusion.Available` after the quality
+          level is applied. `SettingsPanel.ShowAmbientOcclusionSetting`
+          hides the row and its hint and keeps the saved choice.
+          - Tests: `PhoneLayoutTests.WithoutSsaoTheAmbientOcclusionSettingAndItsHintAreHidden`,
+            and `AppTests` checks the row is shown exactly when SSAO is
+            available.
+          - `check.sh` passed; EditMode 1,076 of 1,076; PlayMode 646 passed,
+            0 failed, 21 skipped. Not yet seen on the phone: that needs a
+            new APK.
         - The setting was put back to off.
     - Logcat for the app: only Unity's usual AssetPackManager
       `ClassNotFoundException`.
