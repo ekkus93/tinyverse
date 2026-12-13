@@ -266,10 +266,14 @@ recorded APK. Schedule the shared Galaxy A54 with the host.
     and repeat the physical check. Record the result if the issue does not reproduce.
   - Done when the agreed simulator and physical evidence covers the key map
     and both thumb questions have recorded outcomes.
+  - The physical steps, for the host with the phone and the agent at the PC:
+    [ANDROID_AR7_STEPS.md](ANDROID_AR7_STEPS.md).
 
 ## AR8 — Finish integrated acceptance
 
 - [ ] **AR8 Verify and record the Android release candidate** (G4, AI)
+  - Making the release keystore and signing the APK, done by the host:
+    [ANDROID_RELEASE_SIGNING.md](ANDROID_RELEASE_SIGNING.md).
   - Owns integration, package provenance and the dated release evidence.
   - [ ] Build the server, run `scripts/check.sh`, `scripts/unity.sh test-edit`
     and `scripts/unity.sh test-play`. Build the Linux package with
