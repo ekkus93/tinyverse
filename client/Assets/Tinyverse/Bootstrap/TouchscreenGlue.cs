@@ -118,6 +118,12 @@ namespace Tinyverse.Bootstrap
             tools.IsPositionOverUI = ui.IsPointerOverUIAt;
             // The Place tool leaves the joystick's zone to the joystick (narrower with a sheet open, see SetUp).
             tools.IsFingerReserved = p => controller != null && controller.Gestures.InJoystickZone(p);
+            // A thumb resting on the joystick does not stop the other hand building (AR7, the A54 on December 12).
+            if (TapBuildInput != null)
+            {
+                TapBuildInput.IsRestingZone = p => controller != null && controller.Gestures.InJoystickZone(p);
+                TapBuildInput.IsGestureActive = () => tools.IsFingerGestureActive;
+            }
 
             subs.On<Action<bool>>(h => panel.MultiSelectChanged += h, h => panel.MultiSelectChanged -= h, on => tools.MultiSelect = on);
             Action<bool> shown = on => panel.SetMultiSelect(on);
