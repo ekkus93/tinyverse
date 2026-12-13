@@ -286,6 +286,40 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator OnAShortPhoneTheFlyingButtonsStayClearOfTheViewCube_AndUpStaysPut()
+        {
+            // The Galaxy A54 in landscape: 2340x1080 pixels, about 384 dp tall.
+            UIDensity.DpiOverride = Screen.height * 160f / 384f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.ViewCube.SetVisible(true);
+            UI.Hud.Touch.Show();
+            yield return Settle();
+            // The cube and the column of view buttons beside it, each as drawn (their row's box is wider than both).
+            var cube = UI.ViewCube.Root.Q(className: "tv-viewcube__cube").worldBound;
+            var viewButtons = UI.ViewCube.Root.Q(className: "tv-viewcube__buttons").worldBound;
+            Assert.That(cube.height, Is.GreaterThan(0f), "the view cube is shown");
+            var upWalking = UI.Hud.Touch.UpButton.worldBound;
+            var flyWalking = UI.Hud.Touch.FlyButton.worldBound;
+
+            UI.Hud.Touch.SetFlying(true);
+            yield return Settle();
+            foreach (var b in new[] { UI.Hud.Touch.UpButton, UI.Hud.Touch.DownButton, UI.Hud.Touch.FlyButton })
+            {
+                Assert.That(b.worldBound.Overlaps(cube), Is.False, $"{b.name} {b.worldBound} covers the view cube {cube}");
+                Assert.That(b.worldBound.Overlaps(viewButtons), Is.False, $"{b.name} {b.worldBound} covers the view buttons {viewButtons}");
+            }
+            Assert.That(UI.Hud.Touch.UpButton.worldBound.position, Is.EqualTo(upWalking.position), "Up stays where it was when walking");
+            Assert.That(UI.Hud.Touch.FlyButton.worldBound.position, Is.EqualTo(flyWalking.position), "and so does Fly");
+            Assert.That(UI.Hud.Touch.DownButton.worldBound.Overlaps(UI.Hud.Touch.FlyButton.worldBound), Is.False);
+            Assert.That(UI.Hud.Touch.DownButton.worldBound.Overlaps(UI.Hud.Touch.UpButton.worldBound), Is.False);
+
+            UI.Hud.Touch.SetFlying(false);
+            yield return Settle();
+            Assert.That(UI.Hud.Touch.UpButton.worldBound.position, Is.EqualTo(upWalking.position), "back on the ground, Up has not moved");
+        }
+
+        [UnityTest]
         public IEnumerator FlyAndUpHideUnderAnOpenSheet_SoTheyDoNotCoverItsButtons()
         {
             UIDensity.DpiOverride = 1000f;

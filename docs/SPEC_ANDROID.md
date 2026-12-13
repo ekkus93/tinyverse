@@ -108,7 +108,11 @@ feedback (the hand cursor) is skipped.
   buttons stay as they are.
 - **Fly, up, down:** a button cluster at the bottom right: **Fly** (toggles,
   as F), **Up** (held, as Space; jumps when walking), **Down** (held, as
-  Ctrl). Up and Down show only while flying, apart from the jump.
+  Ctrl). Up and Down show only while flying, apart from the jump. The
+  cluster is two buttons tall, so it stays clear of the view cube on a
+  short landscape screen: Fly at the bottom, and to its right Up above the
+  place Down takes while flying. No button moves when flying starts or
+  stops (December 13, 2026).
 - **Sit and touch objects:** a tap (down and up within 0.3 s and 10 dp)
   does what a left click does. A tap on a seat sits; a tap on a touchable
   object touches it. Standing up is the existing stand-up button.
