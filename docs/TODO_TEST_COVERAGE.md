@@ -305,14 +305,28 @@ private target (8.4 GB) and the reports were deleted.
 
 ## T4 — Offline Claude tool-loop suites
 
-- [ ] **T4 Run `test_claude_offline.py` for greeter and scripter**
-  - [ ] Find an environment with the `anthropic` SDK at each agent's
+- [x] **T4 Run `test_claude_offline.py` for greeter and scripter**
+  - [x] Find an environment with the `anthropic` SDK at each agent's
     `requirements.txt` version, or install it here with the host's
     approval. Do not stub the SDK.
-  - [ ] Run both files with the other agent suites. Record the SDK version,
+  - [x] Run both files with the other agent suites. Record the SDK version,
     the environment and the counts (greeter 5, scripter 12).
   - Done when both files pass with their counts recorded, or T4 is deferred
     with the reason.
+  - Done December 13, 2026, at master `d356747`. Nothing on the machine had
+    the SDK at `>=2.14,<3` (only 0.117.0 in caches), so with the host's
+    approval a throwaway venv in `tmp/` got both agents' `requirements.txt`
+    and `pytest` from PyPI with `uv`, then was deleted: Python 3.12.14,
+    `anthropic` 2.20.0, `websockets` 17.4, `pytest` 9.2.0. The real SDK
+    sends every request; the httpx mock transport answers (no network, no
+    key).
+    - `greeter/tests/test_claude_offline.py`: 6 passed. One more than the
+      expected 5: `test_ollama_needs_a_model_name_and_no_api_key` was added
+      after T4 was written.
+    - `scripter/tests/test_claude_offline.py`: 12 passed.
+    - With the other suites (`TINYVERSE_SERVER` set to the debug server):
+      `tvagent` 128 passed; greeter 42 passed, 4 skipped (the opt-in
+      `test_compat.py` cases); scripter 110 passed.
 
 ## Integration
 
