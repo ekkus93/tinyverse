@@ -160,3 +160,45 @@ fn bad_values_are_usage_errors() {
         assert!(r.is_err(), "{args:?} parsed");
     }
 }
+
+#[test]
+fn asset_names_do_not_become_the_display_name() {
+    let cli = parse(&["asset", "get", "af8-small", "out.png"]);
+    assert_eq!(cli.global.name, None);
+    let Command::Asset { asset: AssetCommand::Get { name, file } } = cli.command else { panic!() };
+    assert_eq!(name, "af8-small");
+    assert_eq!(file, std::path::PathBuf::from("out.png"));
+
+    let cli = parse(&["--name", "Bob", "asset", "put", "sign", "a.png"]);
+    assert_eq!(cli.global.name.as_deref(), Some("Bob"));
+    let Command::Asset { asset: AssetCommand::Put { name, .. } } = cli.command else { panic!() };
+    assert_eq!(name, "sign");
+}
+
+/// A subcommand argument whose id equals a global option's shares its value
+/// with it: `asset get <name>` once set the display name.
+#[test]
+fn no_subcommand_argument_shares_an_id_with_a_global_option() {
+    use clap::CommandFactory;
+    let root = Cli::command();
+    let globals: Vec<String> = root
+        .get_arguments()
+        .filter(|a| a.is_global_set())
+        .map(|a| a.get_id().to_string())
+        .collect();
+    assert!(globals.contains(&"name".to_string()));
+    fn walk(cmd: &clap::Command, path: &str, globals: &[String], clashes: &mut Vec<String>) {
+        for sub in cmd.get_subcommands() {
+            let p = format!("{path} {}", sub.get_name());
+            for a in sub.get_arguments() {
+                if globals.iter().any(|g| g == a.get_id().as_str()) {
+                    clashes.push(format!("{p}: {}", a.get_id()));
+                }
+            }
+            walk(sub, &p, globals, clashes);
+        }
+    }
+    let mut clashes = Vec::new();
+    walk(&root, "tv-cli", &globals, &mut clashes);
+    assert!(clashes.is_empty(), "arguments sharing a global id: {clashes:?}");
+}

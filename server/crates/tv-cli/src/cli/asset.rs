@@ -12,6 +12,8 @@ pub enum AssetCommand {
     /// Upload a PNG or JPEG under a name (1 to 32 characters of a-z, 0-9, _ and -), replacing one of that name.
     Put {
         /// The name the objects use.
+        // Its own id: "name" is the global --name, which would share the value.
+        #[arg(id = "asset_name", value_name = "NAME")]
         name: String,
         /// The image file.
         file: std::path::PathBuf,
@@ -19,6 +21,8 @@ pub enum AssetCommand {
     /// Write an asset's image to a file.
     Get {
         /// The asset's name.
+        // Its own id: "name" is the global --name, which would share the value.
+        #[arg(id = "asset_name", value_name = "NAME")]
         name: String,
         /// Where to write the image.
         file: std::path::PathBuf,
