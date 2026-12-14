@@ -289,7 +289,7 @@ async fn a_seat_moved_by_its_script_carries_its_occupant() {
 async fn deleting_an_occupied_seat_stands_its_occupant_up() {
     let world = TestWorld::new();
     let server = world.start().await;
-    let mut owner = join(&server, "owner").await;
+    let mut owner = join(&server, "boss").await;
     let mut sitter = join_with(&server, Encoding::Binary, hello("sitter")).await;
     let seat = create(&mut owner, chair(1.0, 2.0)).await;
     let me = sitter.avatar_id();
@@ -326,7 +326,7 @@ fn heard(text: &'static str) -> impl Fn(&v1::ServerMessage) -> bool {
 async fn on_sit_and_on_stand_scripts_fire() {
     let world = TestWorld::new();
     let server = world.start().await;
-    let mut owner = join(&server, "owner").await;
+    let mut owner = join(&server, "boss").await;
     let seat = create(&mut owner, chair(1.0, 2.0)).await;
     let set = v1::ScriptSet { object_id: seat, source: ANNOUNCER.into() };
     let seq = owner.send(C::ScriptSet(set)).await;
@@ -351,7 +351,7 @@ async fn on_sit_and_on_stand_scripts_fire() {
     owner.recv_where("on_stand on leaving", heard("stood guest nil")).await;
     // And the seat is free.
     sit(&mut owner, seat).await.unwrap();
-    owner.recv_where("on_sit", heard("sat owner true")).await;
+    owner.recv_where("on_sit", heard("sat boss true")).await;
     server.shutdown().await.unwrap();
 }
 

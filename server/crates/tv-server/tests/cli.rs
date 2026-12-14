@@ -232,7 +232,7 @@ fn users() {
     fails(&["user", "set-role", s(&dir), "no-such-user", "owner"]);
 
     let help = ok(&["user", "--help"]);
-    assert!(help.contains("next join"), "{help}");
+    assert!(help.contains("within a few seconds"), "{help}");
 }
 
 #[test]

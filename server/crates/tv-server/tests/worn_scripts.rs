@@ -358,7 +358,7 @@ async fn an_ordinary_quick_return_restores_the_place_and_runs_on_wear() {
 async fn scripts_of_items_in_the_inventory_do_not_run() {
     let world = TestWorld::new();
     let server = world.start().await;
-    let mut a = join(&server, "owner").await;
+    let mut a = join(&server, "boss").await;
     let object = scripted_box(&mut a, "x = 1").await;
     let item = take(&mut a, object).await;
     assert_eq!(set_item_script(&mut a, item.id, CHATTY).await.unwrap(), CHATTY);
@@ -395,7 +395,7 @@ async fn scripts_of_items_in_the_inventory_do_not_run() {
 async fn the_world_switch_keeps_worn_scripts_stopped() {
     let world = TestWorld::with(|f| f.worn_scripts = false);
     let server = world.start().await;
-    let mut a = join(&server, "owner").await;
+    let mut a = join(&server, "boss").await;
     let object = scripted_box(&mut a, CHATTY).await;
     // The object's own script runs.
     hear(&mut a, "started").await;
@@ -449,7 +449,7 @@ async fn placing_an_item_gives_the_object_its_script_and_data() {
 async fn item_scripts_survive_a_restart_and_belong_to_their_owner() {
     let world = TestWorld::new();
     let server = world.start().await;
-    let mut a = join(&server, "owner").await;
+    let mut a = join(&server, "boss").await;
     let mut b = join(&server, "other").await;
     let object = scripted_box(&mut a, HAT).await;
     let item = take(&mut a, object).await;
@@ -462,7 +462,7 @@ async fn item_scripts_survive_a_restart_and_belong_to_their_owner() {
     server.shutdown().await.unwrap();
 
     let server = world.start().await;
-    let mut a = join_with(&server, tv_proto::Encoding::Json, with_token("owner", &token)).await;
+    let mut a = join_with(&server, tv_proto::Encoding::Json, with_token("boss", &token)).await;
     a.send(C::InventoryRequest(v1::InventoryRequest {})).await;
     let list = a.recv_where("list", |m| matches!(m.body, Some(S::InventoryList(_)))).await;
     let Some(S::InventoryList(list)) = list.body else { unreachable!() };
@@ -471,7 +471,7 @@ async fn item_scripts_survive_a_restart_and_belong_to_their_owner() {
     assert_eq!(get_item_script(&mut a, item.id).await.unwrap(), HAT);
     // And it runs when worn.
     wear(&mut a, item.id).await;
-    hear(&mut a, "worn by owner 1").await;
+    hear(&mut a, "worn by boss 1").await;
     server.shutdown().await.unwrap();
     let stored = world.store().load_item_scripts().unwrap();
     assert!(stored.iter().any(|s| s.object == item.id && s.source == HAT));

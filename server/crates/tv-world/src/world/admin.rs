@@ -87,6 +87,16 @@ impl Draft<'_> {
         Ok(vec![Event::new(Audience::Host, EventKind::UserUnbanned { user_id }), ack(actor)])
     }
 
+    /// `World::set_user_role`: reads all avatars to find the user's, writes it.
+    pub(super) fn set_present_role(&mut self, user: &UserId, role: Role) -> Vec<Event> {
+        let Some(id) = self.avatar_of_user(user).filter(|a| a.role != role).map(|a| a.id) else {
+            return Vec::new();
+        };
+        let Some(presence) = self.presence_mut(id) else { return Vec::new() };
+        presence.avatar.role = role;
+        vec![Event::new(Audience::All, EventKind::AvatarUpdated(presence.avatar.clone()))]
+    }
+
     pub(super) fn set_role(
         &mut self,
         actor: EntityId,

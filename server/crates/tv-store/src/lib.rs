@@ -15,6 +15,7 @@
 
 mod codec;
 mod invites;
+mod private_files;
 mod schema;
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ use tv_world::{ClientKind, EntityId, InventoryItem, Object, Quat, Role, UserId, 
 
 use crate::codec::{OBJECT_COLUMNS, ORIGIN_COLUMNS, USER_COLUMNS};
 pub use crate::invites::{INVITE_PREFIX, InviteError, InviteRecord, InviteState};
+pub use crate::private_files::tighten as tighten_private_file;
 
 /// A failure of the store.
 #[derive(Debug, thiserror::Error)]
@@ -148,9 +150,47 @@ const UPSERT_SCRIPT_DATA: &str = "INSERT INTO script_data (object, key, kind, va
 impl Store {
     /// Opens the database at `path`, creating it and bringing its schema up
     /// to date if needed.
+    ///
+    /// The database and its `-wal` and `-shm` files hold chat, scripts and
+    /// token hashes, so they are private to the owner (mode 0600): a new
+    /// database is created that way (SQLite gives the side files the mode of
+    /// the main file), and a looser existing one is tightened, with a log line.
     pub fn open(path: &Path) -> Result<Store, StoreError> {
+        // A failure here shows up as SQLite's own error just below.
+        let _ = private_files::create_private(path);
         let conn = rusqlite::Connection::open(path)?;
-        Store::init(conn, true).map_err(not_a_database)
+        let store = Store::init(conn, true).map_err(not_a_database)?;
+        private_files::tighten_db_files(path);
+        Ok(store)
+    }
+
+    /// SQLite's `data_version` of this connection: it changes whenever
+    /// another connection (the CLI, in another process) commits a change to
+    /// the database, and never because of this connection's own writes. A
+    /// cheap way to ask "did anyone else write?".
+    pub fn data_version(&self) -> Result<i64, StoreError> {
+        Ok(self.conn.pragma_query_value(None, "data_version", |row| row.get(0))?)
+    }
+
+    /// Undoes [`Store::create_user`] or [`Store::redeem_invite`] for a user
+    /// whose join was then refused: deletes the user and, if the user came
+    /// from an invite, makes the invite open again, in one transaction. Does
+    /// nothing (returns false) for a user who has been seen since creation
+    /// (`last_seen_ms` differs from `created_ms`), so a real user is never
+    /// deleted by mistake.
+    pub fn discard_new_user(&mut self, id: &UserId) -> Result<bool, StoreError> {
+        let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute(
+            "UPDATE invites SET redeemed_ms = NULL, redeemed_by = NULL WHERE redeemed_by = ?1 \
+             AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND last_seen_ms = created_ms)",
+            [id.as_str()],
+        )?;
+        let deleted = tx.execute(
+            "DELETE FROM users WHERE id = ?1 AND last_seen_ms = created_ms",
+            [id.as_str()],
+        )?;
+        tx.commit()?;
+        Ok(deleted > 0)
     }
 
     /// Opens a private in-memory database, for tests.

@@ -33,7 +33,9 @@ const RUN_NOTE: &str = "Prints `listening on ws://<addr>/ws` (or `wss://` with T
                         addresses with the certificate pinned, for guests to paste.";
 
 const STORE_NOTE: &str = "These commands edit world.db directly and may be used while the server \
-                          runs; a running server applies a change to a user at their next join.";
+                          runs; a running server notices a ban, a revoked token or a new role within a few \
+                          seconds, disconnects the user or updates their role, and applies the \
+                          rest (such as a lifted ban) at their next join.";
 
 #[derive(Debug, Parser)]
 #[command(name = "tinyverse-server", version, about = "Host a Tinyverse world")]
@@ -163,6 +165,22 @@ pub enum Cmd {
     },
 }
 
+/// The roles an invite can grant: never `owner`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum InviteRole {
+    Visitor,
+    Builder,
+}
+
+impl From<InviteRole> for RoleName {
+    fn from(value: InviteRole) -> Self {
+        match value {
+            InviteRole::Visitor => RoleName::Visitor,
+            InviteRole::Builder => RoleName::Builder,
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 pub enum TemplateCmd {
     /// Print each template's name and description.
@@ -270,7 +288,7 @@ pub enum InviteCmd {
         note: String,
         /// The role the new user gets (default: the world's default_role).
         #[arg(long, value_enum)]
-        role: Option<RoleName>,
+        role: Option<InviteRole>,
         /// How long the invite works: 1h to 30d, written 90m, 12h or 7d.
         #[arg(long, value_name = "DURATION", default_value = "7d")]
         expires: String,
@@ -711,7 +729,7 @@ fn invite(command: InviteCmd, out: &mut dyn Write) -> anyhow::Result<()> {
         InviteCmd::Create { dir, note, role, expires, address, json } => {
             require_world(&dir)?;
             let file = WorldFile::load(&WorldDir::new(&dir))?;
-            let role = role.unwrap_or(file.default_role);
+            let role = role.map_or(file.default_role, RoleName::from);
             if role == RoleName::Owner {
                 bail!(
                     "an invite cannot grant the owner role; the world's default role is owner, \
@@ -913,7 +931,7 @@ fn init(
     }
     file.validate()?;
 
-    std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    create_private_dir(dir)?;
     let paths = WorldDir::new(dir);
     let result = (|| -> anyhow::Result<(UserRecord, String)> {
         let mut store = Store::open(&paths.db())?;
@@ -1005,12 +1023,43 @@ fn list_templates(json: bool, out: &mut dyn Write) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Creates the world directory (and missing parents) if it is not there; the
+/// directory itself gets mode 0700, since it will hold the world's secrets.
+fn create_private_dir(dir: &Path) -> anyhow::Result<()> {
+    if dir.is_dir() {
+        return Ok(());
+    }
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(dir).with_context(|| format!("cannot create {}", dir.display()))
+}
+
+/// Makes the files of an existing world that hold secrets or hashes private
+/// to their owner (mode 0600), logging each one it changes: `world.toml`
+/// (the join password's hash), `owner.token` and `key.pem`. The database and
+/// its side files are tightened when the store opens. `cert.pem` is public.
+fn tighten_world_files(dir: &Path) {
+    let paths = WorldDir::new(dir);
+    for file in [paths.toml(), paths.owner_token(), dir.join("key.pem")] {
+        tv_store::tighten_private_file(&file);
+    }
+}
+
+/// Creates `path` (mode 0600) and writes `contents`; fails if it exists.
 fn write_new(path: &Path, contents: &str) -> anyhow::Result<()> {
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .with_context(|| format!("cannot create {}", path.display()))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut f = options.open(path).with_context(|| format!("cannot create {}", path.display()))?;
     f.write_all(contents.as_bytes())?;
     Ok(())
 }
@@ -1079,6 +1128,7 @@ fn run(
     tuning: Tuning,
     out: &mut dyn Write,
 ) -> anyhow::Result<()> {
+    tighten_world_files(dir);
     let runtime = tokio::runtime::Runtime::new()?;
     runtime.block_on(async {
         let server = crate::start_with(dir, bind, tuning, tls.as_ref()).await?;
@@ -1170,7 +1220,9 @@ fn password(
     let edited = edit_password_hash(&text, hash.as_deref());
     WorldFile::parse(&edited).context("internal error: edited world.toml does not parse")?;
     let tmp = paths.root.join(".world.toml.tmp");
-    std::fs::write(&tmp, edited)?;
+    // 0600 like world.toml itself: it holds the password's hash.
+    let _ = std::fs::remove_file(&tmp);
+    auth::write_secret_file(&tmp, &edited)?;
     std::fs::rename(&tmp, paths.toml())?;
     let what = if hash.is_some() { "set" } else { "cleared" };
     writeln!(out, "join password {what}; restart the server to apply it")?;

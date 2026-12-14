@@ -25,6 +25,40 @@ use crate::now_ms;
 use crate::ratelimit::{RateLimiter, RateLimits};
 use crate::store::StoreHandle;
 
+/// The largest first frame (`Hello`) a connection may send. A real `Hello`
+/// is a few hundred bytes; before anyone is authenticated nothing larger is
+/// read, let alone decoded.
+pub const MAX_HELLO_BYTES: usize = 16 * 1024;
+
+/// How much of a text the client chose is written to the log.
+const LOG_TEXT_CHARS: usize = 64;
+
+/// `text` as it may appear in a log line: at most 64 characters, in quotes,
+/// with every control and format character (newlines, escapes, direction
+/// marks) written as an escape, so a client cannot forge a log line.
+pub fn log_text(text: &str) -> String {
+    let mut shown: String = text.chars().take(LOG_TEXT_CHARS).collect();
+    let cut = text.chars().nth(LOG_TEXT_CHARS).is_some();
+    let mut out = String::with_capacity(shown.len() + 4);
+    out.push('"');
+    for c in shown.drain(..) {
+        if c == '"' || c == '\\' {
+            out.extend(c.escape_default());
+        } else if c.is_control()
+            || tv_world::name_char_problem(c.encode_utf8(&mut [0; 4])).is_some() && c != ' '
+        {
+            out.extend(c.escape_unicode());
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('"');
+    if cut {
+        out.push_str("...");
+    }
+    out
+}
+
 /// After this many consecutive undecodable frames the connection is closed.
 pub const MAX_BAD_FRAMES: u32 = 5;
 
@@ -101,6 +135,10 @@ pub struct Admitted {
     pub role: Role,
     /// The fresh token of a new user; empty for token logins.
     pub session_token: String,
+    /// The user presented a token or an invite, not a password.
+    pub by_token: bool,
+    /// The display name is new: a new user's, or one a token login sets.
+    pub name_is_new: bool,
     /// When the user was last banned, ms since the epoch; 0 for never. A ban
     /// the CLI made and lifted while the user was away shows only here.
     pub last_banned_ms: i64,
@@ -121,19 +159,20 @@ struct Conn {
 }
 
 impl Conn {
-    async fn recv(&mut self) -> Incoming {
+    /// The next frame; one longer than `limit` bytes is reported, not returned.
+    async fn recv(&mut self, limit: usize) -> Incoming {
         match self.socket.recv().await {
             None | Some(Err(_)) | Some(Ok(Message::Close(_))) => Incoming::Closed,
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => Incoming::Control,
             Some(Ok(Message::Text(text))) => {
-                if text.len() > MAX_ASSET_FRAME_BYTES {
+                if text.len() > limit {
                     Incoming::TooLarge(text.len())
                 } else {
                     Incoming::Data(Frame::Text(text.as_str().to_owned()))
                 }
             }
             Some(Ok(Message::Binary(bytes))) => {
-                if bytes.len() > MAX_ASSET_FRAME_BYTES {
+                if bytes.len() > limit {
                     Incoming::TooLarge(bytes.len())
                 } else {
                     Incoming::Data(Frame::Binary(bytes.to_vec()))
@@ -216,7 +255,7 @@ async fn handshake(
 ) -> Option<(Joined, mpsc::Receiver<Outbound>)> {
     let deadline = Instant::now() + ctx.timing.hello_timeout;
     let frame = loop {
-        match tokio::time::timeout_at(deadline, conn.recv()).await {
+        match tokio::time::timeout_at(deadline, conn.recv(MAX_HELLO_BYTES)).await {
             Err(_) => {
                 let refusal = Refusal::bad_request("no Hello within the time limit");
                 conn.refuse(0, &refusal).await;
@@ -226,7 +265,10 @@ async fn handshake(
             Ok(Incoming::Closed) => return None,
             Ok(Incoming::Control) => continue,
             Ok(Incoming::TooLarge(len)) => {
-                let refusal = too_large(len);
+                let refusal = Refusal::bad_request(format!(
+                    "the first message is {len} bytes; Hello may be at most {MAX_HELLO_BYTES} \
+                     bytes"
+                ));
                 conn.refuse(0, &refusal).await;
                 conn.close(close_code::SIZE, "message too large").await;
                 return None;
@@ -258,7 +300,7 @@ async fn handshake(
             a
         }
         Err(refusal) => {
-            tracing::info!(client = %hello.client_name, peer = %peer.addr, "refused: {refusal}");
+            tracing::info!(client = %log_text(&hello.client_name), peer = %peer.addr, "refused: {refusal}");
             conn.refuse(seq, &refusal).await;
             conn.close(close_code::POLICY, refusal.code.as_str_name()).await;
             return None;
@@ -268,6 +310,8 @@ async fn handshake(
     let (tx, rx) = mpsc::channel(ctx.timing.outbound_queue.max(1));
     let (reply_tx, reply_rx) = oneshot::channel();
     let new_name = (!hello.name.is_empty()).then(|| admitted.name.clone());
+    // A user created by this very login (it holds the fresh token).
+    let created = (!admitted.session_token.is_empty()).then(|| admitted.user_id.clone());
     let join = JoinMsg {
         request: JoinRequest {
             user_id: admitted.user_id.clone(),
@@ -276,7 +320,9 @@ async fn handshake(
             role: admitted.role,
             appearance: convert::appearance_from(hello.appearance.as_ref()),
         },
-        session_token: admitted.session_token,
+        session_token: admitted.session_token.clone(),
+        by_token: admitted.by_token,
+        name_is_new: admitted.name_is_new,
         last_banned_ms: admitted.last_banned_ms,
         encoding: conn.encoding,
         object_origin: hello.object_origin.unwrap_or(false),
@@ -302,10 +348,25 @@ async fn handshake(
             Some((joined, rx))
         }
         Err(refusal) => {
+            if let Some(user) = created {
+                undo_new_user(ctx, user).await;
+            }
             conn.refuse(seq, &refusal).await;
             conn.close(close_code::POLICY, refusal.code.as_str_name()).await;
             None
         }
+    }
+}
+
+/// The world refused a join after the store made the user (and spent the
+/// invite): delete the user and reopen the invite, in one transaction, so a
+/// refused join costs nothing and the friend can try again.
+async fn undo_new_user(ctx: &SessionCtx, user: UserId) {
+    let id = user.clone();
+    match ctx.store.call(move |s| s.discard_new_user(&id)).await {
+        Ok(Ok(_)) => tracing::info!(%user, "join refused by the world; new user and invite undone"),
+        Ok(Err(e)) => tracing::error!(%user, "cannot undo a refused join: {e}"),
+        Err(e) => tracing::error!(%user, "cannot undo a refused join: {e}"),
     }
 }
 
@@ -374,13 +435,24 @@ async fn admit_checked(
         if let Some(reason) = &record.banned {
             return Err(banned(reason));
         }
-        let name = if hello.name.is_empty() { record.name.clone() } else { hello.name.clone() };
+        let (name, name_is_new) = if hello.name.is_empty() {
+            (record.name.clone(), false)
+        } else {
+            let name = clean_name(ctx, hello)?;
+            let is_new = name != record.name;
+            if is_new {
+                name_not_an_owners(ctx, name, Some(&record.id)).await?;
+            }
+            (name.to_owned(), is_new)
+        };
         return Ok(Admitted {
             user_id: record.id,
             name,
             kind: record.kind,
             role: record.role,
             session_token: String::new(),
+            by_token: true,
+            name_is_new,
             last_banned_ms: record.last_banned_ms,
         });
     }
@@ -406,8 +478,8 @@ async fn admit_checked(
         }
     }
 
-    let name = check_new_name(ctx, hello)?;
-    let (name, kind, role) = (name.to_owned(), hello_kind, ctx.default_role);
+    let name = check_new_name(ctx, hello).await?;
+    let (name, kind, role) = (name, hello_kind, ctx.default_role);
     let created = {
         let name = name.clone();
         ctx.store
@@ -417,13 +489,15 @@ async fn admit_checked(
             .map_err(internal)?
     };
     let (record, token) = created;
-    tracing::info!(user = %record.id, %name, ?kind, ?role, "new user");
+    tracing::info!(user = %record.id, name = %log_text(&name), ?kind, ?role, "new user");
     Ok(Admitted {
         user_id: record.id,
         name,
         kind,
         role: record.role,
         session_token: token,
+        by_token: false,
+        name_is_new: true,
         last_banned_ms: 0,
     })
 }
@@ -437,9 +511,20 @@ pub const INVITE_REFUSED: &str =
     "this invite has been used or has expired; ask the host for a new one";
 
 /// The display name of a user joining for the first time (by password or
-/// invite), trimmed, and the capacity check: everything that must pass
-/// before a user is created, so a refused join spends nothing.
-fn check_new_name<'a>(ctx: &SessionCtx, hello: &'a v1::Hello) -> Result<&'a str, Refusal> {
+/// invite): everything that must pass before a user is created, so a refused
+/// join spends nothing. See [`clean_name`]; the name must also differ from
+/// every owner's, and there must be room in the world.
+async fn check_new_name(ctx: &SessionCtx, hello: &v1::Hello) -> Result<String, Refusal> {
+    let name = clean_name(ctx, hello)?;
+    name_not_an_owners(ctx, name, None).await?;
+    check_capacity(ctx.users.load(Ordering::Relaxed), ctx.max_users)?;
+    Ok(name.to_owned())
+}
+
+/// `hello.name` trimmed: 1 to `max_name_chars` characters, none of them a
+/// control, format or separator character (those forge log lines and chat,
+/// or make two names look alike).
+fn clean_name<'a>(ctx: &SessionCtx, hello: &'a v1::Hello) -> Result<&'a str, Refusal> {
     let name = hello.name.trim();
     if name.is_empty() {
         return Err(Refusal::invalid("`hello.name` is required when joining without a token"));
@@ -450,8 +535,30 @@ fn check_new_name<'a>(ctx: &SessionCtx, hello: &'a v1::Hello) -> Result<&'a str,
             ctx.max_name_chars
         )));
     }
-    check_capacity(ctx.users.load(Ordering::Relaxed), ctx.max_users)?;
+    if let Some(problem) = tv_world::name_char_problem(name) {
+        return Err(Refusal::invalid(format!("`hello.name` {problem}")));
+    }
     Ok(name)
+}
+
+/// Refuses a name equal, ignoring case, to the name of an owner of this
+/// world other than `own`: nobody else may pass as the owner.
+async fn name_not_an_owners(
+    ctx: &SessionCtx,
+    name: &str,
+    own: Option<&UserId>,
+) -> Result<(), Refusal> {
+    let wanted = name.trim().to_lowercase();
+    let users = ctx.store.call(|s| s.users()).await.map_err(internal)?.map_err(internal)?;
+    let taken = users.iter().any(|u| {
+        u.role == Role::Owner && Some(&u.id) != own && u.name.trim().to_lowercase() == wanted
+    });
+    if taken {
+        return Err(Refusal::invalid(format!(
+            "the name {name:?} belongs to an owner of this world; choose another"
+        )));
+    }
+    Ok(())
 }
 
 /// Joins with an invite in `Hello.token`: the name and capacity checks come
@@ -462,7 +569,7 @@ async fn redeem(
     kind: ClientKind,
     peer: &Peer,
 ) -> Result<Admitted, Refusal> {
-    let name = check_new_name(ctx, hello)?.to_owned();
+    let name = check_new_name(ctx, hello).await?;
     let code = hello.token.clone();
     let redeemed = {
         let name = name.clone();
@@ -479,13 +586,15 @@ async fn redeem(
             return Err(Refusal::new(ErrorCode::InvalidToken, INVITE_REFUSED));
         }
     };
-    tracing::info!(user = %record.id, %name, ?kind, role = ?record.role, peer = %peer.addr, "new user by invite");
+    tracing::info!(user = %record.id, name = %log_text(&name), ?kind, role = ?record.role, peer = %peer.addr, "new user by invite");
     Ok(Admitted {
         user_id: record.id,
         name,
         kind,
         role: record.role,
         session_token: token,
+        by_token: true,
+        name_is_new: true,
         last_banned_ms: 0,
     })
 }
@@ -668,7 +777,7 @@ async fn serve(
                     return;
                 }
             },
-            incoming = conn.recv() => {
+            incoming = conn.recv(MAX_ASSET_FRAME_BYTES) => {
                 last_seen = Instant::now();
                 match incoming {
                     Incoming::Closed => return,

@@ -2255,3 +2255,44 @@ fn the_plain_invite_code_is_never_written_to_the_database() {
         .unwrap();
     assert_eq!(stored, token_digest(&code));
 }
+
+#[test]
+fn data_version_changes_only_when_another_connection_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("world.db");
+    let mut mine = Store::open(&path).unwrap();
+    let mut cli = Store::open(&path).unwrap();
+    let (user, _) = mine.create_user("a", ClientKind::Human, Role::Builder, 1).unwrap();
+    let before = mine.data_version().unwrap();
+    // Its own writes are not changes "under" it.
+    mine.touch_user(&user.id, None, 5).unwrap();
+    assert_eq!(mine.data_version().unwrap(), before);
+    assert_eq!(mine.data_version().unwrap(), before);
+    // What `user ban` does from another process.
+    cli.ban(&user.id, "x").unwrap();
+    assert_ne!(mine.data_version().unwrap(), before);
+    let after = mine.data_version().unwrap();
+    assert_eq!(mine.data_version().unwrap(), after);
+    assert_eq!(mine.user(&user.id).unwrap().unwrap().banned.as_deref(), Some("x"));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_database_and_its_side_files_are_private_and_a_looser_one_is_tightened() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("world.db");
+    let store = Store::open(&path).unwrap();
+    assert_eq!(mode(&path), 0o600);
+    for suffix in ["-wal", "-shm"] {
+        let side = dir.path().join(format!("world.db{suffix}"));
+        if side.exists() {
+            assert_eq!(mode(&side), 0o600, "{suffix}");
+        }
+    }
+    drop(store);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o664)).unwrap();
+    let _store = Store::open(&path).unwrap();
+    assert_eq!(mode(&path), 0o600);
+}
