@@ -401,6 +401,19 @@ namespace Tinyverse.Building
         /// </summary>
         public void NotifyRefused(ulong id, string reason) => Bridge.NotifyRefused(id, reason);
 
+        /// <summary>
+        /// The number of the update request <see cref="UpdateRequested"/> is raising or last raised. The handler keeps
+        /// it and passes it back to <see cref="NotifyUpdateRefused"/> or <see cref="NotifyUpdateAccepted"/>, so that
+        /// each reply settles only its own request and the edit it carried out.
+        /// </summary>
+        public int LastUpdateTicket { get; private set; }
+
+        /// <summary>The server refused update request <paramref name="ticket"/> of the prim; newer requests of it stay as they are.</summary>
+        public void NotifyUpdateRefused(ulong id, int ticket, string reason) => Bridge.NotifyUpdateRefused(id, ticket, reason);
+
+        /// <summary>The server accepted update request <paramref name="ticket"/> of the prim.</summary>
+        public void NotifyUpdateAccepted(ulong id, int ticket) => Bridge.NotifyUpdateAccepted(id, ticket);
+
         // ------------------------------------------------------------------ fingers
 
         /// <summary>
@@ -567,7 +580,11 @@ namespace Tinyverse.Building
 
         // The events can only be raised here; the classes that own the logic call these.
         internal void RaiseCreateRequested(PrimData d, int token) => CreateRequested?.Invoke(d, token);
-        internal void RaiseUpdateRequested(ulong id, PrimData d) => UpdateRequested?.Invoke(id, d);
+        internal void RaiseUpdateRequested(ulong id, PrimData d)
+        {
+            LastUpdateTicket = Edits.Issue(id, d);
+            UpdateRequested?.Invoke(id, d);
+        }
         internal void RaiseDeleteRequested(ulong id) => DeleteRequested?.Invoke(id);
         internal void RaiseGuardedDeleteRequested(ulong id, IReadOnlyList<ulong> expected) => GuardedDeleteRequested?.Invoke(id, expected);
         internal void RaiseTakeRequested(ulong id) => TakeRequested?.Invoke(id);

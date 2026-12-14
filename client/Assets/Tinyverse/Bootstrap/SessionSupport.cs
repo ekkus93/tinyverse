@@ -69,13 +69,15 @@ namespace Tinyverse.Bootstrap
         /// <summary>Seqs of requests whose errors are reported by the code awaiting them.</summary>
         public readonly HashSet<uint> Handled = new HashSet<uint>();
 
-        // Requests that have ended, by a reply, a timeout, a cancellation or a lost link (SPEC_ANDROID_REVIEW_FOLLOWUP
-        // AR1). A reply that comes after its request ended belongs to that request and is dropped quietly, so a late
-        // refusal reaches neither the error toast nor a retry. The newest MaxSettled are kept, and the set is cleared
-        // when the link changes: a new link never answers the old one's seqs.
-        const int MaxSettled = 256;
-        readonly HashSet<uint> settled = new HashSet<uint>();
-        readonly Queue<uint> settledOrder = new Queue<uint>();
+        // Requests that ended without their reply, by a timeout or a cancellation (SPEC_ANDROID_REVIEW_FOLLOWUP AR1,
+        // SPEC_ANDROID_RELEASE_FIXES AF6). The reply may still come on this link, and it belongs to that request: it
+        // is dropped quietly, so a late refusal reaches neither the error toast nor a retry. A request that was
+        // answered (success or refusal) or lost with its link leaves nothing here, so ordinary settlements cannot
+        // displace an entry. An entry goes when its reply arrives or the link ends. The bound is on these unresolved
+        // requests only: past MaxAbandoned the oldest is given up, since a server that never answers them is not
+        // going to start.
+        const int MaxAbandoned = 1024;
+        readonly SortedSet<uint> abandoned = new SortedSet<uint>();
 
         public SessionRequests(TinyverseConnection conn, ISessionView view, Action<string, ToastKind> toast)
         {
@@ -84,28 +86,33 @@ namespace Tinyverse.Bootstrap
             this.toast = toast;
         }
 
-        /// <summary>Ends a request claimed in <see cref="Handled"/>: a reply that still comes for it is dropped.</summary>
-        public void Release(uint seq)
+        /// <summary>Whether a request that ended with this exception can still be answered on the link.</summary>
+        public static bool ReplyMayStillCome(Exception e) => e is TimeoutException || e is OperationCanceledException;
+
+        /// <summary>
+        /// Ends a request claimed in <see cref="Handled"/>. When it ended without its reply
+        /// (<paramref name="replyMayStillCome"/>), the reply that still comes for it is dropped.
+        /// </summary>
+        public void Release(uint seq, bool replyMayStillCome = false)
         {
             if (seq == 0) return;
             Handled.Remove(seq);
-            if (!settled.Add(seq)) return;
-            settledOrder.Enqueue(seq);
-            if (settledOrder.Count > MaxSettled) settled.Remove(settledOrder.Dequeue());
+            if (!replyMayStillCome) return;
+            abandoned.Add(seq);
+            if (abandoned.Count > MaxAbandoned) abandoned.Remove(abandoned.Min);
         }
 
-        /// <summary>Whether <paramref name="seq"/> is a request that has already ended.</summary>
-        public bool IsSettled(uint seq) => seq != 0 && settled.Contains(seq);
+        /// <summary>Whether <paramref name="seq"/> is a request that ended without its reply.</summary>
+        public bool IsAbandoned(uint seq) => seq != 0 && abandoned.Contains(seq);
 
-        /// <summary>Forgets the ended requests, when the link they belonged to is gone.</summary>
-        public void ForgetSettled()
-        {
-            settled.Clear();
-            settledOrder.Clear();
-        }
+        /// <summary>Its reply has come: forgets the request. True if it was one that ended without its reply.</summary>
+        public bool Reclaim(uint seq) => seq != 0 && abandoned.Remove(seq);
 
-        /// <summary>How many ended requests are remembered (for tests).</summary>
-        public int SettledCount => settled.Count;
+        /// <summary>Forgets the unanswered requests, when the link they belonged to is gone.</summary>
+        public void ForgetAbandoned() => abandoned.Clear();
+
+        /// <summary>How many requests that ended without their reply are remembered (for tests).</summary>
+        public int AbandonedCount => abandoned.Count;
 
         /// <summary>
         /// Sends a request and reports a refusal through <paramref name="onError"/> (default: a toast)
@@ -116,6 +123,7 @@ namespace Tinyverse.Bootstrap
             Task<P.ServerMessage> task = conn.RequestAsync(message);
             uint seq = message.Seq;
             if (seq != 0) Handled.Add(seq);
+            bool replyMayStillCome = false;
             try
             {
                 var reply = await task;
@@ -131,6 +139,7 @@ namespace Tinyverse.Bootstrap
             }
             catch (Exception e)
             {
+                replyMayStillCome = ReplyMayStillCome(e);
                 if (view.IsDisposed) return;
                 string text = e is TimeoutException ? "The server did not answer in time." : e.Message;
                 if (onError != null) onError(text);
@@ -138,7 +147,7 @@ namespace Tinyverse.Bootstrap
             }
             finally
             {
-                Release(seq);
+                Release(seq, replyMayStillCome);
             }
         }
     }

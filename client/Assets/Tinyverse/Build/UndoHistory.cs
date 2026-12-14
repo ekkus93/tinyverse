@@ -37,6 +37,17 @@ namespace Tinyverse.Building
         public ulong[] Members;
         /// <summary>Link steps: true if the action linked them, false if it dissolved their group.</summary>
         public bool Linked;
+        /// <summary>Update requests still awaiting their reply that were sent for this step (AF4).</summary>
+        internal readonly List<UndoTicket> Tickets = new List<UndoTicket>();
+    }
+
+    /// <summary>What an update request sent for a step did: the original edit, or the step's undo or redo.</summary>
+    internal enum UndoAction { Edit, Undo, Redo }
+
+    internal struct UndoTicket
+    {
+        public int Ticket;
+        public UndoAction Action;
     }
 
     public enum UndoResult
@@ -212,7 +223,92 @@ namespace Tinyverse.Building
         {
             before.Id = id;
             after.Id = id;
-            Record(new UndoStep { Kind = UndoKind.Modify, Id = id, Before = before, After = after, Batch = batch });
+            var step = new UndoStep { Kind = UndoKind.Modify, Id = id, Before = before, After = after, Batch = batch };
+            Record(step);
+            Touch(step, UndoAction.Edit);
+        }
+
+        // The step whose update request is about to be raised (set just before it, taken by AttachTicket).
+        UndoStep touched;
+        UndoAction touchedAction;
+
+        void Touch(UndoStep step, UndoAction action)
+        {
+            touched = step;
+            touchedAction = action;
+        }
+
+        /// <summary>Ties the update request <paramref name="ticket"/> just raised for <paramref name="id"/> to the step it carries out, if any.</summary>
+        internal void AttachTicket(ulong id, int ticket)
+        {
+            var step = touched;
+            touched = null;
+            if (step == null || step.Id != id) return;
+            step.Tickets.Add(new UndoTicket { Ticket = ticket, Action = touchedAction });
+        }
+
+        UndoStep FindTicket(int ticket, out int index)
+        {
+            foreach (var list in new[] { undo, redo })
+                foreach (var s in list)
+                    for (int i = 0; i < s.Tickets.Count; i++)
+                        if (s.Tickets[i].Ticket == ticket) { index = i; return s; }
+            index = -1;
+            return null;
+        }
+
+        /// <summary>The server accepted the update request <paramref name="ticket"/>: nothing more to settle for it.</summary>
+        internal void SettleAccepted(int ticket)
+        {
+            var s = FindTicket(ticket, out int i);
+            if (s != null) s.Tickets.RemoveAt(i);
+        }
+
+        /// <summary>
+        /// The server refused the update request <paramref name="ticket"/>: undoes only what that request did. A refused
+        /// edit leaves the history, and the next newer edit of the prim goes back to the state before it (the
+        /// committed one). A refused undo or redo puts its step back where it was taken from. Steps of newer
+        /// requests are untouched. True if a step was affected.
+        /// </summary>
+        internal bool SettleRefused(int ticket)
+        {
+            var s = FindTicket(ticket, out int i);
+            if (s == null) return false;
+            var action = s.Tickets[i].Action;
+            s.Tickets.RemoveAt(i);
+            bool inUndo = undo.Contains(s);
+            bool inRedo = !inUndo && redo.Contains(s);
+            switch (action)
+            {
+                case UndoAction.Edit:
+                    if (inUndo)
+                    {
+                        int at = undo.IndexOf(s);
+                        undo.RemoveAt(at);
+                        for (int k = at; k < undo.Count; k++)
+                        {
+                            var t = undo[k];
+                            if (t.Kind != UndoKind.Modify || t.Id != s.Id) continue;
+                            if (BuildMath.SameState(t.Before, s.After)) t.Before = s.Before;
+                            break;
+                        }
+                    }
+                    else if (inRedo) redo.Remove(s);
+                    else return false;
+                    break;
+                case UndoAction.Undo:
+                    if (!inRedo) return false;
+                    redo.Remove(s);
+                    undo.Add(s);
+                    break;
+                default:
+                    if (!inUndo) return false;
+                    undo.Remove(s);
+                    redo.Add(s);
+                    break;
+            }
+            Changed?.Invoke();
+            return true;
         }
 
         /// <summary>A link (linked true) or unlink (false) of the members. Records nothing for fewer than two.</summary>
@@ -480,7 +576,9 @@ namespace Tinyverse.Building
                 apply.Id = step.Id;
                 from.Remove(step);
                 to.Add(step);
+                Touch(step, isUndo ? UndoAction.Undo : UndoAction.Redo);
                 target.RequestUpdate(step.Id, apply);
+                touched = null;
             }
             else
             {

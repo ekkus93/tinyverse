@@ -95,6 +95,7 @@ namespace Tinyverse.Bootstrap
             var task = conn.RequestAsync(message);
             uint seq = message.Seq;
             if (seq != 0) requests.Handled.Add(seq);
+            bool replyMayStillCome = false;
             try
             {
                 await task;
@@ -120,16 +121,17 @@ namespace Tinyverse.Bootstrap
             }
             catch (TimeoutException)
             {
+                replyMayStillCome = true;
                 if (!view.IsDisposed) panel.SetUploadStatus("The server did not answer in time. Try again.", error: true);
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) { replyMayStillCome = true; }
             catch (TinyverseConnectionException)
             {
                 if (!view.IsDisposed) panel.SetUploadStatus("The connection was lost before the upload finished.", error: true);
             }
             finally
             {
-                requests.Release(seq);
+                requests.Release(seq, replyMayStillCome);
                 if (!view.IsDisposed) panel.SetUploadBusy(false);
             }
         }
