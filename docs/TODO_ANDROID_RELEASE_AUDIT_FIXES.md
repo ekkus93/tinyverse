@@ -192,19 +192,19 @@ Galaxy A54 with the host.
 
 ## AF8–AF10 — Verify and record the repaired release candidate
 
-- [ ] **AF8 Produce the integrated candidate and verify it on the A54.**
+- [x] **AF8 Produce the integrated candidate and verify it on the A54.**
   - Owns the integrated gate, package provenance and release evidence.
   - [x] From one clean commit, build the server and run `scripts/check.sh`,
     `scripts/unity.sh test-edit`, `scripts/unity.sh test-play` and
     `scripts/test-package-android.sh`. Record counts, skips and warnings.
   - [x] Run `scripts/package-linux.sh` and `tv-cli smoke` with the extracted
     server and CLI. Record the archive revision and SHA-256.
-  - [ ] Build the signed APK using the
+  - [x] Build the signed APK using the
     [signing guide](ANDROID_RELEASE_SIGNING.md). Verify the expected signer
     fingerprint and record commit, APK SHA-256, app ID and version name/code.
-  - [ ] Install that APK on the A54 and repeat Undo, touch, Fly layout,
+  - [x] Install that APK on the A54 and repeat Undo, touch, Fly layout,
     upload reset and Mobile SSAO checks. Record device OS, LAN and logcat.
-  - [ ] Attach AF9 and AF10 evidence and link the dated result from the
+  - [x] Attach AF9 and AF10 evidence and link the dated result from the
     previous release-fixes TODO, `TODO_ANDROID.md` and
     `TODO_ANDROID_REVIEW_FOLLOWUP.md`.
   - Done when the automated gate, signed APK and device evidence identify
@@ -228,21 +228,46 @@ Galaxy A54 with the host.
       world (schema migrated to version 14) and served it on `ws://` port
       7891; its `bin/tv-cli smoke --owner-token-file` passed 23 of 23, admin
       included; SIGINT saved the world and stopped the server.
-    - The signed APK and the A54 checks are still to come; if the
-      candidate moves past `4bf2a7c`, this gate is repeated on it.
-- [ ] **AF9 Capture timed reconnect recovery on the signed APK.**
+  - Signed candidate and A54 checks (December 14, 2026), all in [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md):
+    - APK from master `0c68158` (`4bf2a7c` plus this file only),
+      `a10aa041c6ed1a7d420ae1577c97b6aae91c6fbe34ad7c85e2482b816f51af87`,
+      `net.tinyverse.app` 0.2.0 (200), verified signer `CN=Tinyverse`
+      `a9f4145ab3de06375cad48f528c05df420f87df47d0313d6de5c67e8e626ff8a`:
+      the new release key, as the December 13 key's password was lost (see
+      the [signing guide's key history](ANDROID_RELEASE_SIGNING.md#key-history)).
+    - A54 (SM-A546E, Android 16) on the LAN over pinned `wss://` with a
+      password: Undo (single and back-to-back edits, server echo each step),
+      touch, Fly layout, upload refusal reset and retry, and Mobile SSAO
+      pass; logcat has no crash, ANR or Unity exception.
+    - Linked from [TODO_ANDROID_RELEASE_FIXES.md](TODO_ANDROID_RELEASE_FIXES.md),
+      [TODO_ANDROID.md](TODO_ANDROID.md) and
+      [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md).
+    - Chat-box findings from the walkthrough go to branch `chat-box-fixes`;
+      that makes a new candidate, on which the affected checks are repeated.
+- [x] **AF9 Capture timed reconnect recovery on the signed APK.**
   - Owns the A54 fallback evidence for AF8.
-  - [ ] Record pause, resume, exhaustion, Wi-Fi restoration and readiness,
+  - [x] Record pause, resume, exhaustion, Wi-Fi restoration and readiness,
     followed by one automatic rejoin with the same world user ID.
-  - [ ] Record the expired-window manual Recent worlds join separately.
+  - [x] Record the expired-window manual Recent worlds join separately.
   - Done when both runs identify the signed candidate and distinguish the two paths.
-- [ ] **AF10 Capture one physical tap and one Linux click on the same counter.**
+  - Done (December 14, 2026, APK `a10aa041…af87`; [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md)). Run C: pause while
+    reconnecting, give-up in the background, Wi-Fi back, resume, then one
+    `[App] rejoining` and the same user `978be392…` in the world 1.3 s
+    after the resume. Run A: the window expired, the Connect screen stayed
+    after Wi-Fi returned, and a Recent worlds double-tap joined as the same
+    user.
+- [x] **AF10 Capture one physical tap and one Linux click on the same counter.**
   - Owns the scripted `town` fixture and the paired device evidence.
-  - [ ] Set up `touch-test` using the [device checklist](ANDROID_CHECKLIST.md).
+  - [x] Set up `touch-test` using the [device checklist](ANDROID_CHECKLIST.md).
     Record the fixture ID and starting count. Check that two-finger
     overlap leaves the count unchanged.
-  - [ ] Tap once with a physical finger on the A54, then click once on
+  - [x] Tap once with a physical finger on the A54, then click once on
     Linux. Record one increment and one script chat line per action,
     visible on both clients, together with the APK hash.
   - Done when both clients have direct counter and chat evidence for
     each input on the candidate.
+  - Done (December 14, 2026, APK `a10aa041…af87`; [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md)). `touch-test` is
+    object 485, from 0. The host's two-finger overlap left it at 0; one
+    finger tap made it 1 and one Linux click 2, each with one script chat
+    line on both clients. At the checklist's position the disc was hidden
+    behind the phone's own avatar, so it was moved into view first.

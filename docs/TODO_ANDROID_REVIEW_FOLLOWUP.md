@@ -469,6 +469,12 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     the confirmed Android release.
   - Done when the integrated checks, signed artifact verification and phone
     walkthrough have evidence for the release revision.
+  - **Release candidate of December 14, 2026:** AF1–AF7 and A1–A7 on master
+    `0c68158` (gate on `4bf2a7c`), APK SHA-256 `a10aa041…af87`, signed with
+    the new release key `a9f4145a…ff8a` (the December 13 key's password was
+    lost; see the signing guide's key history). Gate, A54 checks, reconnect
+    and scripted-touch evidence:
+    [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).
   - **Release confirmed by the host on December 13, 2026:** the release APK `dist/tinyverse-0.2.0-arm64.apk` from revision `32204eb`, SHA-256 `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`, signed by `CN=Tinyverse` (certificate SHA-256 `7d0e7bfe…4ec9b`), `net.tinyverse.app` 0.2.0 (code 200).
     - The evidence is the integrated checks, signature check and adb
       walkthrough below, AR7's real-hand session on the same client code,
