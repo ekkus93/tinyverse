@@ -108,8 +108,10 @@ Without the client: `tinyverse-server init <dir> [--template <name>]` then `tiny
 `join with wss://…#sha256=…`; `tinyverse-server tls fingerprint <dir>` shows the fingerprint again.
 `init` writes an `owner.token` into the world folder; joining with it makes you the owner.
 
-Visitors on your local network can join directly. Over the internet you have to forward the port
-(7878 by default) on your router yourself.
+Visitors on your local network can join directly. To let friends join over the internet, forward
+the port (7878 by default) on your router and use internet mode with invite links: each link works
+once, for one person, and strangers cannot use the password from outside. The steps, from the
+router to the first invite, are in [docs/HOSTING_INTERNET.md](docs/HOSTING_INTERNET.md).
 
 ### Start from a template
 
