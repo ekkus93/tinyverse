@@ -7,8 +7,11 @@
 #   dist/tinyverse-<version>-arm64.apk               release-signed
 #   dist/tinyverse-<version>-arm64-debug.apk         debug-signed
 #   dist/tinyverse-<version>-arm64-development.apk   development build (always debug-signed)
-# The build writes a scratch file first and moves it to its name only when it succeeded, so a debug build
-# never replaces a release APK, and a failed build leaves every earlier APK as it was.
+# Each run builds and verifies inside its own staging directory (dist/.package-android.XXXXXX, on the same
+# filesystem as dist/), keeping the APK and the apksigner output together, then renames the verified file to its
+# name. A debug build never replaces a release APK, a failed build or verification leaves every earlier APK as it
+# was, and concurrent runs do not share any scratch path. The staging directory is removed on exit, failure,
+# interrupt or termination.
 #
 # Signing: release-signed when ~/.config/tinyverse/android-release.keystore exists and
 # TINYVERSE_ANDROID_KEYSTORE_PASS, TINYVERSE_ANDROID_KEY_ALIAS and TINYVERSE_ANDROID_KEY_PASS are set;
@@ -18,6 +21,8 @@
 # net.tinyverse.app` can read the app's files), always debug-signed. For checks only, never for release.
 #
 # Usage: scripts/package-android.sh [project-dir]   (default client/)
+# Overrides (for tests with stand-in tools): UNITY_EDITOR (the Unity binary), TINYVERSE_ANDROID_PLAYER_DIR (the
+# AndroidPlayer directory holding SDK/ and OpenJDK/; default: beside the editor), TINYVERSE_DIST_DIR (default dist/).
 # Only one editor can open a project: run this in its own git worktree if another editor has client/ open.
 set -euo pipefail
 
@@ -34,36 +39,50 @@ TMPDIR="$(cd "$TMPDIR" && pwd)"
 # Explains a failure caused by a TMPDIR too long for Unity's IPC socket, if the log shows one.
 ipc_hint() {
   grep -q 'invalid length for use with domain sockets' "$1" 2>/dev/null || return 0
-  echo "Unity could not create its IPC socket under TMPDIR=$TMPDIR: the path is too long." \
-    "Set TMPDIR to a shorter directory and run again." >&2
+  echo "Unity's build system (Bee) could not create its IPC socket under TMPDIR=$TMPDIR: the path is too long" \
+    "for a Unix-domain socket (107 bytes). Retry with a shorter repo-local TMPDIR, for example" \
+    "TMPDIR=<short checkout>/tmp/u scripts/package-android.sh" >&2
 }
 project="$(cd "${1:-$root/client}" && pwd)"
 editor_version="$(sed -n 's/^m_EditorVersion: //p' "$project/ProjectSettings/ProjectVersion.txt")"
 unity="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/$editor_version/Editor/Unity}"
-android="$(dirname "$unity")/Data/PlaybackEngines/AndroidPlayer"
+android="${TINYVERSE_ANDROID_PLAYER_DIR:-$(dirname "$unity")/Data/PlaybackEngines/AndroidPlayer}"
 [ -x "$unity" ] || { echo "Unity editor $editor_version not found at $unity (set UNITY_EDITOR)" >&2; exit 1; }
 [ -d "$android/SDK" ] || { echo "Unity's Android module is not installed at $android" >&2; exit 1; }
 
 version="$(sed -n 's/^  bundleVersion: //p' "$project/ProjectSettings/ProjectSettings.asset")"
-dist="$root/dist"
-base="$dist/tinyverse-$version-arm64"
-building="$base.building.apk"
+dist="${TINYVERSE_DIST_DIR:-$root/dist}"
 mkdir -p "$dist" "$project/Logs"
+dist="$(cd "$dist" && pwd)"
+base="$dist/tinyverse-$version-arm64"
 log="$project/Logs/android-build.log"
-rm -f "$building"
-trap 'rm -f "$building"' EXIT
+# This run's own staging directory, next to the destination so the final rename stays on one filesystem.
+stage="$(mktemp -d "$dist/.package-android.XXXXXX")" || { echo "cannot create a staging directory in $dist" >&2; exit 1; }
+cleanup() { rm -rf "$stage"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+building="$stage/tinyverse.apk"
+evidence="$stage/apksigner.txt"
 
-echo "== building the APK ($version)"
+echo "== building the APK ($version), staging in $stage"
 status=0
 TINYVERSE_BUILD_OUTPUT="$building" "$unity" -batchmode -nographics -projectPath "$project" -buildTarget Android \
   -executeMethod Tinyverse.Editor.AndroidBuild.Build -logFile "$log" || status=$?
-grep -E '\[AndroidBuild\]|error CS|Error building|BuildFailedException' "$log" | sort -u | head -40
-[ $status -eq 0 ] && [ -f "$building" ] || { ipc_hint "$log"; echo "the Android build failed; see $log" >&2; exit 1; }
+# The summary is optional output: a log with no matching line must not end the script before the failure handling.
+{ grep -E '\[AndroidBuild\]|error CS|Error building|BuildFailedException' "$log" 2>/dev/null || true; } | sort -u | head -40
+if [ $status -ne 0 ] || [ ! -f "$building" ]; then
+  ipc_hint "$log"
+  echo "the Android build failed (exit status $status); Editor log: $log" >&2
+  exit "$((status != 0 ? status : 1))"
+fi
 
 # The name follows the certificate actually in the APK, not what the build meant to do.
 tools="$(ls -d "$android"/SDK/build-tools/*/ | sort -V | tail -1)"
-certs="$(JAVA_HOME="$android/OpenJDK" PATH="$android/OpenJDK/bin:$PATH" "$tools/apksigner" verify --print-certs "$building")" \
-  || { echo "apksigner could not verify the APK" >&2; exit 1; }
+JAVA_HOME="$android/OpenJDK" PATH="$android/OpenJDK/bin:$PATH" "$tools/apksigner" verify --print-certs "$building" \
+  >"$evidence" || { echo "apksigner could not verify the APK" >&2; exit 1; }
+certs="$(<"$evidence")"
+verified_sha="$(sha256sum "$building")"; verified_sha="${verified_sha%% *}"
 dn="$(sed -n 's/^Signer #1 certificate DN: //p' <<<"$certs")"
 [ -n "$dn" ] || { echo "apksigner printed no signing certificate" >&2; exit 1; }
 if [ "${TINYVERSE_ANDROID_DEVELOPMENT:-}" = 1 ]; then
@@ -84,8 +103,10 @@ else
   fi
   out="$base.apk"
 fi
+# Publish exactly the bytes verified above: an atomic rename within dist/'s filesystem.
 mv -f "$building" "$out"
-trap - EXIT
+published_sha="$(sha256sum "$out")"; published_sha="${published_sha%% *}"
+[ "$published_sha" = "$verified_sha" ] || { echo "$out does not hold the verified bytes" >&2; exit 1; }
 
 echo "== what the APK holds"
 "$tools/aapt" dump badging "$out" | grep -E "^package:|^(min|target)SdkVersion|^uses-permission|^native-code|^launchable-activity|^application-debuggable" || true
