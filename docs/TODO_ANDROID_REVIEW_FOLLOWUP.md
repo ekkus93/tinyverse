@@ -326,8 +326,12 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
             and `AppTests` checks the row is shown exactly when SSAO is
             available.
           - `check.sh` passed; EditMode 1,076 of 1,076; PlayMode 646 passed,
-            0 failed, 21 skipped. Not yet seen on the phone: that needs a
-            new APK.
+            0 failed, 21 skipped.
+          - Seen on the A54 on December 13, 2026 (debug APK of `783abbe`):
+            Settings' Display section shows Graphics quality and Interface
+            size, with no ambient occlusion row or hint. Android offers only
+            the Mobile quality level, so the row cannot appear there. The
+            release APK was reinstalled afterwards (`dd1f3c2a…b0e7`).
         - The setting was put back to off.
     - Logcat for the app: only Unity's usual AssetPackManager
       `ClassNotFoundException`.
