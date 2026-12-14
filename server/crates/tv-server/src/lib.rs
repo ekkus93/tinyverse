@@ -25,6 +25,7 @@ pub mod config;
 pub mod convert;
 mod glb;
 pub mod hub;
+pub mod netclass;
 pub mod persist;
 pub mod ratelimit;
 pub mod scripts;
@@ -41,9 +42,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Context;
 use axum::Router;
-use axum::extract::{State, WebSocketUpgrade};
+use axum::extract::connect_info::Connected;
+use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use axum::serve::IncomingStream;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -78,7 +81,18 @@ pub struct Tuning {
     /// Switch object scripts off for this run whatever `world.toml` says
     /// (`run --no-scripts`). Stored scripts are kept.
     pub no_scripts: bool,
+    /// For tests only: every connection counts as coming from this address
+    /// (keeping its real port) instead of its own, so a loopback test
+    /// connection can act as a remote peer. It is a field of `Tuning`, not
+    /// of `world.toml` or the CLI, so it cannot be turned on by a host.
+    pub peer_override: Option<std::net::IpAddr>,
+    /// For tests only: every connection's [`netclass::Peer`] (after the
+    /// override) is appended here when the WebSocket is accepted.
+    pub peer_log: Option<PeerLog>,
 }
+
+/// A shared list of the peers a server has seen; see [`Tuning::peer_log`].
+pub type PeerLog = Arc<std::sync::Mutex<Vec<netclass::Peer>>>;
 
 /// A running server.
 pub struct ServerHandle {
@@ -250,6 +264,8 @@ pub async fn start_with(
         users: users.clone(),
         timing: tuning.session.clone(),
         shutdown: shutdown_rx.clone(),
+        peer_override: tuning.peer_override,
+        peer_log: tuning.peer_log.clone(),
     });
     let app = Arc::new(App {
         info: InfoStatic {
@@ -285,6 +301,22 @@ pub async fn start_with(
     Ok(ServerHandle { addr, tls: fingerprint, shutdown: shutdown_tx, task })
 }
 
+/// The socket address of a connection's peer, as axum's connect info.
+#[derive(Clone, Copy, Debug)]
+struct ConnAddr(SocketAddr);
+
+impl Connected<IncomingStream<'_, tokio::net::TcpListener>> for ConnAddr {
+    fn connect_info(stream: IncomingStream<'_, tokio::net::TcpListener>) -> Self {
+        ConnAddr(*stream.remote_addr())
+    }
+}
+
+impl Connected<IncomingStream<'_, tls::TlsListener>> for ConnAddr {
+    fn connect_info(stream: IncomingStream<'_, tls::TlsListener>) -> Self {
+        ConnAddr(*stream.remote_addr())
+    }
+}
+
 async fn serve<L>(
     listener: L,
     router: Router,
@@ -293,20 +325,26 @@ async fn serve<L>(
 where
     L: axum::serve::Listener,
     L::Addr: std::fmt::Debug,
+    ConnAddr: for<'a> Connected<IncomingStream<'a, L>>,
 {
-    axum::serve(listener, router)
+    axum::serve(listener, router.into_make_service_with_connect_info::<ConnAddr>())
         .with_graceful_shutdown(async move {
             let _ = stop.wait_for(|stop| *stop).await;
         })
         .await
 }
 
-async fn ws_handler(State(app): State<Arc<App>>, upgrade: WebSocketUpgrade) -> Response {
+async fn ws_handler(
+    State(app): State<Arc<App>>,
+    ConnectInfo(ConnAddr(addr)): ConnectInfo<ConnAddr>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
     let ctx = app.session.clone();
+    let peer = ctx.peer(addr);
     upgrade
         .max_message_size(WS_HARD_LIMIT)
         .max_frame_size(WS_HARD_LIMIT)
-        .on_upgrade(move |socket| session::run(socket, ctx))
+        .on_upgrade(move |socket| session::run(socket, ctx, peer))
 }
 
 async fn info_handler(State(app): State<Arc<App>>) -> impl IntoResponse {

@@ -19,6 +19,7 @@ use tv_world::{ClientKind, EntityId, JoinRequest, Role, UserId};
 
 use crate::convert::{self, MAX_ASSET_FRAME_BYTES, MAX_MESSAGE_BYTES, Refusal};
 use crate::hub::{JoinMsg, Joined, Outbound, ToWorld};
+use crate::netclass::Peer;
 use crate::now_ms;
 use crate::ratelimit::{RateLimiter, RateLimits};
 use crate::store::StoreHandle;
@@ -61,6 +62,24 @@ pub struct SessionCtx {
     pub users: Arc<AtomicUsize>,
     pub timing: SessionTiming,
     pub shutdown: watch::Receiver<bool>,
+    /// Test-only: see [`crate::Tuning::peer_override`].
+    pub peer_override: Option<std::net::IpAddr>,
+    /// Test-only: see [`crate::Tuning::peer_log`].
+    pub peer_log: Option<crate::PeerLog>,
+}
+
+impl SessionCtx {
+    /// The peer for a connection from `addr`, with the test override applied.
+    pub fn peer(&self, addr: std::net::SocketAddr) -> Peer {
+        let peer = match self.peer_override {
+            Some(ip) => Peer::new(std::net::SocketAddr::new(ip, addr.port())),
+            None => Peer::new(addr),
+        };
+        if let Some(log) = &self.peer_log {
+            log.lock().unwrap_or_else(|e| e.into_inner()).push(peer);
+        }
+        peer
+    }
 }
 
 /// Who a `Hello` turned out to be.
@@ -163,9 +182,9 @@ const NO_BODY: &str = "the message has no body; set exactly one of hello, avatar
                        observe, setAppearance, admin or ping";
 
 /// Serves one connection until it closes.
-pub async fn run(socket: WebSocket, ctx: Arc<SessionCtx>) {
+pub async fn run(socket: WebSocket, ctx: Arc<SessionCtx>, peer: Peer) {
     let mut conn = Conn { socket, encoding: Encoding::Json };
-    let Some((joined, outbound)) = handshake(&mut conn, &ctx).await else { return };
+    let Some((joined, outbound)) = handshake(&mut conn, &ctx, peer).await else { return };
     let avatar = joined.avatar;
     serve(&mut conn, &ctx, avatar, outbound).await;
     let _ = ctx.hub.send(ToWorld::Leave { avatar }).await;
@@ -177,6 +196,7 @@ pub async fn run(socket: WebSocket, ctx: Arc<SessionCtx>) {
 async fn handshake(
     conn: &mut Conn,
     ctx: &SessionCtx,
+    peer: Peer,
 ) -> Option<(Joined, mpsc::Receiver<Outbound>)> {
     let deadline = Instant::now() + ctx.timing.hello_timeout;
     let frame = loop {
@@ -216,10 +236,10 @@ async fn handshake(
         return None;
     };
 
-    let admitted = match admit(ctx, &hello).await {
+    let admitted = match admit(ctx, &hello, &peer).await {
         Ok(a) => a,
         Err(refusal) => {
-            tracing::info!(client = %hello.client_name, "refused: {refusal}");
+            tracing::info!(client = %hello.client_name, peer = %peer.addr, "refused: {refusal}");
             conn.refuse(seq, &refusal).await;
             conn.close(close_code::POLICY, refusal.code.as_str_name()).await;
             return None;
@@ -242,6 +262,7 @@ async fn handshake(
         encoding: conn.encoding,
         object_origin: hello.object_origin.unwrap_or(false),
         hello_seq: seq,
+        peer,
         outbound: tx,
         reply: reply_tx,
     };
@@ -283,7 +304,8 @@ fn internal(e: impl std::fmt::Display) -> Refusal {
 /// Decides who a `Hello` is. Checks, in order: protocol version, credential
 /// (token, or password for a new user), ban, capacity. A new user is created
 /// in the store only after all checks pass.
-pub async fn admit(ctx: &SessionCtx, hello: &v1::Hello) -> Result<Admitted, Refusal> {
+pub async fn admit(ctx: &SessionCtx, hello: &v1::Hello, peer: &Peer) -> Result<Admitted, Refusal> {
+    let _ = peer; // IN2 and IN4 read it here.
     check_version(hello.protocol_version)?;
     let hello_kind = convert::client_kind_from(hello.kind, "hello.kind")?;
 

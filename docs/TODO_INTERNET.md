@@ -22,17 +22,28 @@ IN7 the guide (any time)
 
 ## IN1 — Peer addresses
 
-- [ ] **IN1 Know where each connection comes from** (section 2)
+- [x] **IN1 Know where each connection comes from** (section 2)
   - Owns `tv-server/src/lib.rs` (listeners), `tv-server/src/tls.rs`,
     `tv-server/src/session.rs` (the session's peer field), a new
     `tv-server/src/netclass.rs`, and their tests.
-  - [ ] Both listeners (plain and TLS) pass the peer's socket address to
+  - [x] Both listeners (plain and TLS) pass the peer's socket address to
     the session.
-  - [ ] `netclass`: local or remote by the ranges in section 2, with
+  - [x] `netclass`: local or remote by the ranges in section 2, with
     IPv4-mapped IPv6 judged as IPv4; table tests.
-  - [ ] A test-only override makes a loopback test connection count as a
+  - [x] A test-only override makes a loopback test connection count as a
     given remote address.
   - Done when every session knows its peer and class, tested both ways.
+  - Done December 14, 2026: both listeners pass the peer through axum
+    connect info (`ConnAddr`) to `session::run`, which builds a
+    `netclass::Peer` (address and class); `admit` takes `&Peer`. The join
+    log line now carries `peer` and `class`. `Tuning::peer_override` makes
+    a connection count as a given IP, and `Tuning::peer_log` records the
+    peers seen (both test-only, not reachable from the CLI or `world.toml`).
+    Tests: `netclass::tests` (2, every range boundary, mapped IPv6) and
+    `tests/peers.rs` (4: plain and TLS, local and overridden-remote).
+    `cargo test -p tv-server`: 144 unit and all integration suites pass;
+    clippy clean. `hub.rs` got a three-line edit (a `peer` field on
+    `JoinMsg`, logged on join).
 
 ## IN2 — Limits for strangers
 
