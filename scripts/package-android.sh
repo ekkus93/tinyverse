@@ -9,8 +9,9 @@
 #   dist/tinyverse-<version>-arm64-development.apk   development build (always debug-signed)
 # Each run builds and verifies inside its own staging directory (dist/.package-android.XXXXXX, on the same
 # filesystem as dist/), keeping the APK and the apksigner output together, then renames the verified file to its
-# name. A debug build never replaces a release APK, a failed build or verification leaves every earlier APK as it
-# was, and concurrent runs do not share any scratch path. The staging directory is removed on exit, failure,
+# name under a lock on dist/ (the last publisher owns a shared name) and reports the staged bytes' own
+# signature, metadata and hash. A debug build never replaces a release APK, a failed build or verification leaves
+# every earlier APK as it was, and concurrent runs do not share any scratch path. The staging directory is removed on exit, failure,
 # interrupt or termination.
 #
 # Signing: release-signed when ~/.config/tinyverse/android-release.keystore exists and
@@ -48,6 +49,7 @@ editor_version="$(sed -n 's/^m_EditorVersion: //p' "$project/ProjectSettings/Pro
 unity="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/$editor_version/Editor/Unity}"
 android="${TINYVERSE_ANDROID_PLAYER_DIR:-$(dirname "$unity")/Data/PlaybackEngines/AndroidPlayer}"
 [ -x "$unity" ] || { echo "Unity editor $editor_version not found at $unity (set UNITY_EDITOR)" >&2; exit 1; }
+command -v flock >/dev/null || { echo "flock (util-linux) is required to order publication into dist/" >&2; exit 1; }
 [ -d "$android/SDK" ] || { echo "Unity's Android module is not installed at $android" >&2; exit 1; }
 
 version="$(sed -n 's/^  bundleVersion: //p' "$project/ProjectSettings/ProjectSettings.asset")"
@@ -70,7 +72,10 @@ status=0
 TINYVERSE_BUILD_OUTPUT="$building" "$unity" -batchmode -nographics -projectPath "$project" -buildTarget Android \
   -executeMethod Tinyverse.Editor.AndroidBuild.Build -logFile "$log" || status=$?
 # The summary is optional output: a log with no matching line must not end the script before the failure handling.
-{ grep -E '\[AndroidBuild\]|error CS|Error building|BuildFailedException' "$log" 2>/dev/null || true; } | sort -u | head -40
+# sed (reads to the end, so no SIGPIPE) bounds it, and the status of the whole pipeline is ignored: with
+# pipefail, `head` closing early would otherwise kill `sort` and end the script before the failure handling.
+{ grep -E '\[AndroidBuild\]|error CS|Error building|BuildFailedException' "$log" 2>/dev/null | sort -u \
+  | sed -n '1,40p'; } || true
 if [ $status -ne 0 ] || [ ! -f "$building" ]; then
   ipc_hint "$log"
   echo "the Android build failed (exit status $status); Editor log: $log" >&2
@@ -103,13 +108,26 @@ else
   fi
   out="$base.apk"
 fi
-# Publish exactly the bytes verified above: an atomic rename within dist/'s filesystem.
+# Everything reported below comes from this invocation's own verified staged bytes, collected before publishing,
+# so a concurrent run that replaces the shared name cannot change what this run reports.
+badging="$("$tools/aapt" dump badging "$building" | grep -E "^package:|^(min|target)SdkVersion|^uses-permission|^native-code|^launchable-activity|^application-debuggable" || true)"
+signer="$(grep -E "^Signer #1 certificate (DN|SHA-256)" <<<"$certs")"
+size="$(stat -c %s "$building")"
+
+# Publish exactly the bytes verified above: an atomic rename within dist/'s filesystem. Publications into dist/ are
+# ordered by an exclusive lock on the directory (nothing is left behind), so the last successful publisher owns a
+# shared name and each run's report stays its own. The lock is held only for the rename and the integrity check.
+exec {lockfd}<"$dist"
+flock "$lockfd"
 mv -f "$building" "$out"
 published_sha="$(sha256sum "$out")"; published_sha="${published_sha%% *}"
+published_at="$(date +%s.%N)"
+flock -u "$lockfd"
 [ "$published_sha" = "$verified_sha" ] || { echo "$out does not hold the verified bytes" >&2; exit 1; }
 
 echo "== what the APK holds"
-"$tools/aapt" dump badging "$out" | grep -E "^package:|^(min|target)SdkVersion|^uses-permission|^native-code|^launchable-activity|^application-debuggable" || true
-grep -E "^Signer #1 certificate (DN|SHA-256)" <<<"$certs"
-ls -l "$out"
-sha256sum "$out"
+echo "$badging"
+echo "$signer"
+echo "published $out at $published_at"
+echo "$size bytes: $out"
+echo "$verified_sha  $out"

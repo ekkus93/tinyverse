@@ -202,6 +202,27 @@ impl World {
         joined
     }
 
+    /// Drops what an absent user is remembered as wearing, keeping where they
+    /// stood. A ban does this (SPEC 19.5).
+    fn forget_worn(&mut self, user: &UserId) {
+        if let Some(d) = self.departures.get_mut(user) {
+            d.worn.clear();
+            if d.place.is_none() {
+                self.departures.remove(user);
+            }
+        }
+    }
+
+    /// Applies a ban made outside the world, such as by the local CLI, which
+    /// may since have been lifted: if the user left at or before `banned_ms`
+    /// (milliseconds, the world's clock), what they wore is forgotten. Call
+    /// before [`World::join`]. 0 means never banned.
+    pub fn forget_worn_since(&mut self, user: &UserId, banned_ms: i64) {
+        if banned_ms > 0 && self.departures.get(user).is_some_and(|d| d.left_at_ms <= banned_ms) {
+            self.forget_worn(user);
+        }
+    }
+
     /// Where an avatar stands and which way it faces, unless it is seated.
     fn standing(avatar: &Avatar) -> Option<(glam::Vec3, f32)> {
         let t = &avatar.transform;

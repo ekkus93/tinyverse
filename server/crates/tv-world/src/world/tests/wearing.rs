@@ -517,3 +517,78 @@ fn loaded_items_are_never_worn() {
     w.load_inventories(vec![item]);
     assert_eq!(w.inventory_item(id).unwrap().worn_at, None);
 }
+
+/// How the ban reached the world while the user was away.
+#[derive(Clone, Copy, Debug)]
+enum BanRoute {
+    /// An Owner bans and unbans through commands.
+    InWorld,
+    /// The local CLI banned and unbanned behind the world's back; the server
+    /// hands the world the ban time at the next join.
+    Outside,
+    /// No ban at all (a control).
+    None,
+}
+
+/// Leaves wearing an adjusted item from a non-spawn place, is banned and
+/// unbanned while away as `route` says, and returns at `back`.
+fn leave_ban_return(route: BanRoute, back: i64) -> (World, EntityId, EntityId, EntityId) {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let owner = join(&mut w, "owner", Role::Owner);
+    let hat = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    fit(&mut w, a, hat, Vec3::new(0.0, 0.1, 0.0), Quat::IDENTITY, Vec3::new(0.5, 0.5, 0.5))
+        .unwrap();
+    place(&mut w, a, Vec3::new(7.0, 0.0, -6.0), 135.0);
+    w.leave(a, T0 + 1_000);
+    match route {
+        BanRoute::InWorld => {
+            let ban = Command::Ban { user_id: "a".into(), reason: String::new() };
+            w.apply(owner, ban, T0 + 2_000).unwrap();
+            w.apply(owner, Command::Unban { user_id: "a".into() }, T0 + 3_000).unwrap();
+        }
+        BanRoute::Outside => w.forget_worn_since(&"a".into(), T0 + 2_000),
+        BanRoute::None => {}
+    }
+    let (a2, _) = w.join(request("a", "a", Role::Builder), back).unwrap();
+    (w, a2, hat, owner)
+}
+
+#[test]
+fn a_ban_while_away_keeps_the_place_and_yaw_but_not_the_worn_items() {
+    for route in [BanRoute::InWorld, BanRoute::Outside] {
+        let (w, a2, hat, _) = leave_ban_return(route, T0 + 5_000);
+        let t = &w.avatar(a2).unwrap().transform;
+        assert_eq!((t.position, t.yaw), (Vec3::new(7.0, 0.0, -6.0), 135.0), "{route:?}");
+        assert!(worn_ids(&w, a2).is_empty(), "{route:?}");
+        let item = w.inventory_item(hat).unwrap();
+        assert_eq!(item.worn_at, None, "{route:?}");
+        assert_eq!(item.fit_scale, Vec3::new(0.5, 0.5, 0.5), "{route:?}");
+    }
+}
+
+#[test]
+fn an_ordinary_quick_return_restores_place_yaw_and_items_and_expiry_forgets_them() {
+    let (w, a2, hat, _) = leave_ban_return(BanRoute::None, T0 + 5_000);
+    let t = &w.avatar(a2).unwrap().transform;
+    assert_eq!((t.position, t.yaw), (Vec3::new(7.0, 0.0, -6.0), 135.0));
+    assert_eq!(worn_ids(&w, a2), vec![hat]);
+    let late = T0 + 1_000 + super::super::REJOIN_WINDOW_MS;
+    let (w, a2, _, _) = leave_ban_return(BanRoute::None, late);
+    assert_ne!(w.avatar(a2).unwrap().transform.position, Vec3::new(7.0, 0.0, -6.0));
+    assert!(worn_ids(&w, a2).is_empty());
+}
+
+#[test]
+fn a_ban_before_the_departure_does_not_clear_what_was_worn() {
+    // The user was banned, unbanned, came back, and left wearing something.
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let hat = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    w.leave(a, T0 + 1_000);
+    w.forget_worn_since(&"a".into(), T0 + 500);
+    let (a2, _) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert_eq!(worn_ids(&w, a2), vec![hat]);
+}

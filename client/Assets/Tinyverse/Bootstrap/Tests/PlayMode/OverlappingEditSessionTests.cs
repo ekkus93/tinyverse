@@ -211,5 +211,105 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => Build.History.RedoCount == 0, 5f, "the refused undo to give its step back");
             Assert.That(Build.History.UndoCount, Is.EqualTo(1), "the edit is still the thing to undo");
         }
+
+        // original -> blue accepted and echoed; Undo sent and pending; green submitted meanwhile (clearing Redo).
+        IEnumerator BlueUndoPendingThenGreen(System.Action<uint, uint> seqs)
+        {
+            yield return Wait.For(() => Shown("pieta") && !Build.HasUnconfirmedEdit(Crate), 5f, "the original mesh");
+            Panel.CommitMesh("blue");
+            yield return Wait.For(() => UpdateMessages.Count == 1, 5f, "the blue update");
+            Accept(UpdateMessages[0].Seq);
+            Echo("blue");
+            yield return Wait.For(() => Shown("blue") && !Build.HasUnconfirmedEdit(Crate), 5f, "blue's echo");
+            Build.Undo();
+            yield return Wait.For(() => UpdateMessages.Count == 2, 5f, "the undo's update");
+            Assert.That(UpdateMessages[1].ObjectUpdate.Mesh, Is.EqualTo("pieta"));
+            Panel.CommitMesh("green");
+            yield return Wait.For(() => UpdateMessages.Count == 3, 5f, "the green update");
+            Assert.That(UpdateMessages[2].ObjectUpdate.Mesh, Is.EqualTo("green"));
+            Assert.That(Build.History.RedoCount, Is.EqualTo(0), "the new edit clears the visible Redo");
+            Assert.That(Shown("green"), Is.True, "the newer optimistic edit is shown while its reply is outstanding");
+            seqs(UpdateMessages[1].Seq, UpdateMessages[2].Seq);
+        }
+
+        IEnumerator ExpectUndoBlueThenRedoGreen()
+        {
+            Assert.That(Shown("green"), Is.True, "green stays shown; field: " + MeshField.value);
+            Assert.That(Build.History.UndoCount, Is.EqualTo(2), "blue's step is back below green's");
+            Assert.That(Build.History.UndoSteps[1].Before.Mesh, Is.EqualTo("blue"), "green's prior state is the committed blue");
+            Assert.That(Panel.CanUndo, Is.True);
+            Build.Undo();
+            yield return Wait.For(() => UpdateMessages.Count == 4, 5f, "the next undo's update");
+            Assert.That(UpdateMessages[3].ObjectUpdate.Mesh, Is.EqualTo("blue"), "undo sends blue; sent: " + UpdateMessages[3].ObjectUpdate);
+            Assert.That(MeshField.value, Is.EqualTo("blue"));
+            Accept(UpdateMessages[3].Seq);
+            Echo("blue");
+            yield return Wait.For(() => Shown("blue") && !Build.HasUnconfirmedEdit(Crate), 5f, "the undo's echo");
+            Assert.That(Panel.CanRedo, Is.True);
+            Build.Redo();
+            yield return Wait.For(() => UpdateMessages.Count == 5, 5f, "the redo's update");
+            Assert.That(UpdateMessages[4].ObjectUpdate.Mesh, Is.EqualTo("green"), "redo sends green; sent: " + UpdateMessages[4].ObjectUpdate);
+            Accept(UpdateMessages[4].Seq);
+            Echo("green");
+            yield return Wait.For(() => Shown("green") && !Build.HasUnconfirmedEdit(Crate), 5f, "the redo's echo");
+        }
+
+        [UnityTest]
+        public IEnumerator ARefusedUndoBeforeANewerEditIsAnsweredStillLeavesBlueUndoableAndGreenRedoable()
+        {
+            uint undo = 0, green = 0;
+            yield return BlueUndoPendingThenGreen((u, g) => { undo = u; green = g; });
+            Refuse(undo);
+            yield return Wait.For(() => Build.History.UndoCount == 2, 5f, "the refused undo to give blue's step back");
+            Assert.That(Shown("green"), Is.True);
+            Assert.That(Build.HasUnconfirmedEdit(Crate), Is.True, "green still awaits its reply");
+            Accept(green);
+            Echo("green");
+            yield return Wait.For(() => Shown("green") && !Build.HasUnconfirmedEdit(Crate), 5f, "green's echo");
+            yield return ExpectUndoBlueThenRedoGreen();
+        }
+
+        [UnityTest]
+        public IEnumerator ARefusedUndoAfterTheNewerEditIsEchoedStillLeavesBlueUndoableAndGreenRedoable()
+        {
+            uint undo = 0, green = 0;
+            yield return BlueUndoPendingThenGreen((u, g) => { undo = u; green = g; });
+            Accept(green);
+            Echo("green");
+            yield return Wait.For(() => Shown("green") && !Build.HasUnconfirmedEdit(Crate), 5f, "green's echo");
+            Assert.That(Build.History.UndoCount, Is.EqualTo(1));
+            Refuse(undo);
+            yield return Wait.For(() => Build.History.UndoCount == 2, 5f, "the refused undo to give blue's step back");
+            yield return ExpectUndoBlueThenRedoGreen();
+        }
+
+        [UnityTest]
+        public IEnumerator AnAcceptedUndoBeforeANewerEditKeepsTheNewerEditsOriginalAsItsPriorState()
+        {
+            uint undo = 0, green = 0;
+            yield return BlueUndoPendingThenGreen((u, g) => { undo = u; green = g; });
+            Accept(undo);
+            Accept(green);
+            Echo("green");
+            yield return Wait.For(() => Shown("green") && !Build.HasUnconfirmedEdit(Crate), 5f, "green's echo");
+            Assert.That(Build.History.UndoCount, Is.EqualTo(1));
+            Assert.That(Build.History.UndoSteps[0].Before.Mesh, Is.EqualTo("pieta"));
+            Assert.That(Build.History.RedoCount, Is.EqualTo(0));
+            Build.Undo();
+            yield return Wait.For(() => UpdateMessages.Count == 4, 5f, "the undo's update");
+            Assert.That(UpdateMessages[3].ObjectUpdate.Mesh, Is.EqualTo("pieta"));
+        }
+
+        [UnityTest]
+        public IEnumerator ARefusedNewerEditAndARefusedUndoLeaveBlueTheThingToUndo()
+        {
+            uint undo = 0, green = 0;
+            yield return BlueUndoPendingThenGreen((u, g) => { undo = u; green = g; });
+            Refuse(green);
+            Refuse(undo);
+            yield return Wait.For(() => Build.History.UndoCount == 1 && Build.History.UndoSteps[0].After.Mesh == "blue", 5f, "blue's step alone");
+            Assert.That(Build.History.UndoSteps[0].Before.Mesh, Is.EqualTo("pieta"));
+            Assert.That(Build.History.RedoCount, Is.EqualTo(0));
+        }
     }
 }

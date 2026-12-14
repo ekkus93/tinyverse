@@ -68,6 +68,11 @@ namespace Tinyverse.Bootstrap
             guarded.ExpectedIds.AddRange(expected);
             var message = new P.ClientMessage { ObjectDeleteGuarded = guarded };
             int welcome = view.WelcomeCount;
+            if (!requests.CanAdmit)
+            {
+                build()?.NotifyGuardedDeleteRefused(anchor, "Nothing was deleted: " + SessionRequests.BusyMessage);
+                return;
+            }
             Task<P.ServerMessage> task = conn.RequestAsync(message);
             if (task.IsFaulted)
             {

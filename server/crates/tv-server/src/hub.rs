@@ -85,6 +85,8 @@ pub struct JoinMsg {
     pub request: JoinRequest,
     /// Goes into `Welcome.session_token` (empty for token logins).
     pub session_token: String,
+    /// When the user was last banned (ms since the epoch), 0 for never.
+    pub last_banned_ms: i64,
     pub encoding: Encoding,
     pub object_origin: bool,
     pub hello_seq: u32,
@@ -435,9 +437,20 @@ impl Hub {
     }
 
     fn join(&mut self, join: JoinMsg) {
-        let JoinMsg { request, session_token, encoding, object_origin, hello_seq, outbound, reply } =
-            join;
+        let JoinMsg {
+            request,
+            session_token,
+            last_banned_ms,
+            encoding,
+            object_origin,
+            hello_seq,
+            outbound,
+            reply,
+        } = join;
         let now = now_ms();
+        // A ban the CLI wrote while the user was away (and perhaps lifted
+        // again) did not pass through the world.
+        self.world.forget_worn_since(&request.user_id, last_banned_ms);
         let (id, events) = match self.world.join(request, now) {
             Ok(joined) => joined,
             Err(error) => {

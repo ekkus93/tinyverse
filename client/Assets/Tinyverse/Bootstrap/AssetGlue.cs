@@ -55,6 +55,11 @@ namespace Tinyverse.Bootstrap
         async void FetchAsset(string name, CancellationToken cancellation,
             Action<AssetPayload> ready, Action<AssetFetchFailure> failed)
         {
+            if (!requests.CanAdmit)
+            {
+                failed(new AssetFetchFailure(SessionRequests.BusyMessage, retryable: true));
+                return;
+            }
             var message = new P.ClientMessage { AssetGet = new P.AssetGet { Name = name } };
             var task = conn.RequestAsync(message, cancellationToken: cancellation);
             uint seq = message.Seq;

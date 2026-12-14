@@ -239,7 +239,16 @@ ALTER TABLE objects ADD COLUMN origin_creator TEXT
 UPDATE objects SET origin_creator = owner;
 ";
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+/// Version 14: when a user was last banned, milliseconds since the Unix epoch;
+/// 0 for never. Lifting a ban leaves it, so a server that saw neither the ban
+/// nor the unban (the local CLI changes the file while the server runs) can
+/// still tell that a ban happened after some earlier moment.
+const V14: &str = "
+ALTER TABLE users ADD COLUMN last_banned_ms INTEGER NOT NULL DEFAULT 0;
+";
+
+pub(crate) const MIGRATIONS: &[&str] =
+    &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///
