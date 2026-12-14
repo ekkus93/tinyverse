@@ -135,14 +135,28 @@ IN7 the guide (any time)
 
 ## IN5 — tv-cli and the smoke test
 
-- [ ] **IN5 `tv-cli` joins by invite link**
+- [x] **IN5 `tv-cli` joins by invite link**
   - Owns `tv-cli` (address parsing, the smoke checks) and its tests.
-  - [ ] `--url` accepts `#sha256=…&invite=…`; the invite goes in
+  - [x] `--url` accepts `#sha256=…&invite=…`; the invite goes in
     `Hello.token` when no `--token` is given, and the new session token is
     printed for reuse.
-  - [ ] A smoke check `invite` that redeems a link made by the test's
+    - Done December 14, 2026: the fragment is parsed in tv-cli
+      (`src/link.rs`, 7 unit tests), which strips `invite` and hands the
+      plain `#sha256=` URL to `tv-tls` unchanged (tv-tls and tv-mcp are
+      untouched). The token wins over the invite. The new token is printed
+      as `session token: <token>` on stderr; `--save-token <path>` writes it
+      mode 0600. Test `joining_by_an_invite_link_prints_a_session_token_that_rejoins`
+      (real server, real binary).
+  - [x] A smoke check `invite` that redeems a link made by the test's
     host and is refused a second time.
+    - Done December 14, 2026: `tv-cli smoke --invite-url <link>` (or an
+      invite in `--url`); skipped without one. Test
+      `smoke_invite_check_redeems_a_link_and_refuses_it_a_second_time`.
   - Done when the smoke test passes with the new check.
+    - Done December 14, 2026: `cargo test -p tv-cli`: 44 unit tests (7 new), then 12, 28, 12
+      and 9 in the integration files (real_server has 2 new); all pass, clippy clean.
+      `scripts/check.sh` left to the lead; it does not run `tv-cli smoke`,
+      so it is unchanged.
 
 ## IN6 — The client
 

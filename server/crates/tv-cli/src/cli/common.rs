@@ -94,6 +94,17 @@ pub fn read_token_file(path: &std::path::Path) -> Result<String, Failure> {
 
 /// Builds connection options from the global flags.
 pub fn client_options(g: &Global) -> Result<ClientOptions, Failure> {
+    resolve(g).map(|(o, _)| o)
+}
+
+/// [`client_options`], and whether the invite in `--url` is what it joins with.
+fn resolve(g: &Global) -> Result<(ClientOptions, bool), Failure> {
+    let link = crate::link::parse(&g.url).map_err(Failure::Failed)?;
+    if g.save_token.is_some() && link.invite.is_none() {
+        return Err(Failure::Failed(
+            "--save-token needs an invite link (#sha256=…&invite=…) in --url".into(),
+        ));
+    }
     if g.token.is_some() && g.token_file.is_some() {
         return Err(Failure::Failed("give --token or --token-file, not both".into()));
     }
@@ -102,12 +113,18 @@ pub fn client_options(g: &Global) -> Result<ClientOptions, Failure> {
         (None, Some(p)) => read_token_file(p)?,
         (None, None) => String::new(),
     };
+    // An explicit token wins over the invite in the link.
+    let by_invite = token.is_empty() && link.invite.is_some();
+    let token = match (&link.invite, token.is_empty()) {
+        (Some(invite), true) => invite.clone(),
+        _ => token,
+    };
     let name = match &g.name {
         Some(n) => n.clone(),
-        None if !token.is_empty() => String::new(),
+        None if !token.is_empty() && !by_invite => String::new(),
         None => format!("tv-cli-{}", random_suffix()),
     };
-    let mut o = ClientOptions::new(&g.url);
+    let mut o = ClientOptions::new(&link.url);
     o.name = name;
     o.password = g.password.clone().unwrap_or_default();
     o.token = token;
@@ -118,12 +135,38 @@ pub fn client_options(g: &Global) -> Result<ClientOptions, Failure> {
     o.encoding = if g.json { Encoding::Json } else { Encoding::Binary };
     o.appearance = Some(random_appearance());
     o.ca_certs = ca_certs(g)?;
-    Ok(o)
+    Ok((o, by_invite))
 }
 
 pub(super) async fn join(g: &Global) -> Result<Client, Failure> {
-    let opts = client_options(g)?;
-    Client::connect(opts).await.map_err(|e| Failure::Connect(e.to_string()))
+    let (opts, by_invite) = resolve(g)?;
+    let client = Client::connect(opts).await.map_err(|e| Failure::Connect(e.to_string()))?;
+    if by_invite {
+        let token = &client.welcome().session_token;
+        if token.is_empty() {
+            return Err(Failure::Connect("the server joined us but sent no session token".into()));
+        }
+        eprintln!("session token: {token}");
+        if let Some(path) = &g.save_token {
+            write_secret_file(path, token).map_err(|e| {
+                Failure::Failed(format!("cannot save the token to {}: {e}", path.display()))
+            })?;
+        }
+    }
+    Ok(client)
+}
+
+/// Writes `text` and a newline to `path`, readable by the owner only.
+pub fn write_secret_file(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    writeln!(f, "{text}")
 }
 
 pub(super) fn secs(d: Option<f64>) -> Result<Option<Duration>, Failure> {

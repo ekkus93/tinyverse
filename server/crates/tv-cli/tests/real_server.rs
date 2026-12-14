@@ -117,6 +117,20 @@ impl Server {
         hex.unwrap_or_else(|| panic!("no pin in {out:?}")).to_owned()
     }
 
+    /// A fresh invite link from `tinyverse-server invite create`, as a
+    /// guest would be sent it.
+    fn invite_link(&self, bin: &Path) -> String {
+        let out = Command::new(bin)
+            .args(["invite", "create"])
+            .arg(&self.world)
+            .args(["--address", self.addr(), "--role", "visitor", "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        json["link"].as_str().unwrap().to_owned()
+    }
+
     fn owner_token(&self) -> String {
         std::fs::read_to_string(self.world.join("owner.token")).unwrap().trim().into()
     }
@@ -160,7 +174,7 @@ async fn smoke_all_pass(server: &Server, ca: Option<&Path>) {
     let report = smoke::run(opts, &mut out).await;
     let out = String::from_utf8(out).unwrap();
     println!("{out}");
-    for name in CHECKS {
+    for name in CHECKS.iter().filter(|n| **n != "invite") {
         assert!(report.passed(name), "{name} did not pass against {}:\n{out}", server.url);
     }
     assert_eq!(report.exit_code(), EXIT_OK);
@@ -198,7 +212,9 @@ async fn smoke_skips_the_scripting_checks_when_scripting_is_off() {
     let out = String::from_utf8(out).unwrap();
     println!("{out}");
     for name in CHECKS {
-        if name.starts_with("script-") || *name == "touch" {
+        if *name == "invite" {
+            assert!(matches!(report.outcome(name), Some(Outcome::Skip(_))), "{out}");
+        } else if name.starts_with("script-") || *name == "touch" {
             let Some(Outcome::Skip(why)) = report.outcome(name) else {
                 panic!("{name} should be skipped:\n{out}")
             };
@@ -540,4 +556,139 @@ fn simultaneous_servers_use_distinct_worlds_and_clean_up() {
     let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
     let dirs: std::collections::HashSet<_> = results.iter().collect();
     assert_eq!(dirs.len(), 4);
+}
+
+#[tokio::test]
+async fn smoke_invite_check_redeems_a_link_and_refuses_it_a_second_time() {
+    let Some(bin) = server_binary() else { return };
+    let server = Server::start(&bin, true);
+    let link = server.invite_link(&bin);
+    assert!(link.contains("#sha256=") && link.contains("&invite=tvinv_"), "{link}");
+
+    // The whole run through the library, the host's owner token included.
+    let mut opts = SmokeOptions::new(format!("{}#sha256={}", server.url, server.pin(&bin)));
+    opts.owner_token = Some(server.owner_token());
+    opts.invite_link = Some(tv_cli::link::parse(&link).unwrap());
+    let mut out = Vec::new();
+    let report = smoke::run(opts, &mut out).await;
+    let out = String::from_utf8(out).unwrap();
+    println!("{out}");
+    for name in CHECKS {
+        assert!(report.passed(name), "{name} did not pass:\n{out}");
+    }
+    assert!(out.contains("INVALID_TOKEN"), "{out}");
+    assert_eq!(report.exit_code(), EXIT_OK);
+
+    // The same link is spent now: the check fails on the first step.
+    let mut opts = SmokeOptions::new(&server.url);
+    opts.ca_certs = load_ca_file(&server.cert()).unwrap();
+    opts.invite_link = Some(tv_cli::link::parse(&link).unwrap());
+    let mut out = Vec::new();
+    let report = smoke::run(opts, &mut out).await;
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        matches!(report.outcome("invite"), Some(Outcome::Fail(m)) if m.contains("redeeming")),
+        "{out}"
+    );
+
+    // Through the command line: --invite-url, only the invite check.
+    let fresh = server.invite_link(&bin);
+    let skips: Vec<&str> =
+        CHECKS.iter().copied().filter(|n| !["join", "invite"].contains(n)).collect();
+    let cert = server.cert();
+    let mut args = vec![
+        "--url",
+        &server.url,
+        "--ca-file",
+        cert.to_str().unwrap(),
+        "smoke",
+        "--invite-url",
+        &fresh,
+    ];
+    for s in &skips {
+        args.extend(["--skip", s]);
+    }
+    let (code, out) = common::run_cli(&args).await;
+    assert_eq!(code, EXIT_OK, "{out}");
+    assert!(out.contains("PASS  invite"), "{out}");
+}
+
+#[tokio::test]
+async fn joining_by_an_invite_link_prints_a_session_token_that_rejoins() {
+    let Some(bin) = server_binary() else { return };
+    let server = Server::start(&bin, true);
+    let link = server.invite_link(&bin);
+    let dir = fixture_dir();
+    let saved = dir.path().join("session.token");
+    let tv =
+        |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_tv-cli")).args(args).output().unwrap();
+
+    // The link alone is enough: no --ca-file, the pin decides.
+    let out = tv(&[
+        "--url",
+        &link,
+        "--name",
+        "Guest",
+        "--save-token",
+        saved.to_str().unwrap(),
+        "say",
+        "hi by invite",
+    ]);
+    let (stdout, stderr) =
+        (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(EXIT_OK), "{stderr}");
+    assert!(stdout.contains("hi by invite"), "{stdout}");
+    let token =
+        stderr.lines().find_map(|l| l.strip_prefix("session token: ")).expect(&stderr).to_owned();
+    assert!(!token.is_empty() && !token.starts_with("tvinv_"), "{token}");
+    assert_eq!(std::fs::read_to_string(&saved).unwrap().trim(), token);
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&saved).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    // The printed token rejoins as the same user, and prints nothing new.
+    let pinned = link.split('&').next().unwrap();
+    let out = tv(&["--url", pinned, "--token", &token, "look"]);
+    assert_eq!(out.status.code(), Some(EXIT_OK), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("session token"));
+    let out = tv(&["--url", pinned, "--token-file", saved.to_str().unwrap(), "say", "back again"]);
+    assert_eq!(out.status.code(), Some(EXIT_OK), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("Guest"),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+
+    // The invite is spent: refused with exit 2 and the server's words.
+    let out = tv(&["--url", &link, "say", "again"]);
+    assert_eq!(out.status.code(), Some(EXIT_CONNECT));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("INVALID_TOKEN") && stderr.contains("used or has expired"), "{stderr}");
+
+    // A token given too wins over the invite: a fresh invite stays unspent.
+    let fresh = server.invite_link(&bin);
+    let out = tv(&["--url", &fresh, "--token", &token, "look"]);
+    assert_eq!(out.status.code(), Some(EXIT_OK), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("session token"));
+    let out = tv(&["--url", &fresh, "look"]);
+    assert_eq!(out.status.code(), Some(EXIT_OK), "{}", String::from_utf8_lossy(&out.stderr));
+
+    // Refused before connecting.
+    let no_pin = fresh.split_once('&').unwrap().1;
+    let out = tv(&["--url", &format!("{}#{no_pin}", server.url), "look"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("must include the #sha256= fingerprint"));
+    assert_eq!(out.status.code(), Some(EXIT_FAILED));
+    let out = tv(&["--url", &format!("{link}&x=1"), "look"]);
+    assert_eq!(out.status.code(), Some(EXIT_FAILED));
+    let out = tv(&[
+        "--url",
+        &server.url,
+        "--ca-file",
+        server.cert().to_str().unwrap(),
+        "--save-token",
+        saved.to_str().unwrap(),
+        "look",
+    ]);
+    assert_eq!(out.status.code(), Some(EXIT_FAILED));
 }

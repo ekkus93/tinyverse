@@ -50,6 +50,12 @@ pub struct Global {
     /// #sha256=<hex>, the SHA-256 of the server's certificate: then exactly
     /// that certificate is accepted, whoever signed it and whatever names it
     /// holds (`tinyverse-server tls fingerprint <world-dir>` prints it).
+    /// An invite link adds `&invite=<code>` after the pin
+    /// (`wss://host:7878/ws#sha256=<hex>&invite=<code>`, made by
+    /// `tinyverse-server invite create`): with no --token or --token-file
+    /// the invite is redeemed to join, once, and the new session token is
+    /// printed to stderr as `session token: <token>` (see --save-token); use
+    /// it with --token afterwards. With a token the invite is ignored.
     #[arg(long, global = true, default_value = "ws://127.0.0.1:7878/ws")]
     pub url: String,
     /// Display name. Defaults to tv-cli-XXXX, or to the stored name when a token is given.
@@ -64,6 +70,10 @@ pub struct Global {
     /// Read the token from a file (surrounding whitespace is ignored).
     #[arg(long, global = true, value_name = "PATH")]
     pub token_file: Option<PathBuf>,
+    /// After joining by an invite link, write the new session token to this
+    /// file (readable by you only).
+    #[arg(long, global = true, value_name = "PATH")]
+    pub save_token: Option<PathBuf>,
     /// What to announce ourselves as.
     #[arg(long, global = true, value_enum, default_value_t = Kind::Agent)]
     pub kind: Kind,

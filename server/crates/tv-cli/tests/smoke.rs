@@ -29,12 +29,13 @@ async fn smoke_passes_against_a_well_behaved_world() {
     let mut o = options(&url);
     o.owner_token = Some(OWNER_TOKEN.into());
     let (report, out) = run(o).await;
-    for name in CHECKS {
+    for name in CHECKS.iter().filter(|n| **n != "invite") {
         assert!(report.passed(name), "{name} did not pass:\n{out}");
     }
+    assert!(out.contains("SKIP  invite         no --invite-url"), "{out}");
     assert_eq!(report.exit_code(), EXIT_OK, "{out}");
     assert!(out.contains("PASS  observe"), "{out}");
-    assert!(out.contains("23 passed, 0 failed, 0 skipped"), "{out}");
+    assert!(out.contains("23 passed, 0 failed, 1 skipped"), "{out}");
     assert!(out.contains("PASS  sit"), "{out}");
     assert!(out.contains("PASS  touch"), "{out}");
 }

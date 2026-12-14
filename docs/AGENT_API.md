@@ -199,7 +199,14 @@ certificate from a public authority. What happens otherwise:
 `tv-cli --url` and `tv-mcp --url` take pinned addresses as they are, and
 `--ca-file cert.pem` as the alternative; refused certificates are reported
 with their fingerprint and the pinned address to use once the host confirms
-it. With curl: `curl --cacert cert.pem https://127.0.0.1:7878/info`, or
+it. A link made by `tinyverse-server invite create` adds `&invite=<code>` after the pin
+(`wss://host:7878/ws#sha256=<hex>&invite=<code>`); `tv-cli --url <link> say hi` redeems it
+(the pin is required, and a `--token` or `--token-file` given too wins and leaves the invite
+unspent), prints `session token: <token>` on stderr, and `--save-token <path>` also writes it
+to a file readable by you only. Join with `--token`/`--token-file` from then on; the invite
+works once. `tv-cli smoke --invite-url <link>` also runs the `invite` check (redeem, rejoin
+with the session token, second use refused with `INVALID_TOKEN`); without it the check is
+skipped. `tv-mcp` does not take invite links. With curl: `curl --cacert cert.pem https://127.0.0.1:7878/info`, or
 `curl -k https://…/info` only to read the public `/info`.
 
 ### Frames

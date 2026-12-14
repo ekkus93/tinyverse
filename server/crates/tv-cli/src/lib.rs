@@ -8,6 +8,7 @@ pub mod bots;
 pub mod cli;
 pub mod client;
 pub mod format;
+pub mod link;
 pub mod motion;
 pub mod parse;
 pub mod repl;
