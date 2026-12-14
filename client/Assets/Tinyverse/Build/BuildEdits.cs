@@ -23,6 +23,49 @@ namespace Tinyverse.Building
         // Delete requests in flight: the request's id -> every prim it takes with it.
         internal readonly Dictionary<ulong, List<ulong>> PendingDeletes = new Dictionary<ulong, List<ulong>>();
 
+        // Update requests sent and not yet answered, oldest first, by prim: what each asked for (AF4). A reply settles
+        // only its own request; the newest one still outstanding decides what the prim shows meanwhile.
+        struct Outstanding
+        {
+            public int Ticket;
+            public PrimData Data;
+        }
+
+        const int MaxOutstandingPerPrim = 64;
+        readonly Dictionary<ulong, List<Outstanding>> outstanding = new Dictionary<ulong, List<Outstanding>>();
+        int lastTicket;
+
+        /// <summary>Numbers an update request about to be raised, and ties it to the undo step it carries out.</summary>
+        internal int Issue(ulong id, PrimData data)
+        {
+            int ticket = ++lastTicket;
+            if (!outstanding.TryGetValue(id, out var list)) outstanding[id] = list = new List<Outstanding>();
+            list.Add(new Outstanding { Ticket = ticket, Data = data });
+            if (list.Count > MaxOutstandingPerPrim) list.RemoveAt(0);
+            c.history.AttachTicket(id, ticket);
+            return ticket;
+        }
+
+        /// <summary>
+        /// Ends the update request <paramref name="ticket"/>. True if it was the newest outstanding one for the prim
+        /// (so its refusal changes what the prim shows); <paramref name="newer"/> is then the newest older one still
+        /// outstanding, if any.
+        /// </summary>
+        internal bool Settle(ulong id, int ticket, out PrimData? newer)
+        {
+            newer = null;
+            if (!outstanding.TryGetValue(id, out var list)) return false;
+            int at = list.FindIndex(o => o.Ticket == ticket);
+            if (at < 0) return false;
+            bool newest = at == list.Count - 1;
+            list.RemoveAt(at);
+            if (list.Count == 0) outstanding.Remove(id);
+            else if (newest) newer = list[list.Count - 1].Data;
+            return newest;
+        }
+
+        internal void ForgetOutstanding(ulong id) => outstanding.Remove(id);
+
         /// <summary>Requests a change of the selected prim with undo, showing transform changes at once.</summary>
         internal void RequestEdit(PrimData before, PrimData after, int batch = 0)
         {

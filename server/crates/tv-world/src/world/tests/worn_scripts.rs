@@ -531,3 +531,21 @@ fn loaded_items_keep_scripted_and_run_while_worn_but_not_touchable() {
     let got = fresh.inventory_item(item).unwrap();
     assert!(got.scripted && !got.run_while_worn && !got.touchable);
 }
+
+#[test]
+fn a_ban_while_away_stops_the_worn_script_coming_back() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let owner = join(&mut w, "owner", Role::Owner);
+    let (item, _) = scripted_item(&mut w, a);
+    wear(&mut w, a, item).unwrap();
+    w.leave(a, T0 + 1_000);
+    let ban = Command::Ban { user_id: "a".into(), reason: String::new() };
+    w.apply(owner, ban, T0 + 2_000).unwrap();
+    w.apply(owner, Command::Unban { user_id: "a".into() }, T0 + 3_000).unwrap();
+    let (a2, events) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert!(started(&events).is_none(), "no new on_wear");
+    assert!(w.avatar(a2).unwrap().worn.is_empty());
+    assert!(!w.worn_script_runs(item));
+    assert!(w.inventory_item(item).is_some());
+}

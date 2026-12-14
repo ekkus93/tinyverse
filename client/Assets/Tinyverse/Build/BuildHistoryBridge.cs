@@ -204,6 +204,46 @@ namespace Tinyverse.Building
             if (c.Sel.Selected == id && c.registry.TryGet(id, out var d)) c.RaiseSelectedDataChanged(d);
         }
 
+        /// <summary>
+        /// The server refused one update request. Only that request's edit leaves the history; when a newer request
+        /// of the prim is still outstanding its optimistic state and its step stay, and the prim keeps showing it.
+        /// When the refused one was the newest, the prim shows the next newest outstanding request, else the server's state.
+        /// </summary>
+        internal void NotifyUpdateRefused(ulong id, int ticket, string reason)
+        {
+            bool newest = c.Edits.Settle(id, ticket, out var older);
+            c.history.SettleRefused(ticket);
+            if (!newest) return;
+            if (c.Drag.Dragging && c.Drag.Id == id) c.Drag.Dragging = false;
+            c.Echoes.Unhold(id);
+            if (older.HasValue)
+            {
+                var r = older.Value;
+                c.Echoes.LastRequested[id] = r;
+                c.Echoes.Expect(id, r);
+                if (c.registry.TryGet(id, out var stored) && !BuildMath.SameTransform(stored, r))
+                {
+                    c.registry.SetLocallyControlled(id, true);
+                    c.Drag.ApplyTransform(r);
+                    c.Echoes.Hold(id, r);
+                }
+                else c.registry.SetLocallyControlled(id, false);
+            }
+            else
+            {
+                c.registry.SetLocallyControlled(id, false);
+                c.Echoes.LastRequested.Remove(id);
+                c.Echoes.DropOptimistic(id);
+            }
+            if (c.Sel.Selected == id && c.TryGetShownData(id, out var shown)) c.RaiseSelectedDataChanged(shown);
+        }
+
+        internal void NotifyUpdateAccepted(ulong id, int ticket)
+        {
+            c.Edits.Settle(id, ticket, out _);
+            c.history.SettleAccepted(ticket);
+        }
+
         internal int RequestCreate(PrimData d)
         {
             d.Id = 0;

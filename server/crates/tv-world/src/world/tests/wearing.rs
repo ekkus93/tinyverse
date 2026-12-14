@@ -338,6 +338,44 @@ fn a_kicked_user_comes_back_wearing_nothing() {
 }
 
 #[test]
+fn a_ban_while_away_clears_what_the_user_wore_and_keeps_the_fit() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let owner = join(&mut w, "owner", Role::Owner);
+    let hat = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    let small = Vec3::new(0.5, 0.5, 0.5);
+    fit(&mut w, a, hat, Vec3::new(0.0, 0.1, 0.0), Quat::IDENTITY, small).unwrap();
+    w.leave(a, T0 + 1_000);
+    let ban = Command::Ban { user_id: "a".into(), reason: String::new() };
+    w.apply(owner, ban, T0 + 2_000).unwrap();
+    let unban = Command::Unban { user_id: "a".into() };
+    w.apply(owner, unban, T0 + 3_000).unwrap();
+    let (a2, events) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert!(worn_ids(&w, a2).is_empty());
+    assert!(events.iter().all(|e| !matches!(e.kind, EventKind::WornScriptStarted { .. })));
+    let item = w.inventory_item(hat).unwrap();
+    assert_eq!(item.worn_at, None);
+    assert_eq!(item.fit_scale, small, "the fit stays with the item");
+}
+
+#[test]
+fn an_item_deleted_meanwhile_is_skipped_on_a_quick_return() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Builder);
+    let hat = new_item(&mut w, a);
+    let bag = new_item(&mut w, a);
+    wear(&mut w, a, hat, AttachPoint::Head).unwrap();
+    wear(&mut w, a, bag, AttachPoint::Back).unwrap();
+    w.leave(a, T0 + 1_000);
+    let kept = w.inventory_item(bag).unwrap().clone();
+    w.load_inventories(vec![kept]);
+    let (a2, _) = w.join(request("a", "a", Role::Builder), T0 + 5_000).unwrap();
+    assert_eq!(worn_ids(&w, a2), vec![bag]);
+    assert!(w.inventory_item(hat).is_none());
+}
+
+#[test]
 fn an_item_given_away_meanwhile_is_not_worn_again() {
     let mut w = world();
     let a = join(&mut w, "a", Role::Builder);

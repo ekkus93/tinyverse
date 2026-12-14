@@ -79,6 +79,7 @@ namespace Tinyverse.Bootstrap
             requests.Handled.Add(seq);
             // A refusal that arrives after the timeout is still the answer; the generic error toast stays quiet for it.
             P.Error late = null;
+            bool replyMayStillCome = false;
             Action<P.Error, uint> onLate = (e, replyTo) => { if (replyTo == seq) late = e; };
             conn.Error += onLate;
             try
@@ -108,7 +109,7 @@ namespace Tinyverse.Bootstrap
                     build()?.NotifyGuardedDeleteRefused(anchor, Refusal(P.ClientMessage.BodyOneofCase.ObjectDeleteGuarded, e.Code, e.ServerMessage));
                     return;
                 }
-                catch (TimeoutException) { unanswered = GuardedDeleteOutcome.NoAnswer; }
+                catch (TimeoutException) { unanswered = GuardedDeleteOutcome.NoAnswer; replyMayStillCome = true; }
                 catch (TinyverseConnectionException) { unanswered = GuardedDeleteOutcome.ConnectionLost; }
                 catch (Exception e)
                 {
@@ -129,7 +130,7 @@ namespace Tinyverse.Bootstrap
             finally
             {
                 conn.Error -= onLate;
-                requests.Release(seq);
+                requests.Release(seq, replyMayStillCome);
             }
         }
 

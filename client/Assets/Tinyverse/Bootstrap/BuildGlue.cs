@@ -294,21 +294,29 @@ namespace Tinyverse.Bootstrap
         }
 
         // The last update sent for each object whose echo has not reached the world yet (see OnBuildUpdate).
-        readonly Dictionary<ulong, PrimData> sentUnechoed = new Dictionary<ulong, PrimData>();
+        // The ticket of that update too: a refusal of an older update leaves it alone (AF4).
+        readonly Dictionary<ulong, (int ticket, PrimData data)> sentUnechoed = new Dictionary<ulong, (int ticket, PrimData data)>();
 
         void OnBuildUpdate(ulong id, PrimData d)
         {
-            if (!objects.TryGet(id, out var current)) { sentUnechoed.Remove(id); return; }
+            // The controller numbered this request; its reply settles that request and the edit it carried out only.
+            int ticket = build.LastUpdateTicket;
+            if (!objects.TryGet(id, out var current))
+            {
+                sentUnechoed.Remove(id);
+                build.NotifyUpdateAccepted(id, ticket);
+                return;
+            }
             // The world's copy shows the last update once its echo arrives; until then the update also carries what
             // differs from that update, so an undo sent before the echo is not lost.
             PrimData? pending = null;
-            if (sentUnechoed.TryGetValue(id, out var sent) && !BuildMath.SameState(sent, current)) pending = sent;
+            if (sentUnechoed.TryGetValue(id, out var sent) && !BuildMath.SameState(sent.data, current)) pending = sent.data;
             var update = ProtoConvert.ToUpdate(current, d, pending);
-            sentUnechoed[id] = d;
-            requests.Request(new P.ClientMessage { ObjectUpdate = update }, null, error =>
+            sentUnechoed[id] = (ticket, d);
+            requests.Request(new P.ClientMessage { ObjectUpdate = update }, reply => build?.NotifyUpdateAccepted(id, ticket), error =>
             {
-                sentUnechoed.Remove(id);
-                build?.NotifyRefused(id, error);
+                if (sentUnechoed.TryGetValue(id, out var last) && last.ticket == ticket) sentUnechoed.Remove(id);
+                build?.NotifyUpdateRefused(id, ticket, error);
                 toast(error, ToastKind.Error);
             });
         }

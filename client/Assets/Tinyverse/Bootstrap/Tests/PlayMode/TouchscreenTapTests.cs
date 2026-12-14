@@ -70,6 +70,96 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.That(input.Poll().PrimaryPressed, Is.False, "still once after the next update");
         }
 
+        void Queue(int id, TouchPhase phase, Vector2 position) =>
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = id, phase = phase, position = position, pressure = phase == TouchPhase.Ended ? 0f : 1f });
+
+        [TestCase(1, 2)]
+        [TestCase(2, 1)]
+        public void AFingerLiftedAfterASecondLandedInOneUpdateIsNotAClick(int first, int second)
+        {
+            input.Poll();
+            now += 0.02f;
+            Queue(first, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(second, TouchPhase.Began, new Vector2(900f, 300f));
+            Queue(first, TouchPhase.Ended, new Vector2(400f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.False, "overlapping contacts");
+            now += 0.05f;
+            Touch(second, TouchPhase.Ended, new Vector2(900f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False, "the second finger's lift is not a tap either");
+        }
+
+        [Test]
+        public void TwoOverlappingQuickContactsInOneUpdateAreNotAClick()
+        {
+            input.Poll();
+            now += 0.02f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(2, TouchPhase.Began, new Vector2(900f, 300f));
+            Queue(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Queue(2, TouchPhase.Ended, new Vector2(900f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void ASecondFingerLiftingFirstInOneUpdateIsNotAClick()
+        {
+            input.Poll();
+            now += 0.02f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(2, TouchPhase.Began, new Vector2(900f, 300f));
+            Queue(2, TouchPhase.Ended, new Vector2(900f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+            now += 0.05f;
+            Touch(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void ASeparateContactLandingAfterAQuickTapInTheSameUpdateIsStillAClick()
+        {
+            input.Poll();
+            now += 0.02f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(1, TouchPhase.Ended, new Vector2(401f, 300f));
+            Queue(2, TouchPhase.Began, new Vector2(900f, 300f));
+            InputSystem.Update();
+            var f = input.Poll();
+            Assert.That(f.PrimaryPressed, Is.True, "the first contact ended before the second began");
+            Assert.That(f.Pointer, Is.EqualTo(new Vector2(401f, 300f)));
+        }
+
+        [Test]
+        public void AQuickTapAfterAnEarlierOverlapIsStillAClick()
+        {
+            input.Poll();
+            now += 0.02f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(2, TouchPhase.Began, new Vector2(900f, 300f));
+            Queue(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Queue(2, TouchPhase.Ended, new Vector2(900f, 300f));
+            InputSystem.Update();
+            input.Poll();
+            now += 0.5f;
+            input.Poll();
+            now += 0.02f;
+            Queue(3, TouchPhase.Began, new Vector2(500f, 300f));
+            Queue(3, TouchPhase.Ended, new Vector2(500f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.True);
+        }
+
+        [Test]
+        public void ACanceledContactBesideAFingerIsNotAClick()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            input.Poll();
+            Touch(1, TouchPhase.Canceled, new Vector2(400f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
         [Test]
         public void ThereIsNoHoverBetweenTaps()
         {

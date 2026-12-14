@@ -61,14 +61,15 @@ namespace Tinyverse.Bootstrap
             if (seq != 0) requests.Handled.Add(seq);
             AssetPayload payload = default;
             AssetFetchFailure? failure = null;
+            bool replyMayStillCome = false;
             try
             {
                 var reply = await task;
                 if (reply.AssetData == null) failure = new AssetFetchFailure("The server did not return asset data.");
                 else payload = new AssetPayload(reply.AssetData.Data.ToByteArray());
             }
-            catch (Exception e) when (FailureOf(e).HasValue) { failure = FailureOf(e); }
-            finally { requests.Release(seq); }
+            catch (Exception e) when (FailureOf(e).HasValue) { failure = FailureOf(e); replyMayStillCome = SessionRequests.ReplyMayStillCome(e); }
+            finally { requests.Release(seq, replyMayStillCome); }
             if (view.IsDisposed) return;
             // Every path settles the request, so the scheduler can free its slot (a stale result is discarded there).
             if (failure.HasValue) failed(failure.Value);

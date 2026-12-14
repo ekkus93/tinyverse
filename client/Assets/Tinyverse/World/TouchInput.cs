@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace Tinyverse.World
@@ -91,6 +92,14 @@ namespace Tinyverse.World
 
         public void Cancel(int id) => down.Remove(id);
 
+        /// <summary>Makes a finger that is down no longer a tap (another contact overlapped it).</summary>
+        public void Invalidate(int id)
+        {
+            if (!down.TryGetValue(id, out var d)) return;
+            d.Valid = false;
+            down[id] = d;
+        }
+
         /// <summary>True while the finger is down as far as the detector knows.</summary>
         public bool IsDown(int id) => down.ContainsKey(id);
 
@@ -128,12 +137,87 @@ namespace Tinyverse.World
         const float PollGap = 0.25f;
         float lastPoll = float.NegativeInfinity;
 
+        // The order the contact starts and ends arrived in since the last poll, found by watching the device change once
+        // per input event. A finger that lands and lifts, or lands beside another, within one input update shows in the
+        // touchscreen's state only as its final phase; this order is what tells an overlap from two separate contacts.
+        struct ContactEvent
+        {
+            public int Id;
+            public bool Began;
+            public bool Lifted; // ended, not canceled
+            public Vector2 Position;
+            public Vector2 StartPosition;
+            public double StartTime;
+        }
+
+        readonly List<ContactEvent> contactLog = new List<ContactEvent>();
+        readonly (int Id, double Start, TouchPhase Phase)[] slotSeen = new (int, double, TouchPhase)[64];
+        const int MaxContactLog = 256;
+
         public InputSystemTouchInput()
         {
+            InputState.onChange += OnDeviceStateChange;
             point = new InputAction("TouchPoint", InputActionType.Value, "<Pointer>/position", expectedControlType: "Vector2");
             primary = new InputAction("TouchPrimary", InputActionType.Button, "<Mouse>/leftButton");
             point.Enable();
             primary.Enable();
+        }
+
+        void OnDeviceStateChange(InputDevice device, InputEventPtr eventPtr)
+        {
+            if (!(device is Touchscreen ts) || ts != (Device ?? Touchscreen.current)) return;
+            var touches = ts.touches;
+            int n = Math.Min(touches.Count, slotSeen.Length);
+            for (int i = 0; i < n; i++)
+            {
+                var t = touches[i];
+                var seen = (t.touchId.ReadValue(), t.startTime.ReadValue(), t.phase.ReadValue());
+                if (seen == slotSeen[i]) continue;
+                slotSeen[i] = seen;
+                if (seen.Item3 != TouchPhase.Began && seen.Item3 != TouchPhase.Ended && seen.Item3 != TouchPhase.Canceled) continue;
+                Log(new ContactEvent
+                {
+                    Id = seen.Item1,
+                    Began = seen.Item3 == TouchPhase.Began,
+                    Lifted = seen.Item3 == TouchPhase.Ended,
+                    Position = t.position.ReadValue(),
+                    StartPosition = t.startPosition.ReadValue(),
+                    StartTime = seen.Item2,
+                });
+            }
+        }
+
+        void Log(ContactEvent e)
+        {
+            if (contactLog.Count >= MaxContactLog) contactLog.Clear(); // nobody is polling
+            contactLog.Add(e);
+        }
+
+        // Where the contact began and ended in the log: -1 and the log's length when outside it.
+        void ContactSpan(int id, out int began, out int ended)
+        {
+            began = -1;
+            ended = int.MaxValue;
+            for (int i = 0; i < contactLog.Count; i++)
+            {
+                if (contactLog[i].Id != id) continue;
+                if (contactLog[i].Began) { began = i; ended = int.MaxValue; }
+                else ended = i;
+            }
+        }
+
+        /// <summary>True when another contact began before this one ended and ended after this one began.</summary>
+        bool Overlapped(int id)
+        {
+            ContactSpan(id, out int b, out int e);
+            for (int i = 0; i < contactLog.Count; i++)
+            {
+                int other = contactLog[i].Id;
+                if (other == id) continue;
+                ContactSpan(other, out int ob, out int oe);
+                if (ob < e && b < oe) return true;
+            }
+            return false;
         }
 
         public TouchInputFrame Poll()
@@ -161,6 +245,27 @@ namespace Tinyverse.World
             lastPoll = now;
             bool tapped = false;
             liftsNow.Clear();
+            // Lifts first, in the order they arrived, from the log: a contact that landed and lifted, and whose slot a
+            // later landing reused within one input update, never reads Ended in the state, and judging it after the
+            // later landing would count that landing as an overlap.
+            for (int i = 0; i < contactLog.Count; i++)
+            {
+                var e = contactLog[i];
+                if (e.Began || !e.Lifted) continue;
+                var lift = (e.Id, e.StartTime);
+                if (!liftsNow.Add(lift) || liftsSeen.Contains(lift)) continue;
+                if (!taps.IsDown(e.Id))
+                {
+                    if (resumed) continue;
+                    taps.FingerDown(e.Id, e.StartPosition, now);
+                }
+                if (Overlapped(e.Id)) taps.Invalidate(e.Id);
+                if (taps.FingerUp(e.Id, e.Position, now))
+                {
+                    tapped = true;
+                    tapAt = e.Position;
+                }
+            }
             var touches = ts.touches;
             for (int i = 0; i < touches.Count; i++)
             {
@@ -173,23 +278,28 @@ namespace Tinyverse.World
                 {
                     case TouchPhase.Began:
                         taps.FingerDown(id, pos, now);
+                        if (Overlapped(id)) taps.Invalidate(id);
                         break;
                     case TouchPhase.Moved:
                     case TouchPhase.Stationary:
                         // Landed and moved within one input update: the touch never reads Began. It landed where it started.
-                        if (!taps.IsDown(id) && !resumed) taps.FingerDown(id, t.startPosition.ReadValue(), now);
+                        if (!taps.IsDown(id) && !resumed)
+                        {
+                            taps.FingerDown(id, t.startPosition.ReadValue(), now);
+                            if (Overlapped(id)) taps.Invalidate(id);
+                        }
                         taps.FingerMove(id, pos);
                         break;
                     case TouchPhase.Ended:
                         var lift = (id, t.startTime.ReadValue());
-                        liftsNow.Add(lift);
-                        if (liftsSeen.Contains(lift)) break;
+                        if (!liftsNow.Add(lift) || liftsSeen.Contains(lift)) break;
                         if (!taps.IsDown(id))
                         {
                             // Landed and lifted within one input update, as a quick tap can: it is never seen Began.
                             if (resumed) break;
                             taps.FingerDown(id, t.startPosition.ReadValue(), now);
                         }
+                        if (Overlapped(id)) taps.Invalidate(id);
                         if (taps.FingerUp(id, pos, now))
                         {
                             tapped = true;
@@ -202,11 +312,13 @@ namespace Tinyverse.World
                 }
             }
             (liftsSeen, liftsNow) = (liftsNow, liftsSeen);
+            contactLog.Clear();
             return tapped;
         }
 
         public void Dispose()
         {
+            InputState.onChange -= OnDeviceStateChange;
             point.Dispose();
             primary.Dispose();
         }
