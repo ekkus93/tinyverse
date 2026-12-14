@@ -113,7 +113,7 @@ for id in ra rb; do
 done
 check "same name: neither report holds the other's metadata" test -z "$(grep -h "content=" "$case_dir/ra.out" | grep -F "$(cut -c1-16 "$T/rec/rb.verified-sha")")"
 ta="$(sed -n 's/^published .* at //p' "$case_dir/ra.out")"; tb="$(sed -n 's/^published .* at //p' "$case_dir/rb.out")"
-last=ra; [ "$(echo "$tb > $ta" | bc)" = 1 ] && last=rb
+last=ra; awk -v a="$ta" -v b="$tb" 'BEGIN { exit !(b > a) }' && last=rb
 check "same name: final file is the last publisher's bytes ($last)" test "$(sha256sum <"$dist/tinyverse-0.2.0-arm64.apk" | cut -d' ' -f1)" = "$(cat "$T/rec/$last.verified-sha")"
 check "same name: only the release APK remains" test "$(files "$dist")" = tinyverse-0.2.0-arm64.apk
 
