@@ -39,6 +39,8 @@ namespace Tinyverse.Building
         public bool Linked;
         /// <summary>Update requests still awaiting their reply that were sent for this step (AF4).</summary>
         internal readonly List<UndoTicket> Tickets = new List<UndoTicket>();
+        /// <summary>For a step cleared off the redo stack with its undo request unanswered (A1): the step recorded when it was cleared, which it goes back below.</summary>
+        internal UndoStep Anchor;
     }
 
     /// <summary>What an update request sent for a step did: the original edit, or the step's undo or redo.</summary>
@@ -132,6 +134,9 @@ namespace Tinyverse.Building
         readonly List<UndoStep> undo = new List<UndoStep>();
         readonly List<UndoStep> redo = new List<UndoStep>();
         readonly Dictionary<int, UndoStep> pending = new Dictionary<int, UndoStep>();
+        // Steps a new action cleared off the redo stack whose undo request is still unanswered (A1). They are not
+        // visible, but their request's reply still reconciles the history; a step leaves when its last ticket settles.
+        readonly List<UndoStep> orphans = new List<UndoStep>();
 
         public UndoHistory(int capacity = DefaultCapacity)
         {
@@ -195,8 +200,7 @@ namespace Tinyverse.Building
 
         public void InvalidateRedo()
         {
-            foreach (var step in redo) Forget(step);
-            redo.Clear();
+            ClearRedo(null);
             Changed?.Invoke();
         }
 
@@ -249,7 +253,7 @@ namespace Tinyverse.Building
 
         UndoStep FindTicket(int ticket, out int index)
         {
-            foreach (var list in new[] { undo, redo })
+            foreach (var list in new[] { undo, redo, orphans })
                 foreach (var s in list)
                     for (int i = 0; i < s.Tickets.Count; i++)
                         if (s.Tickets[i].Ticket == ticket) { index = i; return s; }
@@ -261,7 +265,9 @@ namespace Tinyverse.Building
         internal void SettleAccepted(int ticket)
         {
             var s = FindTicket(ticket, out int i);
-            if (s != null) s.Tickets.RemoveAt(i);
+            if (s == null) return;
+            s.Tickets.RemoveAt(i);
+            if (s.Tickets.Count == 0) orphans.Remove(s);
         }
 
         /// <summary>
@@ -276,6 +282,14 @@ namespace Tinyverse.Building
             if (s == null) return false;
             var action = s.Tickets[i].Action;
             s.Tickets.RemoveAt(i);
+            if (orphans.Contains(s))
+            {
+                if (s.Tickets.Count == 0) orphans.Remove(s);
+                if (action != UndoAction.Undo) return false;
+                RestoreOrphan(s);
+                Changed?.Invoke();
+                return true;
+            }
             bool inUndo = undo.Contains(s);
             bool inRedo = !inUndo && redo.Contains(s);
             switch (action)
@@ -311,6 +325,33 @@ namespace Tinyverse.Building
             return true;
         }
 
+        /// <summary>
+        /// A refused undo of a step a newer action has since cleared off the redo stack: the edit stands, so the step
+        /// goes back on the undo stack below the step that cleared it, and the newer step's before-state, recorded
+        /// against the undone value, becomes the edit's value.
+        /// </summary>
+        void RestoreOrphan(UndoStep s)
+        {
+            var anchor = s.Anchor;
+            s.Anchor = null;
+            int at = anchor != null ? undo.IndexOf(anchor) : -1;
+            if (at < 0) undo.Add(s);
+            else undo.Insert(at, s);
+            if (s.Kind != UndoKind.Modify) return;
+            UndoStep next = null;
+            if (anchor != null && (at >= 0 || redo.Contains(anchor))) next = anchor;
+            if (next == null || next.Kind != UndoKind.Modify || next.Id != s.Id || !BuildMath.SameState(next.Before, s.Before))
+            {
+                next = null;
+                for (int k = undo.IndexOf(s) + 1; k < undo.Count; k++)
+                {
+                    var t = undo[k];
+                    if (t.Kind == UndoKind.Modify && t.Id == s.Id && BuildMath.SameState(t.Before, s.Before)) { next = t; break; }
+                }
+            }
+            if (next != null) next.Before = s.After;
+        }
+
         /// <summary>A link (linked true) or unlink (false) of the members. Records nothing for fewer than two.</summary>
         public void RecordLink(IReadOnlyList<ulong> members, bool linked, int batch = 0)
         {
@@ -326,9 +367,25 @@ namespace Tinyverse.Building
                 Forget(undo[0]);
                 undo.RemoveAt(0);
             }
-            foreach (var s in redo) Forget(s);
-            redo.Clear();
+            ClearRedo(step);
             Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Empties the redo stack. A step whose undo request is unanswered stays attributable to it (A1): if the
+        /// server refuses the undo, the step goes back on the undo stack below <paramref name="anchor"/>, the step
+        /// that cleared it.
+        /// </summary>
+        void ClearRedo(UndoStep anchor)
+        {
+            foreach (var s in redo)
+            {
+                Forget(s);
+                if (!s.Tickets.Exists(t => t.Action == UndoAction.Undo)) continue;
+                s.Anchor = anchor;
+                orphans.Add(s);
+            }
+            redo.Clear();
         }
 
         void Forget(UndoStep s)
@@ -674,6 +731,7 @@ namespace Tinyverse.Building
             if (oldId == 0 || oldId == newId) return;
             Remap(undo, oldId, newId);
             Remap(redo, oldId, newId);
+            Remap(orphans, oldId, newId);
         }
 
         static void Remap(List<UndoStep> list, ulong oldId, ulong newId)
@@ -710,6 +768,7 @@ namespace Tinyverse.Building
         {
             undo.Clear();
             redo.Clear();
+            orphans.Clear();
             pending.Clear();
             inFlight.Clear();
             Changed?.Invoke();

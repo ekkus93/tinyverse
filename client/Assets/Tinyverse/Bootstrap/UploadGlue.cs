@@ -87,6 +87,11 @@ namespace Tinyverse.Bootstrap
                 return;
             }
 
+            if (!requests.CanAdmit)
+            {
+                panel.SetUploadStatus(SessionRequests.BusyMessage, error: true);
+                return;
+            }
             var message = new P.ClientMessage { AssetPut = new P.AssetPut { Name = name, Data = ByteString.CopyFrom(bytes) } };
             panel.SetUploadBusy(true);
             panel.SetUploadStatus($"Uploading {name}...");

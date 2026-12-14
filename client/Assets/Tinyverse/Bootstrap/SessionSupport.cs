@@ -73,10 +73,11 @@ namespace Tinyverse.Bootstrap
         // SPEC_ANDROID_RELEASE_FIXES AF6). The reply may still come on this link, and it belongs to that request: it
         // is dropped quietly, so a late refusal reaches neither the error toast nor a retry. A request that was
         // answered (success or refusal) or lost with its link leaves nothing here, so ordinary settlements cannot
-        // displace an entry. An entry goes when its reply arrives or the link ends. The bound is on these unresolved
-        // requests only: past MaxAbandoned the oldest is given up, since a server that never answers them is not
-        // going to start.
-        const int MaxAbandoned = 1024;
+        // displace an entry. An entry goes when its reply arrives or the link ends. The bound is enforced at
+        // admission (A5): a request is only sent while the claimed and the abandoned requests together are fewer
+        // than MaxUnresolved, so no entry is ever evicted and every admitted request keeps its ownership until its
+        // reply or the end of the link.
+        public const int MaxUnresolved = 1024;
         readonly SortedSet<uint> abandoned = new SortedSet<uint>();
 
         public SessionRequests(TinyverseConnection conn, ISessionView view, Action<string, ToastKind> toast)
@@ -99,8 +100,17 @@ namespace Tinyverse.Bootstrap
             Handled.Remove(seq);
             if (!replyMayStillCome) return;
             abandoned.Add(seq);
-            if (abandoned.Count > MaxAbandoned) abandoned.Remove(abandoned.Min);
         }
+
+        /// <summary>The message shown when a request is not sent because too many are still owed a reply.</summary>
+        public const string BusyMessage = "Too many requests are waiting for the server. Wait a moment and try again.";
+
+        /// <summary>
+        /// Admission: whether one more request may be sent now. Callers check this before <c>RequestAsync</c> and,
+        /// when false, report <see cref="BusyMessage"/> instead of sending. Requests in flight and requests that
+        /// ended without their reply both count until they are answered or the link ends.
+        /// </summary>
+        public bool CanAdmit => Handled.Count + abandoned.Count < MaxUnresolved;
 
         /// <summary>Whether <paramref name="seq"/> is a request that ended without its reply.</summary>
         public bool IsAbandoned(uint seq) => seq != 0 && abandoned.Contains(seq);
@@ -120,6 +130,12 @@ namespace Tinyverse.Bootstrap
         /// </summary>
         public async void Request(P.ClientMessage message, Action<P.ServerMessage> onReply, Action<string> onError = null, Func<P.ErrorCode, string, string> describe = null)
         {
+            if (!CanAdmit)
+            {
+                if (onError != null) onError(BusyMessage);
+                else toast(BusyMessage, ToastKind.Error);
+                return;
+            }
             Task<P.ServerMessage> task = conn.RequestAsync(message);
             uint seq = message.Seq;
             if (seq != 0) Handled.Add(seq);
