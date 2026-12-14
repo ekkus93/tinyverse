@@ -278,7 +278,7 @@ Found on the A54 during AF8 ([record](ANDROID_RELEASE_CANDIDATE_2026-12-14.md#fi
 The fix makes a new candidate, so the gate and the affected A54 checks are
 repeated on it.
 
-- [ ] **C1 Fix the chat box on phones and verify the new candidate.**
+- [x] **C1 Fix the chat box on phones and verify the new candidate.**
   - Owns `UI/Hud/ChatPanel.cs`, `UI/Core/Icon.cs`, `UI/Core/UIRoot.cs`,
     `Hud.uss` and their tests.
   - [x] Collapsed, show the whole newest message: its text wraps under the
@@ -292,8 +292,8 @@ repeated on it.
     a touchscreen an Escape within 0.35 s of a text field losing focus is
     ignored. A second Back opens the menu as before.
   - [x] Run the gate on the merged commit.
-  - [ ] Build the signed APK from it and verify its signer.
-  - [ ] On the A54, check the chat box collapsed and expanded with a long
+  - [x] Build the signed APK from it and verify its signer.
+  - [x] On the A54, check the chat box collapsed and expanded with a long
     object message, Back with the keyboard up, and repeat touch, Undo and
     upload. Record the result in the candidate record.
   - Done when the signed APK with the fix passes those checks on the A54.
@@ -321,3 +321,7 @@ repeated on it.
     - Extracted: its server ran a fresh `empty` world on `ws://` port 7895
       and its `tv-cli smoke --owner-token-file` passed 23 of 23; SIGINT
       saved the world and stopped it.
+  - Candidate (December 14, 2026): the host built the signed APK from master
+    `2a1c661` (`952d567` plus docs), SHA-256 `00f950c6…`, signed by the
+    December 14 release key. On the A54 it passed every check above; see
+    [the record](ANDROID_RELEASE_CANDIDATE_2026-12-14.md#c1-candidate-recheck).

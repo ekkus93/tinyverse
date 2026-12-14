@@ -135,3 +135,46 @@ branch `chat-box-fixes`, which makes a new candidate.
   "Phone joined." (the first pick took 52 s). Quick picks stay silent.
 - Not a bug: `tv-cli` as the owner is a human user, so its first visit was
   announced ("owner joined.") and its quick returns were not.
+
+## C1 candidate recheck
+
+The chat-box fixes of C1 made a second candidate. The automated gate on
+`952d567` is recorded under C1 in
+[TODO_ANDROID_RELEASE_AUDIT_FIXES.md](TODO_ANDROID_RELEASE_AUDIT_FIXES.md).
+
+- Source: master `2a1c661`, which is the gated `952d567` plus docs only.
+- APK: `dist/tinyverse-0.2.0-arm64.apk`, 58,639,171 bytes, SHA-256
+  `00f950c63b4968c246ca5999988f47d1c4518d6ed583998551f20aec28ad7f85`;
+  `net.tinyverse.app` 0.2.0 (code 200), min SDK 26, `arm64-v8a`.
+- Signer: `apksigner` verified it with scheme v2, one signer, `CN=Tinyverse`,
+  RSA 4096, certificate SHA-256 `a9f4145a…26ff8a`, the same release key as
+  the first candidate. It was installed over that candidate, which kept the
+  app's data.
+- Setup: a fresh `town` from the extracted Linux package of `952d567`, with
+  a join password, `--self-signed`, and the `touch-test` counter (object
+  485) at (0.3, 0.1, −12.3). The Linux player of the same package joined as
+  `Linux`.
+- Network: on December 14 the phone and the PC, both on the same Wi-Fi
+  access point, could not reach each other (ARP failed both ways; both
+  reached the router), even after the phone's Wi-Fi was turned off and on.
+  So the server was bound to 127.0.0.1 with the same certificate, and the
+  phone reached it through `adb reverse tcp:7884 tcp:7884` with the pinned
+  `wss://127.0.0.1:7884/ws#sha256=26387f10…` address. The app's TLS and
+  pinning path is the same; only the route differs.
+
+All on the A54, on December 14, 2026:
+
+| Check | Result |
+|---|---|
+| Collapsed chat box, long object message | Passed. "touch-test: Linux pressed the button. That makes 1." shows whole, wrapped on two lines under the time, badge and name; the button shows ▲ and no text runs under it. |
+| Expanded chat box | Passed. ▼, full log, text clear of the button. |
+| Back with the chat keyboard up | Passed. The first Back hid the keyboard and closed the chat input with no menu; a second Back opened the menu. |
+| Undo | Passed. Box 498 placed, two quick colour edits; the server read `#398bd6` → `#177ad6`, then Undo, Undo, Redo, Redo gave `#88b1d6`, `#398bd6`, `#88b1d6`, `#177ad6`. |
+| Touch (AF10) | Passed. Linux click 0→1; the host's two-finger gesture left the count, and one finger tap made it 2. One chat line per press on both clients. |
+| Upload | Passed. `af8-too-big.png` (787,252 bytes) was refused in the app with "The picture is larger than the 512 KiB limit", the panel reset, and the server stored nothing. `af8-small.png` uploaded; `tv-cli asset get` read back 4,191 bytes, the file's size. |
+| logcat | Clean: only Unity's usual start-up `AssetPackManager` probe. |
+
+Found during the recheck, outside C1: `tv-cli asset get <name> <file>` takes
+the asset name as its display name too (the chat showed "af8-small joined."):
+the positional `name` shares its clap id with the global `--name` option.
+`asset put` likely has the same problem.
