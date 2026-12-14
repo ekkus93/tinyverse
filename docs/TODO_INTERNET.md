@@ -205,6 +205,12 @@ IN7 the guide (any time)
   - [ ] The seven steps of section 5, including carrier-grade NAT, with
     commands and screenshots of the Host screen once IN6 exists.
   - Done when the host has read it and IN9 followed it.
+  - Written December 14, 2026: `docs/HOSTING_INTERNET.md` covers the seven
+    steps (shared and double-NAT addresses, a reserved local address,
+    forwarding, dynamic DNS, internet mode from the Host screen and from
+    `world.toml`/`run --internet`, invites from both, testing from outside)
+    and what to do when a link leaks. README points to it. Not ticked: no
+    screenshots yet, and the host has not read it or followed it in IN9.
 
 ## IN8 — Security review
 
