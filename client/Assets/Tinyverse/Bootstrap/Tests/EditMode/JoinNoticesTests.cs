@@ -15,7 +15,7 @@ namespace Tinyverse.Bootstrap.Tests
         {
             var n = new JoinNotices();
             Assert.That(n.Joined(1, "us", "Sue", false, 0, lines), Is.EqualTo("Sue joined."));
-            Assert.That(n.Left(1, "us", "Sue", 0.5), Is.Null, "not at once");
+            Assert.That(n.Left(1, "us", "Sue", 0.5, lines), Is.Null, "not at once");
             n.Tick(0.5 + JoinNotices.ReturnWindow - 0.1, lines);
             Assert.That(lines, Is.Empty);
             n.Tick(0.5 + JoinNotices.ReturnWindow, lines);
@@ -30,7 +30,7 @@ namespace Tinyverse.Bootstrap.Tests
         {
             var n = new JoinNotices();
             n.Joined(1, "up", "Phone", false, 0, lines);
-            Assert.That(n.Left(1, "up", "Phone", 10), Is.Null);
+            Assert.That(n.Left(1, "up", "Phone", 10, lines), Is.Null);
             Assert.That(n.Joined(2, "up", "Phone", false, 12, lines), Is.Null, "the return is not announced");
             n.Tick(100, lines);
             Assert.That(lines, Is.Empty, "nor the leave");
@@ -40,7 +40,7 @@ namespace Tinyverse.Bootstrap.Tests
         public void AnotherUserJoiningDoesNotCancelALeave()
         {
             var n = new JoinNotices();
-            n.Left(1, "ua", "Ann", 0);
+            n.Left(1, "ua", "Ann", 0, lines);
             Assert.That(n.Joined(2, "ub", "Bob", false, 1, lines), Is.EqualTo("Bob joined."));
             n.Tick(100, lines);
             Assert.That(lines, Is.EqualTo(new[] { "Ann left." }));
@@ -50,7 +50,7 @@ namespace Tinyverse.Bootstrap.Tests
         public void SomeoneWhoComesBackAfterTheWindowIsAnnouncedAgain()
         {
             var n = new JoinNotices();
-            n.Left(1, "up", "Phone", 0);
+            n.Left(1, "up", "Phone", 0, lines);
             n.Tick(JoinNotices.ReturnWindow, lines);
             Assert.That(lines, Is.EqualTo(new[] { "Phone left." }));
             Assert.That(n.Joined(2, "up", "Phone", false, JoinNotices.ReturnWindow + 1, lines), Is.EqualTo("Phone joined."));
@@ -63,7 +63,7 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.That(n.Joined(2, "u2", "tv-cli", true, 10, lines), Is.Null);
             n.Tick(11, lines);
             Assert.That(lines, Is.Empty);
-            Assert.That(n.Left(2, "u2", "tv-cli", 11.5), Is.Null);
+            Assert.That(n.Left(2, "u2", "tv-cli", 11.5, lines), Is.Null);
             n.Tick(20, lines);
             Assert.That(lines, Is.Empty, "the join never shows");
         }
@@ -80,7 +80,7 @@ namespace Tinyverse.Bootstrap.Tests
             lines.Clear();
             n.Tick(30, lines);
             Assert.That(lines, Is.Empty, "shown once");
-            Assert.That(n.Left(3, "u3", "Greeter", 40), Is.Null);
+            Assert.That(n.Left(3, "u3", "Greeter", 40, lines), Is.Null);
             n.Tick(40 + JoinNotices.ReturnWindow, lines);
             Assert.That(lines, Is.EqualTo(new[] { "Greeter left." }));
         }
@@ -102,7 +102,7 @@ namespace Tinyverse.Bootstrap.Tests
         {
             var n = new JoinNotices();
             n.Joined(1, "up", "Phone", false, 0, lines);
-            n.Left(1, "up", "Phone", 10);
+            n.Left(1, "up", "Phone", 10, lines);
             if (tickAt != null) n.Tick(tickAt.Value, lines);
             var all = new List<string>(lines);
             lines.Clear();
@@ -141,7 +141,7 @@ namespace Tinyverse.Bootstrap.Tests
         public void AnAgentReturningAfterTheDeadlineAnnouncesTheLeaveAndDelaysItsJoin()
         {
             var n = new JoinNotices();
-            n.Left(1, "ua", "Bot", 10);
+            n.Left(1, "ua", "Bot", 10, lines);
             Assert.That(n.Joined(2, "ua", "Bot", true, Deadline + 1, lines), Is.Null);
             Assert.That(lines, Is.EqualTo(new[] { "Bot left." }));
             lines.Clear();
@@ -149,10 +149,92 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.That(lines, Is.EqualTo(new[] { "Bot joined (AI agent)." }));
         }
 
+        // Agent leave timing: the result must not depend on whether a Tick ran before the leave.
+        // The agent joins at 10, so its join deadline is 10 + AgentDelay.
+        static readonly double JoinDeadline = 10 + JoinNotices.AgentDelay;
+
+        List<string> AgentVisit(double leaveAt, double? tickAt, bool userId = true)
+        {
+            var n = new JoinNotices();
+            var all = new List<string>();
+            n.Joined(2, userId ? "u2" : null, "Bot", true, 10, lines);
+            if (tickAt != null) n.Tick(tickAt.Value, lines);
+            all.AddRange(lines);
+            lines.Clear();
+            var line = n.Left(2, userId ? "u2" : null, "Bot", leaveAt, lines);
+            all.AddRange(lines);
+            if (line != null) all.Add(line);
+            lines.Clear();
+            n.Tick(leaveAt + 100, lines);
+            all.AddRange(lines);
+            lines.Clear();
+            return all;
+        }
+
+        [Test]
+        public void AnAgentLeavingJustBeforeTheJoinDeadlineIsSilentWithOrWithoutATick()
+        {
+            Assert.That(AgentVisit(JoinDeadline - 0.01, null), Is.Empty);
+            Assert.That(AgentVisit(JoinDeadline - 0.01, JoinDeadline - 0.02), Is.Empty);
+        }
+
+        [Test]
+        public void AnAgentLeavingAtTheJoinDeadlineAnnouncesItsJoinThenItsLeaveOnceWithOrWithoutATick()
+        {
+            var expected = new[] { "Bot joined (AI agent).", "Bot left." };
+            Assert.That(AgentVisit(JoinDeadline, null), Is.EqualTo(expected));
+            Assert.That(AgentVisit(JoinDeadline, JoinDeadline), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void AnAgentLeavingAfterTheJoinDeadlineAnnouncesItsJoinThenItsLeaveOnceWithOrWithoutATick()
+        {
+            var expected = new[] { "Bot joined (AI agent).", "Bot left." };
+            Assert.That(AgentVisit(JoinDeadline + 0.01, null), Is.EqualTo(expected));
+            Assert.That(AgentVisit(JoinDeadline + 0.01, JoinDeadline), Is.EqualTo(expected));
+            Assert.That(AgentVisit(JoinDeadline + 5, JoinDeadline + 1), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void AnAgentWithoutAUserIdLeavingAfterTheDeadlineShowsItsJoinAndLeaveAtOnce()
+        {
+            var n = new JoinNotices();
+            n.Joined(2, null, "Bot", true, 10, lines);
+            Assert.That(n.Left(2, null, "Bot", JoinDeadline + 1, lines), Is.EqualTo("Bot left."));
+            Assert.That(lines, Is.EqualTo(new[] { "Bot joined (AI agent)." }));
+        }
+
+        [Test]
+        public void AnAgentThatLeavesLateAndReturnsInsideTheLeaveWindowShowsOnlyTheJoin()
+        {
+            var n = new JoinNotices();
+            n.Joined(2, "u2", "Bot", true, 10, lines);
+            Assert.That(n.Left(2, "u2", "Bot", JoinDeadline + 1, lines), Is.Null);
+            Assert.That(lines, Is.EqualTo(new[] { "Bot joined (AI agent)." }));
+            lines.Clear();
+            Assert.That(n.Joined(3, "u2", "Bot", true, JoinDeadline + 10, lines), Is.Null, "the return is not announced");
+            n.Tick(1000, lines);
+            Assert.That(lines, Is.Empty, "neither the cancelled leave nor the return");
+        }
+
+        [Test]
+        public void ALateAgentLeaveThatExpiresShowsItsLeaveAfterTheReturnWindow()
+        {
+            var n = new JoinNotices();
+            n.Joined(2, "u2", "Bot", true, 10, lines);
+            n.Left(2, "u2", "Bot", JoinDeadline + 1, lines);
+            Assert.That(lines, Is.EqualTo(new[] { "Bot joined (AI agent)." }));
+            lines.Clear();
+            n.Tick(JoinDeadline + 1 + JoinNotices.ReturnWindow - 0.1, lines);
+            Assert.That(lines, Is.Empty);
+            n.Tick(JoinDeadline + 1 + JoinNotices.ReturnWindow, lines);
+            Assert.That(lines, Is.EqualTo(new[] { "Bot left." }));
+        }
+
         [Test]
         public void ALeaveOfSomeoneUnknownShowsNothing()
         {
-            Assert.That(new JoinNotices().Left(9, "u9", null, 0), Is.Null);
+            Assert.That(new JoinNotices().Left(9, "u9", null, 0, lines), Is.Null);
         }
     }
 }

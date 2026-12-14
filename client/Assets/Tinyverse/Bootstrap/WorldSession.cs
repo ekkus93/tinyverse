@@ -500,7 +500,10 @@ namespace Tinyverse.Bootstrap
                 remotes.Remove(id);
                 if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
             }
-            var line = joinNotices.Left(id, info?.UserId, info?.Name, Time.unscaledTimeAsDouble);
+            dueNotices.Clear();
+            var line = joinNotices.Left(id, info?.UserId, info?.Name, Time.unscaledTimeAsDouble, dueNotices);
+            foreach (var expired in dueNotices) AddSystem(expired);
+            dueNotices.Clear();
             if (line != null) AddSystem(line);
             hud.RefreshPeople();
         }
