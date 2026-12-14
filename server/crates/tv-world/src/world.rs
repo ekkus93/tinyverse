@@ -223,6 +223,24 @@ impl World {
         }
     }
 
+    /// Gives the present avatar of `user` a new role, as when the host
+    /// changes it from outside the world (the CLI's `user set-role` on a
+    /// running server). Returns the `AvatarUpdated` event for everyone, or
+    /// nothing if the user is not present or already has that role. Unlike
+    /// the owner's `SetRole` command it writes nothing to the host: the
+    /// store already holds the change.
+    pub fn set_user_role(
+        &mut self,
+        user: &UserId,
+        role: crate::types::Role,
+        now_ms: i64,
+    ) -> Vec<Event> {
+        let ((), events) = self
+            .host_write(now_ms, |d| Ok(((), d.set_present_role(user, role))))
+            .expect("changing a role never fails");
+        events
+    }
+
     /// Where an avatar stands and which way it faces, unless it is seated.
     fn standing(avatar: &Avatar) -> Option<(glam::Vec3, f32)> {
         let t = &avatar.transform;

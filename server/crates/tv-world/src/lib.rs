@@ -29,5 +29,6 @@ pub use types::{
     Appearance, AttachPoint, Avatar, AvatarTransform, ChatChannel, ChatEntry, ClientKind, Color,
     EntityId, InventoryItem, Limits, Material, MoveMode, Object, ObjectOrigin, ObjectPatch,
     ObjectSpec, Observation, Role, Seen, Shape, UserId, WorldConfig, asset_name_ok,
+    name_char_problem,
 };
 pub use world::{Preview, StaleError, World};

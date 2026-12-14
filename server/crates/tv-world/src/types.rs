@@ -219,6 +219,35 @@ pub fn asset_name_ok(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
+/// Why `name` may not be shown as a display name, if it may not: a control
+/// character (category Cc), a format character (Cf: zero-width and
+/// direction marks), a line or paragraph separator, or any whitespace but a
+/// plain space. Such characters forge log lines and chat lines or make two
+/// names look alike. Letters of any script, digits, punctuation and emoji
+/// are fine.
+pub fn name_char_problem(name: &str) -> Option<&'static str> {
+    name.chars().find_map(|c| {
+        if c.is_control() {
+            Some("must not contain control characters")
+        } else if is_format_char(c) {
+            Some("must not contain invisible or direction-changing characters")
+        } else if c != ' ' && c.is_whitespace() {
+            Some("must not contain whitespace other than plain spaces")
+        } else {
+            None
+        }
+    })
+}
+
+/// Unicode category Cf (format), as of Unicode 15.
+fn is_format_char(c: char) -> bool {
+    matches!(u32::from(c),
+        0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2 | 0x180E
+        | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F | 0xFEFF
+        | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD | 0x13430..=0x1343F | 0x1BCA0..=0x1BCA3
+        | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
+}
+
 impl Default for ObjectSpec {
     fn default() -> Self {
         ObjectSpec {

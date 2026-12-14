@@ -53,11 +53,11 @@ fn run_help_documents_no_scripts() {
 }
 
 #[test]
-fn help_mentions_next_join() {
+fn help_says_a_running_server_applies_changes_within_seconds() {
     let mut cmd = Cli::command();
     let user = cmd.find_subcommand_mut("user").unwrap();
     let help = user.render_long_help().to_string();
-    assert!(help.contains("next join"), "{help}");
+    assert!(help.contains("within a few seconds"), "{help}");
 }
 
 #[test]
@@ -395,4 +395,49 @@ fn quiet_stderr_never_fails() {
     let mut w = QuietStderr;
     assert_eq!(w.write(b"").unwrap(), 0);
     w.flush().unwrap();
+}
+
+#[test]
+fn invite_create_does_not_offer_the_owner_role() {
+    let mut cmd = Cli::command();
+    let create = cmd.find_subcommand_mut("invite").unwrap().find_subcommand_mut("create").unwrap();
+    let help = create.render_long_help().to_string();
+    assert!(help.contains("visitor") && help.contains("builder"), "{help}");
+    assert!(!help.contains("owner"), "{help}");
+    let refused =
+        Cli::try_parse_from(["tinyverse-server", "invite", "create", "w", "--role", "owner"]);
+    assert!(refused.is_err());
+    // `user set-role` still takes it.
+    assert!(
+        Cli::try_parse_from(["tinyverse-server", "user", "set-role", "w", "u", "owner"]).is_ok()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn existing_world_files_are_made_private_and_a_password_change_keeps_them_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("w");
+    execute(
+        Cli::try_parse_from(["tinyverse-server", "init", dir.to_str().unwrap()]).unwrap(),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(mode(&dir), 0o700);
+    let paths = WorldDir::new(&dir);
+    std::fs::write(dir.join("key.pem"), "k").unwrap();
+    std::fs::write(dir.join("cert.pem"), "c").unwrap();
+    for f in [paths.toml(), paths.owner_token(), dir.join("key.pem"), dir.join("cert.pem")] {
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    tighten_world_files(&dir);
+    assert_eq!(mode(&paths.toml()), 0o600);
+    assert_eq!(mode(&paths.owner_token()), 0o600);
+    assert_eq!(mode(&dir.join("key.pem")), 0o600);
+    assert_eq!(mode(&dir.join("cert.pem")), 0o644, "the certificate is public");
+
+    password(&dir, false, Some("secret".into()), &mut Vec::new()).unwrap();
+    assert_eq!(mode(&paths.toml()), 0o600);
 }

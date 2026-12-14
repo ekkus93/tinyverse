@@ -204,3 +204,38 @@ fn set_role_applies_at_once_and_tells_the_host() {
         ]
     );
 }
+
+#[test]
+fn set_user_role_changes_the_present_avatar_and_tells_everyone() {
+    let mut w = world();
+    let a = join(&mut w, "a", Role::Visitor);
+    let events = w.set_user_role(&UserId("a".into()), Role::Builder, T0);
+    assert_eq!(w.avatar(a).unwrap().role, Role::Builder);
+    assert!(matches!(
+        events.as_slice(),
+        [Event { audience: Audience::All, kind: EventKind::AvatarUpdated(av) }] if av.role == Role::Builder
+    ));
+    // Nothing to say for the same role, or for a user who is not here.
+    assert!(w.set_user_role(&UserId("a".into()), Role::Builder, T0).is_empty());
+    assert!(w.set_user_role(&UserId("nobody".into()), Role::Owner, T0).is_empty());
+}
+
+#[test]
+fn name_char_problem_finds_control_format_and_separator_characters() {
+    use crate::name_char_problem;
+    for bad in [
+        "a\nb",
+        "a\tb",
+        "\u{1b}[0m",
+        "a\u{200b}b",
+        "\u{202e}x",
+        "a\u{a0}b",
+        "a\u{2028}b",
+        "a\u{feff}",
+    ] {
+        assert!(name_char_problem(bad).is_some(), "{bad:?}");
+    }
+    for ok in ["Ann Lee", "Zoë", "日本語", "Sam 😀", "a-b_c.d", "o'neil"] {
+        assert!(name_char_problem(ok).is_none(), "{ok:?}");
+    }
+}

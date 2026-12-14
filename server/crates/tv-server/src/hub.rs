@@ -37,6 +37,7 @@ mod assets;
 mod fanout;
 mod persist;
 mod transitions;
+mod user_sync;
 
 pub use fanout::{Delivery, Fanout};
 pub use persist::{FINAL_SAVE, REPAIR_RETRY, STORE_WAIT, ShutdownLoss};
@@ -47,6 +48,7 @@ use assets::{AssetRepair, PendingUpload, StoredUpload, UploadInFlight};
 use fanout::encode_for;
 use persist::Flushing;
 use transitions::{PendingTransition, StaleRepair};
+use user_sync::{SessionMeta, UserSyncState};
 
 /// What the world task puts into a session's outbound queue.
 #[derive(Debug)]
@@ -94,6 +96,12 @@ pub struct JoinMsg {
     pub peer: crate::netclass::Peer,
     pub outbound: mpsc::Sender<Outbound>,
     pub reply: oneshot::Sender<Result<Joined, Refusal>>,
+    /// The user presented a token or an invite (not a password): revoking
+    /// the token from the CLI ends this session.
+    pub by_token: bool,
+    /// The display name is new (a new user, or a token login that sets
+    /// one): refused if another present user already has it.
+    pub name_is_new: bool,
 }
 
 /// A successful join.
@@ -116,6 +124,9 @@ pub struct HubTiming {
     /// The pause before a failed asset repair is tried again:
     /// [`REPAIR_RETRY`] by default. Tests shorten it.
     pub repair_retry: Duration,
+    /// How often the hub looks for bans, revoked tokens and role changes
+    /// the CLI made: every 2 s by default. Tests shorten it.
+    pub user_sync: Duration,
 }
 
 impl Default for HubTiming {
@@ -126,6 +137,7 @@ impl Default for HubTiming {
             store_wait: STORE_WAIT,
             final_save: FINAL_SAVE,
             repair_retry: REPAIR_RETRY,
+            user_sync: Duration::from_secs(2),
         }
     }
 }
@@ -194,6 +206,8 @@ pub struct Hub {
     /// A periodic save came due while a transition was pending and was left
     /// for [`Hub::transition_resolved`] (see [`Hub::flush`]).
     flush_deferred: bool,
+    /// Bans, revoked tokens and role changes made by the CLI.
+    user_sync: UserSyncState,
 }
 
 /// Waits until `deadline`, or forever without one.
@@ -284,6 +298,7 @@ impl Hub {
             flushing: Default::default(),
             last_flush: 0,
             flush_deferred: false,
+            user_sync: UserSyncState::new(),
         }
     }
 
@@ -300,6 +315,9 @@ impl Hub {
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut flush = tokio::time::interval_at(Instant::now() + timing.flush, timing.flush);
         flush.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut user_sync =
+            tokio::time::interval_at(Instant::now() + timing.user_sync, timing.user_sync);
+        user_sync.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut last_tick = Instant::now();
         self.store_wait = timing.store_wait;
         self.repair_retry = timing.repair_retry;
@@ -328,6 +346,11 @@ impl Hub {
                     self.run_scripts(now);
                 }
                 _ = flush.tick() => self.flush(),
+                _ = user_sync.tick() => self.request_user_sync(),
+                // Writes the world (kicks, roles), so it waits for a transition.
+                Some(sync) = self.user_sync.rx.recv(), if self.transition.is_none() => {
+                    self.users_synced(sync)
+                }
                 Some(batch) = self.failed_rx.recv() => self.dirty.restore(&batch, 0),
                 // These two write the world (an admin command; the leave of a
                 // session an upload reply finds gone), so they wait in their
@@ -449,11 +472,29 @@ impl Hub {
             peer,
             outbound,
             reply,
+            by_token,
+            name_is_new,
         } = join;
         let now = now_ms();
         // A ban the CLI wrote while the user was away (and perhaps lifted
         // again) did not pass through the world.
         self.world.forget_worn_since(&request.user_id, last_banned_ms);
+        // A new name must not be one somebody here already goes by.
+        if name_is_new {
+            let wanted = request.name.trim().to_lowercase();
+            let taken =
+                self.world.avatars().into_iter().any(|a| {
+                    a.user_id != request.user_id && a.name.trim().to_lowercase() == wanted
+                });
+            if taken {
+                let refusal = Refusal::invalid(format!(
+                    "the name {:?} is already used by someone in this world; choose another",
+                    request.name.trim()
+                ));
+                let _ = reply.send(Err(refusal));
+                return;
+            }
+        }
         let (id, events) = match self.world.join(request, now) {
             Ok(joined) => joined,
             Err(error) => {
@@ -503,10 +544,13 @@ impl Hub {
         let queued = outbound.try_send(Outbound::Frames(frames)).is_ok();
         if queued && reply.send(Ok(joined)).is_ok() {
             self.fanout.insert_with_origin(id, outbound, encoding, object_origin);
+            self.user_sync.joins += 1;
+            let seq = self.user_sync.joins;
+            self.user_sync.sessions.insert(id, SessionMeta { seq, by_token });
             tracing::info!(
                 avatar = id,
                 user = %avatar.user_id,
-                name = %avatar.name,
+                name = %crate::session::log_text(&avatar.name),
                 peer = %peer.addr,
                 class = %peer.class,
                 "joined"
@@ -660,7 +704,7 @@ impl Hub {
             | EventKind::WornScriptStopped { .. } => {}
             EventKind::UserBanned { user_id, reason } => {
                 self.store.submit(move |s| match s.ban(&user_id, &reason) {
-                    Ok(true) => tracing::info!(user = %user_id, %reason, "banned"),
+                    Ok(true) => tracing::info!(user = %user_id, reason = %crate::session::log_text(&reason), "banned"),
                     Ok(false) => tracing::warn!(user = %user_id, "ban for an unknown user"),
                     Err(e) => tracing::error!(user = %user_id, "cannot store ban: {e}"),
                 })

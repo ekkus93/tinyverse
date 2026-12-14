@@ -162,6 +162,8 @@ timing of 200 busy scripts.
   least say so in the guide (IN7), and add a `kick` command that works on a
   running server.
 
+Fixed December 14, 2026: the hub checks `world.db` every 2 s (SQLite `data_version`, which only another process's commit changes), kicks banned users and token or invite sessions whose token was revoked, and applies role changes live (`a_user_banned_from_the_cli_is_disconnected_and_cannot_return`, `a_token_revoked_from_the_cli_ends_token_and_invite_sessions_but_not_password_ones`, `a_role_changed_from_the_cli_applies_to_the_connected_session`, `data_version_changes_only_when_another_connection_writes`, `set_user_role_changes_the_present_avatar_and_tells_everyone`).
+
 ### S5 (medium) A stranger who looks local gets local privileges
 
 - **Where:** `netclass.rs` (the ranges, correct as specified),
@@ -226,6 +228,8 @@ timing of 200 busy scripts.
   escape (`{:?}`, or `chars().take(64)`) any client-supplied string put in
   a log.
 
+Fixed December 14, 2026: the first frame is capped at 16 KiB before decoding, and `client_name`, display names and reasons are logged through `log_text` (quoted, escaped, cut at 64 characters) (`an_oversized_hello_is_refused_before_it_is_decoded`, `a_client_name_with_newlines_is_logged_escaped_and_cut`, `log_text_quotes_escapes_and_cuts`).
+
 ### S8 (low) Scripts: no budget across scripts in one tick
 
 - **Where:** `tv-script/src/lib.rs:345-381` (`Engine::tick` runs every
@@ -280,6 +284,8 @@ timing of 200 busy scripts.
   user and spend the invite only after the hub accepts (or roll back on a
   refused join).
 
+Fixed December 14, 2026: when the world refuses a join after the store made the user, the user is deleted and the invite reopened in one transaction (`Store::discard_new_user`) before the refusal is sent (`a_join_the_world_refuses_keeps_the_invite_open_and_leaves_no_user`, `discarding_a_new_user_reopens_its_invite_but_never_touches_a_seen_user`).
+
 ### S11 (low) Names are not unique and are not cleaned
 
 - **Where:** `session.rs:442-456` (`check_new_name`, which trims and counts),
@@ -294,6 +300,8 @@ timing of 200 busy scripts.
 - **Fix:** refuse control characters in names; consider showing the role on
   chat lines, or refusing a name already in use by a present or known user.
 
+Fixed December 14, 2026: names are trimmed and refuse control, format and separator characters and non-space whitespace; a new name equal (case-insensitive) to an owner's, or to a user present now, is refused (`names_with_control_characters_or_an_owners_name_are_refused`, `a_join_the_world_refuses_keeps_the_invite_open_and_leaves_no_user`, `name_char_problem_finds_control_format_and_separator_characters`).
+
 ### S12 (low) World files are as readable as the umask allows
 
 - **Where:** `cli.rs:886-936` (`init` writes `world.toml` with `write_new`,
@@ -307,6 +315,8 @@ timing of 200 busy scripts.
   single-user machine is barely affected.
 - **Confirmed:** `ls -l` of a new world.
 - **Fix:** create the world directory with mode 0700 and the files 0600.
+
+Fixed December 14, 2026: `world.db` and its side files, `world.toml` and the password-change temp file are created 0600 and the new world directory 0700; existing files are tightened at open with a log line; `cert.pem` stays public (`a_new_world_keeps_its_files_private_and_an_old_one_is_fixed_at_open`, `the_database_and_its_side_files_are_private_and_a_looser_one_is_tightened`, `existing_world_files_are_made_private_and_a_password_change_keeps_them_so`). Also `invite create --role` no longer lists `owner` (`invite_create_does_not_offer_the_owner_role`).
 
 ### S13 (note) A shared address shares a lockout
 
