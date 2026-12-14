@@ -50,6 +50,12 @@ In the router, add a **port forwarding** rule:
 
 Forward only this one port. Do not turn on "DMZ" for the host computer.
 
+Forward straight to the server, with nothing in between. The server tells
+friends at home from strangers by their address, so a reverse proxy, an
+`ssh` tunnel, a tunnelling service or a Docker published port on the host
+makes every stranger look like they are at home, and they could then use
+the world's password. Step 7's third check catches this.
+
 If the computer runs a firewall (for example `ufw`), allow the port there
 too: `sudo ufw allow 7878/tcp`.
 
