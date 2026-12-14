@@ -195,7 +195,9 @@ On Android the build panel's path field is replaced by a **Choose…** button
 that opens the system file picker (`ACTION_OPEN_DOCUMENT`) for PNG, JPEG and
 GLB. The chosen file is copied into the app's cache folder and goes through
 the existing upload path from there, so every rule (the size limits, formats
-and names below) stays as it is. The copy is deleted after the upload. The picker is a small
+and names below) stays as it is. The copy is deleted after the upload.
+Opening the picker clears the message about the last upload, even if the
+pick is then cancelled, and a rejoin starts the upload field empty. The picker is a small
 Java class under `Bootstrap/Plugins/Android/` with a C# wrapper in
 `Bootstrap`; no third-party package.
 

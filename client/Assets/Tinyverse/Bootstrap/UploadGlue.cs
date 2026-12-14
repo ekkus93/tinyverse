@@ -33,6 +33,11 @@ namespace Tinyverse.Bootstrap
         /// <summary>Connects the build panel's upload field and, on Android, its Choose... button.</summary>
         public void WirePanel(BuildPanel panel)
         {
+            // The panel outlives sessions (a rejoin builds a new one on the same UI): nothing of an earlier session's
+            // upload carries over, neither its message, its chosen file (deleted with it) nor a busy state it never ended.
+            panel.SetUploadStatus("");
+            panel.SetChosenFile(null, null);
+            panel.SetUploadBusy(false);
             subs.On<Action<string, string>>(h => panel.ImageUploadRequested += h, h => panel.ImageUploadRequested -= h, (path, name) => UploadFromPanel(path, name, panel));
             WireFilePicker(panel);
         }
@@ -155,6 +160,8 @@ namespace Tinyverse.Bootstrap
         {
             if (pickerOpen || filePicker == null) return;
             pickerOpen = true;
+            // The message is about the last upload; choosing again moves on from it, even if the choice is cancelled.
+            panel.SetUploadStatus("");
             filePicker.Pick(result =>
             {
                 pickerOpen = false;

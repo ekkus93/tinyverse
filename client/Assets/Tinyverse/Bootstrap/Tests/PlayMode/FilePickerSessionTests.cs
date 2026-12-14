@@ -193,6 +193,51 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [UnityTest]
+        public IEnumerator ALaterPickClearsTheOversizeError()
+        {
+            string big = Copy("big.png", new byte[ImageUploadRules.MaxBytes + 1]);
+            ChooseCopy(big, "big.png");
+            Click(Upload);
+            yield return Wait.For(() => !File.Exists(big), 5f, "the copy to be deleted");
+            Assert.That(Panel.UploadStatus, Is.Not.Empty);
+
+            ChooseCopy(Copy("small.png", png), "small.png");
+            yield return FakeSessionHarness.Frames(3);
+            Assert.That(Panel.UploadStatus, Is.Empty, "the error was about the earlier file");
+        }
+
+        [UnityTest]
+        public IEnumerator OpeningThePickerClearsTheError_EvenIfThePickIsCancelled()
+        {
+            string big = Copy("big.png", new byte[ImageUploadRules.MaxBytes + 1]);
+            ChooseCopy(big, "big.png");
+            Click(Upload);
+            yield return Wait.For(() => !File.Exists(big), 5f, "the copy to be deleted");
+            Assert.That(Panel.UploadStatus, Is.Not.Empty);
+
+            Click(Choose);
+            Assert.That(Panel.UploadStatus, Is.Empty, "cleared when the picker opens");
+            picker.Complete(PickResult.Cancelled());
+            Assert.That(Panel.UploadStatus, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator ARejoinStartsTheUploadFieldAfresh()
+        {
+            string chosen = Copy("a.png", png);
+            ChooseCopy(chosen, "a.png");
+            Panel.SetUploadStatus("The picture is larger than the 512 KiB limit.", error: true);
+            Panel.SetUploadBusy(true);
+
+            yield return h.Rejoin();
+            Assert.That(Panel.UploadStatus, Is.Empty, "the earlier session's message is gone");
+            Assert.That(Panel.ChosenPath, Is.Empty, "the earlier session's copy was deleted with it");
+            Assert.That(File.Exists(chosen), Is.False);
+            Assert.That(Upload.enabledSelf, "the upload controls work again");
+            Assert.That(Choose.enabledSelf);
+        }
+
+        [UnityTest]
         public IEnumerator AnUnreadableFileShowsTheUsualError_AndNothingIsSent()
         {
             string path = Path.Combine(folder, "gone", "vanished.png"); // the copy is not there any more
