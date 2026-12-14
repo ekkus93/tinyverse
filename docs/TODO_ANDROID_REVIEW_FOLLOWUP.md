@@ -536,6 +536,43 @@ waits on the host's choice of approach.
     - Extracted into a scratch directory, its own `tinyverse-server` ran a
       fresh `town` world. Its `tv-cli smoke --owner-token-file` gave 23
       passed, 0 failed, 0 skipped. Without the token, admin is the one skip.
+    - Rebuilt later on December 13, 2026, from `88d83ec` (master after the
+      AR8 rechecks and the `package-android.sh` naming fix). This archive
+      replaced the `32204eb` one in `dist/`, which is no longer kept.
+      - 81,061,913 bytes, SHA-256
+        `7f4ac278fbbae7e9b0cacd2cf02af91513a804deb4e07c88bd5f1b46ccad7572`.
+      - Its `REVISION` says `88d83ec…` and "tree clean". The player build
+        had 0 errors and 0 warnings, and the bundled server matches
+        `bin/tinyverse-server`. Both report version 0.2.0.
+      - Extracted into a scratch directory, the player ran with `--host` on
+        a fresh `town` world and walked through the screenshot tour. Its
+        bundled server listened over TLS, the Host panel showed the
+        fingerprinted join address, and the world arrived with 482 objects.
+        After 35 s it quit with exit code 0, stopping its server. The log
+        has no exceptions.
+      - Its own `bin/tinyverse-server` served the same world over `ws://`.
+        `bin/tv-cli look` saw the town; `bin/tv-cli smoke` without the
+        owner token gave 22 passed, 0 failed, 1 skipped (admin).
+      - Its `bin/tv-mcp` was driven over stdin and stdout as an MCP client
+        would. The initialize handshake named `tv-mcp` 0.2.0, and it offers
+        32 tools. All 32 were called, against fresh `town` and `empty`
+        worlds with two agents, and each result was checked:
+        - World and chat: `world_info`, `who`, `look`, `say`,
+          `recent_chat`, `wait_for_chat` (it returned the other agent's
+          line), `move_to`, and `stop` (it halted a walk partway).
+        - Objects: `create_object` (a separate `tv-cli` saw the box),
+          `edit_object`, `list_objects`, `delete_object`, `sit_on` and
+          `stand_up` (the seat's `on_sit` and `on_stand` spoke).
+        - Scripts: `script_help`, `set_script`, `get_script` (running, then
+          absent after `remove_script`), and `touch_object` (`on_touch`
+          spoke and turned the object green).
+        - Inventory: `inventory_take`, `_list`, `_rename`, `_script_get`,
+          `_script_set`, `_run_while_worn_set`, `_wear` (the worn script's
+          `on_start` spoke), `_fit`, `_take_off`, `_place`, `_set_flags`,
+          `_give` (the other agent received it, and the creator kept hers as
+          the flags do not bind a creator) and `_delete`.
+        - Both agents exited with code 0, and the server log has no
+          warnings or errors.
   - Release APK `dist/tinyverse-0.2.0-arm64.apk`:
     - Built by the host with `scripts/package-android.sh` and the release
       keystore at 02:44. The build log says
