@@ -147,17 +147,20 @@ the host.
 
 ## AF7 — Suppress taps from overlapping fingers (R7, P3)
 
-- [ ] **AF7 Respect contact overlap within one input update.**
+- [x] **AF7 Respect contact overlap within one input update.**
   - Owns `World/TouchInput.cs` and touchscreen tap regression coverage.
   - [x] Simulate both finger-slot orders for a two-finger overlap ending
     with one lift in the same update. Assert no world click.
   - [x] Resolve overlap before dispatching a tap. Cover ordinary fast taps,
     separable contacts, drags, cancellation, and existing UI/build ownership.
-  - [ ] Verify the counter with a real two-finger gesture and a deliberate
+  - [x] Verify the counter with a real two-finger gesture and a deliberate
     single tap during the AF8 walkthrough.
   - Done when overlap suppresses the world action and deliberate taps still work.
-  - Code done (December 13, 2026, `74305af`, merged in `af-fixes`); the A54
-    check waits for AF8.
+  - Code done (December 13, 2026, `74305af`, merged in `af-fixes`). A54
+    check done December 14, 2026 on the signed candidate (APK
+    `a10aa041…af87`, with A7 too): the host's two-finger overlap on
+    `touch-test` left its count unchanged, and one deliberate tap advanced
+    it once ([ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md)).
     - `InputSystemTouchInput` watches `InputState.onChange` and logs contact
       starts and lifts in arrival order (cleared each poll, at most 256). A
       contact another one overlapped in that order is not a tap
@@ -172,41 +175,52 @@ the host.
 
 ## AF8 — Verify an integrated signed release candidate (E1)
 
-- [ ] **AF8 Record a clean gate and signed candidate provenance.**
+- [x] **AF8 Record a clean gate and signed candidate provenance.**
   - Owns integration, release verification and the dated evidence links.
-  - [ ] Build the server and run `scripts/check.sh`, `scripts/unity.sh test-edit`
+  - [x] Build the server and run `scripts/check.sh`, `scripts/unity.sh test-edit`
     and `scripts/unity.sh test-play` on the candidate commit. Build the Linux
     package from that commit and run `tv-cli smoke` with its extracted
     server and CLI. Record counts, skips, warnings and the Linux package's
     revision and SHA-256.
-  - [ ] Build the signed APK and compare its verified signer fingerprint
+  - [x] Build the signed APK and compare its verified signer fingerprint
     with the expected release certificate. Record commit, APK SHA-256, app
     ID, version name/code and signer. Use the commit to identify the build.
-  - [ ] With the host's A54 available, install the recorded APK. Repeat the
+  - [x] With the host's A54 available, install the recorded APK. Repeat the
     affected Undo, touch, Fly layout, upload reset and Mobile SSAO checks.
     Record device OS, LAN connection, logcat and affected Linux observations.
-  - [ ] Attach AF9 and AF10 evidence and link the dated candidate results
+  - [x] Attach AF9 and AF10 evidence and link the dated candidate results
     from `TODO_ANDROID.md` and `TODO_ANDROID_REVIEW_FOLLOWUP.md`.
   - Done when the integrated gate, signed artifact and affected device
     checks refer to the same candidate.
+  - Done December 14, 2026, after the audit fixes A1–A7: the gate on
+    `4bf2a7c` is recorded under AF8 in [TODO_ANDROID_RELEASE_AUDIT_FIXES.md](TODO_ANDROID_RELEASE_AUDIT_FIXES.md#af8af10--verify-and-record-the-repaired-release-candidate); the signed APK from `0c68158`
+    (`4bf2a7c` plus docs), `a10aa041…af87`, signer `a9f4145a…ff8a` (a new
+    release key, see the [signing guide](ANDROID_RELEASE_SIGNING.md#key-history)),
+    and the A54 checks are in [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).
 
 ## AF9 — Verify timed Android reconnect recovery (E2)
 
-- [ ] **AF9 Demonstrate the automatic fallback on the signed APK.**
+- [x] **AF9 Demonstrate the automatic fallback on the signed APK.**
   - Owns the A54 reconnect evidence for the AF8 candidate.
-  - [ ] Use a scratch LAN world to capture pause, resume, exhaustion, Wi-Fi
+  - [x] Use a scratch LAN world to capture pause, resume, exhaustion, Wi-Fi
     restoration and the fallback. Verify exactly one automatic same-user
     rejoin when the connection is ready for the attempt.
-  - [ ] Record an expired-window manual Recent worlds join separately.
+  - [x] Record an expired-window manual Recent worlds join separately.
   - Done when the record identifies the APK and distinguishes the two paths.
+  - Done December 14, 2026 on APK `a10aa041…af87`: one automatic same-user
+    rejoin (Run C) and a separate manual Recent worlds join after the
+    window expired (Run A); see [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).
 
 ## AF10 — Verify scripted touch with a real finger (E3)
 
-- [ ] **AF10 Record the counter interaction on the signed APK.**
+- [x] **AF10 Record the counter interaction on the signed APK.**
   - Owns the scripted `town` fixture and the A54/Linux result.
-  - [ ] Set up `touch-test` per [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md)
+  - [x] Set up `touch-test` per [ANDROID_CHECKLIST.md](ANDROID_CHECKLIST.md)
     and record its ID and starting count.
-  - [ ] Tap it once with a physical finger on the A54, then click it once
+  - [x] Tap it once with a physical finger on the A54, then click it once
     on Linux. Verify each action increments the count and produces exactly
     one chat line, visible to both clients. Record the APK hash and result.
   - Done when both actions have direct two-client evidence on the candidate.
+  - Done December 14, 2026 on APK `a10aa041…af87`: `touch-test` (object
+    485) went 0 → 1 on the host's finger tap and 1 → 2 on a Linux click,
+    each with one script chat line on both clients; see [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).

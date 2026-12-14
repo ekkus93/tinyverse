@@ -85,3 +85,15 @@ refuses the release APK with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, because
 the keys differ. Uninstall the old build first (`adb uninstall
 net.tinyverse.app`). That deletes its saved settings, recent worlds and
 identity tokens; it joins worlds as a new user afterwards.
+
+## Key history
+
+| Made | Certificate SHA-256 | Signed | Status |
+|---|---|---|---|
+| December 13, 2026 | `7d0e7bfee0d1ed28ff97976da65d0df93113a58154bf60c2b1dc72e815b4ec9b` | The confirmed 0.2.0 APK (`dd1f3c2a…b0e7`, from `32204eb`) | Retired: its password was lost. The file is kept on the host as `~/.config/tinyverse/android-release-2026-12-13.keystore`. |
+| December 14, 2026 | `a9f4145ab3de06375cad48f528c05df420f87df47d0313d6de5c67e8e626ff8a` | Release candidates from December 14, 2026 ([record](ANDROID_RELEASE_CANDIDATE_2026-12-14.md)) | Current. Valid until May 1, 2054. |
+
+A phone with an APK signed by the retired key refuses an update signed by
+the current one, as with a debug build (section 4): uninstall Tinyverse
+first, which deletes its settings, recent worlds and identity tokens.
+Tinyverse is not on the Play Store, so no store holds it to the old key.

@@ -411,6 +411,12 @@ A4 uploads ──> A7 mesh uploads ───────────────
     A54 walkthrough, both-client checks and measurements are under AR8, AR7
     and AR6 of
     [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md#ar8--finish-integrated-acceptance).
+  - **Release candidate of December 14, 2026:** AF1–AF7 and A1–A7 on master
+    `0c68158` (gate on `4bf2a7c`), APK SHA-256 `a10aa041…af87`, signed with
+    the new release key `a9f4145a…ff8a` (the December 13 key's password was
+    lost; see the signing guide's key history). Gate, A54 checks, reconnect
+    and scripted-touch evidence:
+    [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).
   - [x] Merge everything; `check.sh`, EditMode, PlayMode, the Linux package
     and smoke pass.
     Linux package and smoke from master `d8431ff` (December 12, 2026): the
