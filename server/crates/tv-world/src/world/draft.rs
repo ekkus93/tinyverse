@@ -20,7 +20,7 @@ use std::iter::Peekable;
 
 use super::collision::Grid;
 use super::{Presence, World};
-use crate::event::Event;
+use crate::event::{Event, EventKind};
 use crate::types::{Avatar, ChatEntry, EntityId, InventoryItem, Object, UserId, WorldConfig};
 
 /// Something a draft read, with what it saw. `commit` refuses the preview if
@@ -139,6 +139,13 @@ impl World {
                 self.chat.push(entry);
             }
             self.prune_chat(now_ms);
+        }
+        // A ban also ends what a user who is away would be remembered as
+        // wearing (SPEC 19): after an unban they come back wearing nothing.
+        for event in &events {
+            if let EventKind::UserBanned { user_id, .. } = &event.kind {
+                self.departures.remove(user_id);
+            }
         }
         Ok(events)
     }
