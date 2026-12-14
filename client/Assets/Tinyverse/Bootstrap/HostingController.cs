@@ -79,6 +79,7 @@ namespace Tinyverse.Bootstrap
             wasRunning = false;
             startCts = new CancellationTokenSource();
             Report(UIHostState.Starting, "Starting the server…");
+            internetMode = settings.Internet && !settings.DisableTls;
             var result = await process.StartAsync(settings, startCts.Token);
             return result;
         }
@@ -119,6 +120,72 @@ namespace Tinyverse.Bootstrap
             var location = ServerLocator.Locate(ServerBinaryOverride);
             if (!location.Found) throw new HostException(HostErrorKind.LaunchFailed, location.Explanation);
             return WorldTemplates.ListAsync(location.Path);
+        }
+
+        // ---------------------------------------------------------------- invites (internet mode)
+
+        /// <summary>Whether the running world was started in internet mode (so the invite commands apply).</summary>
+        public bool IsInternetMode => IsRunning && internetMode;
+
+        bool internetMode;
+
+        string InviteBinary()
+        {
+            var location = ServerLocator.Locate(ServerBinaryOverride);
+            if (!location.Found) throw new HostException(HostErrorKind.LaunchFailed, location.Explanation);
+            return location.Path;
+        }
+
+        string WorldDirectory => Current?.WorldDirectory ?? throw new HostException(HostErrorKind.InvalidSettings, "No world is running.");
+
+        /// <summary>
+        /// Makes an invite with the packaged server's <c>invite create --json</c> for the running world. The link
+        /// is returned to the caller and never logged. Throws <see cref="HostException"/> with the server's sentence.
+        /// </summary>
+        public Task<InviteCreated> CreateInviteAsync(string note, string role, string address) =>
+            InviteCommands.CreateAsync(InviteBinary(), WorldDirectory, note, role, address);
+
+        /// <summary><c>invite list --json</c> as the Host screen's rows.</summary>
+        public async Task<IReadOnlyList<UI.InviteRow>> ListInvitesAsync()
+        {
+            var list = await InviteCommands.ListAsync(InviteBinary(), WorldDirectory);
+            return ToRows(list, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        }
+
+        public Task RevokeInviteAsync(string id) => InviteCommands.RevokeAsync(InviteBinary(), WorldDirectory, id);
+
+        /// <summary>Rows for the list, newest first, with a sentence for each state.</summary>
+        public static IReadOnlyList<UI.InviteRow> ToRows(IEnumerable<InviteInfo> invites, long nowMs) =>
+            (invites ?? Enumerable.Empty<InviteInfo>())
+                .OrderByDescending(i => i.CreatedMs)
+                .Select(i => new UI.InviteRow
+                {
+                    Id = i.Id,
+                    Note = i.Note,
+                    Role = i.Role,
+                    Status = InviteStatus(i, nowMs),
+                    CanRevoke = i.IsOpen,
+                }).ToList();
+
+        public static string InviteStatus(InviteInfo i, long nowMs)
+        {
+            switch (i.State)
+            {
+                case "open": return "open, expires " + InFuture(i.ExpiresMs - nowMs);
+                case "redeemed": return string.IsNullOrEmpty(i.RedeemedBy) ? "used" : "used by " + i.RedeemedBy;
+                case "revoked": return "revoked";
+                case "expired": return "expired";
+                default: return i.State;
+            }
+        }
+
+        static string InFuture(long ms)
+        {
+            long s = Math.Max(0, ms) / 1000;
+            if (s < 60) return "in " + s + "s";
+            if (s < 3600) return "in " + s / 60 + "m";
+            if (s < 86400) return "in " + s / 3600 + "h";
+            return "in " + s / 86400 + "d";
         }
 
         /// <summary>The Host screen's view of the server's templates.</summary>
@@ -197,6 +264,8 @@ namespace Tinyverse.Bootstrap
                 // A template only shapes a new world; an existing one opens as it is.
                 Template = exists || string.IsNullOrWhiteSpace(s.Template) ? null : s.Template.Trim(),
                 DisableTls = s.Unencrypted,
+                // Internet mode needs the TLS the line above leaves on.
+                Internet = s.Internet && !s.Unencrypted,
                 CreateCertificate = !s.Unencrypted,
                 // For an existing world an empty field keeps its password rather than silently clearing it.
                 Password = exists && string.IsNullOrEmpty(s.Password) ? null : s.Password,

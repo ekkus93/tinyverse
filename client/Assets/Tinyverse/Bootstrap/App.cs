@@ -210,17 +210,19 @@ namespace Tinyverse.Bootstrap
         public async void Connect(string address, string displayName, string password, string token = null, bool hosted = false)
         {
             if (State == AppState.Connecting || State == AppState.InWorld) return;
-            if (!WorldAddress.TryNormalize(address, out var normalized, out var error))
+            if (!WorldAddress.TryNormalize(address, out var normalized, out var invite, out var error))
             {
                 ConnectFailed(error, hosted);
                 return;
             }
+            // An invite is used once and kept nowhere: not in settings, recent worlds, logs or the remembered address.
+            string shownAddress = invite != null ? normalized : address;
             // The world is known by its address without the pin: tokens, names and recent worlds.
             string url = CertificatePin.Strip(normalized);
             string givenPin = CertificatePin.PinOf(normalized);
             var stored = settingsStore.Current;
             stored.lastName = displayName ?? "";
-            if (!hosted) stored.lastAddress = address ?? "";
+            if (!hosted) stored.lastAddress = shownAddress ?? "";
             settingsStore.Save();
             string pin = givenPin ?? (url.StartsWith("wss://", StringComparison.Ordinal) ? stored.PinFor(url) : null);
             string connectUrl = pin != null ? CertificatePin.WithPin(url, pin) : url;
@@ -228,6 +230,7 @@ namespace Tinyverse.Bootstrap
             if (token == null && IsHostedUrl(url)) token = hosting.Current.OwnerToken;
             hosted |= IsHostedUrl(url);
             string storedToken = token ?? tokens.Get(url)?.SessionToken ?? "";
+            var plan = JoinCredentials.Plan(token, storedToken, invite);
 
             SetState(AppState.Connecting);
             if (hosted) UI.Host.SetState(UIHostState.Running, "Joining your world…");
@@ -237,17 +240,24 @@ namespace Tinyverse.Bootstrap
             var ct = connectCts.Token;
 
             TinyverseConnection conn = null;
+            bool sentInvite = false;
+            lastTokenRefusal = null;
             try
             {
-                conn = await ConnectOnce(connectUrl, displayName, password, storedToken, ct);
-                if (conn == null && !string.IsNullOrEmpty(storedToken) && token == null)
+                for (int i = 0; i < plan.Count && conn == null; i++)
                 {
-                    // INVALID_TOKEN: forget it and join as a new user, once.
-                    Debug.Log("[App] stored token refused; retrying without it");
-                    tokens.ForgetToken(url);
-                    conn = await ConnectOnce(connectUrl, displayName, password, "", ct);
+                    string attempt = plan[i];
+                    sentInvite = invite != null && attempt == invite;
+                    conn = await ConnectOnce(connectUrl, displayName, password, attempt, ct);
+                    if (conn != null || string.IsNullOrEmpty(attempt) || sentInvite) continue;
+                    if (token == null)
+                    {
+                        // INVALID_TOKEN: forget the stored token; then the invite, or a join as a new user.
+                        Debug.Log("[App] stored token refused");
+                        tokens.ForgetToken(url);
+                    }
                 }
-                if (conn == null) throw new TinyverseServerException(P.ErrorCode.InvalidToken, "");
+                if (conn == null) throw lastTokenRefusal ?? new TinyverseServerException(P.ErrorCode.InvalidToken, "");
             }
             catch (OperationCanceledException)
             {
@@ -263,7 +273,7 @@ namespace Tinyverse.Bootstrap
             }
             catch (TinyverseServerException e)
             {
-                ConnectFailed(ErrorText.DescribeConnect(e.Code, e.ServerMessage, !string.IsNullOrEmpty(password)), hosted);
+                ConnectFailed(ErrorText.DescribeConnect(e.Code, e.ServerMessage, !string.IsNullOrEmpty(password), sentInvite), hosted);
                 return;
             }
             catch (TimeoutException e)
@@ -288,7 +298,9 @@ namespace Tinyverse.Bootstrap
             // Joined with a pin (pasted, or accepted earlier): this certificate is the one for this address now.
             if (pin != null) settingsStore.Current.RememberPin(url, pin);
             settingsStore.Save();
-            if (!hosted) lastJoin = (address, displayName, password);
+            if (!hosted) lastJoin = (shownAddress, displayName, password);
+            // The address box held the invite link; what stays is the world's own address.
+            if (invite != null && !hosted) UI.Connect.SetAddress(shownAddress);
             StartSession(conn, hosted);
         }
 
@@ -358,6 +370,8 @@ namespace Tinyverse.Bootstrap
             return e.Message;
         }
 
+        TinyverseServerException lastTokenRefusal;
+
         /// <summary>One attempt. Returns null when the server refused the token (INVALID_TOKEN).</summary>
         async Task<TinyverseConnection> ConnectOnce(string url, string name, string password, string token, CancellationToken ct)
         {
@@ -379,6 +393,7 @@ namespace Tinyverse.Bootstrap
             }
             catch (TinyverseServerException e) when (e.Code == P.ErrorCode.InvalidToken && !string.IsNullOrEmpty(token))
             {
+                lastTokenRefusal = e;
                 conn.Dispose();
                 return null;
             }
@@ -502,6 +517,15 @@ namespace Tinyverse.Bootstrap
                     UI.Host.Settings.Password, hosted: true);
             };
             UI.Host.AddressCopied += a => UI.Toasts.Info("Copied " + a);
+            UI.Host.InviteLinkCopied += () => UI.Toasts.Info("Copied the invite link");
+            UI.Host.PublicAddressChanged += a =>
+            {
+                settingsStore.Current.hostPublicAddress = a ?? "";
+                settingsStore.Save();
+            };
+            UI.Host.InviteRequested += r => CreateInvite(r);
+            UI.Host.InviteRevokeRequested += id => RevokeInvite(id);
+            UI.Host.InviteListRequested += () => RefreshInvites();
             UI.Host.FolderChanged += folder => UI.Host.SetExistingWorld(WorldDirectories.IsWorld(folder));
             hosting.LogLine += line => UI.Host.AppendLog(line);
             hosting.StateChanged += (s, text) => UI.Host.SetState(s, text);
@@ -543,10 +567,57 @@ namespace Tinyverse.Bootstrap
             }
             if (shutDown) return;
             UI.Host.SetShareAddress(hosting.ShareAddress);
+            UI.Host.SetPublicAddress(settingsStore.Current.hostPublicAddress);
+            UI.Host.SetInvitesAvailable(hosting.IsInternetMode);
+            if (hosting.IsInternetMode) RefreshInvites();
             if (result.OwnerToken == null) UI.Toasts.Warning("owner.token is missing: you join without owner rights.");
             SetState(AppState.FrontEnd);
             // With TLS the local address carries the certificate's pin: the host never sees a trust prompt.
             Connect(result.LocalJoinUrl, string.IsNullOrEmpty(s.DisplayName) ? "Host" : s.DisplayName, s.Password, result.OwnerToken ?? "", hosted: true);
+        }
+
+        /// <summary>Makes an invite for the running world; the link goes to the Host screen only.</summary>
+        public async void CreateInvite(UI.InviteRequest r)
+        {
+            if (!hosting.IsInternetMode) return;
+            UI.Host.ShowInviteError(null);
+            UI.Host.SetInviteBusy(true);
+            try
+            {
+                var made = await hosting.CreateInviteAsync(r.Note, r.Role, r.Address);
+                if (shutDown) return;
+                UI.Host.SetInviteLink(made.Link);
+            }
+            catch (Exception e)
+            {
+                if (!shutDown) { UI.Host.SetInviteLink(null); UI.Host.ShowInviteError(e.Message); }
+            }
+            if (shutDown) return;
+            UI.Host.SetInviteBusy(false);
+            RefreshInvites();
+        }
+
+        public async void RevokeInvite(string id)
+        {
+            if (!hosting.IsInternetMode) return;
+            UI.Host.ShowInviteError(null);
+            try { await hosting.RevokeInviteAsync(id); }
+            catch (Exception e) { if (!shutDown) UI.Host.ShowInviteError(e.Message); }
+            if (!shutDown) RefreshInvites();
+        }
+
+        public async void RefreshInvites()
+        {
+            if (!hosting.IsInternetMode) return;
+            try
+            {
+                var rows = await hosting.ListInvitesAsync();
+                if (!shutDown && hosting.IsInternetMode) UI.Host.SetInvites(rows);
+            }
+            catch (Exception e)
+            {
+                if (!shutDown) UI.Host.ShowInviteError(e.Message);
+            }
         }
 
         /// <summary>Hosts the world in a directory (the <c>--host</c> option).</summary>

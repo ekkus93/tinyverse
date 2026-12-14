@@ -16,6 +16,8 @@ namespace Tinyverse.Bootstrap
         public string lastName = "";
         /// <summary>Last address typed on the Connect screen.</summary>
         public string lastAddress = "";
+        /// <summary>The public host (or host:port) the Host screen puts in invite links.</summary>
+        public string hostPublicAddress = "";
         /// <summary>Optional chosen body colour as <c>#rrggbb</c>; empty means "derived from my user id".</summary>
         public string bodyColor = "";
         /// <summary>The look chosen in the appearance editor; sent in Hello on every join.</summary>
@@ -99,6 +101,7 @@ namespace Tinyverse.Bootstrap
             s.client = Sanitise(s.client);
             s.lastName ??= "";
             s.lastAddress ??= "";
+            s.hostPublicAddress ??= "";
             s.bodyColor ??= "";
             s.appearance ??= new StoredAppearance();
             s.appearance.bodyPreset ??= "";

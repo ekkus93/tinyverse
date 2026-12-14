@@ -22,6 +22,22 @@ namespace Tinyverse.UI
         readonly TextField _displayName;
         readonly Toggle _tls;
         readonly DropdownField _template;
+        readonly Toggle _internet;
+        readonly Label _internetHint;
+        readonly VisualElement _invites;
+        readonly TextField _publicAddress;
+        readonly TextField _inviteNote;
+        readonly DropdownField _inviteRole;
+        readonly Button _inviteCreate;
+        readonly Button _inviteCopy;
+        readonly Button _inviteRefresh;
+        readonly Label _inviteError;
+        readonly Label _inviteLinkLabel;
+        readonly VisualElement _inviteResult;
+        readonly VisualElement _inviteList;
+        readonly List<Button> _revokeButtons = new List<Button>();
+        readonly List<InviteRow> _inviteRows = new List<InviteRow>();
+        bool _invitesAvailable;
         readonly Label _templateText;
         readonly List<WorldTemplateChoice> _templates = new List<WorldTemplateChoice>();
         bool _existingWorld;
@@ -55,6 +71,19 @@ namespace Tinyverse.UI
         /// since only it may look at the disk for a world.
         /// </summary>
         public event Action<string> FolderChanged;
+        /// <summary>"Invite someone": the glue runs <c>invite create</c> and answers with <see cref="SetInviteLink"/> or <see cref="ShowInviteError"/>.</summary>
+        public event Action<InviteRequest> InviteRequested;
+        /// <summary>Revoke on an open invite in the list (its id).</summary>
+        public event Action<string> InviteRevokeRequested;
+        /// <summary>Refresh the list: the glue answers with <see cref="SetInvites"/>.</summary>
+        public event Action InviteListRequested;
+        /// <summary>The public address was edited (trimmed), to be remembered.</summary>
+        public event Action<string> PublicAddressChanged;
+        /// <summary>The invite link was copied to the clipboard. The link itself is not passed on.</summary>
+        public event Action InviteLinkCopied;
+
+        public const string InviteHint = "Send this link privately; it works once and expires in 7 days.";
+        public const string NoPublicAddress = "Enter the address friends reach this computer at, such as myhome.example.org or 203.0.113.7:7878.";
 
         /// <summary>Shown instead of the description when the folder already holds a world.</summary>
         public const string ExistingWorldNote = "This folder already holds a world, which opens as it is. Choose a new folder to start from a template.";
@@ -75,6 +104,19 @@ namespace Tinyverse.UI
             _displayName = Q<TextField>("hostDisplayName");
             _tls = Q<Toggle>("hostTls");
             _template = Q<DropdownField>("hostTemplate");
+            _internet = Q<Toggle>("hostInternet");
+            _internetHint = Q<Label>("hostInternetHint");
+            _invites = Q<VisualElement>("hostInvites");
+            _publicAddress = Q<TextField>("hostPublicAddress");
+            _inviteNote = Q<TextField>("hostInviteNote");
+            _inviteRole = Q<DropdownField>("hostInviteRole");
+            _inviteCreate = Q<Button>("hostInviteCreate");
+            _inviteCopy = Q<Button>("hostInviteCopy");
+            _inviteRefresh = Q<Button>("hostInviteRefresh");
+            _inviteError = Q<Label>("hostInviteError");
+            _inviteLinkLabel = Q<Label>("hostInviteLink");
+            _inviteResult = Q<VisualElement>("hostInviteResult");
+            _inviteList = Q<VisualElement>("hostInviteList");
             _templateText = Q<Label>("hostTemplateDescription");
             _start = Q<Button>("hostStart");
             _stop = Q<Button>("hostStop");
@@ -106,6 +148,20 @@ namespace Tinyverse.UI
             _shareAddress.selection.isSelectable = true;
             _log.verticalScroller.valueChanged += v => _logTracker.OnScrolled(v, _log.verticalScroller.highValue);
 
+            _inviteNote.maxLength = 100;
+            _inviteLinkLabel.enableRichText = false;
+            _inviteLinkLabel.selection.isSelectable = true;
+            _inviteError.enableRichText = false;
+            _inviteRole.choices = new List<string> { "Visitor", "Builder" };
+            _inviteRole.SetValueWithoutNotify("Visitor");
+            _publicAddress.textEdition.placeholder = "myhome.example.org";
+            _inviteNote.textEdition.placeholder = "Who is it for?";
+            _tls.RegisterValueChangedCallback(_ => UpdateInternetEnabled());
+            _publicAddress.RegisterValueChangedCallback(e => PublicAddressChanged?.Invoke((e.newValue ?? "").Trim()));
+            _inviteCreate.clicked += RequestInvite;
+            _inviteCopy.clicked += CopyInviteLink;
+            _inviteRefresh.clicked += () => InviteListRequested?.Invoke();
+
             _start.clicked += Submit;
             _stop.clicked += () => { if (State == HostState.Running || State == HostState.Starting) StopRequested?.Invoke(); };
             _back.clicked += RequestBack;
@@ -118,6 +174,8 @@ namespace Tinyverse.UI
             UIUtil.SetShown(_error, false);
             SetState(HostState.Stopped, null);
             SetShareAddress(null);
+            UpdateInternetEnabled();
+            ShowInvitePanel();
         }
 
         /// <summary>Fills the form without raising events. A port of 0 shows the default.</summary>
@@ -130,6 +188,8 @@ namespace Tinyverse.UI
             _password.SetValueWithoutNotify(s.Password ?? "");
             _displayName.SetValueWithoutNotify(s.DisplayName ?? "");
             _tls.SetValueWithoutNotify(!s.Unencrypted);
+            _internet.SetValueWithoutNotify(s.Internet && !s.Unencrypted);
+            UpdateInternetEnabled();
             if (!string.IsNullOrEmpty(s.Template)) SelectTemplate(s.Template);
         }
 
@@ -215,6 +275,7 @@ namespace Tinyverse.UI
             Password = _password.value ?? "",
             DisplayName = (_displayName.value ?? "").Trim(),
             Unencrypted = !_tls.value,
+            Internet = _internet.value && _tls.value,
             Template = _existingWorld ? "" : SelectedTemplate ?? "",
         };
 
@@ -245,6 +306,7 @@ namespace Tinyverse.UI
             foreach (HostState s in Enum.GetValues(typeof(HostState)))
                 UIUtil.SetClass(_statusDot, "tv-dot--" + s.ToString().ToLowerInvariant(), s == state);
             bool editable = state == HostState.Stopped || state == HostState.Failed;
+            if (state != HostState.Running && state != HostState.Starting) ClearInvites();
             _form.SetEnabled(editable);
             _start.SetEnabled(editable);
             _stop.SetEnabled(state == HostState.Running || state == HostState.Starting);
@@ -260,6 +322,157 @@ namespace Tinyverse.UI
         {
             _error.text = message ?? "";
             UIUtil.SetShown(_error, !string.IsNullOrEmpty(message));
+        }
+
+        // ---------------------------------------------------------------- internet mode and invites
+
+        /// <summary>Internet mode needs encryption: with TLS off the choice is off, disabled and says why.</summary>
+        void UpdateInternetEnabled()
+        {
+            bool tls = _tls.value;
+            if (!tls) _internet.SetValueWithoutNotify(false);
+            _internet.SetEnabled(tls);
+            _internetHint.text = tls
+                ? "Strangers get in only with an invite link you make here. You also need to forward the port on your router."
+                : "Internet mode needs encryption: turn on TLS above to let invited friends join from the internet.";
+        }
+
+        /// <summary>
+        /// Whether the running world is in internet mode: the invite panel shows only then (and while the server runs).
+        /// The glue sets it from what it started.
+        /// </summary>
+        public void SetInvitesAvailable(bool available)
+        {
+            _invitesAvailable = available;
+            ShowInvitePanel();
+        }
+
+        void ShowInvitePanel() => UIUtil.SetShown(_invites, _invitesAvailable && State == HostState.Running);
+
+        public bool InvitesShown => UIUtil.IsShown(_invites);
+
+        void ClearInvites()
+        {
+            _invitesAvailable = false;
+            SetInviteLink(null);
+            ShowInviteError(null);
+            SetInvites(null);
+            ShowInvitePanel();
+        }
+
+        /// <summary>The public address field's value (remembered by the glue).</summary>
+        public string PublicAddress => (_publicAddress.value ?? "").Trim();
+
+        public void SetPublicAddress(string address) => _publicAddress.SetValueWithoutNotify(address ?? "");
+
+        /// <summary>Validates and raises <see cref="InviteRequested"/>, or shows the problem.</summary>
+        public void RequestInvite()
+        {
+            if (State != HostState.Running || !_invitesAvailable) return;
+            ShowInviteError(null);
+            string address = PublicAddress;
+            if (address.Length == 0)
+            {
+                ShowInviteError(NoPublicAddress);
+                _publicAddress.Focus();
+                return;
+            }
+            InviteRequested?.Invoke(new InviteRequest
+            {
+                Note = (_inviteNote.value ?? "").Trim(),
+                Role = _inviteRole.index == 1 ? "builder" : "visitor",
+                Address = address,
+            });
+        }
+
+        /// <summary>Shows the new invite link with its Copy button; null or empty hides it.</summary>
+        public void SetInviteLink(string link)
+        {
+            InviteLink = link ?? "";
+            _inviteLinkLabel.text = InviteLink.Length > 0 ? BreakableAddress(InviteLink) : "";
+            UIUtil.SetShown(_inviteResult, InviteLink.Length > 0);
+        }
+
+        /// <summary>The link last made, as it is copied (no line-break hints).</summary>
+        public string InviteLink { get; private set; } = "";
+
+        public void CopyInviteLink()
+        {
+            if (InviteLink.Length == 0) return;
+            GUIUtility.systemCopyBuffer = InviteLink;
+            InviteLinkCopied?.Invoke();
+        }
+
+        public void ShowInviteError(string message)
+        {
+            _inviteError.text = message ?? "";
+            UIUtil.SetShown(_inviteError, !string.IsNullOrEmpty(message));
+        }
+
+        public string InviteErrorText => UIUtil.IsShown(_inviteError) ? _inviteError.text : null;
+
+        /// <summary>Disables Invite someone while the glue runs the command.</summary>
+        public void SetInviteBusy(bool busy)
+        {
+            _inviteCreate.SetEnabled(!busy);
+            _inviteRefresh.SetEnabled(!busy);
+        }
+
+        /// <summary>Replaces the invite list; open invites get a Revoke button.</summary>
+        public void SetInvites(IReadOnlyList<InviteRow> rows)
+        {
+            _inviteRows.Clear();
+            _revokeButtons.Clear();
+            _inviteList.Clear();
+            if (rows == null) return;
+            foreach (var r in rows)
+            {
+                _inviteRows.Add(r);
+                var row = new VisualElement();
+                row.AddToClassList("tv-row");
+                row.AddToClassList("tv-host__invite-row");
+                string who = string.IsNullOrWhiteSpace(r.Note) ? "No note" : r.Note;
+                var label = UIUtil.PlainLabel($"{who} ({r.Role}): {r.Status}", "tv-host__invite-text");
+                row.Add(label);
+                Button revoke = null;
+                if (r.CanRevoke)
+                {
+                    string id = r.Id;
+                    revoke = new Button(() => InviteRevokeRequested?.Invoke(id)) { text = "Revoke" };
+                    revoke.AddToClassList("tv-button--danger");
+                    row.Add(revoke);
+                }
+                _revokeButtons.Add(revoke);
+                _inviteList.Add(row);
+            }
+        }
+
+        public IReadOnlyList<InviteRow> Invites => _inviteRows;
+
+        /// <summary>Raises <see cref="InviteRevokeRequested"/> for an open invite in the list, as its Revoke button does.</summary>
+        public void RequestRevoke(string id)
+        {
+            foreach (var r in _inviteRows)
+                if (r.Id == id && r.CanRevoke) { InviteRevokeRequested?.Invoke(id); return; }
+        }
+
+        internal Toggle InternetToggle => _internet;
+        internal Toggle TlsToggle => _tls;
+        internal Button InviteCreateButton => _inviteCreate;
+        internal Button InviteCopyButton => _inviteCopy;
+        internal Button InviteRefreshButton => _inviteRefresh;
+        internal DropdownField InviteRoleField => _inviteRole;
+        internal TextField InviteNoteField => _inviteNote;
+        internal TextField PublicAddressField => _publicAddress;
+        internal Button RevokeButton(int row) => row >= 0 && row < _revokeButtons.Count ? _revokeButtons[row] : null;
+        internal string InviteListText
+        {
+            get
+            {
+                var sb = new System.Text.StringBuilder();
+                _inviteList.Query<Label>().ForEach(l => sb.AppendLine(l.text));
+                return sb.ToString();
+            }
         }
 
         /// <summary>The address others should connect to; null or empty hides it.</summary>

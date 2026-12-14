@@ -234,6 +234,7 @@ namespace Tinyverse.Host
             };
             if (settings.DisableTls) runArgs.Add("--no-tls");
             else if (settings.CreateCertificate) runArgs.Add("--self-signed");
+            if (settings.Internet && !settings.DisableTls) runArgs.Add("--internet");
             bool parentDeath = (_options.OrphanGuard & OrphanGuard.ParentDeathSignal) != 0
                 && _platform.TryWrapForParentDeath(ref file, runArgs);
 
