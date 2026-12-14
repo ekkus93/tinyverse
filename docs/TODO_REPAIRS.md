@@ -430,7 +430,7 @@ owning test suites. No task here authorises changing a user's existing world.
     `:10`, and stood at (-7.94, 0.50, 9.30). The mode badge read "Walk", not a swim state, and
     the body bobs up and down in the water rather than swimming. Open as R7.5.
 
-- [ ] **R7.3 Performance and fresh-machine acceptance**
+- [x] **R7.3 Performance and fresh-machine acceptance**
   - [x] Measure the existing 10,000-object scene on a supported integrated-or-better
     GPU, recording resolution, scene/camera, interval, frame times and hardware.
     Evaluate the original 60 fps criterion separately from CPU-only timings.
@@ -447,10 +447,19 @@ owning test suites. No task here authorises changing a user's existing world.
     twice (its enabled camera rendered at the end of the frame and the test also called
     `Render`), so these times count two renders. See `docs/BENCHMARK.md` for the corrected
     benchmark.
-  - [ ] On a fresh Linux machine, unpack the package and host a new world; join
+  - [x] On a fresh Linux machine, unpack the package and host a new world; join
     from a second machine and exercise edits, reconnection and persistence.
+    Done December 13, 2026 as M2 in
+    [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md): the `88d83ec`
+    package (SHA-256 `7f4ac278…`) on `testbox`, a fresh Debian 13 machine, hosted
+    a new `empty` world with its headless server; the dev machine joined,
+    edited, added a picture and scripted objects and an item, reconnected, and
+    found everything after a host restart. Not covered: the player's own
+    "Host a world" screen on the fresh machine.
   - Done when: measured results and the two-machine procedure are recorded.
     Keep unavailable checks open; a release/tag decision follows actual acceptance.
+  - Ticked December 14, 2026: the performance measurement above (corrected in
+    `docs/BENCHMARK.md`) and M2's two-machine run are both recorded.
 
 - [x] **R7.4 Outfits on seated avatars (found in R7.2 review, 2026-12-05)**
   - [x] The feminine formal outfit (`Body_feminine__formal`) loses its skirt when seated:
