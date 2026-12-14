@@ -27,12 +27,12 @@ A4 uploads ──> A7 mesh uploads ───────────────
 
 ## A0 — Bare APK
 
-- [ ] **A0 Build an APK that joins a world and chats** (integration)
+- [x] **A0 Build an APK that joins a world and chats** (integration)
   - Owns `ProjectSettings/` (Android player settings), `Packages/` if
     needed, `Editor/BuildScript.cs` (`BuildAndroid`),
     `scripts/package-android.sh`, `Bootstrap/link.xml`, and the Bootstrap
     and Host glue that hides hosting on Android.
-  - [ ] Read the phone's Android version with `adb` once the host says the
+  - [x] Read the phone's Android version with `adb` once the host says the
     phone is free. The application id is `net.tinyverse.app`; the phone is a
     Galaxy A54 (SPEC_ANDROID 2 and 13).
   - [x] Player settings: IL2CPP, `arm64-v8a`, minimum API 26, newest target
@@ -44,11 +44,17 @@ A4 uploads ──> A7 mesh uploads ───────────────
   - [x] `AndroidBuild.Build` (`Editor/AndroidBuild.cs`) and `scripts/package-android.sh`: debug
     signing by default, release signing from the keystore and environment
     variables (section 11).
-  - [ ] On the phone: install, launch, join a world on this PC over `ws://`
+  - [x] On the phone: install, launch, join a world on this PC over `ws://`
     on the LAN and over `wss://` with its fingerprint; chat both ways with a
     Linux client; a wrong fingerprint is refused.
   - Done when the checklist passes on the phone with `adb logcat` clean of
     exceptions, and the Linux suites pass.
+  - Done on the phone (ticked December 13, 2026, from later records): the
+    A54 runs Android 16 (API 36). On the release APK, AR8's walkthrough in
+    [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md) joined a pinned `wss://` world
+    and a `ws://` world on the LAN, refused a wrong fingerprint, and
+    exchanged chat with the Linux player; logcat showed only the refusals
+    the walkthrough asked for. The Linux suites passed at each merge.
   - Progress (2026-12-09, `8665baa`, merged at `5b6745c`). The first APK is
     built; the phone steps are still open.
     - `AndroidBuild.Configure` sets `net.tinyverse.app`, IL2CPP for
@@ -222,7 +228,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
 
 ## A4 — Uploads through the file picker
 
-- [ ] **A4 Pick pictures and meshes with Android's file picker** (after A0)
+- [x] **A4 Pick pictures and meshes with Android's file picker** (after A0)
   - Owns `Bootstrap/Plugins/Android/` (the Java picker), its C# wrapper in
     `Bootstrap/`, and the Android branch of the upload field in
     `UI/Build/BuildPanel.cs`.
@@ -231,10 +237,17 @@ A4 uploads ──> A7 mesh uploads ───────────────
     (section 8).
   - [x] Cancelling the picker does nothing; an unreadable or oversize file
     shows the existing error.
-  - [ ] On the phone: upload a picture, and see it on the phone and on a
+  - [x] On the phone: upload a picture, and see it on the phone and on a
     Linux client. (Meshes need A7 first: the panel's upload path is
     picture-only on every platform.)
   - Done when the phone check passes and the Linux path field is unchanged.
+  - Done on the phone (ticked December 13, 2026, from later records): D3 in
+    [TODO_ANDROID_REVIEW.md](TODO_ANDROID_REVIEW.md) covered Downloads, cancelling,
+    app switching, cache cleanup and an octet-stream GLB on December 10 (a
+    cloud provider was skipped by the host's choice; the app is landscape
+    only, so app switching stands for rotation). On the release APK, AR8's
+    walkthrough showed `tv-test-picture.png` on the phone and on Linux and
+    refused a 565 KB PNG.
   - Progress (2026-12-09, `e5f911f`, merged at `12fa425`). Built and tested
     in the editor; the phone check is still open.
     - Java: `TinyversePicker.androidlib` with its own manifest, so no
@@ -266,15 +279,23 @@ A4 uploads ──> A7 mesh uploads ───────────────
 
 ## A5 — Background and resume
 
-- [ ] **A5 Survive the app going to the background** (after A0)
+- [x] **A5 Survive the app going to the background** (after A0)
   - Owns the pause and resume glue in `Bootstrap/`.
   - [x] Save settings on pause; reconnect on resume without asking again
     (section 7).
   - [x] No screen sleep while in a world.
-  - [ ] On the phone: switch apps for 10 seconds and for 5 minutes, lock and
+  - [x] On the phone: switch apps for 10 seconds and for 5 minutes, lock and
     unlock the screen, and rotate between the two landscape directions; it
     comes back in the world each time.
   - Done when the phone check passes.
+  - Done on the phone (ticked December 13, 2026, from later records): D2 in
+    [TODO_ANDROID_REVIEW.md](TODO_ANDROID_REVIEW.md) (December 10, A54): 10 s and
+    5-minute pauses rejoined as the same user, lock and unlock rejoined by
+    itself, both landscape rotations kept the connection, Wi-Fi loss gave up
+    after 8 attempts and a later rejoin kept the identity, a killed paused
+    app relaunched cleanly, and the screen stayed on in a world. AR4 in
+    [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md) fixed and rechecked recovery
+    after a reconnect, and AR8 saw a lock hours long resume and rejoin.
   - Progress (2026-12-09, `5d494f5` and `8546275`, merged at `12fa425`).
     Built and tested in the editor; the phone check is still open.
     - `AppLifecycle` in `Bootstrap/`; `Bootstrap.cs` forwards
@@ -308,19 +329,26 @@ A4 uploads ──> A7 mesh uploads ───────────────
 
 ## A6 — Performance
 
-- [ ] **A6 Mobile quality level and budget** (after A0)
+- [x] **A6 Mobile quality level and budget** (after A0)
   - Owns the URP Mobile asset and quality level (with the integration
     owner's agreement for `Assets/Settings/` and `ProjectSettings/`), and
     shader fixes in the modules that own the shaders.
-  - [ ] The Mobile quality level and frame caps (section 10).
-  - [ ] Water, terrain, ambient occlusion and the gizmo on Vulkan and GLES3.
-  - [ ] Measure `town` and the 10,000-object benchmark on the phone; record
+  - [x] The Mobile quality level and frame caps (section 10).
+  - [x] Water, terrain, ambient occlusion and the gizmo on Vulkan and GLES3.
+  - [x] Measure `town` and the 10,000-object benchmark on the phone; record
     fps, and report any budget missed.
   - Done when the measurements are recorded and nothing renders wrongly.
+  - Done on the phone (ticked December 13, 2026, from later records): AR6 in
+    [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md) measured the Mobile level
+    (render scale 0.8, MSAA 2) on the A54: `town` at the 60 fps cap and the
+    10,000-object benchmark at about 43 fps, on Vulkan and GLES3, both
+    budgets met, and repeated on the release APK. Water, terrain and the
+    gizmos look right on both APIs. SSAO is not available at the Mobile
+    level, so Settings hides that option there (seen on the A54).
 
 ## A7 — Mesh uploads from the build panel
 
-- [ ] **A7 Upload GLB meshes and give objects a mesh, on Linux and Android**
+- [x] **A7 Upload GLB meshes and give objects a mesh, on Linux and Android**
   (after A4)
   - Found during A4: the build panel's upload is picture-only, and nothing
     in the panel sets `ObjectSpec.mesh` (section 8, SPEC 22).
@@ -336,8 +364,13 @@ A4 uploads ──> A7 mesh uploads ───────────────
     world's assets.
   - [x] Tests on the fake server: a GLB upload under and over 1 MiB, a
     broken GLB, and setting, clearing and undoing an object's mesh.
-  - [ ] On the phone, after A4's device check: choose a GLB, upload it, put
+  - [x] On the phone, after A4's device check: choose a GLB, upload it, put
     it on an object, and see it on the phone and on a Linux client.
+  - Done on the phone (ticked December 13, 2026, from later records): D3 in
+    [TODO_ANDROID_REVIEW.md](TODO_ANDROID_REVIEW.md) uploaded `tv-owl.glb` (949 KB),
+    refused a truncated and a 7.6 MB GLB, and set, cleared, undid and redid
+    Mesh on December 10. On the release APK, AR8's walkthrough put
+    `tv-test-ting.glb` on a box seen on the phone and on Linux.
   - Done when both suites pass, Linux can upload and use a mesh from the
     panel, and the phone check passes.
   - Progress (2026-12-09, `cd6e297` and `fe95dd3`, merged at `9aea476`).
