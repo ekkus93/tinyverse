@@ -30,7 +30,11 @@ Out of scope, later phases:
 
 - **Hosting on the phone.** "Host a world" is hidden on Android. Hosting
   needs the Rust server cross-compiled for Android, a way to start it that
-  Android allows, and a plan for Android stopping background apps.
+  Android allows, and a plan for Android stopping background apps. Planned
+  December 14, 2026 as a separate app:
+  [SPEC_ANDROID_SERVER.md](SPEC_ANDROID_SERVER.md). The client's Wi-Fi
+  default, planned the same day, is in
+  [SPEC_ANDROID_WIFI.md](SPEC_ANDROID_WIFI.md).
 - Play Store publishing. The first release is a signed APK installed by hand.
 - Tablets get the phone layout scaled up; no tablet-specific layout.
 - Game controllers.
