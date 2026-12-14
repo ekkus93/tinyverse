@@ -161,6 +161,86 @@ namespace Tinyverse.Bootstrap.Tests
         }
 
         [Test]
+        public void AnOutAndBackDragWithinOneUpdateIsNotAClick()
+        {
+            input.Poll();
+            now += 0.05f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(1, TouchPhase.Moved, new Vector2(440f, 300f)); // 40 px out, beyond the 10 dp limit
+            Queue(1, TouchPhase.Ended, new Vector2(400f, 300f)); // and back where it landed
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.False, "the greatest excursion counts, not only the end");
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void AnOutAndBackDragAfterAPollWithinOneUpdateIsNotAClick()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            input.Poll();
+            now += 0.05f;
+            // (Two Moved events in a row would be merged by the Input System itself before the device sees the first.)
+            Queue(1, TouchPhase.Moved, new Vector2(440f, 300f));
+            Queue(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void AnOutAndBackDragAcrossUpdatesIsNotAClick()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Touch(1, TouchPhase.Moved, new Vector2(440f, 300f)); // no poll between: seen only as the later state
+            Touch(1, TouchPhase.Moved, new Vector2(401f, 300f));
+            now += 0.05f;
+            Touch(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+        }
+
+        [Test]
+        public void AWobbleWithinTheLimitInOneUpdateIsStillAClick()
+        {
+            input.Poll();
+            now += 0.05f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(1, TouchPhase.Moved, new Vector2(406f, 300f));
+            Queue(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.True);
+        }
+
+        [Test]
+        public void ADragThenASeparateQuickTapIsAClick()
+        {
+            input.Poll();
+            now += 0.05f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(1, TouchPhase.Moved, new Vector2(440f, 300f));
+            Queue(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.False);
+            now += 0.05f;
+            Queue(1, TouchPhase.Began, new Vector2(400f, 300f));
+            Queue(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            InputSystem.Update();
+            Assert.That(input.Poll().PrimaryPressed, Is.True, "the earlier excursion does not carry over");
+        }
+
+        [Test]
+        public void ASecondContactCanceledBesideAFingerLeavesNoClick()
+        {
+            Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
+            input.Poll();
+            Touch(2, TouchPhase.Began, new Vector2(900f, 300f));
+            input.Poll();
+            Touch(2, TouchPhase.Canceled, new Vector2(900f, 300f));
+            input.Poll();
+            now += 0.05f;
+            Touch(1, TouchPhase.Ended, new Vector2(400f, 300f));
+            Assert.That(input.Poll().PrimaryPressed, Is.False, "the first finger was overlapped");
+        }
+
+        [Test]
         public void ThereIsNoHoverBetweenTaps()
         {
             Touch(1, TouchPhase.Began, new Vector2(400f, 300f));
