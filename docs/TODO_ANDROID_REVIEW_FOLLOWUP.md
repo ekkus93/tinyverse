@@ -723,6 +723,10 @@ waits on the host's choice of approach.
         - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): 16 of 16 one-finger joystick drags by
           `adb input swipe` moved the avatar (read by `tv-cli look` after
           each). Look drags were not rechecked separately.
+        - Look drags rechecked on an Android 15 emulator (1080x2340, host GPU) on December 13, 2026, with the same APK:
+          16 of 16 `adb input swipe` drags on the right side (12 sideways, 4 up and down) turned the camera. The view
+          cube changed after each one and stayed still once it settled. One sideways drag turned the view a quarter turn
+          (cube S to W), and the avatar stayed where it was.
     - In fly mode the raised Up button covers the bottom of the view cube.
       - Fixed December 13, 2026 (branch `fly-cluster-layout`). The column of
         Up, Down and Fly was three buttons (about 250 points) tall while
@@ -774,7 +778,12 @@ waits on the host's choice of approach.
             with Back cleared it.
           - After the error again, picking `tv-test-ting.glb` cleared it,
             and that file uploaded.
-          - The rejoin case was not driven on the phone.
+          - The rejoin case was not driven on the phone. Rechecked on an Android 15 emulator on December 13, 2026,
+            with the same APK. Passes:
+            - After the oversize error, Leave world and joining again from the Connect screen left the Object tab
+              with no message.
+            - With `tv-test-big.png` chosen and not uploaded, leaving and joining again showed "No file chosen".
+            - Upload stayed enabled both times.
         - The release APK was reinstalled afterwards; the pulled copy has
           SHA-256 `dd1f3c2a…b0e7`.
     - Checklist corrected:
