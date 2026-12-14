@@ -271,3 +271,53 @@ Galaxy A54 with the host.
     finger tap made it 1 and one Linux click 2, each with one script chat
     line on both clients. At the checklist's position the disc was hidden
     behind the phone's own avatar, so it was moved into view first.
+
+## C1 — Fix the phone chat box found in the December 14 walkthrough
+
+Found on the A54 during AF8 ([record](ANDROID_RELEASE_CANDIDATE_2026-12-14.md#findings)).
+The fix makes a new candidate, so the gate and the affected A54 checks are
+repeated on it.
+
+- [ ] **C1 Fix the chat box on phones and verify the new candidate.**
+  - Owns `UI/Hud/ChatPanel.cs`, `UI/Core/Icon.cs`, `UI/Core/UIRoot.cs`,
+    `Hud.uss` and their tests.
+  - [x] Collapsed, show the whole newest message: its text wraps under the
+    time, badge and name, and the log is as tall as that line, at most
+    110 px (about four lines).
+  - [x] Keep the log, its scrollbar included, clear of the collapse button.
+  - [x] Show ▲ ("Show more chat") while collapsed and ▼ ("Show less chat")
+    while expanded, as the host asked; the zoom rail keeps + and −.
+  - [x] Android Back with the chat keyboard up only closes the chat input:
+    an open input takes the press even after its field lost focus, and on
+    a touchscreen an Escape within 0.35 s of a text field losing focus is
+    ignored. A second Back opens the menu as before.
+  - [x] Run the gate on the merged commit.
+  - [ ] Build the signed APK from it and verify its signer.
+  - [ ] On the A54, check the chat box collapsed and expanded with a long
+    object message, Back with the keyboard up, and repeat touch, Undo and
+    upload. Record the result in the candidate record.
+  - Done when the signed APK with the fix passes those checks on the A54.
+  - Not reproduced, so not changed: the host once got the soft keyboard
+    with no chat box above it. Nothing in the chat log focuses a text
+    field; if it happens again, take logcat at once.
+  - Code (December 14, 2026, `6248bab`, merged as `952d567`). New PlayMode
+    tests: `PhoneLayoutTests.TheCollapseButtonShowsTrianglesNotPlusAndMinus`,
+    `NoChatTextRunsUnderTheCollapseButton` and
+    `ACollapsedChatBoxShowsTheWholeNewestLongMessageOnAnA54` (at the A54's
+    400 dpi and 374 dp chat width), and
+    `UIRootTests.BackWithTheChatKeyboardUpDoesNotOpenTheMenu`.
+  - Gate (December 14, 2026) on master `952d567`, clean tree, steps run one
+    after another:
+    - `scripts/check.sh`: Rust 1,068 passed, 0 failed, 4 ignored, no
+      warnings; generated C# current.
+    - `scripts/test-package-android.sh`: 61 of 61.
+    - `scripts/unity.sh test-edit`: 1,084 of 1,084.
+    - `scripts/unity.sh test-play`: 689 passed, 0 failed, 21 opt-in skips
+      (Linux64 target); the four new tests account for the rise from 685.
+    - `scripts/package-linux.sh`: 0 errors, 0 warnings;
+      `dist/tinyverse-linux-x86_64.tar.gz`, 81,069,047 bytes, SHA-256
+      `8b581bb58e930cda030617e0f1d435a5092d9e8e46f7aa5dd1086d53d0743d57`;
+      `REVISION` `952d5676c8a6910e725d7f0917fb98332ade5352`, tree clean.
+    - Extracted: its server ran a fresh `empty` world on `ws://` port 7895
+      and its `tv-cli smoke --owner-token-file` passed 23 of 23; SIGINT
+      saved the world and stopped it.
