@@ -161,6 +161,59 @@ impl Ctx<'_> {
         ))
     }
 
+    pub(super) async fn invite(&mut self) -> Check {
+        let Some(link) = self.o.invite_link.clone() else {
+            return Err(skip("no --invite-url"));
+        };
+        let code = link.invite.clone().unwrap_or_default();
+        let t = self.t();
+        let join = |name: &str, token: String| {
+            let mut c = options(self.o, name, &self.tag, Encoding::Binary, ClientKind::Agent);
+            c.url = link.url.clone();
+            c.token = token;
+            if c.token != code {
+                c.name = String::new();
+            }
+            c
+        };
+        let first = Client::connect(join("inv", code.clone()))
+            .await
+            .map_err(|e| fail(format!("redeeming the invite: {e}")))?;
+        let (user, session) = (first.user_id().to_string(), first.welcome().session_token.clone());
+        first.close().await;
+        if session.is_empty() {
+            return Err(fail("the invite joined, but Welcome has no session_token"));
+        }
+        let again = Client::connect(join("inv", session))
+            .await
+            .map_err(|e| fail(format!("rejoining with the invite's session token: {e}")))?;
+        let same = again.user_id() == user;
+        again.close().await;
+        if !same {
+            return Err(fail("the session token joined as a different user"));
+        }
+        match tokio::time::timeout(t, Client::connect(join("inv2", code.clone()))).await {
+            Err(_) => {
+                Err(fail(format!("no answer after {} to the invite used a second time", secs(t))))
+            }
+            Ok(Ok(c)) => {
+                c.close().await;
+                Err(fail("the same invite joined a second time"))
+            }
+            Ok(Err(ClientError::Refused { code, message }))
+                if code == ErrorCode::InvalidToken as i32 =>
+            {
+                Ok(format!(
+                    "joined as user {user} with the invite, rejoined with its session token; \
+                     a second use was refused with INVALID_TOKEN ({message})"
+                ))
+            }
+            Ok(Err(e)) => {
+                Err(fail(format!("a second use of the invite: expected INVALID_TOKEN, got {e}")))
+            }
+        }
+    }
+
     pub(super) async fn leave(&mut self) -> Check {
         let t = self.t();
         let (_, b_id, c_id) = self.ids();

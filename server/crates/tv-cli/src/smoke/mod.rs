@@ -63,6 +63,7 @@ pub const CHECKS: &[&str] = &[
     "ping",
     "bad-request",
     "admin",
+    "invite",
     "leave",
 ];
 
@@ -73,6 +74,8 @@ pub struct SmokeOptions {
     /// Used for A only; B, C and K join as new users.
     pub token: String,
     pub owner_token: Option<String>,
+    /// An invite link (see [`crate::link`]) for the `invite` check.
+    pub invite_link: Option<crate::link::Link>,
     pub skip: Vec<String>,
     /// How long to wait for each expected message.
     pub timeout: Duration,
@@ -89,6 +92,7 @@ impl SmokeOptions {
             password: String::new(),
             token: String::new(),
             owner_token: None,
+            invite_link: None,
             skip: Vec::new(),
             timeout: Duration::from_secs(5),
             quiet: Duration::from_secs(1),
@@ -97,7 +101,22 @@ impl SmokeOptions {
     }
 
     pub fn from_cli(g: &Global, a: &SmokeArgs) -> Result<Self, Failure> {
-        let mut o = SmokeOptions::new(&g.url);
+        let link = crate::link::parse(&g.url).map_err(Failure::Failed)?;
+        let mut o = SmokeOptions::new(&link.url);
+        o.invite_link = match &a.invite_url {
+            Some(u) => Some(crate::link::parse(u).map_err(Failure::Failed)?),
+            None => None,
+        };
+        if o.invite_link.as_ref().is_some_and(|l| l.invite.is_none()) {
+            return Err(Failure::Failed(
+                "--invite-url must carry an invite: wss://host:port/ws#sha256=<hex>&invite=<code>"
+                    .into(),
+            ));
+        }
+        // An invite in --url is for the check, not for A's own join.
+        if o.invite_link.is_none() && link.invite.is_some() {
+            o.invite_link = Some(link);
+        }
         o.ca_certs = crate::cli::ca_certs(g)?;
         o.password = g.password.clone().unwrap_or_default();
         o.token = match (&g.token, &g.token_file) {
@@ -485,6 +504,7 @@ impl Ctx<'_> {
             "ping" => self.ping().await,
             "bad-request" => self.bad_request().await,
             "admin" => self.admin().await,
+            "invite" => self.invite().await,
             "leave" => self.leave().await,
             other => Err(fail(format!("no such check {other}"))),
         }

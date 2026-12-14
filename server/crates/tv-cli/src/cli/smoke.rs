@@ -11,6 +11,13 @@ pub struct SmokeArgs {
     /// Token of a world owner, to also check set-role and kick.
     #[arg(long, value_name = "PATH")]
     pub owner_token_file: Option<PathBuf>,
+    /// An invite link (`wss://host:port/ws#sha256=<hex>&invite=<code>`) for
+    /// the `invite` check, which redeems it, rejoins with the session token
+    /// and expects the same invite to be refused. Each link works once, so
+    /// make a fresh one per run. Without it, or with an invite in --url, the
+    /// check is skipped.
+    #[arg(long, value_name = "LINK")]
+    pub invite_url: Option<String>,
     /// Skip a check by name; repeatable. Names are listed in the output.
     #[arg(long, value_name = "NAME")]
     pub skip: Vec<String>,
