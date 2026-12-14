@@ -522,6 +522,13 @@ waits on the host's choice of approach.
             the earlier temporary repro, which now passes.
           - `check.sh` passed; EditMode 1,077 of 1,077; PlayMode 647
             passed, 0 failed, 21 skipped.
+          - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): passes.
+            - The phone joined through a local relay that held the server's
+              replies back 1.5 s, so the undo went out before the clear's
+              echo.
+            - Clear and Undo were sent 0.17 s apart. A watching `tv-cli`
+              saw two updates to the box, and the database kept the mesh
+              `tv-test-ting`. The phone showed the mesh again.
   - Linux package: `scripts/package-linux.sh` made
     `dist/tinyverse-linux-x86_64.tar.gz`.
     - 81,064,078 bytes, SHA-256 `d6617c64…74fee`.
@@ -713,7 +720,9 @@ waits on the host's choice of approach.
           on the UI, and one held while the controls were off.
         - `check.sh` passed; EditMode 1,078 of 1,078; PlayMode 652 passed,
           0 failed, 21 skipped.
-        - Not yet rechecked on the A54 (in use).
+        - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): 16 of 16 one-finger joystick drags by
+          `adb input swipe` moved the avatar (read by `tv-cli look` after
+          each). Look drags were not rechecked separately.
     - In fly mode the raised Up button covers the bottom of the view cube.
       - Fixed December 13, 2026 (branch `fly-cluster-layout`). The column of
         Up, Down and Fly was three buttons (about 250 points) tall while
@@ -730,7 +739,9 @@ waits on the host's choice of approach.
           cube spans y 76–168.
         - All 50 phone layout tests pass with it.
       - `check.sh` passed; EditMode 1,078 of 1,078; PlayMode 653 passed,
-        0 failed, 21 skipped. Not yet seen on the phone.
+        0 failed, 21 skipped.
+      - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): in fly mode Up stays where it was, Down
+        appears below it, and both are clear of the view cube.
     - The Object tab shows a linked or freshly placed box's Y as 0.501 where
       the server has 0.50.
       - Not a bug; corrected December 13, 2026 (host's choice). The box
@@ -758,7 +769,14 @@ waits on the host's choice of approach.
           `OpeningThePickerClearsTheError_EvenIfThePickIsCancelled` and
           `ARejoinStartsTheUploadFieldAfresh`. The last two failed before
           the fix.
-        - Not yet rechecked on the phone.
+        - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): passes.
+          - After the oversize error, opening the picker and cancelling
+            with Back cleared it.
+          - After the error again, picking `tv-test-ting.glb` cleared it,
+            and that file uploaded.
+          - The rejoin case was not driven on the phone.
+        - The release APK was reinstalled afterwards; the pulled copy has
+          SHA-256 `dd1f3c2a…b0e7`.
     - Checklist corrected:
       - Shapes are slide-placed in the world, not dragged from the shape row.
       - Colour is in the Build tab.
