@@ -67,7 +67,11 @@ namespace Tinyverse.UI
             _input.maxLength = MaxMessageLength;
             _input.textEdition.placeholder = "Say something…";
             _log.verticalScroller.valueChanged += v => OnScrolled(v);
-            _log.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => { if (_tracker.StickToBottom) ScrollViewToEnd(); });
+            _log.contentContainer.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                FitCollapsedLog();
+                if (_tracker.StickToBottom) ScrollViewToEnd();
+            });
             _newHint.clicked += ScrollToBottom;
             _channelChip.clicked += () =>
             {
@@ -100,7 +104,7 @@ namespace Tinyverse.UI
             Root.RegisterCallback<PointerEnterEvent>(_ => { _hovered = true; Wake(); });
             Root.RegisterCallback<PointerLeaveEvent>(_ => _hovered = false);
 
-            _collapseIcon = new Icon(IconKind.Minus);
+            _collapseIcon = new Icon(IconKind.TriangleDown);
             _collapse = new Button(() => Collapsed = !Collapsed) { name = "chatCollapse", focusable = false };
             _collapse.AddToClassList("tv-icon-button");
             _collapse.AddToClassList("tv-chat__collapse");
@@ -126,6 +130,7 @@ namespace Tinyverse.UI
                 if (value == Collapsed) return;
                 UIUtil.SetClass(Root, "tv-chat--collapsed", value);
                 SetCollapsedLook(value);
+                FitCollapsedLog();
                 if (value) ScrollToBottom();
                 CollapsedChanged?.Invoke(value);
             }
@@ -135,10 +140,36 @@ namespace Tinyverse.UI
         public event Action<bool> CollapsedChanged;
 
         internal Button CollapseButton => _collapse;
+        internal Icon CollapseIcon => _collapseIcon;
+
+        /// <summary>Tallest a collapsed log grows to, in panel pixels: the newest message of about four wrapped lines.</summary>
+        internal const float CollapsedMaxHeight = 110f;
+
+        /// <summary>
+        /// Collapsed, the log is as tall as its newest line (so a long message shows whole), within
+        /// <see cref="CollapsedMaxHeight"/>; expanded, the stylesheet's height applies.
+        /// </summary>
+        void FitCollapsedLog()
+        {
+            if (!Collapsed)
+            {
+                if (_log.style.maxHeight.keyword != StyleKeyword.Null) _log.style.maxHeight = StyleKeyword.Null;
+                return;
+            }
+            int n = _log.contentContainer.childCount;
+            if (n == 0) return;
+            var last = _log.contentContainer[n - 1];
+            float h = last.layout.height;
+            if (float.IsNaN(h) || h <= 0f) return;
+            h = Mathf.Min(Mathf.Ceil(h) + last.resolvedStyle.marginBottom + 2f, CollapsedMaxHeight);
+            var cur = _log.style.maxHeight;
+            if (cur.keyword == StyleKeyword.Undefined && Mathf.Abs(cur.value.value - h) < 1f) return;
+            _log.style.maxHeight = h;
+        }
 
         void SetCollapsedLook(bool collapsed)
         {
-            _collapseIcon.Kind = collapsed ? IconKind.Plus : IconKind.Minus;
+            _collapseIcon.Kind = collapsed ? IconKind.TriangleUp : IconKind.TriangleDown;
             _collapse.tooltip = collapsed ? "Show more chat" : "Show less chat";
         }
 

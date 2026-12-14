@@ -10,6 +10,8 @@ namespace Tinyverse.UI
         Place, Select, Move, Rotate, Scale,
         People, Build, Menu, More, Close, Undo, Redo, Copy, Chat, Grid, Duplicate, Trash, Lock,
         Home, Plus, Minus,
+        /// <summary>Filled triangles: the chat box's collapse button (the zoom rail keeps Plus and Minus).</summary>
+        TriangleUp, TriangleDown,
     }
 
     /// <summary>
@@ -189,6 +191,12 @@ namespace Tinyverse.UI
                 case IconKind.Minus:
                     p.Poly(false, 3, 8, 13, 8);
                     break;
+                case IconKind.TriangleUp:
+                    p.FillPoly(3, 11, 13, 11, 8, 4.5f);
+                    break;
+                case IconKind.TriangleDown:
+                    p.FillPoly(3, 5, 13, 5, 8, 11.5f);
+                    break;
             }
         }
 
@@ -215,6 +223,15 @@ namespace Tinyverse.UI
                 for (int i = 2; i + 1 < xy.Length; i += 2) P.LineTo(V(xy[i], xy[i + 1]));
                 if (closed) P.ClosePath();
                 P.Stroke();
+            }
+
+            public void FillPoly(params float[] xy)
+            {
+                P.BeginPath();
+                P.MoveTo(V(xy[0], xy[1]));
+                for (int i = 2; i + 1 < xy.Length; i += 2) P.LineTo(V(xy[i], xy[i + 1]));
+                P.ClosePath();
+                P.Fill();
             }
 
             public void Curve(float x0, float y0, params float[] c)

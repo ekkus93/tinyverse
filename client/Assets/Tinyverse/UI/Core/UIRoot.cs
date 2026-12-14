@@ -31,6 +31,8 @@ namespace Tinyverse.UI
         Vector2Int _lastScreen;
         bool _textFocused;
         int _textFocusLostFrame = -10;
+        float _textFocusLostTime = -10f;
+        const float BackAfterKeyboardSeconds = 0.35f;
         bool _settingsFromMenu;
         bool _buildMode;
         bool _modalOpen;
@@ -425,6 +427,13 @@ namespace Tinyverse.UI
         /// </summary>
         public string HandleEscape()
         {
+            // Android Back with the chat keyboard up hides the keyboard and also arrives as Escape, possibly after the
+            // field has already lost focus: an open chat input takes the press, so it never opens the menu.
+            if (!_textFocused && Chat.IsInputOpen && Screen == UIScreen.Hud)
+            {
+                Chat.CloseInput();
+                return "blur";
+            }
             if (_textFocused)
             {
                 if (Chat.IsInputOpen) Chat.CloseInput();
@@ -888,6 +897,8 @@ namespace Tinyverse.UI
             if (kb == null) return;
             // The key that closed a text field (Enter, Escape) must not act again this frame or the next.
             bool justLeftText = Time.frameCount - _textFocusLostFrame <= 1;
+            // On a phone Back hides the keyboard first and its Escape can land a few frames later.
+            if (IsTouchscreen && Time.unscaledTime - _textFocusLostTime < BackAfterKeyboardSeconds) justLeftText = true;
             if (kb.escapeKey.wasPressedThisFrame && !justLeftText) HandleKey(Key.Escape);
             if (_textFocused) return;
             if ((kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && !justLeftText) HandleKey(Key.Enter);
@@ -913,7 +924,7 @@ namespace Tinyverse.UI
             bool text = focused != null && UIUtil.IsTextInput(focused) && IsDisplayed(focused as VisualElement);
             if (text == _textFocused) return;
             _textFocused = text;
-            if (!text) _textFocusLostFrame = Time.frameCount;
+            if (!text) { _textFocusLostFrame = Time.frameCount; _textFocusLostTime = Time.unscaledTime; }
             TextInputFocusChanged?.Invoke(text);
         }
 

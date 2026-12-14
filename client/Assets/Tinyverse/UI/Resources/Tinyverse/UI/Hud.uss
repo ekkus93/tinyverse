@@ -334,6 +334,18 @@
     max-height: 40px;
 }
 
+/* The collapse button owns the top-right corner: the log keeps clear of it, so no text runs under it. */
+.tv-root.tv-touch .tv-chat__log {
+    margin-right: 50px; /* the button is 48 px wide on a touchscreen (minimum touch target) at 2 px from the edge */
+}
+
+/* Collapsed, the message text wraps under the time, badge and name, not in the narrow column left beside them. */
+.tv-root.tv-touch .tv-chat--collapsed .tv-chat-line__text {
+    width: 100%;
+    flex-basis: auto;
+    flex-shrink: 0;
+}
+
 .tv-chat-line {
     flex-direction: row;
     flex-wrap: wrap;

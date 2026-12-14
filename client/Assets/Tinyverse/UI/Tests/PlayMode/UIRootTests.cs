@@ -177,6 +177,34 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator BackWithTheChatKeyboardUpDoesNotOpenTheMenu()
+        {
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            yield return null;
+            UI.OpenChat();
+            yield return null;
+            Assert.That(UI.IsTextInputFocused, Is.True);
+            Assert.That(UI.HandleEscape(), Is.EqualTo("blur"), "Back with the field focused leaves the chat");
+            Assert.That(UI.Menu.IsVisible, Is.False);
+
+            // The keyboard went first and took the field's focus with it, with a draft left in the open input.
+            UI.OpenChat();
+            yield return null;
+            UI.Chat.SetInputText("half a message");
+            UI.Chat.InputField.Blur();
+            yield return null;
+            Assert.That(UI.IsTextInputFocused, Is.False);
+            Assert.That(UI.Chat.IsInputOpen, Is.True);
+            Assert.That(UI.HandleEscape(), Is.EqualTo("blur"), "the Back that follows still only closes the chat");
+            Assert.That(UI.Chat.IsInputOpen, Is.False);
+            Assert.That(UI.Menu.IsVisible, Is.False, "no menu from that Back");
+
+            Assert.That(UI.HandleEscape(), Is.EqualTo("open-menu"), "a second Back, with nothing focused, opens it");
+            Assert.That(UI.Menu.IsVisible, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator TextInputFocusTransitions()
         {
             UI.ShowScreen(UIScreen.Hud);

@@ -477,6 +477,76 @@ namespace Tinyverse.UI.Tests
             Assert.That(button.resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "the desktop has no such button");
         }
 
+        static ChatLine LongObjectLine() => new ChatLine(System.DateTime.Now, "touch-test", false, ChatChannel.Local,
+            "Linux pressed the button. That makes 2.") { SenderIsObject = true };
+
+        /// <summary>The batch-mode test window is a few hundred pixels wide: give the box the width it has on an A54
+        /// (40% of its 936 dp), 374 logical pixels, at the A54's 400 dpi.</summary>
+        void UseA54Box()
+        {
+            UIDensity.DpiOverride = 400f;
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            UI.Chat.Root.style.maxWidth = StyleKeyword.None;
+            UI.Chat.Root.style.width = 374f;
+        }
+
+        static bool Overlaps(Rect a, Rect b) => a.xMin < b.xMax - 0.5f && a.xMax > b.xMin + 0.5f && a.yMin < b.yMax - 0.5f && a.yMax > b.yMin + 0.5f;
+
+        [UnityTest]
+        public IEnumerator TheCollapseButtonShowsTrianglesNotPlusAndMinus()
+        {
+            UI.InputMode = UIInputMode.Touchscreen;
+            UI.ShowScreen(UIScreen.Hud);
+            yield return Settle();
+            var icon = UI.Chat.CollapseIcon;
+            Assert.That(UI.Chat.Collapsed, Is.False);
+            Assert.That(icon.Kind, Is.EqualTo(IconKind.TriangleDown), "expanded: down, show less");
+            Assert.That(UI.Chat.CollapseButton.tooltip, Is.EqualTo("Show less chat"));
+            UI.Chat.Collapsed = true;
+            Assert.That(icon.Kind, Is.EqualTo(IconKind.TriangleUp), "collapsed: up, show more");
+            Assert.That(UI.Chat.CollapseButton.tooltip, Is.EqualTo("Show more chat"));
+            UI.Chat.Collapsed = false;
+            Assert.That(icon.Kind, Is.EqualTo(IconKind.TriangleDown));
+        }
+
+        [UnityTest]
+        public IEnumerator NoChatTextRunsUnderTheCollapseButton()
+        {
+            UseA54Box();
+            for (int i = 1; i <= 6; i++) UI.Chat.AddLine(new ChatLine(System.DateTime.Now, "Watcher", false, ChatChannel.World, "a rather long line of chat number " + i + " that wraps around the box more than once"));
+            UI.Chat.AddLine(LongObjectLine());
+            for (int pass = 0; pass < 2; pass++)
+            {
+                UI.Chat.Collapsed = pass == 1;
+                yield return Settle();
+                var button = UI.Chat.CollapseButton.worldBound;
+                var log = UI.Chat.Root.Q<ScrollView>("chatLog");
+                foreach (var line in log.contentContainer.Children())
+                    foreach (var part in line.Children())
+                        Assert.That(Overlaps(button, part.worldBound), Is.False, "collapsed=" + UI.Chat.Collapsed + ": " + (part as Label)?.text + " under the button");
+                Assert.That(Overlaps(button, log.worldBound), Is.False, "the log, scrollbar included, keeps clear of the button");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ACollapsedChatBoxShowsTheWholeNewestLongMessageOnAnA54()
+        {
+            UseA54Box();
+            for (int i = 1; i <= 12; i++) UI.Chat.AddLine(new ChatLine(System.DateTime.Now, "Watcher", false, ChatChannel.World, "line " + i));
+            UI.Chat.AddLine(LongObjectLine());
+            UI.Chat.Collapsed = true;
+            yield return Settle();
+            var log = UI.Chat.Root.Q<ScrollView>("chatLog");
+            var newest = log.contentContainer[log.contentContainer.childCount - 1];
+            var view = log.contentViewport.worldBound;
+            Assert.That(newest.worldBound.yMin, Is.GreaterThanOrEqualTo(view.yMin - 1f), "its top shows");
+            Assert.That(newest.worldBound.yMax, Is.LessThanOrEqualTo(view.yMax + 1f), "its bottom shows");
+            var text = newest.Q<Label>(className: "tv-chat-line__text");
+            Assert.That(text.worldBound.width, Is.GreaterThan(newest.worldBound.width * 0.8f), "the text wraps under the name, not in a narrow column");
+            Assert.That(UI.Chat.Root.worldBound.height / UI.PanelSettings.scale, Is.LessThan(160f), "still a small box (logical pixels; the A54 is 432 tall)");
+        }
+
         [UnityTest]
         public IEnumerator TheChatBoxStaysAboveTheKeyboard()
         {
