@@ -232,12 +232,67 @@ off each item.
     11.64, 11.20 and 15.60 ms, a 39% spread.
   - Done December 13, 2026.
 
-- [ ] **M2 Verify a fresh Linux host and separate client**
-  - [ ] Use the recorded I1 package with `window-fit` (`d0e25a2`, sha256 `3d88fd81…`, in `tmp/m2-package/`) on a fresh supported
+- [x] **M2 Verify a fresh Linux host and separate client**
+  - [x] Use the recorded I1 package with `window-fit` (`d0e25a2`, sha256 `3d88fd81…`, in `tmp/m2-package/`) on a fresh supported
     Linux machine and start a scratch world through the packaged host.
-  - [ ] Join from a second machine, edit an object, reconnect, and verify the
+  - [x] Join from a second machine, edit an object, reconnect, and verify the
     edit after restarting the host. Exercise a picture and scripted inventory
     item where practical.
-  - [ ] Record the package digest, host and client environments, and observed
+  - [x] Record the package digest, host and client environments, and observed
     results in this checklist and link them from the original M2 entry.
   - Done when the recorded package passes the two-machine acceptance check.
+  - Done December 13, 2026, with a later package. The `d0e25a2` archive in
+    `tmp/m2-package/` no longer existed (scratch space, since cleared).
+    - Package: `dist/tinyverse-linux-x86_64.tar.gz` built from `88d83ec`
+      (clean tree), 81,061,913 bytes, SHA-256
+      `7f4ac278fbbae7e9b0cacd2cf02af91513a804deb4e07c88bd5f1b46ccad7572`.
+      Its build and checks are recorded under AR8's Linux package in
+      [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md).
+      It contains `window-fit`. Server, `tv-cli` and `tv-mcp` 0.2.0:
+      `tinyverse-server` `81fa97d8…`, identical in `bin/` and the player's
+      `StreamingAssets`; `tv-cli` `5188fca4…`; `tv-mcp` `8093a698…`.
+    - Host: `testbox`, Debian 13 (trixie), kernel 6.12.69, Intel Celeron
+      N3060 (2 cores, integrated graphics), 3.8 GiB, on the LAN at
+      10.42.0.2. Driven over SSH by Claude. The package was streamed into
+      a new directory; the received archive's SHA-256 matched.
+    - Client: a separate machine at 10.42.0.1, Debian 13, kernel 6.12.118,
+      AMD Ryzen 7 5825U, 27 GiB, the same archive unpacked. The player ran
+      in a remote desktop session and rendered with llvmpipe (Mesa 25.0.7).
+    - The packaged `tinyverse-server` made a new `empty` world and served it
+      with `--self-signed`. Every client joined with the pinned address
+      `wss://10.42.0.2:7878/ws#sha256=5f54a422…1ad3`.
+    - Session 1: the packaged player joined as M2Client (human, builder) and
+      placed eight prims with `--demo-build` through its build controller.
+      The host's own `tv-cli` listed them with their shapes, colours and
+      materials.
+    - Edits from the client machine, as the agent M2Agent (a token made on
+      the host):
+      - `tv-cli update` moved box 11, made it `#ffd700` and gave it the text
+        "M2 edited from the client".
+      - `tv-cli asset put` stored a 128×128 checker PNG (`m2-checker`).
+        Box 12 was made white and given that picture as its texture by a
+        stdlib Python proto3-JSON client, since neither `tv-cli` nor
+        `tv-mcp` sets `texture`.
+      - With `tv-mcp`: a box with a touch-counting script (kept with
+        `store`) was touched twice ("touches: 2"). A sphere whose script
+        sets its text was taken into inventory as an item with its script.
+    - Session 2, a reconnect with the same profile: the server log shows the
+      same user as a new avatar. The player showed the moved yellow box and
+      its text, the picture on box 12, "touches: 2" and the other prims.
+    - Host restart: SIGINT logged "world saved" and "stopped". Run again, it
+      loaded 9 objects, 1 asset, 1 script and 1 inventory item, with the
+      same certificate.
+    - After the restart:
+      - `tv-mcp` found the counter's script running, and the next touch gave
+        "touches: 3", so the stored count survived.
+      - The inventory item still listed its script; `inventory_script_get`
+        returned it; placing it made an object whose script set its text.
+      - Session 3: the player, the same user again, showed the edited box,
+        the picture, "touches: 3", "lamp script running" and all the prims.
+    - All three player runs exited 0 with no exceptions in their logs. Both
+      server logs have no warnings or errors.
+    - Not exercised: the player's own UI for editing properties or setting a
+      picture (only scripted build input, `tv-cli`, `tv-mcp` and the JSON
+      client edited), and the player's Host-a-world screen on the host
+      machine (the headless packaged server hosted).
+    - The world, package and logs were deleted from `testbox` afterwards.

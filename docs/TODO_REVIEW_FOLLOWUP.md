@@ -2,7 +2,7 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). M1 done on 2026-12-08 over RDP from a Chromebook touchpad; it found the windowed player too big for the screen, fixed by `window-fit`. Open: M2, which needs a second machine; rebuild its package from a revision with `window-fit` first (the `149cef7` package under M1 predates the fix). Requirements and baseline are in
+0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). M1 done on 2026-12-08 over RDP from a Chromebook touchpad; it found the windowed player too big for the screen, fixed by `window-fit`. M2 done on 2026-12-13 with two machines and the package from `88d83ec` (sha256 `7f4ac278…`); see M2 in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md). Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
 from the review at `b7c178f`. The prior plans retain their dated evidence.
 
@@ -281,7 +281,7 @@ Tick an item only after its acceptance evidence is recorded.
       on the same setup with that build: the whole window is on the screen, the chat box is visible,
       `qe+-` types into chat without moving the camera, and the window resizes.
 
-- [ ] **M2 Verify a fresh Linux host with a second machine**
+- [x] **M2 Verify a fresh Linux host with a second machine**
   - Depends on the Z1 package. Covers R7.3. Rebuild the package from a revision with `window-fit`
     (M1) and record it here; the `149cef7` package under M1 opens too big a window.
   - Package status (2026-12-08): neither earlier archive qualifies. The Z1 archive (`d538706`,
@@ -289,12 +289,18 @@ Tick an item only after its acceptance evidence is recorded.
     `window-fit`, and both were deleted. The two-machine run uses the I1 package of
     [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md), which contains `window-fit`; its
     results are recorded there under M2 and linked here.
-  - [ ] Unpack the recorded package on a fresh supported Linux machine and
+  - [x] Unpack the recorded package on a fresh supported Linux machine and
     start a new scratch world through the packaged host.
-  - [ ] Join from a separate machine, edit, reconnect and verify persistence
+  - [x] Join from a separate machine, edit, reconnect and verify persistence
     after restarting the host. Record package digest, environments and outcomes.
     Where practical, include a picture and a scripted inventory item.
   - Done when both-machine verification passes with the recorded package.
+  - Done December 13, 2026, with the package from `88d83ec` (SHA-256
+    `7f4ac278…`; the I1 archive was no longer kept). Host `testbox` (Debian 13,
+    Celeron N3060) and a separate Debian 13 client: edits, a picture, a
+    scripted object and a scripted inventory item all survived a reconnect
+    and a host restart. Results are under M2 in
+    [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md).
 
 ## Z1 — Integrate and record the evidence
 
