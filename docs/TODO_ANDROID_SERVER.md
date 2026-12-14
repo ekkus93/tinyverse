@@ -1,0 +1,110 @@
+# Tinyverse server for Android — TODO
+
+Planned on December 14, 2026 at `401683b`. Requirements are in
+[SPEC_ANDROID_SERVER.md](SPEC_ANDROID_SERVER.md); section numbers below
+refer to it.
+
+## Work order
+
+```
+AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 minimal app ──┬──> AS4 networks ───┬──> AS6 on the phone
+                                                                             └──> AS5 screens ────┘
+```
+
+- AS0 comes first: it shows whether the server cross-compiles and runs on
+  the phone before any app work.
+- The toolchain downloads in section 8 are asked of the host before AS0.
+- AS1 is Linux-only Rust work and is tested in `check.sh`. It needs
+  [TODO_INTERNET.md](TODO_INTERNET.md) IN1 merged (peer addresses and
+  their classification).
+- Device steps need the host and the A54; ask before using the phone.
+- The Unity project is not touched by any of these tasks.
+
+## AS0 — Spike
+
+- [ ] **AS0 Run the server on the phone from `adb shell`** (section 3)
+  - Owns a throwaway branch; nothing is merged but the record here.
+  - [ ] With the host's approval, install the Rust target
+    `aarch64-linux-android` and `cargo-ndk`; use the NDK from the Unity
+    install.
+  - [ ] Build `tinyverse-server` for the phone; push it to
+    `/data/local/tmp/` and run `init` and `run --bind 127.0.0.1` there.
+  - [ ] Through `adb forward`, the Linux player and `tv-cli smoke` join it;
+    a script runs; a restart keeps the world.
+  - Done when the result, the binary's size and any build problem are
+    recorded here.
+
+## AS1 — Several listeners and a host-side admin entry point
+
+- [ ] **AS1 `tv-server` serves on several addresses** (sections 3, 4)
+  - Owns `tv-server/src/lib.rs` (listeners), a host-side admin module, and
+    their tests.
+  - [ ] Listen on several addresses, each with or without TLS, and add or
+    remove them while the world runs.
+  - [ ] An option that refuses every non-local peer (using
+    [TODO_INTERNET.md](TODO_INTERNET.md) IN1's classification).
+  - [ ] Host-side calls for users, set role, kick, ban and unban while
+    the world runs.
+  - Done when tests cover adding and removing listeners with clients
+    connected, the refusal, and each admin call.
+
+## AS2 — The JNI crate
+
+- [ ] **AS2 `tv-server-android`** (section 3)
+  - Owns `server/crates/tv-server-android/` and its tests.
+  - [ ] The calls of section 3 behind a plain Rust API, tested on Linux;
+    a thin JNI layer over it.
+  - [ ] Log lines kept in a ring buffer for `logLines`.
+  - Done when the Rust tests pass in `check.sh` and the library builds for
+    `aarch64-linux-android`.
+
+## AS3 — The minimal app
+
+- [ ] **AS3 Start one world in a foreground service** (sections 2, 5, 8)
+  - Owns `android-server/` and `scripts/package-android-server.sh`.
+  - [ ] Gradle project, Kotlin, `net.tinyverse.server`, the library
+    packaged in `jniLibs`.
+  - [ ] A `specialUse` foreground service with the notification and Stop;
+    wake lock and Wi-Fi lock; the permissions of section 5.
+  - [ ] One world from a template, Start/Stop, the loopback and Wi-Fi
+    addresses shown.
+  - [ ] The packaging script, signed with the release keystore from the
+    environment, as the client's.
+  - Done when the APK installs on the A54 and the phone's client joins
+    `ws://127.0.0.1:7878/ws`.
+
+## AS4 — Networks
+
+- [ ] **AS4 Wi-Fi, hotspot, loopback, never mobile data** (section 4)
+  - Owns the network code in `android-server/` and its tests.
+  - [ ] Choosing addresses: Wi-Fi and hotspot private IPv4, loopback;
+    never a mobile-data interface; never IPv6; Kotlin unit tests with
+    interface lists including `rmnet*` with `10.x` and public IPv6.
+  - [ ] Following Wi-Fi and hotspot changes while the world runs.
+  - [ ] `wss://` with the pin on Wi-Fi and hotspot, `ws://` on loopback.
+  - [ ] The A54's hotspot interface name and address range recorded here.
+  - Done when the unit tests pass and the A54 serves on its hotspot.
+
+## AS5 — Screens
+
+- [ ] **AS5 Worlds, people, password, log, settings** (sections 6, 7)
+  - Owns the UI in `android-server/`.
+  - [ ] Worlds: new from a template, import and export as `.zip`, delete.
+  - [ ] World: addresses with Copy and QR codes; "Open Tinyverse".
+  - [ ] People: set role, kick, ban, unban.
+  - [ ] Password, log, port.
+  - [ ] Battery-optimisation explanation and shortcut to the setting.
+  - Done when each screen works on the A54 and a world moves Linux →
+    phone → Linux by export and import.
+
+## AS6 — On the phone
+
+- [ ] **AS6 The acceptance checks of section 10 on the A54**
+  - [ ] Server only, with the screen off for 10 minutes.
+  - [ ] Both apps: loopback with Wi-Fi on and off; becoming owner.
+  - [ ] Hotspot, with mobile data on and off.
+  - [ ] Never on mobile data (`ss -ltn`, a connection to the mobile IPv6
+    address fails).
+  - [ ] Network changes with people in the world.
+  - [ ] Thirty minutes, three players, scripts: battery and temperature.
+  - Done when each check is recorded with the APK's SHA-256.

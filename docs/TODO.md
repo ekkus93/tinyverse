@@ -17,6 +17,13 @@ Update, December 13, 2026:
 - Still not verified by a person: real keyboard and mouse input on a GPU,
   and the greeter agent's Claude-backed path.
 
+Planned December 14, 2026, not started (host's order): hosting on the
+internet from a Linux host at home by invite link
+([TODO_INTERNET.md](TODO_INTERNET.md)), then the Android client's Wi-Fi
+default ([TODO_ANDROID_WIFI.md](TODO_ANDROID_WIFI.md)), then a separate
+Android server app for local Wi-Fi and hotspot
+([TODO_ANDROID_SERVER.md](TODO_ANDROID_SERVER.md)).
+
 The rest of this section is as written on 2026-11-27.
 
 Everything through M3 is implemented and merged, plus most of M4. The work was
@@ -243,7 +250,7 @@ Everything else depends on this. Do not parallelise.
 - [x] World templates: `empty`, `room`, `house`, `town`, `island`, `teaparty` (the last built by an AI through `tv-mcp` and exported) (`init --template`, Host screen), with ground presets (SPEC 5.1)
 - [x] Terrain: height and slopes that walking avatars follow (milestone M15 below, built 2026-12-04)
 - [ ] Shaping the ground from inside the world: raise, lower, flatten and smooth with a brush (designed in SPEC 24 on 2026-12-04; deferred to a later version)
-- [ ] Internet play without port forwarding (on hold: local network only for now)
+- [ ] Internet play without port forwarding (on hold: local network only for now; play through a forwarded port is planned in [TODO_INTERNET.md](TODO_INTERNET.md))
 - [x] Server-side collision (2026-12-03): the server knows the solid objects' shapes (with a grid to find those near a move); a `MoveTo` stops where it meets one; walking agents stand on what is built and step up steps and ramps (floors); walks find their way round obstacles (A* path finding) and flights go over or round them (A* in 3D); and client reports that go through a solid object are corrected
 - [ ] Windows and Mac clients
 - [ ] Mobile clients: Android since 2026-12-09, planned in [TODO_ANDROID.md](TODO_ANDROID.md); the first release APK was confirmed on 2026-12-13 after the phone checks (AI there). iOS comes later (SPEC 1)
@@ -418,5 +425,5 @@ Done when: a builder can upload a PNG or JPEG from the panel and set it as an ob
 
 - [x] Avatar style: realistic people (SPEC 5.2)
 - [x] Chat history: `world` chat kept in memory for a few hours (SPEC 5.4)
-- [ ] How visitors reach a host over the internet (SPEC 13.1). On hold since 2026-11-28: local network only until the project is further along; Tailscale may be reconsidered then
+- [ ] How visitors reach a host over the internet (SPEC 13.1). On hold since 2026-11-28: local network only until the project is further along; Tailscale may be reconsidered then. Decided December 14, 2026: a Linux host at home with a forwarded port, friends join by invite link, no outside service; planned in [TODO_INTERNET.md](TODO_INTERNET.md)
 - [x] Scripting language: Lua, decided 2026-11-28 (SPEC 14)

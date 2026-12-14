@@ -497,6 +497,10 @@ make this safe:
    further along. Candidates to weigh then are Tailscale, a relay service,
    hole punching, or automatic port mapping (UPnP). Until this is settled, it
    works on a local network or with a manually forwarded port.
+   Decided December 14, 2026 for a Linux host at home: a forwarded port,
+   invite links, an internet mode and limits for strangers, no outside
+   service ([SPEC_INTERNET.md](SPEC_INTERNET.md)). Phones host on local
+   Wi-Fi only ([SPEC_ANDROID_SERVER.md](SPEC_ANDROID_SERVER.md)).
 2. Scripting language for games: decided on 2026-11-28, Lua (section 14).
 
 Decided on 2026-11-26:

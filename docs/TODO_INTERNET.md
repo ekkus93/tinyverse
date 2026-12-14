@@ -1,0 +1,138 @@
+# Hosting on the internet from home — TODO
+
+Planned on December 14, 2026 at `401683b`. Requirements are in
+[SPEC_INTERNET.md](SPEC_INTERNET.md); section numbers below refer to it.
+
+## Work order
+
+```
+IN1 peer addresses ──> IN2 limits ───────────────────────────┐
+IN3 invites in the store ──> IN4 invites and internet mode ──┼──> IN8 review ──> IN9 by hand
+                             IN4 ──> IN5 tv-cli, IN6 client ─┘
+IN7 the guide (any time)
+```
+
+- IN1 and IN3 can start in parallel; IN4 needs both.
+- IN5 and IN6 start after IN4 is merged.
+- IN8 needs IN2, IN4, IN5 and IN6 merged. IN9 needs IN8's findings dealt
+  with, the host's router, and a device outside the home network (a phone
+  on mobile data needs [TODO_ANDROID_WIFI.md](TODO_ANDROID_WIFI.md)'s
+  setting, or a laptop elsewhere).
+- At every merge: `scripts/check.sh`; for IN6 also EditMode and PlayMode.
+
+## IN1 — Peer addresses
+
+- [ ] **IN1 Know where each connection comes from** (section 2)
+  - Owns `tv-server/src/lib.rs` (listeners), `tv-server/src/tls.rs`,
+    `tv-server/src/session.rs` (the session's peer field), a new
+    `tv-server/src/netclass.rs`, and their tests.
+  - [ ] Both listeners (plain and TLS) pass the peer's socket address to
+    the session.
+  - [ ] `netclass`: local or remote by the ranges in section 2, with
+    IPv4-mapped IPv6 judged as IPv4; table tests.
+  - [ ] A test-only override makes a loopback test connection count as a
+    given remote address.
+  - Done when every session knows its peer and class, tested both ways.
+
+## IN2 — Limits for strangers
+
+- [ ] **IN2 Failed logins, connection caps, `/info`** (section 4)
+  - Owns `tv-server/src/config.rs` (`[security]`), a new
+    `tv-server/src/guard.rs`, the admission and accept paths it hooks into,
+    and their tests.
+  - [ ] Failed logins per address: 5 in 10 minutes locks the address out
+    for 15 minutes with `RATE_LIMITED`, checked before any password;
+    loopback exempt; lockouts logged at warn.
+  - [ ] At most 8 open connections per remote address and 64 before
+    `Hello`; over either, the connection is closed at once.
+  - [ ] `/info` answers remote addresses with 404; `/health` unchanged.
+  - [ ] The numbers come from `[security]` in `world.toml`, with these
+    defaults; invalid values are refused at start.
+  - Done when each limit has a test, including the lockout's expiry with
+    a test clock.
+
+## IN3 — Invites in the store
+
+- [ ] **IN3 The `invites` table** (section 3)
+  - Owns `tv-store` (schema, upgrade, invite functions) and its tests.
+  - [ ] A schema version adding `invites`: code hash, note, role,
+    created, expires, revoked, redeemed (time and user).
+  - [ ] Create, list, revoke; redeem in one transaction that creates the
+    user and spends the invite, refusing expired, revoked, spent and
+    unknown codes.
+  - [ ] Tests: upgrade from the current version; each refusal; two
+    redemptions of one code, one wins.
+  - Done when the store tests pass and an old world upgrades cleanly.
+
+## IN4 — Invites and internet mode in the server
+
+- [ ] **IN4 Redeeming, `invite` commands, internet mode** (sections 2, 3)
+  - Owns `tv-server/src/session.rs` (`admit`), `tv-server/src/cli.rs` and
+    `cli/` (`invite`, `run --internet`), `tv-server/src/config.rs`
+    (`internet`, `public_address`), and their tests.
+  - [ ] `admit`: a `tvinv_` token redeems an invite after the name and
+    capacity checks; the new user's session token goes in `Welcome`; a bad
+    invite is `INVALID_TOKEN` and counts as a failed login.
+  - [ ] `invite create|list|revoke`, working while the world runs; the
+    link format of section 3; refusal without an address.
+  - [ ] Internet mode: refuses to start without TLS; refuses the password
+    from a remote address with the message in section 2; local unchanged.
+  - [ ] `tls self-signed` warns when the world is in internet mode.
+  - Done when an end-to-end test redeems an invite as a "remote" client,
+    rejoins with the session token, and is refused a second redemption.
+
+## IN5 — tv-cli and the smoke test
+
+- [ ] **IN5 `tv-cli` joins by invite link**
+  - Owns `tv-cli` (address parsing, the smoke checks) and its tests.
+  - [ ] `--url` accepts `#sha256=…&invite=…`; the invite goes in
+    `Hello.token` when no `--token` is given, and the new session token is
+    printed for reuse.
+  - [ ] A smoke check `invite` that redeems a link made by the test's
+    host and is refused a second time.
+  - Done when the smoke test passes with the new check.
+
+## IN6 — The client
+
+- [ ] **IN6 Invite links and the Host screen** (section 3)
+  - Owns `Net/WorldAddress.cs` and its tests, the token use in
+    `Bootstrap/App.cs`, the Host screen in `Host/` and its glue in
+    `Bootstrap/HostingController.cs`.
+  - [ ] The parser accepts `&invite=` after the fingerprint and refuses an
+    invite without one.
+  - [ ] The invite is sent only when there is no stored token for the
+    world; Recent worlds and the remembered address never contain it.
+  - [ ] Host screen, for a running world in internet mode: public address,
+    "Invite someone" (note, role; the link with Copy), the invite list
+    with Revoke; through the packaged `tinyverse-server invite` commands.
+  - Done when EditMode and PlayMode pass with tests for each point, and
+    the Linux player joins a test world by invite link.
+
+## IN7 — The guide
+
+- [ ] **IN7 `docs/HOSTING_INTERNET.md`** (section 5)
+  - Owns that file and a pointer from `README.md`.
+  - [ ] The seven steps of section 5, including carrier-grade NAT, with
+    commands and screenshots of the Host screen once IN6 exists.
+  - Done when the host has read it and IN9 followed it.
+
+## IN8 — Security review
+
+- [ ] **IN8 Review the network-facing code** (section 6)
+  - Reads everything; owns only the findings file it writes.
+  - [ ] Review admission, invites, tokens, the limits, uploads, the Lua
+    sandbox and admin commands.
+  - [ ] Each finding fixed (in its own task) or accepted with a reason.
+  - Done when no finding is left open.
+
+## IN9 — By hand, from outside
+
+- [ ] **IN9 A friend joins from the internet**
+  - [ ] The host's router forwards the port; `public_address` set (a
+    dynamic DNS name if the host has one).
+  - [ ] From outside the home network: an invite link joins; the same link
+    a second time is refused; the password is refused; a wrong password
+    six times locks the address out.
+  - [ ] A player inside the home network joins with the password as
+    before.
+  - Done when the results are recorded here with dates and devices.
