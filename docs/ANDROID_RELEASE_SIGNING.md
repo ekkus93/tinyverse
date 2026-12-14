@@ -54,7 +54,11 @@ scripts/package-android.sh
 
 The build log says `[AndroidBuild] signing with the release keystore`, and
 `dist/tinyverse-<version>-arm64.apk` is release-signed. If the keystore or
-any variable is missing it says `signing with the debug key (…)` instead.
+any variable is missing it says `signing with the debug key (…)` instead, and
+the APK is written as `dist/tinyverse-<version>-arm64-debug.apk`, leaving any
+release APK in place. The script names the APK by the certificate apksigner
+finds in it, and refuses to keep one that was meant to be release-signed but
+carries the debug key.
 The build puts the path and passwords into Unity's project settings only for
 the build and clears them afterwards, so `git status` stays clean.
 

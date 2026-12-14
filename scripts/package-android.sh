@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# Builds the Android APK (SPEC_ANDROID 11) as dist/tinyverse-<version>-arm64.apk, and prints what it holds:
-# application id, versionName and versionCode, SDK levels, permissions, ABIs, and whether it is release- or
-# debug-signed. Uses the SDK, NDK and JDK that come with Unity's Android module.
+# Builds the Android APK (SPEC_ANDROID 11) and prints what it holds: application id, versionName and
+# versionCode, SDK levels, permissions, ABIs, and the signing certificate. Uses the SDK, NDK and JDK that come
+# with Unity's Android module.
+#
+# Output, named by how the APK is actually signed (apksigner reads the certificate after the build):
+#   dist/tinyverse-<version>-arm64.apk               release-signed
+#   dist/tinyverse-<version>-arm64-debug.apk         debug-signed
+#   dist/tinyverse-<version>-arm64-development.apk   development build (always debug-signed)
+# The build writes a scratch file first and moves it to its name only when it succeeded, so a debug build
+# never replaces a release APK, and a failed build leaves every earlier APK as it was.
 #
 # Signing: release-signed when ~/.config/tinyverse/android-release.keystore exists and
 # TINYVERSE_ANDROID_KEYSTORE_PASS, TINYVERSE_ANDROID_KEY_ALIAS and TINYVERSE_ANDROID_KEY_PASS are set;
@@ -39,20 +46,49 @@ android="$(dirname "$unity")/Data/PlaybackEngines/AndroidPlayer"
 
 version="$(sed -n 's/^  bundleVersion: //p' "$project/ProjectSettings/ProjectSettings.asset")"
 dist="$root/dist"
-out="$dist/tinyverse-$version-arm64.apk"
+base="$dist/tinyverse-$version-arm64"
+building="$base.building.apk"
 mkdir -p "$dist" "$project/Logs"
 log="$project/Logs/android-build.log"
-rm -f "$out"
+rm -f "$building"
+trap 'rm -f "$building"' EXIT
 
 echo "== building the APK ($version)"
 status=0
-TINYVERSE_BUILD_OUTPUT="$out" "$unity" -batchmode -nographics -projectPath "$project" -buildTarget Android \
+TINYVERSE_BUILD_OUTPUT="$building" "$unity" -batchmode -nographics -projectPath "$project" -buildTarget Android \
   -executeMethod Tinyverse.Editor.AndroidBuild.Build -logFile "$log" || status=$?
 grep -E '\[AndroidBuild\]|error CS|Error building|BuildFailedException' "$log" | sort -u | head -40
-[ $status -eq 0 ] && [ -f "$out" ] || { ipc_hint "$log"; echo "the Android build failed; see $log" >&2; exit 1; }
+[ $status -eq 0 ] && [ -f "$building" ] || { ipc_hint "$log"; echo "the Android build failed; see $log" >&2; exit 1; }
 
-aapt="$(ls -d "$android"/SDK/build-tools/*/ | sort -V | tail -1)aapt"
+# The name follows the certificate actually in the APK, not what the build meant to do.
+tools="$(ls -d "$android"/SDK/build-tools/*/ | sort -V | tail -1)"
+certs="$(JAVA_HOME="$android/OpenJDK" PATH="$android/OpenJDK/bin:$PATH" "$tools/apksigner" verify --print-certs "$building")" \
+  || { echo "apksigner could not verify the APK" >&2; exit 1; }
+dn="$(sed -n 's/^Signer #1 certificate DN: //p' <<<"$certs")"
+[ -n "$dn" ] || { echo "apksigner printed no signing certificate" >&2; exit 1; }
+if [ "${TINYVERSE_ANDROID_DEVELOPMENT:-}" = 1 ]; then
+  out="$base-development.apk"
+elif [[ "$dn" == *"CN=Android Debug"* ]]; then  # apksigner prints "C=US, O=Android, CN=Android Debug"
+  out="$base-debug.apk"
+  if grep -q '\[AndroidBuild\] signing with the release keystore' "$log"; then
+    echo "the build was meant to be release-signed but the APK carries the debug key ($dn); not kept" >&2
+    exit 1
+  fi
+else
+  # Two independent checks before a file takes the release name: the certificate is not the debug key, and the
+  # build itself says it signed with the release keystore.
+  if ! grep -q '\[AndroidBuild\] signing with the release keystore' "$log"; then
+    echo "the APK's certificate ($dn) is not the debug key, but the build did not sign with the release keystore;" \
+      "not kept" >&2
+    exit 1
+  fi
+  out="$base.apk"
+fi
+mv -f "$building" "$out"
+trap - EXIT
+
 echo "== what the APK holds"
-"$aapt" dump badging "$out" | grep -E "^package:|^(min|target)SdkVersion|^uses-permission|^native-code|^launchable-activity|^application-debuggable" || true
+"$tools/aapt" dump badging "$out" | grep -E "^package:|^(min|target)SdkVersion|^uses-permission|^native-code|^launchable-activity|^application-debuggable" || true
+grep -E "^Signer #1 certificate (DN|SHA-256)" <<<"$certs"
 ls -l "$out"
 sha256sum "$out"

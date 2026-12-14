@@ -76,8 +76,8 @@ scripts/package-linux.sh           # writes dist/tinyverse-linux-x86_64.tar.gz
 The Android app, with the SDK, NDK and JDK that come with Unity's Android module:
 
 ```sh
-scripts/package-android.sh         # writes dist/tinyverse-<version>-arm64.apk
-adb install -r dist/tinyverse-*-arm64.apk
+scripts/package-android.sh         # dist/tinyverse-<version>-arm64.apk, or -arm64-debug.apk without the release keystore
+adb install -r dist/tinyverse-*-arm64-debug.apk
 ```
 
 It is release-signed when `~/.config/tinyverse/android-release.keystore` exists and
