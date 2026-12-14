@@ -194,10 +194,10 @@ Galaxy A54 with the host.
 
 - [ ] **AF8 Produce the integrated candidate and verify it on the A54.**
   - Owns the integrated gate, package provenance and release evidence.
-  - [ ] From one clean commit, build the server and run `scripts/check.sh`,
+  - [x] From one clean commit, build the server and run `scripts/check.sh`,
     `scripts/unity.sh test-edit`, `scripts/unity.sh test-play` and
     `scripts/test-package-android.sh`. Record counts, skips and warnings.
-  - [ ] Run `scripts/package-linux.sh` and `tv-cli smoke` with the extracted
+  - [x] Run `scripts/package-linux.sh` and `tv-cli smoke` with the extracted
     server and CLI. Record the archive revision and SHA-256.
   - [ ] Build the signed APK using the
     [signing guide](ANDROID_RELEASE_SIGNING.md). Verify the expected signer
@@ -209,6 +209,27 @@ Galaxy A54 with the host.
     `TODO_ANDROID_REVIEW_FOLLOWUP.md`.
   - Done when the automated gate, signed APK and device evidence identify
     the same candidate.
+  - Automated gate (December 14, 2026) on master `4bf2a7c`, clean tree:
+    - `scripts/check.sh`: Rust 1,068 passed, 0 failed, 4 ignored, no
+      warnings; generated C# current.
+    - `scripts/test-package-android.sh`: 61 of 61.
+    - `scripts/unity.sh test-edit`: 1,084 of 1,084. The first run, made
+      while `check.sh` ran beside it, failed one test,
+      `ParentDeath_RealServerShutsDownByItself`: its server could not bind
+      the free port it was given ("Address already in use"), taken by a
+      test server of the parallel run. Run on its own: 1,084 of 1,084.
+    - `scripts/unity.sh test-play`: 685 passed, 0 failed, 21 opt-in skips
+      (Linux64 target).
+    - `scripts/package-linux.sh`: player built with 0 errors and 0
+      warnings; `dist/tinyverse-linux-x86_64.tar.gz`, 81,071,260 bytes,
+      SHA-256 `31eccc5fe084caa6e58fa9d79d0ce04b8978a1fe94e25d26bb91cc488f3ae879`;
+      `REVISION`: `4bf2a7cc800c3ea7587d7b59af3fb1e3d30aaf88`, tree clean.
+    - Extracted: its `bin/tinyverse-server` initialised a fresh `empty`
+      world (schema migrated to version 14) and served it on `ws://` port
+      7891; its `bin/tv-cli smoke --owner-token-file` passed 23 of 23, admin
+      included; SIGINT saved the world and stopped the server.
+    - The signed APK and the A54 checks are still to come; if the
+      candidate moves past `4bf2a7c`, this gate is repeated on it.
 - [ ] **AF9 Capture timed reconnect recovery on the signed APK.**
   - Owns the A54 fallback evidence for AF8.
   - [ ] Record pause, resume, exhaustion, Wi-Fi restoration and readiness,
