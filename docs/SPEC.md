@@ -379,8 +379,9 @@ retention period (default 3 hours, set in `world.toml`) or beyond the newest
   2026-12-07).
 - CLI: `tinyverse-server init <dir> [--template <name>]` (refuses a directory
   that already holds a world), `template list [--json]`, `run <dir> [--port] [--bind]
-  [--self-signed | --tls-cert --tls-key | --no-tls] [--final-save-secs]`,
+  [--self-signed | --tls-cert --tls-key | --no-tls] [--internet] [--final-save-secs]`,
   `tls self-signed|fingerprint`, `token create|list|revoke`,
+  `invite create|list|revoke` (SPEC_INTERNET 3),
   `user list|set-role|ban`, `password`.
 - Budget: 16 users and 10,000 objects should sit under 50 MB of memory and a few
   percent of one core.

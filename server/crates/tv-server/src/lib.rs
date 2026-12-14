@@ -83,6 +83,9 @@ pub struct Tuning {
     /// Switch object scripts off for this run whatever `world.toml` says
     /// (`run --no-scripts`). Stored scripts are kept.
     pub no_scripts: bool,
+    /// Internet mode for this run whatever `world.toml` says
+    /// (`run --internet`).
+    pub internet: bool,
     /// For tests only: every connection counts as coming from this address
     /// (keeping its real port) instead of its own, so a loopback test
     /// connection can act as a remote peer. It is a field of `Tuning`, not
@@ -261,6 +264,7 @@ pub async fn start_with(
         store,
         password_hash: file.password_hash.clone(),
         default_role: file.default_role.into(),
+        internet: file.internet || tuning.internet,
         max_users: config.limits.max_users,
         max_name_chars: config.limits.max_name_chars,
         users: users.clone(),

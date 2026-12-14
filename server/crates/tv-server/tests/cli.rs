@@ -612,3 +612,234 @@ async fn run_exits_non_zero_when_the_final_save_fails() {
         }
     }
 }
+
+fn world_with_cert(tmp: &Path) -> std::path::PathBuf {
+    let dir = tmp.join("w");
+    ok(&["init", s(&dir)]);
+    ok(&["tls", "self-signed", s(&dir)]);
+    dir
+}
+
+fn fingerprint_hex(dir: &Path) -> String {
+    let out = ok(&["tls", "fingerprint", s(dir)]);
+    out.lines().next().unwrap().strip_prefix("tls certificate sha256=").unwrap().to_owned()
+}
+
+/// The link on the first line of `invite create`'s output.
+fn link_of(out: &str) -> String {
+    out.lines().next().unwrap().to_owned()
+}
+
+#[test]
+fn invite_create_prints_a_link_with_the_fingerprint() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = world_with_cert(tmp.path());
+    let hex = fingerprint_hex(&dir);
+    let prefix = format!("#sha256={hex}&invite=tvinv_");
+
+    let link = link_of(&ok(&["invite", "create", s(&dir), "--address", "home.example.org"]));
+    assert!(link.starts_with("wss://home.example.org:7878/ws"), "{link}");
+    assert!(link["wss://home.example.org:7878/ws".len()..].starts_with(&prefix), "{link}");
+    let link = link_of(&ok(&["invite", "create", s(&dir), "--address", "home.example.org:9"]));
+    assert!(link.starts_with("wss://home.example.org:9/ws#sha256="), "{link}");
+    let link = link_of(&ok(&["invite", "create", s(&dir), "--address", "[2001:db8::1]:9"]));
+    assert!(link.starts_with("wss://[2001:db8::1]:9/ws#"), "{link}");
+    let link = link_of(&ok(&["invite", "create", s(&dir), "--address", "2001:db8::1"]));
+    assert!(link.starts_with("wss://[2001:db8::1]:7878/ws#"), "{link}");
+
+    // public_address is the fallback; --address wins.
+    let paths = WorldDir::new(&dir);
+    let mut file = WorldFile::load(&paths).unwrap();
+    file.public_address = Some("friends.example.net:8000".into());
+    std::fs::write(paths.toml(), file.to_toml()).unwrap();
+    let link = link_of(&ok(&["invite", "create", s(&dir), "--note", "Sam"]));
+    assert!(link.starts_with("wss://friends.example.net:8000/ws#sha256="), "{link}");
+    let link = link_of(&ok(&["invite", "create", s(&dir), "--address", "other.org"]));
+    assert!(link.starts_with("wss://other.org:7878/ws#"), "{link}");
+
+    // JSON.
+    let out = ok(&["invite", "create", s(&dir), "--json", "--role", "visitor", "--expires", "90m"]);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(v["link"].as_str().unwrap().starts_with("wss://friends.example.net:8000/ws#"));
+    assert!(v["id"].is_i64());
+    assert!(v["expires"].as_str().unwrap().ends_with('Z'));
+    let invites = store(&dir).list_invites(tv_server::now_ms()).unwrap();
+    let last = invites.last().unwrap();
+    assert_eq!(last.role, Role::Visitor);
+    let span = last.expires_ms - last.created_ms;
+    assert_eq!(span, 90 * 60_000);
+    assert_eq!(v["expires_ms"].as_i64().unwrap(), last.expires_ms);
+    // The default is 7 days and the world's default role.
+    assert_eq!(invites[0].expires_ms - invites[0].created_ms, 7 * 86_400_000);
+    assert_eq!(invites[0].role, Role::Builder);
+    assert_eq!(invites[1].note, "");
+    assert_eq!(invites[4].note, "Sam");
+}
+
+#[test]
+fn invite_create_refusals() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("w");
+    ok(&["init", s(&dir)]);
+    // No certificate.
+    let err = fails(&["invite", "create", s(&dir), "--address", "a.org"]);
+    assert!(err.contains("tls self-signed"), "{err}");
+    ok(&["tls", "self-signed", s(&dir)]);
+    // No address.
+    let err = fails(&["invite", "create", s(&dir)]);
+    assert!(err.contains("--address") && err.contains("public_address"), "{err}");
+    // Bad address.
+    let err = fails(&["invite", "create", s(&dir), "--address", "wss://a.org"]);
+    assert!(err.contains("scheme"), "{err}");
+    // Bad durations.
+    for bad in ["59m", "31d", "721h", "7", "d", "7w", "1.5h", ""] {
+        let err = fails(&["invite", "create", s(&dir), "--address", "a.org", "--expires", bad]);
+        assert!(err.contains("1h") && err.contains("30d"), "{bad}: {err}");
+    }
+    for good in ["1h", "60m", "30d", "720h"] {
+        ok(&["invite", "create", s(&dir), "--address", "a.org", "--expires", good]);
+    }
+    // The owner role is never allowed.
+    let err = fails(&["invite", "create", s(&dir), "--address", "a.org", "--role", "owner"]);
+    assert!(err.contains("owner"), "{err}");
+    let paths = WorldDir::new(&dir);
+    let mut file = WorldFile::load(&paths).unwrap();
+    file.default_role = tv_server::config::RoleName::Owner;
+    std::fs::write(paths.toml(), file.to_toml()).unwrap();
+    let err = fails(&["invite", "create", s(&dir), "--address", "a.org"]);
+    assert!(err.contains("--role"), "{err}");
+    ok(&["invite", "create", s(&dir), "--address", "a.org", "--role", "builder"]);
+    // No world.
+    let err = fails(&["invite", "create", s(&tmp.path().join("nope")), "--address", "a.org"]);
+    assert!(err.contains("init"), "{err}");
+}
+
+#[test]
+fn invite_list_and_revoke() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = world_with_cert(tmp.path());
+    assert!(ok(&["invite", "list", s(&dir)]).contains("no invites"));
+    let mut codes = Vec::new();
+    for note in ["open one", "to redeem", "to revoke", "to expire"] {
+        let out = ok(&["invite", "create", s(&dir), "--address", "a.org", "--note", note]);
+        codes.push(link_of(&out).split("invite=").nth(1).unwrap().to_owned());
+    }
+    let mut st = store(&dir);
+    let now = tv_server::now_ms();
+    let (user, _) = st.redeem_invite(&codes[1], "Sam", ClientKind::Human, now).unwrap();
+    drop(st);
+    // Make the fourth one already expired.
+    let (_, _expired) =
+        store(&dir).create_invite("old", Role::Visitor, now - 7_200_000, now - 3_600_000).unwrap();
+
+    assert!(fails(&["invite", "revoke", s(&dir), "99"]).contains("no invite 99"));
+    assert!(fails(&["invite", "revoke", s(&dir), "x"]).contains("not an invite id"));
+    assert!(ok(&["invite", "revoke", s(&dir), "3"]).contains("revoked invite 3"));
+    assert!(fails(&["invite", "revoke", s(&dir), "3"]).contains("already revoked"));
+    assert!(fails(&["invite", "revoke", s(&dir), "2"]).contains("already been redeemed"));
+
+    let list = ok(&["invite", "list", s(&dir)]);
+    for code in &codes {
+        assert!(!list.contains(code), "codes are never listed");
+    }
+    assert!(!list.contains("tvinv_"));
+    let line =
+        |note: &str| list.lines().find(|l| l.contains(note)).unwrap_or_else(|| panic!("{list}"));
+    assert!(line("open one").trim_end().ends_with("open"), "{list}");
+    assert!(line("to redeem").contains(&format!("redeemed by Sam ({})", user.id)), "{list}");
+    assert!(line("to revoke").trim_end().ends_with("revoked"), "{list}");
+    assert!(line("old").trim_end().ends_with("expired"), "{list}");
+    assert!(line("open one").contains("builder"), "{list}");
+
+    let json: serde_json::Value =
+        serde_json::from_str(&ok(&["invite", "list", s(&dir), "--json"])).unwrap();
+    let states: Vec<_> = json["invites"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["state"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(states, ["open", "redeemed", "revoked", "open", "expired"]);
+    assert_eq!(json["invites"][1]["redeemed_by"]["name"], "Sam");
+    assert!(!json.to_string().contains("tvinv_"));
+}
+
+#[tokio::test]
+async fn invite_create_works_while_the_server_runs_and_the_server_accepts_it() {
+    use common::{Client, hello, join_client, trusting};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("w");
+    ok(&["init", s(&dir)]);
+    let (mut child, url, _stdout) = spawn_run(&dir, &["--self-signed"]);
+    let port = url.rsplit_once(':').unwrap().1.split('/').next().unwrap().to_owned();
+    let out = ok(&["invite", "create", s(&dir), "--address", &format!("127.0.0.1:{port}")]);
+    let link = link_of(&out);
+    let code = link.split("invite=").nth(1).unwrap().to_owned();
+    assert!(
+        link.starts_with(&format!("wss://127.0.0.1:{port}/ws#sha256={}", fingerprint_hex(&dir)))
+    );
+
+    let cert = dir.join("cert.pem");
+    let client =
+        Client::connect_url(&url, tv_proto::Encoding::Json, Some(trusting(&cert))).await.unwrap();
+    let h = tv_proto::v1::Hello { token: code.clone(), ..hello("Sam") };
+    let session = join_client(client, h).await;
+    assert!(!session.welcome.session_token.is_empty());
+    session.client.close().await;
+    // It shows as redeemed, still while the server runs.
+    assert!(ok(&["invite", "list", s(&dir)]).contains("redeemed by Sam"));
+    let status = tokio::task::spawn_blocking(move || sigterm_and_wait(&mut child)).await.unwrap();
+    assert!(status.success());
+}
+
+#[test]
+fn run_internet_needs_tls_and_the_world_file_can_ask_for_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("w");
+    ok(&["init", s(&dir)]);
+    let args = |extra: &'static [&'static str]| {
+        let mut v = vec!["run", s(&dir), "--port", "0", "--bind", "127.0.0.1"];
+        v.extend_from_slice(extra);
+        v
+    };
+    let err = fails(&args(&["--internet", "--no-tls"]));
+    assert!(err.contains("internet mode needs TLS") && err.contains("--no-tls"), "{err}");
+    assert!(!dir.join("cert.pem").exists());
+    let err = fails(&args(&["--internet"]));
+    assert!(err.contains("tls self-signed") && err.contains("--self-signed"), "{err}");
+    // internet = true in world.toml has the same effect.
+    let paths = WorldDir::new(&dir);
+    let mut file = WorldFile::load(&paths).unwrap();
+    file.internet = true;
+    std::fs::write(paths.toml(), file.to_toml()).unwrap();
+    let err = fails(&args(&[]));
+    assert!(err.contains("internet mode needs TLS"), "{err}");
+    let err = fails(&args(&["--no-tls"]));
+    assert!(err.contains("internet mode needs TLS"), "{err}");
+    // With a certificate it starts.
+    let (mut child, url, _) = spawn_run(&dir, &["--self-signed"]);
+    assert!(url.starts_with("wss://"), "{url}");
+    assert!(sigterm_and_wait(&mut child).success());
+    let (mut child, url, _) = spawn_run(&dir, &["--internet"]);
+    assert!(url.starts_with("wss://"), "{url}");
+    assert!(sigterm_and_wait(&mut child).success());
+}
+
+#[test]
+fn tls_self_signed_warns_in_internet_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("w");
+    ok(&["init", s(&dir)]);
+    let out = ok(&["tls", "self-signed", s(&dir)]);
+    assert!(!out.contains("warning"), "{out}");
+    let paths = WorldDir::new(&dir);
+    let mut file = WorldFile::load(&paths).unwrap();
+    file.internet = true;
+    std::fs::write(paths.toml(), file.to_toml()).unwrap();
+    let out = ok(&["tls", "self-signed", s(&dir), "--force"]);
+    assert!(
+        out.contains("warning") && out.contains("invite link") && out.contains("fingerprint"),
+        "{out}"
+    );
+}
