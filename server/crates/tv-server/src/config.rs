@@ -158,6 +158,66 @@ impl LimitOverrides {
     }
 }
 
+/// The `[security]` table of `world.toml`: limits that protect a server from
+/// strangers (SPEC_INTERNET section 4). Every key is optional.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SecurityConfig {
+    /// Failed logins from one address, within `failure_window_secs`, that
+    /// lock it out.
+    pub max_failures: u32,
+    /// The window in which failures are counted, in seconds.
+    pub failure_window_secs: u64,
+    /// How long a locked-out address is refused, in seconds.
+    pub lockout_secs: u64,
+    /// Most open connections from one remote address.
+    pub max_connections_per_address: usize,
+    /// Most connections that have not yet completed `Hello`, all addresses.
+    pub max_pending: usize,
+}
+
+/// Largest `security.max_failures` (each failure in the window is stored).
+pub const MAX_FAILURES_CAP: u32 = 100;
+/// Longest `security.failure_window_secs` and `security.lockout_secs`: a week.
+pub const MAX_SECURITY_SECS: u64 = 7 * 24 * 60 * 60;
+/// Largest `security.max_connections_per_address`.
+pub const MAX_CONNECTIONS_PER_ADDRESS_CAP: usize = 1_000;
+/// Largest `security.max_pending`.
+pub const MAX_PENDING_CAP: usize = 10_000;
+
+impl Default for SecurityConfig {
+    fn default() -> Self {
+        SecurityConfig {
+            max_failures: 5,
+            failure_window_secs: 10 * 60,
+            lockout_secs: 15 * 60,
+            max_connections_per_address: 8,
+            max_pending: 64,
+        }
+    }
+}
+
+impl SecurityConfig {
+    fn validate(&self) -> anyhow::Result<()> {
+        let check = |key: &str, v: u64, cap: u64| -> anyhow::Result<()> {
+            if (1..=cap).contains(&v) {
+                Ok(())
+            } else {
+                bail!("`security.{key}` must be between 1 and {cap}, not {v}")
+            }
+        };
+        check("max_failures", self.max_failures.into(), MAX_FAILURES_CAP.into())?;
+        check("failure_window_secs", self.failure_window_secs, MAX_SECURITY_SECS)?;
+        check("lockout_secs", self.lockout_secs, MAX_SECURITY_SECS)?;
+        check(
+            "max_connections_per_address",
+            self.max_connections_per_address as u64,
+            MAX_CONNECTIONS_PER_ADDRESS_CAP as u64,
+        )?;
+        check("max_pending", self.max_pending as u64, MAX_PENDING_CAP as u64)
+    }
+}
+
 /// The contents of `world.toml`.
 ///
 /// Plain values come before the `[bounds]` and `[limits]` tables so that the
@@ -205,6 +265,12 @@ pub struct WorldFile {
     pub bounds: Bounds,
     #[serde(skip_serializing_if = "LimitOverrides::is_empty")]
     pub limits: LimitOverrides,
+    #[serde(skip_serializing_if = "is_default_security")]
+    pub security: SecurityConfig,
+}
+
+fn is_default_security(s: &SecurityConfig) -> bool {
+    *s == SecurityConfig::default()
 }
 
 impl Default for WorldFile {
@@ -228,6 +294,7 @@ impl Default for WorldFile {
             worn_scripts: config.worn_scripts,
             bounds: Bounds { min: config.bounds_min.to_array(), max: config.bounds_max.to_array() },
             limits: LimitOverrides::default(),
+            security: SecurityConfig::default(),
         }
     }
 }
@@ -241,6 +308,8 @@ const HEADER: &str = "\
 # local_chat_radius, min_scale, max_scale, walk_speed, run_speed, fly_speed,
 # speed_tolerance, default_observe_radius, max_observe_radius, max_observed,
 # max_text_chars, max_script_bytes, max_scripted_objects, touch_radius.
+# Optional [security] keys: max_failures, failure_window_secs, lockout_secs,
+# max_connections_per_address, max_pending.
 
 ";
 
@@ -319,6 +388,7 @@ impl WorldFile {
         if self.chat_retention_minutes > 7 * 24 * 60 {
             bail!("`chat_retention_minutes` must be at most one week");
         }
+        self.security.validate()?;
         let limits = self.limits().limits;
         for (key, v) in [
             ("limits.local_chat_radius", limits.local_chat_radius),
@@ -553,6 +623,35 @@ touch_radius = 4.5
             ("[limits]\nmax_script_bytes = 1000000", "max_script_bytes"),
             ("[limits]\nmax_text_chars = 0", "max_text_chars"),
             ("scripts = \"no\"", "scripts"),
+        ] {
+            let err = format!("{:#}", WorldFile::parse(text).unwrap_err());
+            assert!(err.contains(needle), "{text:?} gave {err}");
+        }
+    }
+
+    #[test]
+    fn security_defaults_and_overrides() {
+        let file = WorldFile::parse("name = \"x\"").unwrap();
+        assert_eq!(file.security, SecurityConfig::default());
+        assert!(!file.to_toml().contains("\n[security]"));
+        let file = WorldFile::parse("[security]\nmax_failures = 3\nlockout_secs = 60").unwrap();
+        assert_eq!(file.security.max_failures, 3);
+        assert_eq!(file.security.lockout_secs, 60);
+        assert_eq!(file.security.max_pending, 64);
+        assert_eq!(WorldFile::parse(&file.to_toml()).unwrap(), file);
+    }
+
+    #[test]
+    fn invalid_security_values_are_refused() {
+        for (text, needle) in [
+            ("[security]\nmax_failures = 0", "security.max_failures"),
+            ("[security]\nmax_failures = 101", "security.max_failures"),
+            ("[security]\nfailure_window_secs = 0", "security.failure_window_secs"),
+            ("[security]\nlockout_secs = 99999999", "security.lockout_secs"),
+            ("[security]\nmax_connections_per_address = 0", "max_connections_per_address"),
+            ("[security]\nmax_pending = 0", "security.max_pending"),
+            ("[security]\nmax_pending = 100000", "security.max_pending"),
+            ("[security]\nmax_failure = 3", "max_failure"),
         ] {
             let err = format!("{:#}", WorldFile::parse(text).unwrap_err());
             assert!(err.contains(needle), "{text:?} gave {err}");

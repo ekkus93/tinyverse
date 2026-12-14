@@ -18,6 +18,7 @@ use tv_proto::{Encoding, Frame};
 use tv_world::{ClientKind, EntityId, JoinRequest, Role, UserId};
 
 use crate::convert::{self, MAX_ASSET_FRAME_BYTES, MAX_MESSAGE_BYTES, Refusal};
+use crate::guard::{ConnGuard, Guard};
 use crate::hub::{JoinMsg, Joined, Outbound, ToWorld};
 use crate::netclass::Peer;
 use crate::now_ms;
@@ -66,19 +67,26 @@ pub struct SessionCtx {
     pub peer_override: Option<std::net::IpAddr>,
     /// Test-only: see [`crate::Tuning::peer_log`].
     pub peer_log: Option<crate::PeerLog>,
+    /// Failed-login lockouts and connection caps.
+    pub guard: Arc<Guard>,
 }
 
 impl SessionCtx {
     /// The peer for a connection from `addr`, with the test override applied.
     pub fn peer(&self, addr: std::net::SocketAddr) -> Peer {
-        let peer = match self.peer_override {
-            Some(ip) => Peer::new(std::net::SocketAddr::new(ip, addr.port())),
-            None => Peer::new(addr),
-        };
+        let peer = self.peer_of(addr);
         if let Some(log) = &self.peer_log {
             log.lock().unwrap_or_else(|e| e.into_inner()).push(peer);
         }
         peer
+    }
+
+    /// Like [`SessionCtx::peer`] without recording it in the test log.
+    pub fn peer_of(&self, addr: std::net::SocketAddr) -> Peer {
+        match self.peer_override {
+            Some(ip) => Peer::new(std::net::SocketAddr::new(ip, addr.port())),
+            None => Peer::new(addr),
+        }
     }
 }
 
@@ -182,9 +190,14 @@ const NO_BODY: &str = "the message has no body; set exactly one of hello, avatar
                        observe, setAppearance, admin or ping";
 
 /// Serves one connection until it closes.
-pub async fn run(socket: WebSocket, ctx: Arc<SessionCtx>, peer: Peer) {
+///
+/// `counted` holds the connection's slots under the connection caps until
+/// the session ends (the pending slot is given back after `Hello`).
+pub async fn run(socket: WebSocket, ctx: Arc<SessionCtx>, peer: Peer, mut counted: ConnGuard) {
     let mut conn = Conn { socket, encoding: Encoding::Json };
-    let Some((joined, outbound)) = handshake(&mut conn, &ctx, peer).await else { return };
+    let Some((joined, outbound)) = handshake(&mut conn, &ctx, peer, &mut counted).await else {
+        return;
+    };
     let avatar = joined.avatar;
     serve(&mut conn, &ctx, avatar, outbound).await;
     let _ = ctx.hub.send(ToWorld::Leave { avatar }).await;
@@ -197,6 +210,7 @@ async fn handshake(
     conn: &mut Conn,
     ctx: &SessionCtx,
     peer: Peer,
+    counted: &mut ConnGuard,
 ) -> Option<(Joined, mpsc::Receiver<Outbound>)> {
     let deadline = Instant::now() + ctx.timing.hello_timeout;
     let frame = loop {
@@ -237,7 +251,10 @@ async fn handshake(
     };
 
     let admitted = match admit(ctx, &hello, &peer).await {
-        Ok(a) => a,
+        Ok(a) => {
+            counted.hello_done();
+            a
+        }
         Err(refusal) => {
             tracing::info!(client = %hello.client_name, peer = %peer.addr, "refused: {refusal}");
             conn.refuse(seq, &refusal).await;
@@ -304,8 +321,28 @@ fn internal(e: impl std::fmt::Display) -> Refusal {
 /// Decides who a `Hello` is. Checks, in order: protocol version, credential
 /// (token, or password for a new user), ban, capacity. A new user is created
 /// in the store only after all checks pass.
+///
+/// Before any of that, an address locked out for failed logins is refused
+/// with `RATE_LIMITED` (no password is checked). A refusal that is a failed
+/// login (`AUTH_FAILED`, `INVALID_TOKEN`) is recorded against the peer's
+/// address; code that adds another kind of failed login (a bad invite)
+/// calls [`Guard::record_login_failure`] the same way.
 pub async fn admit(ctx: &SessionCtx, hello: &v1::Hello, peer: &Peer) -> Result<Admitted, Refusal> {
-    let _ = peer; // IN2 and IN4 read it here.
+    ctx.guard.check_login_allowed(peer.addr.ip())?;
+    let result = admit_checked(ctx, hello, peer).await;
+    if let Err(refusal) = &result
+        && matches!(refusal.code, ErrorCode::AuthFailed | ErrorCode::InvalidToken)
+    {
+        ctx.guard.record_login_failure(peer.addr.ip());
+    }
+    result
+}
+
+async fn admit_checked(
+    ctx: &SessionCtx,
+    hello: &v1::Hello,
+    _peer: &Peer,
+) -> Result<Admitted, Refusal> {
     check_version(hello.protocol_version)?;
     let hello_kind = convert::client_kind_from(hello.kind, "hello.kind")?;
 

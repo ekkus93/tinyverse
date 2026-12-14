@@ -47,20 +47,30 @@ IN7 the guide (any time)
 
 ## IN2 — Limits for strangers
 
-- [ ] **IN2 Failed logins, connection caps, `/info`** (section 4)
+- [x] **IN2 Failed logins, connection caps, `/info`** (section 4)
   - Owns `tv-server/src/config.rs` (`[security]`), a new
     `tv-server/src/guard.rs`, the admission and accept paths it hooks into,
     and their tests.
-  - [ ] Failed logins per address: 5 in 10 minutes locks the address out
+  - [x] Failed logins per address: 5 in 10 minutes locks the address out
     for 15 minutes with `RATE_LIMITED`, checked before any password;
     loopback exempt; lockouts logged at warn.
-  - [ ] At most 8 open connections per remote address and 64 before
+  - [x] At most 8 open connections per remote address and 64 before
     `Hello`; over either, the connection is closed at once.
-  - [ ] `/info` answers remote addresses with 404; `/health` unchanged.
-  - [ ] The numbers come from `[security]` in `world.toml`, with these
+  - [x] `/info` answers remote addresses with 404; `/health` unchanged.
+  - [x] The numbers come from `[security]` in `world.toml`, with these
     defaults; invalid values are refused at start.
   - Done when each limit has a test, including the lockout's expiry with
     a test clock.
+  - Done December 14, 2026: `guard.rs` holds `FailureTracker` (per-IP
+    timestamps, time passed in as `Instant`, table capped at 10,000
+    addresses, expired then least-recently-touched dropped; loopback
+    exempt; no reset on success) and `Guard`/`ConnGuard` (RAII caps).
+    `session::admit` checks the lockout first, then records
+    `AUTH_FAILED`/`INVALID_TOKEN` refusals. Caps are enforced in
+    `ws_handler` before the upgrade (429 per address, 503 pending);
+    `/info` is 404 for remote peers. `[security]` in `config.rs`.
+    Tests: 8 tracker/guard unit tests, 2 config tests, and 10 in
+    `tests/limits.rs`. `scripts/check.sh`: 1108 passed, 0 failed, 4 ignored.
 
 ## IN3 — Invites in the store
 

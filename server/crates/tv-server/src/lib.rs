@@ -24,6 +24,7 @@ pub mod cli;
 pub mod config;
 pub mod convert;
 mod glb;
+pub mod guard;
 pub mod hub;
 pub mod netclass;
 pub mod persist;
@@ -44,6 +45,7 @@ use anyhow::Context;
 use axum::Router;
 use axum::extract::connect_info::Connected;
 use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::serve::IncomingStream;
@@ -266,6 +268,7 @@ pub async fn start_with(
         shutdown: shutdown_rx.clone(),
         peer_override: tuning.peer_override,
         peer_log: tuning.peer_log.clone(),
+        guard: guard::Guard::new(&file.security),
     });
     let app = Arc::new(App {
         info: InfoStatic {
@@ -341,13 +344,37 @@ async fn ws_handler(
 ) -> Response {
     let ctx = app.session.clone();
     let peer = ctx.peer(addr);
+    // Over a cap, the connection is refused before the upgrade.
+    let counted = match ctx.guard.open(&peer) {
+        Ok(counted) => counted,
+        Err(why) => {
+            tracing::debug!(peer = %peer.addr, ?why, "connection turned away");
+            return match why {
+                guard::TurnedAway::AddressFull => {
+                    (StatusCode::TOO_MANY_REQUESTS, "too many connections from this address")
+                }
+                guard::TurnedAway::TooManyPending => {
+                    (StatusCode::SERVICE_UNAVAILABLE, "too many connections waiting to log in")
+                }
+            }
+            .into_response();
+        }
+    };
     upgrade
         .max_message_size(WS_HARD_LIMIT)
         .max_frame_size(WS_HARD_LIMIT)
-        .on_upgrade(move |socket| session::run(socket, ctx, peer))
+        .on_upgrade(move |socket| session::run(socket, ctx, peer, counted))
 }
 
-async fn info_handler(State(app): State<Arc<App>>) -> impl IntoResponse {
+/// `/info` is for local peers; a remote address gets 404, as if there were
+/// nothing there.
+async fn info_handler(
+    State(app): State<Arc<App>>,
+    ConnectInfo(ConnAddr(addr)): ConnectInfo<ConnAddr>,
+) -> Response {
+    if app.session.peer_of(addr).class.is_remote() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     axum::Json(Info {
         name: app.info.name.clone(),
         description: app.info.description.clone(),
@@ -357,4 +384,5 @@ async fn info_handler(State(app): State<Arc<App>>) -> impl IntoResponse {
         server_version: convert::SERVER_VERSION.to_owned(),
         password_required: app.info.password_required,
     })
+    .into_response()
 }
