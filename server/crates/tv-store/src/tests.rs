@@ -1251,6 +1251,19 @@ fn version_1_file_is_migrated_with_its_data() {
 }
 
 /// The schema and every row of the file, for comparing two states of it.
+/// Whether an old dumped row is still in `after`. A `users` row may have
+/// gained V14's `last_banned_ms` column, `Integer(0)`, at its end; a `table users`
+/// line, its definition.
+fn survived(after: &[String], row: &str) -> bool {
+    if after.iter().any(|l| l == row) {
+        return true;
+    }
+    if row.starts_with("users: ") {
+        return after.iter().any(|l| *l == format!("{row}, Integer(0)"));
+    }
+    row.starts_with("table users") && after.iter().any(|l| l.starts_with("table users"))
+}
+
 fn dump(path: &Path) -> Vec<String> {
     let conn = raw(path);
     let mut out: Vec<String> = conn
@@ -1371,13 +1384,11 @@ fn version_2_file_is_migrated_with_its_data() {
         .filter(|l| {
             !l.starts_with("table objects")
                 && !l.starts_with("objects:")
-                && !l.starts_with("table users")
-                && !l.starts_with("users:")
                 && !l.starts_with("user_version")
         })
         .collect();
     for row in old_rows {
-        assert!(after.contains(row), "lost {row}");
+        assert!(survived(&after, row), "lost {row}");
     }
     assert!(after.iter().any(|l| l.starts_with("objects: Integer(5)") && l.contains("Integer(0)")));
 
@@ -1446,11 +1457,9 @@ fn version_3_file_is_migrated_with_its_data() {
     for row in before.iter().filter(|l| {
         !l.starts_with("table objects")
             && !l.starts_with("objects:")
-            && !l.starts_with("table users")
-            && !l.starts_with("users:")
             && !l.starts_with("user_version")
     }) {
-        assert!(after.contains(row), "lost {row}");
+        assert!(survived(&after, row), "lost {row}");
     }
 
     // The new column can be set and survives a reopen; the CHECK holds.
@@ -1913,11 +1922,9 @@ fn migration_13_uses_stored_owners_preserves_locks_inventory_and_scripts() {
     for line in before.iter().filter(|l| {
         !l.starts_with("table objects")
             && !l.starts_with("objects:")
-            && !l.starts_with("table users")
-            && !l.starts_with("users:")
             && !l.starts_with("user_version")
     }) {
-        assert!(after.contains(line), "lost {line}");
+        assert!(survived(&after, line), "lost {line}");
     }
     drop(store);
     assert_eq!(Store::open(&path).unwrap().load_world().unwrap(), loaded);
