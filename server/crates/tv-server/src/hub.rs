@@ -90,6 +90,8 @@ pub struct JoinMsg {
     pub encoding: Encoding,
     pub object_origin: bool,
     pub hello_seq: u32,
+    /// Where the connection comes from; only logged.
+    pub peer: crate::netclass::Peer,
     pub outbound: mpsc::Sender<Outbound>,
     pub reply: oneshot::Sender<Result<Joined, Refusal>>,
 }
@@ -444,6 +446,7 @@ impl Hub {
             encoding,
             object_origin,
             hello_seq,
+            peer,
             outbound,
             reply,
         } = join;
@@ -500,7 +503,14 @@ impl Hub {
         let queued = outbound.try_send(Outbound::Frames(frames)).is_ok();
         if queued && reply.send(Ok(joined)).is_ok() {
             self.fanout.insert_with_origin(id, outbound, encoding, object_origin);
-            tracing::info!(avatar = id, user = %avatar.user_id, name = %avatar.name, "joined");
+            tracing::info!(
+                avatar = id,
+                user = %avatar.user_id,
+                name = %avatar.name,
+                peer = %peer.addr,
+                class = %peer.class,
+                "joined"
+            );
             self.deliver(events, None);
         } else {
             // The session went away while we were joining it.
