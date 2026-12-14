@@ -212,6 +212,64 @@ async fn a_quick_rejoin_wears_the_hat_again_with_its_fit_and_on_wear() {
 }
 
 #[tokio::test]
+async fn a_ban_while_away_means_nothing_is_worn_on_the_return_after_an_unban() {
+    // The owner bans a user who has just left; the remembered worn items go
+    // with the ban (AF2).
+    let world = TestWorld::new();
+    let server = world.start().await;
+    let mut a = join(&server, "wearer").await;
+    let mut host =
+        join_with(&server, tv_proto::Encoding::Json, with_token("host", &world.owner_token()))
+            .await;
+    let object = scripted_box(&mut a, HAT).await;
+    let item = take(&mut a, object).await;
+    wear(&mut a, item.id).await;
+    hear(&mut host, "worn by wearer 1").await;
+    a.send(C::InventoryFit(v1::InventoryFit {
+        item_id: item.id,
+        position: Some(v(0.0, 0.1, 0.0)),
+        rotation: None,
+        scale: Some(v(0.5, 0.5, 0.5)),
+    }))
+    .await;
+    host.recv_where("the fit", |m| match &m.body {
+        Some(S::AvatarWorn(w)) => w.items.iter().any(|i| i.fit_scale == Some(v(0.5, 0.5, 0.5))),
+        _ => false,
+    })
+    .await;
+    let token = a.welcome.session_token.clone();
+    let user = a.user_id().to_owned();
+    a.client.close().await;
+    host.recv_where("AvatarLeft", |m| matches!(m.body, Some(S::AvatarLeft(_)))).await;
+
+    for action in [
+        v1::admin::Action::Ban(v1::admin::Ban { user_id: user.clone(), reason: String::new() }),
+        v1::admin::Action::Unban(v1::admin::Unban { user_id: user.clone() }),
+    ] {
+        let seq = host.send(C::Admin(v1::Admin { action: Some(action) })).await;
+        host.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+    }
+
+    let mut a = join_with(&server, tv_proto::Encoding::Binary, with_token("wearer", &token)).await;
+    let me = a.welcome.avatar.as_ref().unwrap();
+    assert!(me.worn.is_empty(), "{:?}", me.worn);
+    // Inventory and fit are kept, and the script did not hear a wear.
+    a.send(C::InventoryRequest(v1::InventoryRequest {})).await;
+    let kept = a
+        .recv_where("the item", |m| {
+            matches!(&m.body, Some(S::InventoryList(l)) if l.items.iter().any(|i| i.id == item.id))
+        })
+        .await;
+    let Some(S::InventoryList(list)) = kept.body else { unreachable!() };
+    let kept = list.items.iter().find(|i| i.id == item.id).unwrap();
+    assert_eq!(kept.fit_scale, Some(v(0.5, 0.5, 0.5)));
+    assert_eq!(kept.worn_at, AttachPoint::Unspecified as i32);
+    let heard = host.collect(Duration::from_millis(600)).await;
+    assert!(!heard.iter().any(|m| said(m) == Some("worn by wearer 2")), "{heard:?}");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn scripts_of_items_in_the_inventory_do_not_run() {
     let world = TestWorld::new();
     let server = world.start().await;
