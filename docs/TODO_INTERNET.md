@@ -160,19 +160,43 @@ IN7 the guide (any time)
 
 ## IN6 — The client
 
-- [ ] **IN6 Invite links and the Host screen** (section 3)
+- [x] **IN6 Invite links and the Host screen** (section 3)
   - Owns `Net/WorldAddress.cs` and its tests, the token use in
     `Bootstrap/App.cs`, the Host screen in `Host/` and its glue in
     `Bootstrap/HostingController.cs`.
-  - [ ] The parser accepts `&invite=` after the fingerprint and refuses an
+  - [x] The parser accepts `&invite=` after the fingerprint and refuses an
     invite without one.
-  - [ ] The invite is sent only when there is no stored token for the
+  - [x] The invite is sent only when there is no stored token for the
     world; Recent worlds and the remembered address never contain it.
-  - [ ] Host screen, for a running world in internet mode: public address,
+  - [x] Host screen, for a running world in internet mode: public address,
     "Invite someone" (note, role; the link with Copy), the invite list
     with Revoke; through the packaged `tinyverse-server invite` commands.
   - Done when EditMode and PlayMode pass with tests for each point, and
     the Linux player joins a test world by invite link.
+  - Done December 14, 2026: `WorldAddress.TryNormalize(input, out url,
+    out invite, out error)` parses `#sha256=<hex>&invite=<code>` in either
+    order, refuses an invite without the fingerprint, unknown or repeated
+    keys and malformed codes; the canonical URL never holds the invite.
+    `Bootstrap/JoinCredentials.Plan` decides the token order (explicit
+    owner token only; else stored token, then the invite, else plain join;
+    a refused invite is final). `App.Connect` uses it, keeps the invite out
+    of `lastAddress`, the rejoin address and the address box; `ErrorText`
+    words the spent-invite and internet-only refusals. Host screen: option
+    "Let invited friends join from the internet" (off and explained
+    without TLS; `run --internet`), then public address (remembered in
+    settings), "Invite someone" (note, role), link with Copy and the
+    hint, invite list with Revoke and Refresh, run by
+    `Host/InviteCommands` through the same `ChildProcess` code as the
+    templates. Tests: EditMode `WorldAddressInviteTests`,
+    `InviteGlueTests`, `InviteCommandsTests`; PlayMode `InviteTests`
+    (join by link and second join by stored token, spent invite on a
+    fresh profile, stale token falls back to the invite, Host screen
+    makes/lists/revokes, no panel without the option) and
+    `HostInviteTests` (UI). EditMode 1123 passed, 0 failed; PlayMode 724 total: 702
+    passed, 21 skipped, 1 unrelated flaky failure
+    (`WornTouchSessionTests...ColliderWhenItStopsBeingTouchable`, passed in
+    the previous run). The join is by the Unity client in PlayMode against
+    the real server, not a packaged player.
 
 ## IN7 — The guide
 

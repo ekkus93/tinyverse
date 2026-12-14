@@ -146,3 +146,48 @@
 .tv-log__line--error {
     color: var(--tv-red);
 }
+
+/* Invites, while a world runs in internet mode. */
+.tv-host__invites {
+    margin-top: var(--tv-space-2);
+}
+
+.tv-host__role {
+    width: 120px;
+    margin-left: var(--tv-space-3);
+}
+
+.tv-host__invite-create {
+    margin-top: var(--tv-space-3);
+}
+
+.tv-host__invite-result {
+    margin-top: var(--tv-space-3);
+}
+
+.tv-host__invite-head {
+    margin-top: var(--tv-space-3);
+    align-items: center;
+}
+
+.tv-host__invite-title {
+    flex-grow: 1;
+    margin-top: 0;
+}
+
+.tv-host__invite-list {
+    margin-top: var(--tv-space-1);
+}
+
+.tv-host__invite-row {
+    align-items: center;
+    margin-top: var(--tv-space-1);
+}
+
+.tv-host__invite-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    padding: 0;
+    white-space: normal;
+    font-size: var(--tv-font-s);
+}

@@ -61,9 +61,15 @@ namespace Tinyverse.Host
         /// </summary>
         public bool CreateCertificate { get; set; }
 
+        /// <summary>
+        /// Internet mode (passes <c>--internet</c> to <c>run</c>): strangers from outside join only by invite or token.
+        /// Needs TLS; ignored without it.
+        /// </summary>
+        public bool Internet { get; set; }
+
         /// <summary>Never includes the password.</summary>
         public override string ToString() =>
-            $"HostSettings(dir={WorldDirectory}, name={WorldName}, template={(string.IsNullOrEmpty(Template) ? "default" : Template)}, port={Port}, bind={BindAddress}, tls={(DisableTls ? "off" : CreateCertificate ? "self-signed" : "auto")}, password={(Password == null ? "unchanged" : Password.Length == 0 ? "none" : "set")})";
+            $"HostSettings(dir={WorldDirectory}, name={WorldName}, template={(string.IsNullOrEmpty(Template) ? "default" : Template)}, port={Port}, bind={BindAddress}, tls={(DisableTls ? "off" : CreateCertificate ? "self-signed" : "auto")}, internet={Internet && !DisableTls}, password={(Password == null ? "unchanged" : Password.Length == 0 ? "none" : "set")})";
     }
 
     /// <summary>Returned by <see cref="ServerProcess.StartAsync"/> once the server is listening.</summary>

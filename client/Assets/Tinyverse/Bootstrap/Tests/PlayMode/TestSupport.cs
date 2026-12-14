@@ -198,9 +198,11 @@ namespace Tinyverse.Bootstrap.Tests
         public string PinnedUrl => Url + "#sha256=" + Pin();
 
         /// <summary>Starts <c>run</c> (port 0 = any) and waits for its "listening on" line.</summary>
-        public IEnumerator Start(int port = 0)
+        public IEnumerator Start(int port = 0, bool internet = false)
         {
-            server = new Child(Binaries.Server, new[] { "run", WorldDir, "--port", port.ToString(), "--bind", "127.0.0.1" }, "server");
+            var runArgs = new List<string> { "run", WorldDir, "--port", port.ToString(), "--bind", "127.0.0.1" };
+            if (internet) runArgs.Add("--internet");
+            server = new Child(Binaries.Server, runArgs, "server");
             pids.Add(server.Pid);
             var re = new Regex(@"listening on (wss?://[^\s]+)");
             float deadline = Time.realtimeSinceStartup + 20f;

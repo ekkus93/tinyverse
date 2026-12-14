@@ -87,14 +87,24 @@ namespace Tinyverse.Bootstrap
         /// A refused connection. A password refusal says which of the two it is, from whether a password was sent,
         /// and leaves out the server's explanation, which only repeats it ("wrong password") or is written for agents.
         /// </summary>
-        public static string DescribeConnect(P.ErrorCode code, string serverMessage, bool sentPassword)
+        public static string DescribeConnect(P.ErrorCode code, string serverMessage, bool sentPassword, bool sentInvite = false)
         {
+            // An invite that is spent, revoked, expired or made up: the server says the same for all of them.
+            if (code == P.ErrorCode.InvalidToken && sentInvite)
+                return "This invite has been used or has expired. Ask the host for a new invite link.";
+            // A world in internet mode lets strangers in only by invite; a password does not help.
+            if (code == P.ErrorCode.AuthFailed && IsInviteOnly(serverMessage))
+                return "This world lets people in from the internet only by invite. Ask the host for an invite link.";
             if (code == P.ErrorCode.AuthFailed)
                 return sentPassword
                     ? "Wrong password for this world."
                     : "This world needs a password. Enter it under Password.";
             return Describe(code, serverMessage);
         }
+
+        /// <summary>Whether a refusal is the server's internet-mode one ("… only by invite; ask the host for an invite link").</summary>
+        public static bool IsInviteOnly(string serverMessage) =>
+            serverMessage != null && serverMessage.IndexOf("only by invite", System.StringComparison.OrdinalIgnoreCase) >= 0;
 
         /// <summary>The text with a capital first letter and a closing full stop.</summary>
         static string AsSentence(string text)

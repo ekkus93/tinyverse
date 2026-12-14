@@ -38,6 +38,8 @@
                         <ui:TextField name="hostDisplayName" />
                         <ui:Toggle name="hostTls" text="Encrypt connections (TLS)" value="true" class="tv-host__tls" />
                         <ui:Label text="Guests trust this computer's certificate by its fingerprint, which is part of the address shown once the world runs." class="tv-hint-text" />
+                        <ui:Toggle name="hostInternet" text="Let invited friends join from the internet" value="false" class="tv-host__tls" />
+                        <ui:Label name="hostInternetHint" text="Strangers get in only with an invite link you make here. You also need to forward the port on your router." class="tv-hint-text" />
                     </ui:VisualElement>
                     <ui:Label name="hostError" class="tv-error-text" />
                     <ui:VisualElement class="tv-row tv-host__actions">
@@ -57,6 +59,35 @@
                             <ui:Label name="hostShareAddress" class="tv-host__address" />
                             <ui:Button name="hostCopy" text="Copy" />
                         </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="hostInvites" class="tv-host__share tv-host__invites">
+                        <ui:Label text="INVITE FRIENDS FROM THE INTERNET" class="tv-section__title" />
+                        <ui:Label text="Public address (host or host:port)" class="tv-field-label" />
+                        <ui:TextField name="hostPublicAddress" />
+                        <ui:VisualElement class="tv-row tv-host__pair">
+                            <ui:VisualElement class="tv-host__password">
+                                <ui:Label text="Note (for you)" class="tv-field-label" />
+                                <ui:TextField name="hostInviteNote" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="tv-host__role">
+                                <ui:Label text="Role" class="tv-field-label" />
+                                <ui:DropdownField name="hostInviteRole" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Button name="hostInviteCreate" text="Invite someone" class="tv-button--primary tv-host__invite-create" />
+                        <ui:Label name="hostInviteError" class="tv-error-text" />
+                        <ui:VisualElement name="hostInviteResult" class="tv-host__invite-result">
+                            <ui:VisualElement class="tv-row">
+                                <ui:Label name="hostInviteLink" class="tv-host__address tv-host__address--long" />
+                                <ui:Button name="hostInviteCopy" text="Copy" />
+                            </ui:VisualElement>
+                            <ui:Label text="Send this link privately; it works once and expires in 7 days." class="tv-hint-text" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="tv-row tv-host__invite-head">
+                            <ui:Label text="Invites" class="tv-field-label tv-host__invite-title" />
+                            <ui:Button name="hostInviteRefresh" text="Refresh" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="hostInviteList" class="tv-host__invite-list" />
                     </ui:VisualElement>
                     <ui:Label text="SERVER LOG" class="tv-section__title tv-host__log-title" />
                     <ui:ScrollView name="hostLog" mode="Vertical" horizontal-scroller-visibility="Hidden" class="tv-log" />

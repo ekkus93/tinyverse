@@ -85,6 +85,33 @@ namespace Tinyverse.UI
         /// server's default. The Host screen leaves it empty when the folder already holds a world.
         /// </summary>
         public string Template;
+
+        /// <summary>
+        /// Internet mode: strangers from outside join only with an invite link. Needs encryption
+        /// (<see cref="Unencrypted"/> false); the Host screen switches it off with it.
+        /// </summary>
+        public bool Internet;
+    }
+
+    /// <summary>What the Host screen's "Invite someone" asks for. Role is "visitor" or "builder".</summary>
+    public struct InviteRequest
+    {
+        public string Note;
+        public string Role;
+        /// <summary>The public <c>host</c> or <c>host:port</c> the link points to.</summary>
+        public string Address;
+    }
+
+    /// <summary>One line of the Host screen's invite list, worded by the glue.</summary>
+    public struct InviteRow
+    {
+        public string Id;
+        public string Note;
+        public string Role;
+        /// <summary>For example "open, expires in 6d" or "redeemed by Sam".</summary>
+        public string Status;
+        /// <summary>Only open invites can be revoked.</summary>
+        public bool CanRevoke;
     }
 
     /// <summary>A template the Host screen offers for a new world. The glue fills the list from the server.</summary>

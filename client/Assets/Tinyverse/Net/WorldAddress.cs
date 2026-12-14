@@ -17,10 +17,28 @@ namespace Tinyverse.Net
         public const int DefaultPort = 7878;
         public const string DefaultPath = "/ws";
 
-        /// <summary>Returns false with a sentence for the person in <paramref name="error"/>.</summary>
-        public static bool TryNormalize(string input, out string url, out string error)
+        /// <summary>The key of an invite in the fragment: <c>&amp;invite=tvinv_…</c>.</summary>
+        public const string InviteKey = "invite=";
+
+        /// <summary>What every invite code starts with.</summary>
+        public const string InvitePrefix = "tvinv_";
+
+        /// <summary>
+        /// Returns false with a sentence for the person in <paramref name="error"/>. An invite in the address is
+        /// accepted and dropped: the canonical URL never holds it (see the overload with <c>invite</c>).
+        /// </summary>
+        public static bool TryNormalize(string input, out string url, out string error) =>
+            TryNormalize(input, out url, out _, out error);
+
+        /// <summary>
+        /// As above, and returns the invite code from <c>#sha256=&lt;hex&gt;&amp;invite=&lt;code&gt;</c> in
+        /// <paramref name="invite"/> (null when there is none). The invite needs the fingerprint, and is never part
+        /// of <paramref name="url"/>, which is what is stored, shown and used as the key of tokens and recent worlds.
+        /// </summary>
+        public static bool TryNormalize(string input, out string url, out string invite, out string error)
         {
             url = null;
+            invite = null;
             error = null;
             // Zero-width spaces come along when an address shown with line-break hints is copied.
             string s = input?.Replace("​", "").Trim() ?? "";
@@ -29,16 +47,35 @@ namespace Tinyverse.Net
                 if (char.IsWhiteSpace(c) || char.IsControl(c))
                     return Fail("A world address cannot contain spaces.", out error);
 
-            // A certificate pin: "#sha256=<hex>" (see CertificatePin). It implies wss://.
+            // A certificate pin "#sha256=<hex>", then optionally "&invite=<code>" (see CertificatePin). It implies wss://.
             string pin = null;
             int hash = s.IndexOf('#');
             if (hash >= 0)
             {
                 string fragment = s.Substring(hash + 1);
-                if (!fragment.StartsWith(CertificatePin.FragmentPrefix, StringComparison.OrdinalIgnoreCase))
-                    return Fail("The only thing that may follow '#' in a world address is a certificate fingerprint, #sha256=….", out error);
-                if (!CertificatePin.TryParse(fragment, out pin))
+                string pinPart = null;
+                string invitePart = null;
+                foreach (string part in fragment.Split('&'))
+                {
+                    if (part.StartsWith(CertificatePin.FragmentPrefix, StringComparison.OrdinalIgnoreCase) && pinPart == null)
+                        pinPart = part;
+                    else if (part.StartsWith(InviteKey, StringComparison.OrdinalIgnoreCase) && invitePart == null)
+                        invitePart = part.Substring(InviteKey.Length);
+                    else
+                        return Fail("The only things that may follow '#' in a world address are a certificate fingerprint, #sha256=…, and an invite after it, &invite=….", out error);
+                }
+                if (pinPart == null)
+                    return Fail(invitePart != null
+                        ? "An invite link must include the #sha256= certificate fingerprint."
+                        : "The only things that may follow '#' in a world address are a certificate fingerprint, #sha256=…, and an invite after it, &invite=….", out error);
+                if (!CertificatePin.TryParse(pinPart, out pin))
                     return Fail("The #sha256= fingerprint in the address must be 64 hex digits.", out error);
+                if (invitePart != null)
+                {
+                    if (!IsInviteCode(invitePart))
+                        return Fail("The invite in the address is not valid; ask the host for a new link.", out error);
+                    invite = invitePart;
+                }
                 s = s.Substring(0, hash);
             }
 
@@ -116,7 +153,24 @@ namespace Tinyverse.Net
             return true;
         }
 
-        /// <summary>Like <see cref="TryNormalize"/> but throws <see cref="FormatException"/>.</summary>
+        /// <summary>
+        /// Whether the text looks like an invite code: <c>tvinv_</c> and then URL-safe base64 characters, of a sane
+        /// length. The server decides whether it is a real one.
+        /// </summary>
+        public static bool IsInviteCode(string code)
+        {
+            if (code == null || code.Length < InvitePrefix.Length + 8 || code.Length > 200) return false;
+            if (!code.StartsWith(InvitePrefix, StringComparison.Ordinal)) return false;
+            for (int i = InvitePrefix.Length; i < code.Length; i++)
+            {
+                char c = code[i];
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '=';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Like <see cref="TryNormalize(string, out string, out string)"/> but throws <see cref="FormatException"/>.</summary>
         public static string Normalize(string input)
         {
             if (!TryNormalize(input, out var url, out var error)) throw new FormatException(error);
