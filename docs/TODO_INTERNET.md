@@ -102,20 +102,36 @@ IN7 the guide (any time)
 
 ## IN4 — Invites and internet mode in the server
 
-- [ ] **IN4 Redeeming, `invite` commands, internet mode** (sections 2, 3)
+- [x] **IN4 Redeeming, `invite` commands, internet mode** (sections 2, 3)
   - Owns `tv-server/src/session.rs` (`admit`), `tv-server/src/cli.rs` and
     `cli/` (`invite`, `run --internet`), `tv-server/src/config.rs`
     (`internet`, `public_address`), and their tests.
-  - [ ] `admit`: a `tvinv_` token redeems an invite after the name and
+  - [x] `admit`: a `tvinv_` token redeems an invite after the name and
     capacity checks; the new user's session token goes in `Welcome`; a bad
     invite is `INVALID_TOKEN` and counts as a failed login.
-  - [ ] `invite create|list|revoke`, working while the world runs; the
+  - [x] `invite create|list|revoke`, working while the world runs; the
     link format of section 3; refusal without an address.
-  - [ ] Internet mode: refuses to start without TLS; refuses the password
+  - [x] Internet mode: refuses to start without TLS; refuses the password
     from a remote address with the message in section 2; local unchanged.
-  - [ ] `tls self-signed` warns when the world is in internet mode.
+  - [x] `tls self-signed` warns when the world is in internet mode.
   - Done when an end-to-end test redeems an invite as a "remote" client,
     rejoins with the session token, and is refused a second redemption.
+  - Done December 14, 2026: `session::admit_checked` sends a `tvinv_`
+    token to `redeem` (name and capacity checks, then
+    `Store::redeem_invite`; every refusal but a store error is
+    `INVALID_TOKEN`, logged with the variant and peer, so the wrapper
+    counts it as a failed login). In internet mode a remote peer without
+    a token is refused with `AUTH_FAILED` before the password is looked
+    at. `config.rs`: `internet`, `public_address` (`PublicAddress`).
+    `Tuning::internet` carries `run --internet`; `run` refuses without
+    TLS. `invite create|list|revoke` and the `tls self-signed` warning
+    are in `cli.rs`. Tests: `tests/invites.rs` (9), 5 in `tests/cli.rs`
+    (`invite_create_prints_a_link_with_the_fingerprint`,
+    `invite_create_refusals`, `invite_list_and_revoke`,
+    `invite_create_works_while_the_server_runs_and_the_server_accepts_it`,
+    `run_internet_needs_tls_and_the_world_file_can_ask_for_it`,
+    `tls_self_signed_warns_in_internet_mode`), 2 in `config.rs`.
+    `scripts/check.sh`: 1125 passed, 0 failed, 4 ignored.
 
 ## IN5 — tv-cli and the smoke test
 

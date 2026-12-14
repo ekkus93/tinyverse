@@ -58,6 +58,8 @@ pub struct SessionCtx {
     pub store: StoreHandle,
     pub password_hash: Option<String>,
     pub default_role: Role,
+    /// Internet mode: a remote peer may join only by token or invite.
+    pub internet: bool,
     pub max_users: usize,
     pub max_name_chars: usize,
     pub users: Arc<AtomicUsize>,
@@ -318,8 +320,12 @@ fn internal(e: impl std::fmt::Display) -> Refusal {
     Refusal::internal("the server could not read its user database")
 }
 
-/// Decides who a `Hello` is. Checks, in order: protocol version, credential
-/// (token, or password for a new user), ban, capacity. A new user is created
+/// Decides who a `Hello` is. Checks, in order: protocol version and kind,
+/// then by credential: a `tvinv_` token is an invite (name, capacity, then
+/// one transaction creating the user and spending the invite); any other
+/// token is a login (unknown, ban); no token is a new user by password
+/// (internet mode refuses a remote peer here, then the password, name,
+/// capacity). A new user is created
 /// in the store only after all checks pass.
 ///
 /// Before any of that, an address locked out for failed logins is refused
@@ -341,10 +347,14 @@ pub async fn admit(ctx: &SessionCtx, hello: &v1::Hello, peer: &Peer) -> Result<A
 async fn admit_checked(
     ctx: &SessionCtx,
     hello: &v1::Hello,
-    _peer: &Peer,
+    peer: &Peer,
 ) -> Result<Admitted, Refusal> {
     check_version(hello.protocol_version)?;
     let hello_kind = convert::client_kind_from(hello.kind, "hello.kind")?;
+
+    if hello.token.starts_with(tv_store::INVITE_PREFIX) {
+        return redeem(ctx, hello, hello_kind, peer).await;
+    }
 
     if !hello.token.is_empty() {
         let token = hello.token.clone();
@@ -375,6 +385,10 @@ async fn admit_checked(
         });
     }
 
+    if ctx.internet && peer.class.is_remote() {
+        return Err(Refusal::new(ErrorCode::AuthFailed, INTERNET_BY_INVITE));
+    }
+
     if let Some(hash) = ctx.password_hash.clone() {
         if hello.password.is_empty() {
             return Err(Refusal::new(
@@ -392,18 +406,7 @@ async fn admit_checked(
         }
     }
 
-    let name = hello.name.trim();
-    if name.is_empty() {
-        return Err(Refusal::invalid("`hello.name` is required when joining without a token"));
-    }
-    if name.chars().count() > ctx.max_name_chars {
-        return Err(Refusal::invalid(format!(
-            "`hello.name` is longer than {} characters",
-            ctx.max_name_chars
-        )));
-    }
-    check_capacity(ctx.users.load(Ordering::Relaxed), ctx.max_users)?;
-
+    let name = check_new_name(ctx, hello)?;
     let (name, kind, role) = (name.to_owned(), hello_kind, ctx.default_role);
     let created = {
         let name = name.clone();
@@ -415,6 +418,68 @@ async fn admit_checked(
     };
     let (record, token) = created;
     tracing::info!(user = %record.id, %name, ?kind, ?role, "new user");
+    Ok(Admitted {
+        user_id: record.id,
+        name,
+        kind,
+        role: record.role,
+        session_token: token,
+        last_banned_ms: 0,
+    })
+}
+
+/// What a remote stranger is told in internet mode when they try the password.
+pub const INTERNET_BY_INVITE: &str = "this world lets people in from the internet only by \
+     invite; ask the host for an invite link";
+
+/// What anyone is told about an invite that cannot be redeemed.
+pub const INVITE_REFUSED: &str =
+    "this invite has been used or has expired; ask the host for a new one";
+
+/// The display name of a user joining for the first time (by password or
+/// invite), trimmed, and the capacity check: everything that must pass
+/// before a user is created, so a refused join spends nothing.
+fn check_new_name<'a>(ctx: &SessionCtx, hello: &'a v1::Hello) -> Result<&'a str, Refusal> {
+    let name = hello.name.trim();
+    if name.is_empty() {
+        return Err(Refusal::invalid("`hello.name` is required when joining without a token"));
+    }
+    if name.chars().count() > ctx.max_name_chars {
+        return Err(Refusal::invalid(format!(
+            "`hello.name` is longer than {} characters",
+            ctx.max_name_chars
+        )));
+    }
+    check_capacity(ctx.users.load(Ordering::Relaxed), ctx.max_users)?;
+    Ok(name)
+}
+
+/// Joins with an invite in `Hello.token`: the name and capacity checks come
+/// first, then one store transaction creates the user and spends the invite.
+async fn redeem(
+    ctx: &SessionCtx,
+    hello: &v1::Hello,
+    kind: ClientKind,
+    peer: &Peer,
+) -> Result<Admitted, Refusal> {
+    let name = check_new_name(ctx, hello)?.to_owned();
+    let code = hello.token.clone();
+    let redeemed = {
+        let name = name.clone();
+        ctx.store
+            .call(move |s| s.redeem_invite(&code, &name, kind, now_ms()))
+            .await
+            .map_err(internal)?
+    };
+    let (record, token) = match redeemed {
+        Ok(ok) => ok,
+        Err(tv_store::InviteError::Store(e)) => return Err(internal(e)),
+        Err(e) => {
+            tracing::info!(peer = %peer.addr, "invite refused: {e}");
+            return Err(Refusal::new(ErrorCode::InvalidToken, INVITE_REFUSED));
+        }
+    };
+    tracing::info!(user = %record.id, %name, ?kind, role = ?record.role, peer = %peer.addr, "new user by invite");
     Ok(Admitted {
         user_id: record.id,
         name,

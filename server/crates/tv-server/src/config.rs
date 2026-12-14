@@ -232,6 +232,15 @@ pub struct WorldFile {
     pub password_hash: Option<String>,
     /// Role given to users who join for the first time without a token.
     pub default_role: RoleName,
+    /// Internet mode (SPEC_INTERNET 2): TLS is required, and remote
+    /// addresses may join only by token or invite, never the password.
+    /// `run --internet` turns it on for one run.
+    #[serde(skip_serializing_if = "is_false")]
+    pub internet: bool,
+    /// The `host` or `host:port` friends reach this world at; `invite
+    /// create` puts it in the link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_address: Option<String>,
     /// Most avatars present at once, 1..=64.
     pub max_users: usize,
     pub spawn_point: [f32; 3],
@@ -281,6 +290,8 @@ impl Default for WorldFile {
             description: config.description,
             password_hash: None,
             default_role: RoleName::Builder,
+            internet: false,
+            public_address: None,
             max_users: config.limits.max_users,
             spawn_point: config.spawn_point.to_array(),
             ground_size: config.ground_size,
@@ -308,6 +319,8 @@ const HEADER: &str = "\
 # local_chat_radius, min_scale, max_scale, walk_speed, run_speed, fly_speed,
 # speed_tolerance, default_observe_radius, max_observe_radius, max_observed,
 # max_text_chars, max_script_bytes, max_scripted_objects, touch_radius.
+# `internet = true` is internet mode (SPEC_INTERNET 2); `public_address` is the
+# host or host:port friends reach the world at, for invite links.
 # Optional [security] keys: max_failures, failure_window_secs, lockout_secs,
 # max_connections_per_address, max_pending.
 
@@ -343,6 +356,10 @@ impl WorldFile {
         }
         if !(1..=MAX_USERS_CAP).contains(&self.max_users) {
             bail!("`max_users` must be between 1 and {MAX_USERS_CAP}, not {}", self.max_users);
+        }
+        if let Some(address) = &self.public_address {
+            PublicAddress::parse(address)
+                .map_err(|e| anyhow::anyhow!("`public_address` {address:?}: {e}"))?;
         }
         if let Some(hash) = &self.password_hash {
             crate::auth::validate_phc(hash)
@@ -460,6 +477,78 @@ fn is_true(value: &bool) -> bool {
     *value
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// A `host` or `host:port` a world can be reached at from outside:
+/// `public_address` in `world.toml` and `invite create --address`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicAddress {
+    /// A DNS name or an IP address, without brackets.
+    pub host: String,
+    pub port: Option<u16>,
+}
+
+impl PublicAddress {
+    /// Parses `name`, `name:port`, `1.2.3.4[:port]`, `[::1][:port]` or a bare
+    /// IPv6 address. No scheme, path, spaces or other punctuation.
+    pub fn parse(text: &str) -> Result<PublicAddress, String> {
+        const HELP: &str = "write it as host or host:port, such as home.example.org:7878";
+        if text.contains("://") {
+            return Err(format!("must not have a scheme such as wss://; {HELP}"));
+        }
+        if text.chars().any(char::is_whitespace) {
+            return Err(format!("must not contain spaces; {HELP}"));
+        }
+        if text.contains(['/', '#', '?', '@']) {
+            return Err(format!("must not have a path or other parts; {HELP}"));
+        }
+        let (host, port) = if let Some(rest) = text.strip_prefix('[') {
+            let (host, after) = rest.split_once(']').ok_or(format!("has an unclosed [; {HELP}"))?;
+            if host.parse::<std::net::Ipv6Addr>().is_err() {
+                return Err(format!("{host:?} in brackets is not an IPv6 address; {HELP}"));
+            }
+            match after {
+                "" => (host, None),
+                _ => (host, Some(after.strip_prefix(':').ok_or(HELP)?)),
+            }
+        } else if text.parse::<std::net::Ipv6Addr>().is_ok() {
+            (text, None)
+        } else {
+            match text.rsplit_once(':') {
+                Some((host, port)) => (host, Some(port)),
+                None => (text, None),
+            }
+        };
+        let port = port
+            .map(|p| match p.parse::<u16>() {
+                Ok(n) if n > 0 => Ok(n),
+                _ => Err(format!("the port {p:?} must be a number from 1 to 65535")),
+            })
+            .transpose()?;
+        let is_v6 = host.parse::<std::net::Ipv6Addr>().is_ok();
+        let name_ok = !host.is_empty()
+            && host.len() <= 253
+            && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
+        if !is_v6 && !name_ok {
+            return Err(format!("{host:?} is not a host name or IP address; {HELP}"));
+        }
+        Ok(PublicAddress { host: host.to_owned(), port })
+    }
+
+    /// `host:port` for a URL: IPv6 hosts in brackets, `default_port` when
+    /// no port was given.
+    pub fn authority(&self, default_port: u16) -> String {
+        let port = self.port.unwrap_or(default_port);
+        if self.host.contains(':') {
+            format!("[{}]:{port}", self.host)
+        } else {
+            format!("{}:{port}", self.host)
+        }
+    }
+}
+
 /// Rewrites the top-level `password_hash` key of a `world.toml` text,
 /// keeping every other line (and comment) as it is. `None` removes it.
 pub fn edit_password_hash(text: &str, hash: Option<&str>) -> String {
@@ -506,6 +595,44 @@ pub fn world_exists(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn internet_and_public_address_parse_and_round_trip() {
+        let old = WorldFile::parse("name = \"x\"\n").unwrap();
+        assert!(!old.internet && old.public_address.is_none());
+        assert!(!old.to_toml().contains("\ninternet ="), "defaults are not written");
+        let file =
+            WorldFile::parse("internet = true\npublic_address = \"home.example.org:9000\"\n")
+                .unwrap();
+        assert!(file.internet);
+        assert_eq!(file.public_address.as_deref(), Some("home.example.org:9000"));
+        assert_eq!(WorldFile::parse(&file.to_toml()).unwrap(), file);
+        for bad in [
+            "wss://a.org",
+            "a.org/ws",
+            "a b",
+            "",
+            "a.org:0",
+            "a.org:99999",
+            "a.org:x",
+            "[::1",
+            "a_b.org",
+        ] {
+            let text = format!("public_address = {:?}\n", bad);
+            assert!(WorldFile::parse(&text).is_err(), "{bad:?} should be refused");
+        }
+    }
+
+    #[test]
+    fn public_addresses() {
+        let a = |t: &str| PublicAddress::parse(t).unwrap().authority(7878);
+        assert_eq!(a("home.example.org"), "home.example.org:7878");
+        assert_eq!(a("home.example.org:9"), "home.example.org:9");
+        assert_eq!(a("203.0.113.5"), "203.0.113.5:7878");
+        assert_eq!(a("[2001:db8::1]:9"), "[2001:db8::1]:9");
+        assert_eq!(a("2001:db8::1"), "[2001:db8::1]:7878");
+        assert_eq!(a("[2001:db8::1]"), "[2001:db8::1]:7878");
+    }
 
     #[test]
     fn empty_file_gives_defaults() {

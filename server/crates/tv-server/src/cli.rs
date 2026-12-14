@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use tv_store::{Store, UserRecord};
+use tv_store::{InviteError, InviteRecord, InviteState, Store, UserRecord};
 use tv_world::{ClientKind, UserId};
 
-use crate::config::{RoleName, WorldDir, WorldFile, edit_password_hash, world_exists};
+use crate::config::{
+    PublicAddress, RoleName, WorldDir, WorldFile, edit_password_hash, world_exists,
+};
 use crate::hub::{self, HubTiming};
 use crate::template;
 use crate::terrain;
@@ -95,6 +97,11 @@ pub enum Cmd {
         /// creating a self-signed pair first if there is none.
         #[arg(long, conflicts_with_all = ["no_tls", "tls_cert"])]
         self_signed: bool,
+        /// Internet mode for this run, as `internet = true` in world.toml
+        /// does: needs TLS, and remote addresses join only by token or
+        /// invite, never the password.
+        #[arg(long)]
+        internet: bool,
         /// Run no object scripts this time, as `scripts = false` in
         /// world.toml does: nothing is touchable and ScriptSet is refused.
         /// Stored scripts are kept and can still be read.
@@ -117,6 +124,12 @@ pub enum Cmd {
     Token {
         #[command(subcommand)]
         command: TokenCmd,
+    },
+    /// Make, list and revoke invite links: single-use, expiring ways to join.
+    #[command(after_help = STORE_NOTE)]
+    Invite {
+        #[command(subcommand)]
+        command: InviteCmd,
     },
     /// Manage users: roles and bans.
     #[command(after_help = STORE_NOTE)]
@@ -243,6 +256,41 @@ pub enum TokenCmd {
     List { dir: PathBuf },
     /// Make a user's token useless. The user and their objects stay.
     Revoke { dir: PathBuf, user_id: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum InviteCmd {
+    /// Make an invite and print its link, once. Needs a certificate (`tls
+    /// self-signed`) and an address: --address or `public_address` in
+    /// world.toml.
+    Create {
+        dir: PathBuf,
+        /// A label for you, such as the friend's name. Not their display name.
+        #[arg(long, default_value = "")]
+        note: String,
+        /// The role the new user gets (default: the world's default_role).
+        #[arg(long, value_enum)]
+        role: Option<RoleName>,
+        /// How long the invite works: 1h to 30d, written 90m, 12h or 7d.
+        #[arg(long, value_name = "DURATION", default_value = "7d")]
+        expires: String,
+        /// The host or host:port friends reach this world at (default:
+        /// `public_address`; the port defaults to 7878).
+        #[arg(long, value_name = "HOST[:PORT]")]
+        address: Option<String>,
+        /// Print `{"id", "link", "expires", "expires_ms"}` as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// List invites with their state; never the codes.
+    List {
+        dir: PathBuf,
+        /// Print JSON instead.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Revoke an invite that nobody has redeemed yet.
+    Revoke { dir: PathBuf, id: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -404,9 +452,16 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
             tls_key,
             no_tls,
             self_signed,
+            internet,
             no_scripts,
             final_save_secs,
         } => {
+            let internet_mode = internet
+                || (WorldDir::new(&dir).toml().exists()
+                    && WorldFile::load(&WorldDir::new(&dir))?.internet);
+            if internet_mode && no_tls {
+                bail!("{}", internet_needs_tls(&dir, "--no-tls was given"));
+            }
             let tls = match (tls_cert, tls_key) {
                 (Some(cert), Some(key)) => Some(TlsFiles { cert, key }),
                 _ if no_tls => None,
@@ -424,11 +479,14 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
                     found => found,
                 },
             };
+            if internet_mode && tls.is_none() {
+                bail!("{}", internet_needs_tls(&dir, "the world has no certificate"));
+            }
             let hub = HubTiming {
                 final_save: Duration::from_secs_f64(final_save_secs),
                 ..HubTiming::default()
             };
-            let tuning = Tuning { no_scripts, hub, ..Tuning::default() };
+            let tuning = Tuning { no_scripts, internet, hub, ..Tuning::default() };
             run(&dir, SocketAddr::new(bind, port), tls, tuning, out)
         }
         Cmd::Tls { command: TlsCmd::SelfSigned { dir, hosts, force } } => {
@@ -445,6 +503,15 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
                  them the wss://…#{} address that `run` prints.",
                 made.pin
             )?;
+            if world_is_internet(&dir) {
+                writeln!(
+                    out,
+                    "warning: this world is in internet mode. A new certificate has a new \
+                     fingerprint: every invite link already made, and every address friends \
+                     remembered, stops working. Make new invites with `tinyverse-server invite \
+                     create`."
+                )?;
+            }
             Ok(())
         }
         Cmd::Tls { command: TlsCmd::Fingerprint { dir, cert } } => {
@@ -500,6 +567,7 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
                 Ok(())
             }
         },
+        Cmd::Invite { command } => invite(command, out),
         Cmd::User { command } => match command {
             UserCmd::List { dir } => print_users(&open_store(&dir)?.users()?, out),
             UserCmd::SetRole { dir, user_id, role } => {
@@ -560,6 +628,248 @@ pub fn execute_with(cli: Cli, inputs: &mut Inputs<'_>, out: &mut dyn Write) -> a
             password(&dir, clear, new, out)
         }
     }
+}
+
+fn internet_needs_tls(dir: &Path, why: &str) -> String {
+    format!(
+        "internet mode needs TLS, and {why}. Add a certificate with `tinyverse-server tls \
+         self-signed {0}` (or pass --self-signed, or --tls-cert and --tls-key), and drop \
+         --no-tls",
+        dir.display()
+    )
+}
+
+/// Whether the world in `dir` has `internet = true` (false if it cannot be read).
+fn world_is_internet(dir: &Path) -> bool {
+    WorldFile::load(&WorldDir::new(dir)).is_ok_and(|f| f.internet)
+}
+
+/// Where invite links point when no port is given.
+const DEFAULT_PORT: u16 = tv_proto::DEFAULT_PORT;
+const MIN_EXPIRES: Duration = Duration::from_secs(3600);
+const MAX_EXPIRES: Duration = Duration::from_secs(30 * 86_400);
+
+/// `90m`, `12h` or `7d`, from 1 hour to 30 days.
+pub fn parse_expires(text: &str) -> anyhow::Result<Duration> {
+    let bad = || {
+        anyhow::anyhow!(
+            "{text:?} is not a duration; write a number and a unit m, h or d, such as 90m, 12h \
+             or 7d, from 1h to 30d"
+        )
+    };
+    let (digits, unit) = text.split_at(text.len().saturating_sub(1));
+    let n: u64 = digits.parse().map_err(|_| bad())?;
+    let unit = match unit {
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        _ => return Err(bad()),
+    };
+    let secs = n.checked_mul(unit).ok_or_else(bad)?;
+    let d = Duration::from_secs(secs);
+    if !(MIN_EXPIRES..=MAX_EXPIRES).contains(&d) {
+        bail!("an invite must last from 1h to 30d, not {text}");
+    }
+    Ok(d)
+}
+
+/// `2026-12-14T09:30:00Z` for a time in milliseconds since the epoch.
+fn iso8601(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
+
+/// "in 5m", "in 3h", "in 6d".
+fn in_future(then_ms: i64, now_ms: i64) -> String {
+    let s = (then_ms - now_ms).max(0) / 1000;
+    match s {
+        0..60 => format!("in {s}s"),
+        60..3600 => format!("in {}m", s / 60),
+        3600..86400 => format!("in {}h", s / 3600),
+        _ => format!("in {}d", s / 86400),
+    }
+}
+
+fn invite(command: InviteCmd, out: &mut dyn Write) -> anyhow::Result<()> {
+    match command {
+        InviteCmd::Create { dir, note, role, expires, address, json } => {
+            require_world(&dir)?;
+            let file = WorldFile::load(&WorldDir::new(&dir))?;
+            let role = role.unwrap_or(file.default_role);
+            if role == RoleName::Owner {
+                bail!(
+                    "an invite cannot grant the owner role; the world's default role is owner, \
+                     so say which with --role visitor or --role builder"
+                );
+            }
+            let expires = parse_expires(&expires)?;
+            if note.chars().count() > 100 || note.chars().any(char::is_control) {
+                bail!("the note must be at most 100 characters, without control characters");
+            }
+            let address = match (address, &file.public_address) {
+                (Some(a), _) => a,
+                (None, Some(a)) => a.clone(),
+                (None, None) => bail!(
+                    "no address for the link: pass --address <host[:port]>, or set \
+                     `public_address = \"host:port\"` in {}",
+                    WorldDir::new(&dir).toml().display()
+                ),
+            };
+            let address = PublicAddress::parse(&address)
+                .map_err(|e| anyhow::anyhow!("the address {address:?}: {e}"))?;
+            let cert = TlsFiles::in_dir(&dir).cert;
+            if !cert.exists() {
+                bail!(
+                    "{} has no certificate, and a link carries the certificate's fingerprint; \
+                     make one with `tinyverse-server tls self-signed {}`",
+                    dir.display(),
+                    dir.display()
+                );
+            }
+            let pin = tls::Pin::of(tls::read_leaf(&cert)?.as_ref());
+            let mut store = open_store(&dir)?;
+            let now = now_ms();
+            let expires_ms = now + expires.as_millis() as i64;
+            let (id, code) = store
+                .create_invite(&note, role.into(), now, expires_ms)
+                .map_err(|e| anyhow::anyhow!("cannot make the invite: {e}"))?;
+            let link = format!(
+                "wss://{}{}#sha256={}&invite={code}",
+                address.authority(DEFAULT_PORT),
+                tv_proto::WS_PATH,
+                pin.hex()
+            );
+            if json {
+                let value = serde_json::json!({
+                    "id": id,
+                    "link": link,
+                    "expires": iso8601(expires_ms),
+                    "expires_ms": expires_ms,
+                });
+                writeln!(out, "{value}")?;
+            } else {
+                writeln!(out, "{link}")?;
+                writeln!(
+                    out,
+                    "invite {id} for one {} user, expires {} ({}). This link is shown only once; \
+                     send it privately. Revoke it with `tinyverse-server invite revoke {} {id}`.",
+                    role_str(role),
+                    iso8601(expires_ms),
+                    in_future(expires_ms, now),
+                    dir.display()
+                )?;
+            }
+            Ok(())
+        }
+        InviteCmd::List { dir, json } => {
+            let store = open_store(&dir)?;
+            let now = now_ms();
+            let invites = store.list_invites(now).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let names: std::collections::HashMap<String, String> =
+                store.users()?.into_iter().map(|u| (u.id.0.clone(), u.name)).collect();
+            let who = |id: &tv_world::UserId| match names.get(id.as_str()) {
+                Some(name) => format!("{name} ({id})"),
+                None => id.to_string(),
+            };
+            if json {
+                let list: Vec<serde_json::Value> =
+                    invites.iter().map(|i| invite_json(i, &names)).collect();
+                writeln!(out, "{}", serde_json::json!({ "invites": list }))?;
+                return Ok(());
+            }
+            if invites.is_empty() {
+                writeln!(out, "no invites")?;
+                return Ok(());
+            }
+            writeln!(
+                out,
+                "{:<4}  {:<20}  {:<7}  {:<9}  {:<9}  state",
+                "id", "note", "role", "created", "expires"
+            )?;
+            for i in &invites {
+                let state = match &i.state {
+                    InviteState::Open => "open".to_owned(),
+                    InviteState::Redeemed { by, .. } => format!("redeemed by {}", who(by)),
+                    InviteState::Revoked { .. } => "revoked".to_owned(),
+                    InviteState::Expired => "expired".to_owned(),
+                };
+                let expires = if i.expires_ms > now {
+                    in_future(i.expires_ms, now)
+                } else {
+                    ago(i.expires_ms, now)
+                };
+                writeln!(
+                    out,
+                    "{:<4}  {:<20}  {:<7}  {:<9}  {:<9}  {state}",
+                    i.id,
+                    i.note,
+                    role_str(i.role.into()),
+                    ago(i.created_ms, now),
+                    expires,
+                )?;
+            }
+            Ok(())
+        }
+        InviteCmd::Revoke { dir, id } => {
+            let n: i64 = id.parse().map_err(|_| {
+                anyhow::anyhow!("{id:?} is not an invite id; `invite list` shows the ids")
+            })?;
+            let mut store = open_store(&dir)?;
+            match store.revoke_invite(n, now_ms()) {
+                Ok(()) => {
+                    writeln!(out, "revoked invite {n}")?;
+                    Ok(())
+                }
+                Err(InviteError::NotFound) => {
+                    bail!("no invite {n}; `invite list` shows the ids")
+                }
+                Err(InviteError::AlreadyRedeemed) => bail!(
+                    "invite {n} has already been redeemed, so it cannot be revoked; ban the \
+                     user it made with `user ban` if you want them out"
+                ),
+                Err(InviteError::AlreadyRevoked) => bail!("invite {n} is already revoked"),
+                Err(e) => bail!("cannot revoke invite {n}: {e}"),
+            }
+        }
+    }
+}
+
+fn invite_json(
+    i: &InviteRecord,
+    names: &std::collections::HashMap<String, String>,
+) -> serde_json::Value {
+    let (state, by, at) = match &i.state {
+        InviteState::Open => ("open", None, None),
+        InviteState::Redeemed { by, at_ms } => ("redeemed", Some(by), Some(*at_ms)),
+        InviteState::Revoked { at_ms } => ("revoked", None, Some(*at_ms)),
+        InviteState::Expired => ("expired", None, None),
+    };
+    serde_json::json!({
+        "id": i.id,
+        "note": i.note,
+        "role": role_str(i.role.into()),
+        "created_ms": i.created_ms,
+        "expires_ms": i.expires_ms,
+        "state": state,
+        "state_at_ms": at,
+        "redeemed_by": by.map(|u| serde_json::json!({"id": u.as_str(), "name": names.get(u.as_str())})),
+    })
 }
 
 fn open_store(dir: &Path) -> anyhow::Result<Store> {
