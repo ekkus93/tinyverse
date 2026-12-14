@@ -29,10 +29,16 @@ use crate::guard::{AdmitGuard, Guard};
 use crate::netclass::Peer;
 
 /// The state of a connection that may not have been upgraded yet.
-#[derive(Debug)]
 pub struct Pre {
     upgraded: AtomicBool,
     count: Mutex<Option<AdmitGuard>>,
+}
+
+/// Only whether it was upgraded: the count holds the whole guard.
+impl std::fmt::Debug for Pre {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pre").field("upgraded", &self.upgraded).finish_non_exhaustive()
+    }
 }
 
 impl Pre {
@@ -44,11 +50,19 @@ impl Pre {
 }
 
 /// The address of an accepted connection, and its [`Pre`] state.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct LimitedAddr {
     pub addr: SocketAddr,
     /// `None` for the listener's own address.
     pub pre: Option<Arc<Pre>>,
+}
+
+/// Only the address: axum logs it for every connection (at trace level), and
+/// the [`Pre`] state holds the whole guard, lockout table included.
+impl std::fmt::Debug for LimitedAddr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.addr.fmt(f)
+    }
 }
 
 /// A connection that fails once its deadline has passed, unless it was
