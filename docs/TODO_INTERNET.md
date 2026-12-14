@@ -53,16 +53,31 @@ IN7 the guide (any time)
 
 ## IN3 — Invites in the store
 
-- [ ] **IN3 The `invites` table** (section 3)
+- [x] **IN3 The `invites` table** (section 3)
   - Owns `tv-store` (schema, upgrade, invite functions) and its tests.
-  - [ ] A schema version adding `invites`: code hash, note, role,
+  - [x] A schema version adding `invites`: code hash, note, role,
     created, expires, revoked, redeemed (time and user).
-  - [ ] Create, list, revoke; redeem in one transaction that creates the
+  - [x] Create, list, revoke; redeem in one transaction that creates the
     user and spends the invite, refusing expired, revoked, spent and
     unknown codes.
-  - [ ] Tests: upgrade from the current version; each refusal; two
+  - [x] Tests: upgrade from the current version; each refusal; two
     redemptions of one code, one wins.
   - Done when the store tests pass and an old world upgrades cleanly.
+  - December 14, 2026: schema version 15 (`invites`, STRICT, CHECKs: role
+    not owner, expires after created, not both revoked and redeemed).
+    `Store::create_invite`, `list_invites`, `revoke_invite`,
+    `redeem_invite`, `INVITE_PREFIX`, `InviteError`, `InviteRecord`,
+    `InviteState` in `tv-store/src/invites.rs`; `create_user` and redeem
+    share `insert_user`. `cargo test -p tv-store`: 83 passed, including 9
+    new invite tests (`migration_15_adds_invites_and_keeps_users`,
+    `invite_code_has_prefix_and_url_safe_base64`,
+    `create_list_and_revoke_invites`, `revoke_reports_each_case_distinctly`,
+    `redeeming_makes_a_user_with_the_invites_role_and_a_working_token`,
+    `redeem_refusals_are_distinct_and_change_nothing`,
+    `an_invite_redeems_only_once`, `owner_invites_and_bad_expiry_are_refused`,
+    `racing_redemptions_have_exactly_one_winner` (8 threads, 8 connections),
+    `the_plain_invite_code_is_never_written_to_the_database`) and
+    `invites::tests::base64url_matches_rfc_vectors`.
 
 ## IN4 — Invites and internet mode in the server
 
