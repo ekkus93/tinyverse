@@ -249,7 +249,10 @@ the generated `Tinyverse.Proto` types. A0 checks on a device that:
 
 - `scripts/package-android.sh` builds a release APK through a new
   `BuildScript.BuildAndroid` in the `Editor` assembly. Output:
-  `dist/tinyverse-<version>-arm64.apk`.
+  `dist/tinyverse-<version>-arm64.apk` when release-signed, otherwise
+  `-arm64-debug.apk` (or `-arm64-development.apk` for a development build),
+  named by the certificate the APK actually carries. A debug build never
+  replaces a release APK, and a failed build replaces nothing.
 - **Version:** `versionName` is `bundleVersion` (for example 0.3.0).
   `versionCode` is derived from it as `major*10000 + minor*100 + patch`.
 - **Signing:** with a keystore outside the repo, at
