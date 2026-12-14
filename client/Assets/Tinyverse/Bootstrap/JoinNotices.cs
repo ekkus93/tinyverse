@@ -43,12 +43,21 @@ namespace Tinyverse.Bootstrap
         }
 
         /// <summary>
-        /// The line to show now for a leave: always null. A leave whose join never showed (a quick agent visit) shows
-        /// nothing; any other waits <see cref="ReturnWindow"/> and shows from <see cref="Tick"/>.
+        /// The line to show now for a leave, or null if it waits. An agent that leaves before its join deadline shows
+        /// nothing. One that leaves at or after the deadline has its join added to <paramref name="lines"/> (exactly
+        /// once, whether or not <see cref="Tick"/> ran in between: the decision uses <paramref name="now"/> and the
+        /// stored deadline), then the leave follows the normal policy: it waits <see cref="ReturnWindow"/> and shows
+        /// from <see cref="Tick"/>.
         /// </summary>
-        public string Left(ulong id, string userId, string name, double now)
+        public string Left(ulong id, string userId, string name, double now, List<string> lines)
         {
-            if (pending.Remove(id)) return null;
+            if (pending.TryGetValue(id, out var waiting))
+            {
+                pending.Remove(id);
+                if (now < waiting.At) return null; // a short visit: neither line shows
+                lines.Add($"{waiting.Name} joined (AI agent).");
+                name ??= waiting.Name;
+            }
             if (name == null) return null;
             if (string.IsNullOrEmpty(userId)) return $"{name} left.";
             leaving[userId] = (name, now + ReturnWindow);
