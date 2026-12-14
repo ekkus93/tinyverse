@@ -208,6 +208,10 @@ async fn invalid_security_settings_are_refused_at_start() {
         (|f| f.security.failure_window_secs = u64::MAX / 2, "security.failure_window_secs"),
         (|f| f.security.max_connections_per_address = 0, "max_connections_per_address"),
         (|f| f.security.max_pending = 0, "security.max_pending"),
+        (|f| f.security.max_pending_per_address = 0, "security.max_pending_per_address"),
+        (|f| f.security.handshake_timeout_secs = 0, "security.handshake_timeout_secs"),
+        (|f| f.security.max_unupgraded = 0, "security.max_unupgraded"),
+        (|f| f.security.max_unupgraded_per_address = 0, "security.max_unupgraded_per_address"),
     ] {
         let world = TestWorld::new();
         // `edit` on TestWorld validates when loading, so write the file by hand.
@@ -221,4 +225,50 @@ async fn invalid_security_settings_are_refused_at_start() {
         let text = format!("{err:#}");
         assert!(text.contains(key), "{key}: {text}");
     }
+}
+
+// ---- IN8 fixes (REVIEW_INTERNET_2026-12-14 S1, S2, S3, S6) ----
+
+/// S3: one address cannot fill the pending cap; the cap is per address, and
+/// the global one does not count local peers.
+#[tokio::test]
+async fn one_address_cannot_fill_the_pending_pool() {
+    let world = TestWorld::with(|f| {
+        f.security.max_pending = 10;
+        f.security.max_pending_per_address = 2;
+    });
+    let server = world.start_with(as_remote()).await;
+    let _a = try_connect(&server).await.unwrap();
+    let _b = try_connect(&server).await.unwrap();
+    let e = try_connect(&server).await.err().expect("third pending refused");
+    assert_eq!(status_of(&e), 503);
+    server.shutdown().await.unwrap();
+
+    // A local peer is not counted against the remote pool.
+    let world = TestWorld::with(|f| {
+        f.security.max_pending = 1;
+        f.security.max_pending_per_address = 1;
+    });
+    let server = world.start().await;
+    let _a = try_connect(&server).await.unwrap();
+    assert_eq!(status_of(&try_connect(&server).await.err().unwrap()), 503);
+    server.shutdown().await.unwrap();
+}
+
+/// S6: the library refuses internet mode without TLS.
+#[tokio::test]
+async fn start_refuses_internet_mode_without_tls() {
+    let world = TestWorld::with(|f| f.internet = true);
+    let bind = "127.0.0.1:0".parse().unwrap();
+    let err = tv_server::start(world.path(), bind, Tuning::default()).await.err().unwrap();
+    assert!(format!("{err:#}").contains("internet mode needs TLS"), "{err:#}");
+    let run_flag = Tuning { internet: true, ..Tuning::default() };
+    let world = TestWorld::new();
+    let err = tv_server::start(world.path(), bind, run_flag).await.err().unwrap();
+    assert!(format!("{err:#}").contains("internet mode needs TLS"), "{err:#}");
+    // With a certificate it starts.
+    let made = tv_server::tls::write_self_signed(world.path(), &[], false).unwrap();
+    let run_flag = Tuning { internet: true, ..Tuning::default() };
+    let server = tv_server::start_with(world.path(), bind, run_flag, Some(&made.files)).await;
+    server.unwrap().shutdown().await.unwrap();
 }

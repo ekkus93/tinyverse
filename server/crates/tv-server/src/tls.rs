@@ -9,7 +9,7 @@
 //! hold up other connections; finished streams are handed to axum through
 //! [`TlsListener`].
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +18,6 @@ use anyhow::{Context, bail};
 use rustls::ServerConfig;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
@@ -246,30 +245,27 @@ pub fn write_self_signed(
     Ok(SelfSigned { fingerprint: fingerprint(der), pin: Pin::of(der), files, hosts })
 }
 
-/// A TCP listener that completes TLS handshakes before handing connections
-/// to axum.
-pub struct TlsListener {
-    accepted: mpsc::Receiver<(TlsStream<TcpStream>, SocketAddr)>,
-    local: SocketAddr,
+/// A listener that completes TLS handshakes before handing connections to
+/// axum.
+pub struct TlsListener<L: axum::serve::Listener> {
+    accepted: mpsc::Receiver<(TlsStream<L::Io>, L::Addr)>,
+    local: L::Addr,
     acceptor_task: JoinHandle<()>,
 }
 
-impl TlsListener {
-    pub fn new(tcp: TcpListener, config: Arc<ServerConfig>) -> std::io::Result<Self> {
-        let local = tcp.local_addr()?;
+impl<L> TlsListener<L>
+where
+    L: axum::serve::Listener,
+    L::Addr: Clone + std::fmt::Debug,
+{
+    pub fn new(mut inner: L, config: Arc<ServerConfig>) -> std::io::Result<Self> {
+        let local = inner.local_addr()?;
         let acceptor = TlsAcceptor::from(config);
         let (tx, accepted) = mpsc::channel(64);
         let acceptor_task = tokio::spawn(async move {
             loop {
-                let (stream, peer) = match tcp.accept().await {
-                    Ok(pair) => pair,
-                    Err(e) => {
-                        // Out of file descriptors and the like: back off.
-                        tracing::warn!("accept failed: {e}");
-                        tokio::time::sleep(Duration::from_millis(50)).await;
-                        continue;
-                    }
-                };
+                // The inner listener logs and retries accept errors itself.
+                let (stream, peer) = inner.accept().await;
                 let acceptor = acceptor.clone();
                 let tx = tx.clone();
                 tokio::spawn(async move {
@@ -277,8 +273,8 @@ impl TlsListener {
                         Ok(Ok(tls)) => {
                             let _ = tx.send((tls, peer)).await;
                         }
-                        Ok(Err(e)) => tracing::debug!(%peer, "TLS handshake failed: {e}"),
-                        Err(_) => tracing::debug!(%peer, "TLS handshake timed out"),
+                        Ok(Err(e)) => tracing::debug!(?peer, "TLS handshake failed: {e}"),
+                        Err(_) => tracing::debug!(?peer, "TLS handshake timed out"),
                     }
                 });
             }
@@ -287,15 +283,19 @@ impl TlsListener {
     }
 }
 
-impl Drop for TlsListener {
+impl<L: axum::serve::Listener> Drop for TlsListener<L> {
     fn drop(&mut self) {
         self.acceptor_task.abort();
     }
 }
 
-impl axum::serve::Listener for TlsListener {
-    type Io = TlsStream<TcpStream>;
-    type Addr = SocketAddr;
+impl<L> axum::serve::Listener for TlsListener<L>
+where
+    L: axum::serve::Listener,
+    L::Addr: Clone + Unpin,
+{
+    type Io = TlsStream<L::Io>;
+    type Addr = L::Addr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         match self.accepted.recv().await {
@@ -306,7 +306,7 @@ impl axum::serve::Listener for TlsListener {
     }
 
     fn local_addr(&self) -> std::io::Result<Self::Addr> {
-        Ok(self.local)
+        Ok(self.local.clone())
     }
 }
 

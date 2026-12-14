@@ -9,7 +9,7 @@
 //! (`::ffff:a.b.c.d`) is judged by its IPv4 address.
 
 use std::fmt;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 /// Where a connection comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +52,26 @@ pub fn classify(ip: IpAddr) -> NetClass {
     if local { NetClass::Local } else { NetClass::Remote }
 }
 
+/// The address a limit is counted against: an IPv4 address as it is, an
+/// IPv4-mapped IPv6 address as its IPv4 address, any other IPv6 address as
+/// its /64 prefix (one home or mobile customer owns a whole /64, so the low
+/// 64 bits are free to rotate). The IPv6 loopback address keeps its own
+/// key so it stays recognisable as loopback.
+pub fn address_key(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None if v6.is_loopback() => ip,
+            None => {
+                let mut s = v6.segments();
+                s[4..].fill(0);
+                IpAddr::V6(Ipv6Addr::from(s))
+            }
+        },
+        v4 => v4,
+    }
+}
+
 fn local_v4(ip: Ipv4Addr) -> bool {
     ip.is_loopback() || ip.is_private() || ip.is_link_local()
 }
@@ -72,6 +92,17 @@ impl Peer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn address_keys_are_ipv4_or_the_ipv6_64() {
+        let key = |s: &str| address_key(s.parse().unwrap()).to_string();
+        assert_eq!(key("203.0.113.7"), "203.0.113.7");
+        assert_eq!(key("::ffff:203.0.113.7"), "203.0.113.7");
+        assert_eq!(key("2001:db8:1:2:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::");
+        assert_eq!(key("2001:db8:1:2:1::1"), key("2001:db8:1:2:ffff::"));
+        assert_ne!(key("2001:db8:1:2::1"), key("2001:db8:1:3::1"));
+        assert_eq!(key("::1"), "::1");
+    }
 
     #[test]
     fn ranges_and_their_boundaries() {

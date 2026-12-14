@@ -105,6 +105,8 @@ timing of 200 busy scripts.
   tables; on a full table, refuse new entries or evict only unlocked entries
   rather than a live lockout.
 
+Fixed December 14, 2026: failure and connection counts key IPv6 by /64; a live lockout is never evicted and a table full of lockouts fails closed (guard tests `an_ipv6_64_shares_its_lockout_and_its_caps`, `a_flood_of_addresses_does_not_evict_a_live_lockout`, `a_table_full_of_lockouts_refuses_new_addresses`, netclass `address_keys_are_ipv4_or_the_ipv6_64`).
+
 ### S2 (medium) Connections before the upgrade are uncapped and never time out
 
 - **Where:** `lib.rs:327-340` (`serve`, `axum::serve` with no timeouts),
@@ -128,6 +130,8 @@ timing of 200 busy scripts.
   accept path), count connections per address from `accept` rather than from
   the upgrade, and raise or check `RLIMIT_NOFILE` at start.
 
+Fixed December 14, 2026: every connection is counted and given a 10 s total deadline from accept (TLS handshake plus request), plain and TLS, with per-address and global caps (tests/preupgrade.rs: `a_silent_plain_connection_is_closed`, `a_half_sent_plain_request_is_closed`, `silent_and_half_sent_tls_connections_are_closed`, `connections_before_the_upgrade_are_capped_per_address_and_in_total`). The old TLS handshake timeout did not cover the plain listener or anything after the handshake.
+
 ### S3 (medium) The pending-`Hello` cap is global
 
 - **Where:** `guard.rs:218-240` (`max_pending`, default 64, counted over all
@@ -142,6 +146,8 @@ timing of 200 busy scripts.
 - **Fix:** also cap pending connections per address (a small number, such as
   4), and fix S1 so an address is a /64; optionally reserve part of the pool
   for local peers.
+
+Fixed December 14, 2026: a pending cap per address/prefix (default 4); the global cap counts remote peers only, local peers have their own pool (guard test `pending_is_capped_per_address_and_local_peers_have_their_own_pool`, limits test `one_address_cannot_fill_the_pending_pool`).
 
 ### S4 (medium) CLI ban, revoke and role changes do not reach a connected session
 
@@ -201,6 +207,8 @@ timing of 200 busy scripts.
 - **Fix:** in `start_with`, return an error when the resulting internet flag
   is set and `tls` is `None`; keep the CLI message as the friendlier first
   check.
+
+Fixed December 14, 2026: `start_with` refuses internet mode without TLS (limits test `start_refuses_internet_mode_without_tls`).
 
 ### S7 (low) Pre-auth input is large and is logged raw
 
