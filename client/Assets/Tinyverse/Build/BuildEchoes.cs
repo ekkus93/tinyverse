@@ -84,6 +84,7 @@ namespace Tinyverse.Building
             Unhold(id);
             LastRequested.Remove(id);
             optimistic.Remove(id);
+            c.Edits.ForgetOutstanding(id);
         }
 
         /// <summary>

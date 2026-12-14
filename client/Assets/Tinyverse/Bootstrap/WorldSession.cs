@@ -307,14 +307,14 @@ namespace Tinyverse.Bootstrap
         public static Tinyverse.UI.MoveMode StatusMoveMode(bool seated, Avatars.MoveKind mode, bool running = false, bool swimming = false) =>
             HudGlue.StatusMoveMode(seated, mode, running, swimming);
 
-        /// <summary>How many ended requests the session remembers, to drop their late replies (for tests).</summary>
-        public int SettledRequestCount => requests.SettledCount;
+        /// <summary>How many requests that ended without a reply the session remembers, to drop their late replies (for tests).</summary>
+        public int AbandonedRequestCount => requests.AbandonedCount;
 
         bool ISessionView.IsDisposed => disposed;
 
         void OnError(P.Error e, uint replyTo)
         {
-            if (replyTo != 0 && (requests.Handled.Remove(replyTo) || requests.IsSettled(replyTo))) return;
+            if (replyTo != 0 && (requests.Handled.Remove(replyTo) || requests.Reclaim(replyTo))) return;
             if (replyTo != 0 && seats.HandleError(e, replyTo)) return;
             if (replyTo != 0 && scripts.HandleError(e, replyTo)) return;
             hud.Toast(ErrorText.Describe(e.Code, e.Message), ToastKind.Error);
@@ -327,7 +327,7 @@ namespace Tinyverse.Bootstrap
             if (s == Net.ConnectionState.Reconnecting || s == Net.ConnectionState.Disconnected)
             {
                 assets.Reset(clearDecoded: false, newConnection: true);
-                requests.ForgetSettled();
+                requests.ForgetAbandoned();
             }
         }
 
@@ -350,6 +350,11 @@ namespace Tinyverse.Bootstrap
             subs.On<Action<P.ObjectCreated, uint>>(h => conn.ObjectCreated += h, h => conn.ObjectCreated -= h, (m, r) => OnObjectCreated(m, r));
             subs.On<Action<P.ObjectUpdated, uint>>(h => conn.ObjectUpdated += h, h => conn.ObjectUpdated -= h, (m, r) => OnObjectUpdated(m, r));
             subs.On<Action<P.ObjectDeleted, uint>>(h => conn.ObjectDeleted += h, h => conn.ObjectDeleted -= h, (m, r) => OnObjectDeleted(m, r));
+            // A late reply other than an error (an Ack) ends the claim on its request too; an Error does it in OnError.
+            subs.On<Action<P.ServerMessage>>(h => conn.MessageReceived += h, h => conn.MessageReceived -= h, m =>
+            {
+                if (m.ReplyTo != 0 && m.BodyCase != P.ServerMessage.BodyOneofCase.Error) requests.Reclaim(m.ReplyTo);
+            });
             subs.On<Action<P.Error, uint>>(h => conn.Error += h, h => conn.Error -= h, OnError);
             subs.On<Action<Net.ConnectionState>>(h => conn.StateChanged += h, h => conn.StateChanged -= h, OnStateChanged);
             subs.On<Action<string, bool>>(h => conn.Disconnected += h, h => conn.Disconnected -= h, OnDisconnected);
