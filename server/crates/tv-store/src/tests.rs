@@ -305,6 +305,7 @@ fn create_user_and_log_in() {
             created_ms: 1_000,
             last_seen_ms: 1_000,
             banned: None,
+            last_banned_ms: 0,
             has_token: true,
         }
     );
@@ -399,7 +400,9 @@ fn role_ban_and_touch() {
     assert_eq!(store.user(&user.id).unwrap().unwrap().banned.as_deref(), Some(""));
     assert!(store.unban(&user.id).unwrap());
     assert!(!store.unban(&user.id).unwrap());
-    assert_eq!(store.user(&user.id).unwrap().unwrap().banned, None);
+    let lifted = store.user(&user.id).unwrap().unwrap();
+    assert_eq!(lifted.banned, None);
+    assert!(lifted.last_banned_ms > 0, "the time of the ban outlives the unban");
 
     assert!(store.touch_user(&user.id, None, 50).unwrap());
     let touched = store.user(&user.id).unwrap().unwrap();
@@ -550,6 +553,7 @@ fn version_1_file_written_by_hand_opens() {
             created_ms: 5,
             last_seen_ms: 6,
             banned: Some("rude".to_owned()),
+            last_banned_ms: 0,
             has_token: true,
         })
     );
@@ -1367,6 +1371,8 @@ fn version_2_file_is_migrated_with_its_data() {
         .filter(|l| {
             !l.starts_with("table objects")
                 && !l.starts_with("objects:")
+                && !l.starts_with("table users")
+                && !l.starts_with("users:")
                 && !l.starts_with("user_version")
         })
         .collect();
@@ -1440,6 +1446,8 @@ fn version_3_file_is_migrated_with_its_data() {
     for row in before.iter().filter(|l| {
         !l.starts_with("table objects")
             && !l.starts_with("objects:")
+            && !l.starts_with("table users")
+            && !l.starts_with("users:")
             && !l.starts_with("user_version")
     }) {
         assert!(after.contains(row), "lost {row}");
@@ -1905,6 +1913,8 @@ fn migration_13_uses_stored_owners_preserves_locks_inventory_and_scripts() {
     for line in before.iter().filter(|l| {
         !l.starts_with("table objects")
             && !l.starts_with("objects:")
+            && !l.starts_with("table users")
+            && !l.starts_with("users:")
             && !l.starts_with("user_version")
     }) {
         assert!(after.contains(line), "lost {line}");

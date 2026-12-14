@@ -72,6 +72,9 @@ pub struct Admitted {
     pub role: Role,
     /// The fresh token of a new user; empty for token logins.
     pub session_token: String,
+    /// When the user was last banned, ms since the epoch; 0 for never. A ban
+    /// the CLI made and lifted while the user was away shows only here.
+    pub last_banned_ms: i64,
 }
 
 /// What the read side of the socket produced.
@@ -235,6 +238,7 @@ async fn handshake(
             appearance: convert::appearance_from(hello.appearance.as_ref()),
         },
         session_token: admitted.session_token,
+        last_banned_ms: admitted.last_banned_ms,
         encoding: conn.encoding,
         object_origin: hello.object_origin.unwrap_or(false),
         hello_seq: seq,
@@ -308,6 +312,7 @@ pub async fn admit(ctx: &SessionCtx, hello: &v1::Hello) -> Result<Admitted, Refu
             kind: record.kind,
             role: record.role,
             session_token: String::new(),
+            last_banned_ms: record.last_banned_ms,
         });
     }
 
@@ -351,7 +356,14 @@ pub async fn admit(ctx: &SessionCtx, hello: &v1::Hello) -> Result<Admitted, Refu
     };
     let (record, token) = created;
     tracing::info!(user = %record.id, %name, ?kind, ?role, "new user");
-    Ok(Admitted { user_id: record.id, name, kind, role: record.role, session_token: token })
+    Ok(Admitted {
+        user_id: record.id,
+        name,
+        kind,
+        role: record.role,
+        session_token: token,
+        last_banned_ms: 0,
+    })
 }
 
 /// `UNSUPPORTED_VERSION` unless the client speaks our protocol version.
