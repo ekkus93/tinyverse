@@ -26,6 +26,14 @@ WF0 probe on the phone ──> WF1 the setting and the binding ──> WF2 on th
   - [ ] Whether `127.0.0.1` still connects while bound.
   - Done when both answers are recorded here; section 3 is adjusted if
     loopback needs the binding cleared.
+  - Skipped December 14, 2026, by the host's decision: the test needs a
+    Wi-Fi with no internet that both the phone and the PC can join, and
+    there is none. The PC's only internet is its Wi-Fi card, so it cannot
+    make its own hotspot without going offline, and the home Wi-Fi keeps the
+    phone and the PC apart. WF1 is built from Android's documented
+    behaviour instead, and clears the binding for a loopback world (section
+    3), so the loopback answer no longer matters. The "Wi-Fi with no
+    internet" case stays in WF2, waiting for a suitable network.
 
 ## WF1 — The setting and the binding
 

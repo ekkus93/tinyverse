@@ -47,9 +47,9 @@ connections over mobile data instead. So the client cannot simply check
     and reports "no allowed network".
   - Permission: `ACCESS_NETWORK_STATE` (granted at install, no prompt).
 - Loopback: a connection to `127.0.0.1` or `localhost` is allowed whatever
-  the networks. Whether the process binding still lets loopback through is
-  checked on the phone first (task WF0); if it does not, the client clears
-  the binding for a loopback world.
+  the networks, and the client clears the binding for a loopback world
+  (it needs no network, and this works whether or not a bound process can
+  reach loopback; WF0, which would have checked that, was skipped).
 - `Bootstrap` glue asks the library before each connect and each
   reconnect, and the C# rule (which networks are allowed for which
   address) is plain code with EditMode tests.
