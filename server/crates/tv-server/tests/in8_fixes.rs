@@ -74,7 +74,7 @@ async fn a_token_revoked_from_the_cli_ends_token_and_invite_sessions_but_not_pas
     let (id, token) = world.create_token("Tok", ClientKind::Human, Role::Builder);
     let (_, code_) =
         world.store().create_invite("i", Role::Visitor, now() - 10, now() + HOUR).unwrap();
-    let server = world.start_with(quick_sync()).await;
+    let server = world.start_with(Tuning { allow_plain_internet: true, ..quick_sync() }).await;
 
     let mut by_token = join_with(&server, Encoding::Json, with_token("", &token)).await;
     let mut by_invite = join_with(&server, Encoding::Json, with_token("Inv", &code_)).await;
