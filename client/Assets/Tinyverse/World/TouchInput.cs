@@ -90,6 +90,20 @@ namespace Tinyverse.World
             return d.Valid && time - d.Time <= MaxSeconds && (position - d.Start).magnitude <= MaxDp * DpScale;
         }
 
+        /// <summary>
+        /// The finger's greatest distance from where it landed, in pixels, seen by the caller between polls (including
+        /// movement that came back before the finger lifted): beyond <see cref="MaxDp"/> it is no longer a tap.
+        /// </summary>
+        public void FingerExcursion(int id, float pixels)
+        {
+            if (!down.TryGetValue(id, out var d) || !d.Valid) return;
+            if (pixels > MaxDp * DpScale)
+            {
+                d.Valid = false;
+                down[id] = d;
+            }
+        }
+
         public void Cancel(int id) => down.Remove(id);
 
         /// <summary>Makes a finger that is down no longer a tap (another contact overlapped it).</summary>
@@ -148,11 +162,23 @@ namespace Tinyverse.World
             public Vector2 Position;
             public Vector2 StartPosition;
             public double StartTime;
+            public float Excursion; // at the end: the greatest distance from the start
         }
 
         readonly List<ContactEvent> contactLog = new List<ContactEvent>();
         readonly (int Id, double Start, TouchPhase Phase)[] slotSeen = new (int, double, TouchPhase)[64];
         const int MaxContactLog = 256;
+
+        // Each live contact's start and the greatest distance it has been from it, in pixels, by touch id, fed from every
+        // state change: a finger that moves out and back between two polls (or within one input update) still shows it.
+        // Kept by id alone (a Began starts a fresh record) since a touch's start fields are not stable across events.
+        struct Excursion
+        {
+            public Vector2 Start;
+            public float Max;
+        }
+
+        readonly Dictionary<int, Excursion> excursions = new Dictionary<int, Excursion>();
 
         public InputSystemTouchInput()
         {
@@ -172,6 +198,7 @@ namespace Tinyverse.World
             {
                 var t = touches[i];
                 var seen = (t.touchId.ReadValue(), t.startTime.ReadValue(), t.phase.ReadValue());
+                if (seen.Item3 != TouchPhase.None) RecordExcursion(seen.Item1, seen.Item3, t);
                 if (seen == slotSeen[i]) continue;
                 slotSeen[i] = seen;
                 if (seen.Item3 != TouchPhase.Began && seen.Item3 != TouchPhase.Ended && seen.Item3 != TouchPhase.Canceled) continue;
@@ -183,8 +210,26 @@ namespace Tinyverse.World
                     Position = t.position.ReadValue(),
                     StartPosition = t.startPosition.ReadValue(),
                     StartTime = seen.Item2,
+                    Excursion = excursions.TryGetValue(seen.Item1, out var x) ? x.Max : 0f,
                 });
             }
+        }
+
+        void RecordExcursion(int id, TouchPhase phase, UnityEngine.InputSystem.Controls.TouchControl t)
+        {
+            var pos = t.position.ReadValue();
+            if (phase == TouchPhase.Began || !excursions.TryGetValue(id, out var x))
+            {
+                if (excursions.Count >= MaxContactLog) excursions.Clear(); // nobody is polling
+                x = new Excursion { Start = phase == TouchPhase.Began ? pos : t.startPosition.ReadValue() };
+            }
+            x.Max = Mathf.Max(x.Max, (pos - x.Start).magnitude);
+            excursions[id] = x;
+        }
+
+        void ApplyExcursion(int id)
+        {
+            if (excursions.TryGetValue(id, out var x)) taps.FingerExcursion(id, x.Max);
         }
 
         void Log(ContactEvent e)
@@ -260,6 +305,7 @@ namespace Tinyverse.World
                     taps.FingerDown(e.Id, e.StartPosition, now);
                 }
                 if (Overlapped(e.Id)) taps.Invalidate(e.Id);
+                taps.FingerExcursion(e.Id, e.Excursion);
                 if (taps.FingerUp(e.Id, e.Position, now))
                 {
                     tapped = true;
@@ -289,6 +335,7 @@ namespace Tinyverse.World
                             if (Overlapped(id)) taps.Invalidate(id);
                         }
                         taps.FingerMove(id, pos);
+                        ApplyExcursion(id);
                         break;
                     case TouchPhase.Ended:
                         var lift = (id, t.startTime.ReadValue());
@@ -300,6 +347,7 @@ namespace Tinyverse.World
                             taps.FingerDown(id, t.startPosition.ReadValue(), now);
                         }
                         if (Overlapped(id)) taps.Invalidate(id);
+                        ApplyExcursion(id);
                         if (taps.FingerUp(id, pos, now))
                         {
                             tapped = true;
@@ -308,9 +356,11 @@ namespace Tinyverse.World
                         break;
                     case TouchPhase.Canceled:
                         taps.Cancel(id);
+                        excursions.Remove(id);
                         break;
                 }
             }
+            foreach (var l in liftsNow) excursions.Remove(l.Item1);
             (liftsSeen, liftsNow) = (liftsNow, liftsSeen);
             contactLog.Clear();
             return tapped;
