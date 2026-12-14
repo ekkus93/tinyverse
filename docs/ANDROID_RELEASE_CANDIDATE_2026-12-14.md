@@ -176,5 +176,7 @@ All on the A54, on December 14, 2026:
 
 Found during the recheck, outside C1: `tv-cli asset get <name> <file>` takes
 the asset name as its display name too (the chat showed "af8-small joined."):
-the positional `name` shares its clap id with the global `--name` option.
-`asset put` likely has the same problem.
+the positional `name` shared its clap id with the global `--name` option,
+and `asset put` had the same problem. Fixed on December 14, 2026 (branch
+`tvcli-asset-name`): both arguments have their own id, and a test checks that
+no subcommand argument shares an id with a global option.
