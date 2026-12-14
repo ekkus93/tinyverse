@@ -13,7 +13,7 @@ prepares the scripted fixture. Rehearse AR6 and AR7 as hardware is available,
 then collect release acceptance on the AR8 candidate. If device checks uncover
 a runtime issue, fix it and repeat the affected checks with the rebuilt,
 recorded APK. Schedule the shared Galaxy A54 with the host. AR9, found in AR8,
-waits on the host's choice of approach.
+waited on the host's choice of approach; it was chosen and AR9 is done.
 
 ## AR1 — Keep late upload replies quiet
 
@@ -722,9 +722,10 @@ waits on the host's choice of approach.
         keyboard.
       - Once, opening and closing the people sheet ended a run of failures.
         Tapping home did not.
-      - Not seen in AR7's real-thumb session, so it may be how adb injects
-        touches. Still open: a recheck with a thumb, or a readout of the
-        touch controller's `Active` and `Suspended` state, would settle it.
+      - Not seen in AR7's real-thumb session, so it looked like how adb
+        injects touches. A thumb recheck or a readout of the touch
+        controller's state was planned; the cause was found in the code
+        instead, as below.
       - Cause found and fixed December 13, 2026 (branch `touch-began-race`):
         - The Input System overwrites a touch's phase as its events arrive.
           When a finger lands and moves within one input update, the touch
