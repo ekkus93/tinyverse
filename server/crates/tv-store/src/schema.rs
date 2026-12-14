@@ -247,8 +247,28 @@ const V14: &str = "
 ALTER TABLE users ADD COLUMN last_banned_ms INTEGER NOT NULL DEFAULT 0;
 ";
 
+/// Version 15: invites (SPEC_INTERNET 3). Only the hex SHA-256 of the code is
+/// stored, as for login tokens. An invite is open until it is redeemed or
+/// revoked, or `expires_ms` passes; `redeemed_by` is the user it created.
+/// Redemption and revocation are exclusive: a row has at most one of them.
+const V15: &str = "
+CREATE TABLE invites (
+    id          INTEGER PRIMARY KEY NOT NULL,
+    code_sha256 TEXT NOT NULL UNIQUE,
+    note        TEXT NOT NULL,
+    role        TEXT NOT NULL CHECK (role IN ('visitor', 'builder')),
+    created_ms  INTEGER NOT NULL,
+    expires_ms  INTEGER NOT NULL CHECK (expires_ms > created_ms),
+    revoked_ms  INTEGER,
+    redeemed_ms INTEGER,
+    redeemed_by TEXT REFERENCES users (id),
+    CHECK (revoked_ms IS NULL OR redeemed_ms IS NULL),
+    CHECK ((redeemed_ms IS NULL) = (redeemed_by IS NULL))
+) STRICT;
+";
+
 pub(crate) const MIGRATIONS: &[&str] =
-    &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+    &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
 
 /// Brings the schema at `conn` up to the newest of `migrations`.
 ///

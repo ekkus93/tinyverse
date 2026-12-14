@@ -14,6 +14,7 @@
 //! The public API of this crate is a frozen contract with `tv-server`.
 
 mod codec;
+mod invites;
 mod schema;
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,7 @@ use sha2::{Digest, Sha256};
 use tv_world::{ClientKind, EntityId, InventoryItem, Object, Quat, Role, UserId, Vec3};
 
 use crate::codec::{OBJECT_COLUMNS, ORIGIN_COLUMNS, USER_COLUMNS};
+pub use crate::invites::{INVITE_PREFIX, InviteError, InviteRecord, InviteState};
 
 /// A failure of the store.
 #[derive(Debug, thiserror::Error)]
@@ -335,33 +337,7 @@ impl Store {
         role: Role,
         now_ms: i64,
     ) -> Result<(UserRecord, String), StoreError> {
-        let id = UserId(uuid::Uuid::new_v4().to_string());
-        let token = new_token();
-        self.conn
-            .prepare_cached(
-                "INSERT INTO users (id, name, kind, role, created_ms, last_seen_ms, \
-                 banned, token_sha256) VALUES (?1, ?2, ?3, ?4, ?5, ?5, NULL, ?6)",
-            )?
-            .execute(params![
-                id.as_str(),
-                name,
-                codec::kind_name(kind),
-                codec::role_name(role),
-                now_ms,
-                token_digest(&token),
-            ])?;
-        let record = UserRecord {
-            id,
-            name: name.to_owned(),
-            kind,
-            role,
-            created_ms: now_ms,
-            last_seen_ms: now_ms,
-            banned: None,
-            last_banned_ms: 0,
-            has_token: true,
-        };
-        Ok((record, token))
+        insert_user(&self.conn, name, kind, role, now_ms)
     }
 
     /// The user this login token belongs to, if any. A revoked token matches
@@ -869,6 +845,44 @@ fn not_a_database(error: StoreError) -> StoreError {
 fn to_i64(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value)
         .map_err(|e| StoreError::Sqlite(rusqlite::Error::ToSqlConversionFailure(Box::new(e))))
+}
+
+/// Inserts a user with a fresh id and login token on `conn`; the one code path
+/// of [`Store::create_user`] and of redeeming an invite, which calls it inside
+/// its transaction.
+fn insert_user(
+    conn: &rusqlite::Connection,
+    name: &str,
+    kind: ClientKind,
+    role: Role,
+    now_ms: i64,
+) -> Result<(UserRecord, String), StoreError> {
+    let id = UserId(uuid::Uuid::new_v4().to_string());
+    let token = new_token();
+    conn.prepare_cached(
+        "INSERT INTO users (id, name, kind, role, created_ms, last_seen_ms, \
+         banned, token_sha256) VALUES (?1, ?2, ?3, ?4, ?5, ?5, NULL, ?6)",
+    )?
+    .execute(params![
+        id.as_str(),
+        name,
+        codec::kind_name(kind),
+        codec::role_name(role),
+        now_ms,
+        token_digest(&token),
+    ])?;
+    let record = UserRecord {
+        id,
+        name: name.to_owned(),
+        kind,
+        role,
+        created_ms: now_ms,
+        last_seen_ms: now_ms,
+        banned: None,
+        last_banned_ms: 0,
+        has_token: true,
+    };
+    Ok((record, token))
 }
 
 /// A fresh login token: 32 bytes from the OS RNG, hex-encoded.

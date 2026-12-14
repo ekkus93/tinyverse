@@ -2014,3 +2014,244 @@ fn a_panic_inside_a_transaction_rolls_it_back_and_leaves_the_store_usable() {
     assert_eq!(store.load_world().unwrap().objects.len(), 2);
     assert_eq!(store.load_assets().unwrap().len(), 1);
 }
+
+// ---- invites ----
+
+const DAY_MS: i64 = 86_400_000;
+
+fn invite_store() -> (Store, String, i64) {
+    let mut store = Store::open_in_memory().unwrap();
+    let (id, code) = store.create_invite("Sam", Role::Builder, 1_000, 1_000 + DAY_MS).unwrap();
+    (store, code, id)
+}
+
+#[test]
+fn migration_15_adds_invites_and_keeps_users() {
+    let (_dir, path) = temp_db();
+    {
+        let mut conn = raw(&path);
+        schema::migrate(&mut conn, &schema::MIGRATIONS[..14]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users (id, name, kind, role, created_ms, last_seen_ms, banned, \
+             token_sha256, last_banned_ms) VALUES ('u1', 'Ada', 'human', 'owner', 5, 6, NULL, 'abc', 0);",
+        )
+        .unwrap();
+    }
+    assert_eq!(user_version(&path), 14);
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(user_version(&path), schema::MIGRATIONS.len() as i64);
+    assert!(schema::MIGRATIONS.len() >= 15);
+    let users = store.users().unwrap();
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].name, "Ada");
+    assert_eq!(users[0].role, Role::Owner);
+    assert!(store.list_invites(0).unwrap().is_empty());
+    let (_, code) = store.create_invite("", Role::Visitor, 1, 2).unwrap();
+    store.redeem_invite(&code, "Sam", ClientKind::Human, 1).unwrap();
+    assert_eq!(store.users().unwrap().len(), 2);
+}
+
+#[test]
+fn invite_code_has_prefix_and_url_safe_base64() {
+    let (_store, code, _) = invite_store();
+    let body = code.strip_prefix(INVITE_PREFIX).expect("prefix");
+    assert_eq!(INVITE_PREFIX, "tvinv_");
+    assert_eq!(body.len(), 43, "32 bytes, unpadded");
+    assert!(body.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
+    let (mut store, other, _) = invite_store();
+    assert_ne!(code, other);
+    let (_, again) = store.create_invite("", Role::Visitor, 1, 2).unwrap();
+    assert_ne!(other, again);
+}
+
+#[test]
+fn create_list_and_revoke_invites() {
+    let mut store = Store::open_in_memory().unwrap();
+    let (a, _) = store.create_invite("Sam", Role::Builder, 100, 200).unwrap();
+    let (b, _) = store.create_invite("", Role::Visitor, 110, 1_000).unwrap();
+    let (c, _) = store.create_invite("later", Role::Visitor, 120, 1_000).unwrap();
+    assert!(a < b && b < c);
+    store.revoke_invite(c, 130).unwrap();
+
+    let list = store.list_invites(150).unwrap();
+    assert_eq!(list.len(), 3);
+    assert_eq!(
+        list[0],
+        InviteRecord {
+            id: a,
+            note: "Sam".to_owned(),
+            role: Role::Builder,
+            created_ms: 100,
+            expires_ms: 200,
+            state: InviteState::Open,
+        }
+    );
+    assert_eq!(list[1].note, "");
+    assert_eq!(list[1].state, InviteState::Open);
+    assert_eq!(list[2].state, InviteState::Revoked { at_ms: 130 });
+    // Expiry is computed from the clock given.
+    let later = store.list_invites(200).unwrap();
+    assert_eq!(later[0].state, InviteState::Expired);
+    assert_eq!(later[1].state, InviteState::Open);
+}
+
+#[test]
+fn revoke_reports_each_case_distinctly() {
+    let (mut store, code, id) = invite_store();
+    assert!(matches!(store.revoke_invite(id + 99, 5), Err(InviteError::NotFound)));
+    store.revoke_invite(id, 5).unwrap();
+    assert!(matches!(store.revoke_invite(id, 6), Err(InviteError::AlreadyRevoked)));
+    // The first revocation time stands.
+    assert_eq!(store.list_invites(7).unwrap()[0].state, InviteState::Revoked { at_ms: 5 });
+    assert!(matches!(
+        store.redeem_invite(&code, "Sam", ClientKind::Human, 10),
+        Err(InviteError::Revoked)
+    ));
+
+    let (id2, code2) = store.create_invite("", Role::Visitor, 1, 100).unwrap();
+    store.redeem_invite(&code2, "Kim", ClientKind::Human, 10).unwrap();
+    assert!(matches!(store.revoke_invite(id2, 11), Err(InviteError::AlreadyRedeemed)));
+}
+
+#[test]
+fn redeeming_makes_a_user_with_the_invites_role_and_a_working_token() {
+    for role in [Role::Visitor, Role::Builder] {
+        let mut store = Store::open_in_memory().unwrap();
+        let (id, code) = store.create_invite("Sam", role, 1_000, 9_000).unwrap();
+        let (user, token) = store.redeem_invite(&code, "Sam W", ClientKind::Agent, 2_000).unwrap();
+        assert_eq!(user.role, role);
+        assert_eq!(user.name, "Sam W");
+        assert_eq!(user.kind, ClientKind::Agent);
+        assert_eq!(user.created_ms, 2_000);
+        assert!(user.has_token && user.banned.is_none());
+        assert_eq!(store.user_by_token(&token).unwrap(), Some(user.clone()));
+        assert_eq!(store.user(&user.id).unwrap(), Some(user.clone()));
+        // The invite's code is not a login token.
+        assert_eq!(store.user_by_token(&code).unwrap(), None);
+        let list = store.list_invites(2_001).unwrap();
+        assert_eq!(list[0].id, id);
+        assert_eq!(list[0].state, InviteState::Redeemed { by: user.id, at_ms: 2_000 });
+    }
+}
+
+#[test]
+fn redeem_refusals_are_distinct_and_change_nothing() {
+    let mut store = Store::open_in_memory().unwrap();
+    let (expired_id, expired) = store.create_invite("e", Role::Visitor, 100, 200).unwrap();
+    let (revoked_id, revoked) = store.create_invite("r", Role::Visitor, 100, 10_000).unwrap();
+    store.revoke_invite(revoked_id, 150).unwrap();
+    let (_, spent) = store.create_invite("s", Role::Visitor, 100, 10_000).unwrap();
+    store.redeem_invite(&spent, "First", ClientKind::Human, 160).unwrap();
+    let before = store.users().unwrap();
+
+    let go = |store: &mut Store, code: &str, now| {
+        store.redeem_invite(code, "Late", ClientKind::Human, now)
+    };
+    assert!(matches!(go(&mut store, "tvinv_nope", 170), Err(InviteError::NotFound)));
+    assert!(matches!(go(&mut store, "", 170), Err(InviteError::NotFound)));
+    assert!(matches!(go(&mut store, &expired, 200), Err(InviteError::Expired)));
+    assert!(matches!(go(&mut store, &revoked, 170), Err(InviteError::Revoked)));
+    assert!(matches!(go(&mut store, &spent, 170), Err(InviteError::AlreadyRedeemed)));
+    // Just before the expiry it still works.
+    assert_eq!(store.users().unwrap(), before, "no refusal created a user");
+    assert_eq!(store.list_invites(170).unwrap()[0].id, expired_id);
+    store.redeem_invite(&expired, "Early", ClientKind::Human, 199).unwrap();
+}
+
+#[test]
+fn an_invite_redeems_only_once() {
+    let (mut store, code, _) = invite_store();
+    let (first, _) = store.redeem_invite(&code, "One", ClientKind::Human, 2_000).unwrap();
+    assert!(matches!(
+        store.redeem_invite(&code, "Two", ClientKind::Human, 2_001),
+        Err(InviteError::AlreadyRedeemed)
+    ));
+    let users = store.users().unwrap();
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].id, first.id);
+}
+
+#[test]
+fn owner_invites_and_bad_expiry_are_refused() {
+    let mut store = Store::open_in_memory().unwrap();
+    assert!(matches!(store.create_invite("", Role::Owner, 1, 2), Err(InviteError::OwnerRole)));
+    assert!(matches!(store.create_invite("", Role::Visitor, 5, 5), Err(InviteError::BadExpiry)));
+    assert!(matches!(store.create_invite("", Role::Visitor, 5, 4), Err(InviteError::BadExpiry)));
+    assert!(store.list_invites(0).unwrap().is_empty());
+    // The table itself also refuses an owner invite.
+    let owner = store.conn.execute(
+        "INSERT INTO invites (code_sha256, note, role, created_ms, expires_ms) \
+         VALUES ('h', '', 'owner', 1, 2)",
+        [],
+    );
+    assert!(owner.is_err());
+}
+
+#[test]
+fn racing_redemptions_have_exactly_one_winner() {
+    use std::sync::{Arc, Barrier};
+    let (_dir, path) = temp_db();
+    let code = {
+        let mut store = Store::open(&path).unwrap();
+        store.create_invite("race", Role::Builder, 1, 1_000_000).unwrap().1
+    };
+    const THREADS: usize = 8;
+    let barrier = Arc::new(Barrier::new(THREADS));
+    let handles: Vec<_> = (0..THREADS)
+        .map(|i| {
+            let (path, code, barrier) = (path.clone(), code.clone(), barrier.clone());
+            std::thread::spawn(move || {
+                let mut store = Store::open(&path).unwrap();
+                barrier.wait();
+                store.redeem_invite(&code, &format!("racer {i}"), ClientKind::Human, 10)
+            })
+        })
+        .collect();
+    let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    let winners = results.iter().filter(|r| r.is_ok()).count();
+    assert_eq!(winners, 1, "{results:?}");
+    for r in results.iter().filter(|r| r.is_err()) {
+        assert!(matches!(r, Err(InviteError::AlreadyRedeemed)), "{r:?}");
+    }
+    let store = Store::open(&path).unwrap();
+    let users = store.users().unwrap();
+    assert_eq!(users.len(), 1);
+    assert_eq!(
+        store.list_invites(11).unwrap()[0].state,
+        InviteState::Redeemed { by: users[0].id.clone(), at_ms: 10 }
+    );
+}
+
+#[test]
+fn the_plain_invite_code_is_never_written_to_the_database() {
+    let (_dir, path) = temp_db();
+    let mut store = Store::open(&path).unwrap();
+    let (_, code) = store.create_invite("note", Role::Visitor, 1, 1_000).unwrap();
+    let (_, spent) = store.create_invite("spent", Role::Visitor, 1, 1_000).unwrap();
+    store.redeem_invite(&spent, "Sam", ClientKind::Human, 5).unwrap();
+    let body = |c: &str| c[INVITE_PREFIX.len()..].to_owned();
+    // Check the main file and the write-ahead log, with the store still open
+    // (so the log holds the writes) and again after it is closed.
+    let scan = |path: &Path| {
+        let mut wal = path.as_os_str().to_owned();
+        wal.push("-wal");
+        for file in [path.to_owned(), PathBuf::from(wal)] {
+            let Ok(bytes) = std::fs::read(&file) else { continue };
+            for c in [&code, &spent] {
+                for needle in [c.clone(), body(c)] {
+                    assert!(
+                        !bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                        "code found in {file:?}"
+                    );
+                }
+            }
+        }
+    };
+    scan(&path);
+    drop(store);
+    scan(&path);
+    let stored: String = raw(&path)
+        .query_row("SELECT code_sha256 FROM invites WHERE id = 1", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stored, token_digest(&code));
+}

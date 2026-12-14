@@ -64,7 +64,7 @@ pub(crate) fn role_name(role: Role) -> &'static str {
     }
 }
 
-fn parse_role(name: &str) -> Option<Role> {
+pub(crate) fn parse_role(name: &str) -> Option<Role> {
     Some(match name {
         "visitor" => Role::Visitor,
         "builder" => Role::Builder,
