@@ -193,6 +193,13 @@ namespace Tinyverse.Bootstrap.Tests
             camGo = new GameObject("Test Camera") { tag = "MainCamera" };
             Camera = camGo.AddComponent<Camera>();
             var driver = camGo.AddComponent<Driver>();
+            driver.OnUpdate = dt => Session?.Tick(dt);
+            driver.OnLateUpdate = () => Session?.LateTick();
+            yield return StartSession();
+        }
+
+        IEnumerator StartSession()
+        {
             Conn = new TinyverseConnection(new ConnectionSettings
             {
                 TransportFactory = Server.Create,
@@ -205,9 +212,15 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.Task(task, 10f, "Welcome");
             Session = new WorldSession(Conn, UI, Camera, new SessionOptions { Input = Input, BuildInput = BuildInput, TouchInput = TouchInput, FilePicker = FilePicker });
             UI.ShowScreen(UIScreen.Hud);
-            driver.OnUpdate = dt => Session?.Tick(dt);
-            driver.OnLateUpdate = () => Session?.LateTick();
             yield return Wait.For(() => Session.SnapshotComplete, 10f, "the snapshot");
+        }
+
+        /// <summary>Ends the session and joins again on the same UI, as the app's rejoin does.</summary>
+        public IEnumerator Rejoin()
+        {
+            Session.Dispose();
+            Session = null;
+            yield return StartSession();
         }
 
         public ScriptEditor Editor => UI.Build.Script;

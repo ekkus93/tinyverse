@@ -744,6 +744,21 @@ waits on the host's choice of approach.
           Test `format::tests::vectors_show_millimetres_but_keep_round_values_short`.
     - After a later pick, the oversize error stays shown under Upload until
       the next upload.
+      - Fixed December 13, 2026. The status was cleared only when a pick
+        returned a file, so it stayed after a cancelled pick. A rejoin also
+        builds a new session on the same panel, which kept the old message,
+        the chosen file (already deleted) and, after a session that ended
+        mid-upload, disabled upload controls.
+        - Opening the picker now clears the message, even if the pick is
+          cancelled.
+        - A new session starts the upload field empty, with the controls
+          enabled.
+        - Tests in `FilePickerSessionTests`:
+          `ALaterPickClearsTheOversizeError`,
+          `OpeningThePickerClearsTheError_EvenIfThePickIsCancelled` and
+          `ARejoinStartsTheUploadFieldAfresh`. The last two failed before
+          the fix.
+        - Not yet rechecked on the phone.
     - Checklist corrected:
       - Shapes are slide-placed in the world, not dragged from the shape row.
       - Colour is in the Build tab.
