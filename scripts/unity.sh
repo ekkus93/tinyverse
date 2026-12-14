@@ -4,6 +4,9 @@
 # Usage: scripts/unity.sh <compile|test-edit|test-play|test|build|run> [project-dir]
 #   project-dir defaults to client/ next to this script's repository root.
 #
+# Every editor command uses the Linux target (-buildTarget Linux64): without it the editor keeps the target it was last
+# left on, so after an Android build (scripts/package-android.sh) the tests would run at the Mobile quality level.
+#
 # Only one editor can have a given project open at a time. Use a separate
 # git worktree to run this in parallel with another editor.
 set -uo pipefail
@@ -44,7 +47,7 @@ summarise() {
 run_tests() {
   local platform="$1" xml="$logs/$1-results.xml" log="$logs/$1.log"
   rm -f "$xml"
-  "$unity" -batchmode -nographics -projectPath "$project" -runTests -testPlatform "$platform" \
+  "$unity" -batchmode -nographics -projectPath "$project" -buildTarget Linux64 -runTests -testPlatform "$platform" \
     -testResults "$xml" -logFile "$log"
   local status=$?
   echo "== $platform tests (exit $status)"
@@ -55,7 +58,7 @@ run_tests() {
 
 case "$cmd" in
   compile)
-    "$unity" -batchmode -nographics -quit -projectPath "$project" -logFile "$logs/import.log"
+    "$unity" -batchmode -nographics -quit -projectPath "$project" -buildTarget Linux64 -logFile "$logs/import.log"
     status=$?
     if [ $status -ne 0 ]; then
       grep -E 'error CS|Scripts have compiler errors' "$logs/import.log" | sort -u | head -60
