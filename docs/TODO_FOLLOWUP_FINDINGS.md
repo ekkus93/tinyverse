@@ -144,13 +144,14 @@ evidence is recorded beside it.
 
 - [x] **B3 Instanced drawing (only if still under 60 fps)**
   - Depends on B2's measurement. Needs a design note approved first.
-  - [ ] Draw plain objects per shape and material with instanced calls; keep
+  - [x] Draw plain objects per shape and material with instanced calls; keep
     picking, colliders, outlines, per-object state and remote edits working.
   - Done when the design is approved and implemented with its tests, or the
     item is closed because B1–B2 met the target.
   - Closed 2026-12-07 without changes: B1–B2 met the target (B2's benchmark at `315dba2`:
     means 9.5–9.6 ms, 0 of 900 frames over 16.7 ms in each of three runs). The instanced-drawing
-    sub-item was not done and is not needed.
+    sub-item was not done and is not needed; ticked on December 14, 2026 as closed,
+    not built.
 
 ## L — Known limits
 
@@ -159,7 +160,7 @@ evidence is recorded beside it.
   - [x] Log each transition's wait, with a warning above 100 ms.
   - [x] Measure the pause and the `World` clone in a 10,000-object world with
     terrain; record both.
-  - [ ] If the clone costs more than a few milliseconds, prepare from a
+  - [x] If the clone costs more than a few milliseconds, prepare from a
     narrower snapshot instead; if pauses are noticeable, write up a scoped
     alternative for approval.
   - Done when both are measured and recorded, and any needed change is made
@@ -203,6 +204,8 @@ evidence is recorded beside it.
       map) so `World::clone` copies pointers, not strings; owned by a `tv-world` task.
       (b) keeps the frozen contract and helps every clone; (a) is the narrower snapshot K3 asks
       for. At today's 3–4 ms neither is needed for the frame budget.
+    - Closed by the host on December 14, 2026: no snapshot change for now. Proposals (a)
+      and (b) stay on record here for if the clone grows.
     - User decision (2026-12-07): option (a), approved as a change to the frozen `tv-world`
       contract, built so that `World::apply` is itself preview then commit (one path for every
       command) and `commit` refuses a preview whose reads have changed. A design note comes
