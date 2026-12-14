@@ -364,6 +364,33 @@ from another. `/ws` does not check `Origin`, so a web page can open a
 connection from a visitor's browser to a local server; it still needs a
 credential. Neither costs anything real; listed so the host knows.
 
+## Decisions (December 14, 2026)
+
+The host chose to fix S1–S4, S6, S7 and S10–S12 now (each has a "Fixed"
+line above; merged to master at `615ba9e`, `scripts/check.sh` 1,162 passed,
+0 failed). Combining the two fix branches found one more problem, fixed in
+`615ba9e`: axum's trace log of each connection printed the whole guard,
+lockout table included; connection addresses now print only the address.
+
+The rest are accepted, with these reasons:
+
+- **S5** is a property of the host's network, not a code defect. Mitigated
+  by a warning in `docs/HOSTING_INTERNET.md` (step 3: forward straight to
+  the server, no proxy, tunnel or Docker port) and checked in IN9 (the
+  password is refused from outside).
+- **S8** (no script budget across scripts in one tick) and **S9** (queues
+  bounded by count, not bytes) are left for later: both need an invited
+  user, not a stranger, and a host can ban that user. Revisit if worlds
+  grow busier.
+- **S13–S16** are notes. A shared address sharing a lockout is the price of
+  per-address lockout; uploads need a login; the pin is meant to be stable
+  (the guide says to keep the certificate); identifying the server tells a
+  scanner nothing it can use without an invite.
+
+Also left open, as limitations of the fixes: `token reissue` does not end a
+session using the old token, and a new name is checked against owners and
+present users only, not every past user.
+
 ## Checked and found sound
 
 - **Invites:** 32 bytes from the OS random source, `tvinv_` plus URL-safe

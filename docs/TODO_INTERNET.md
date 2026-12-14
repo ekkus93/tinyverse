@@ -214,12 +214,19 @@ IN7 the guide (any time)
 
 ## IN8 — Security review
 
-- [ ] **IN8 Review the network-facing code** (section 6)
+- [x] **IN8 Review the network-facing code** (section 6)
   - Reads everything; owns only the findings file it writes.
-  - [ ] Review admission, invites, tokens, the limits, uploads, the Lua
+  - [x] Review admission, invites, tokens, the limits, uploads, the Lua
     sandbox and admin commands.
-  - [ ] Each finding fixed (in its own task) or accepted with a reason.
+  - [x] Each finding fixed (in its own task) or accepted with a reason.
   - Done when no finding is left open.
+  - Done December 14, 2026: `docs/REVIEW_INTERNET_2026-12-14.md`, by a
+    reviewer that had not written the code, found no high-severity issue
+    and 16 findings. S1–S4, S6, S7 and S10–S12 fixed (merged at `615ba9e`,
+    `scripts/check.sh` 1,162 passed, 0 failed); S5 mitigated in the guide
+    and checked in IN9; S8, S9 and the notes S13–S16 accepted with reasons
+    in the review's "Decisions" section. Not reviewed: `tv-mcp`, a
+    line-by-line read of the Lua pattern matcher, `cargo audit`.
 
 ## IN9 — By hand, from outside
 
