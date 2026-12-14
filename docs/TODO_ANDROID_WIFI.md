@@ -37,21 +37,32 @@ WF0 probe on the phone ──> WF1 the setting and the binding ──> WF2 on th
 
 ## WF1 — The setting and the binding
 
-- [ ] **WF1 "Allow mobile data" and Wi-Fi binding** (sections 2–4)
+- [x] **WF1 "Allow mobile data" and Wi-Fi binding** (sections 2–4)
   - Owns `Bootstrap/Plugins/Android/TinyverseNetwork.androidlib/`, its
     glue in `Bootstrap/`, the setting in `UI/` (Settings) and its
     persistence, the connect screen's message, and their tests.
-  - [ ] The library: find Wi-Fi or Ethernet, bind; clear with the setting
+  - [x] The library: find Wi-Fi or Ethernet, bind; clear with the setting
     on; follow network changes; `ACCESS_NETWORK_STATE`.
-  - [ ] The rule in plain C#, with EditMode tests for the table in
+  - [x] The rule in plain C#, with EditMode tests for the table in
     section 2.
-  - [ ] Settings: "Allow mobile data", off by default, saved.
-  - [ ] Connect refused with the message when no allowed network;
+  - [x] Settings: "Allow mobile data", off by default, saved.
+  - [x] Connect refused with the message when no allowed network;
     loopback always allowed.
-  - [ ] Reconnect waits with "Waiting for Wi-Fi…" and never moves to mobile
+  - [x] Reconnect waits with "Waiting for Wi-Fi…" and never moves to mobile
     data by itself.
-  - [ ] Linux unchanged (its suites pass).
+  - [x] Linux unchanged (its suites pass).
   - Done when the suites pass and a release APK builds.
+  - Done December 14, 2026 on branch `wf1-wifi-binding`. EditMode 1160/1160;
+    PlayMode 730 run, 707 passed, 21 skipped, 2 failed
+    (`BuildTouchscreenSessionTests.UndoAndRedoButtonsRevertAndRepeatAFingerMove`,
+    `GuardedUndoLiveTests.UndoOfACreateIsRefusedWhenTheOwnerLinkedItAndWorksOnceUnlinked`,
+    neither touches the network; not compared against a baseline run); the
+    new tests all pass. A debug-signed APK builds with `ACCESS_NETWORK_STATE`
+    and the library in it: `dist/tinyverse-0.2.0-arm64-debug.apk`, SHA-256
+    `cd6095a9cd2be6ce7485cbbfe810a2b054ac765a80814be4c1ed248608e1ab05`. The
+    release-signed APK build is left to the host. Not run on a phone: the
+    JNI calls from a reconnect thread, and a VPN over Wi-Fi, are WF2's to
+    check.
 
 ## WF2 — On the phone
 

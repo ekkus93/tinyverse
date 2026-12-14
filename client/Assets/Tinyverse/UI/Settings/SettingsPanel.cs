@@ -45,6 +45,8 @@ namespace Tinyverse.UI
         readonly VisualElement _ambientOcclusionHint;
         readonly Slider _volume;
         readonly Slider _uiScale;
+        readonly Toggle _allowMobileData;
+        readonly Label _networkTitle, _allowMobileDataHint;
         readonly Label _sensitivityValue, _fovValue, _volumeValue, _uiScaleValue;
         readonly VisualElement _bindings;
         ClientSettings _settings = ClientSettings.Default;
@@ -75,6 +77,9 @@ namespace Tinyverse.UI
             _volumeValue = Q<Label>("settingsVolumeValue");
             _uiScaleValue = Q<Label>("settingsUIScaleValue");
             _bindings = Q<VisualElement>("settingsBindings");
+            _allowMobileData = Q<Toggle>("settingsAllowMobileData");
+            _networkTitle = Q<Label>("settingsNetworkTitle");
+            _allowMobileDataHint = Q<Label>("settingsAllowMobileDataHint");
 
             _sensitivity.lowValue = MinSensitivity; _sensitivity.highValue = MaxSensitivity;
             _fov.lowValue = MinFov; _fov.highValue = MaxFov;
@@ -91,6 +96,7 @@ namespace Tinyverse.UI
             _ambientOcclusion.RegisterValueChangedCallback(e => Change(s => { s.AmbientOcclusion = e.newValue; return s; }));
             _volume.RegisterValueChangedCallback(e => Change(s => { s.MasterVolume = e.newValue; return s; }));
             _uiScale.RegisterValueChangedCallback(e => Change(s => { s.UIScale = Mathf.Round(e.newValue * 20f) / 20f; return s; }));
+            _allowMobileData.RegisterValueChangedCallback(e => Change(s => { s.AllowMobileData = e.newValue; return s; }));
             Q<Button>("settingsDone").clicked += Close;
 
             SetKeyBindings(DefaultKeyBindings);
@@ -122,6 +128,7 @@ namespace Tinyverse.UI
             _ambientOcclusion.SetValueWithoutNotify(s.AmbientOcclusion);
             _volume.SetValueWithoutNotify(s.MasterVolume);
             _uiScale.SetValueWithoutNotify(s.UIScale);
+            _allowMobileData.SetValueWithoutNotify(s.AllowMobileData);
             if (_quality.choices.Count > 0) _quality.SetValueWithoutNotify(_quality.choices[s.QualityIndex]);
             RefreshValueLabels();
         }
@@ -152,6 +159,20 @@ namespace Tinyverse.UI
 
         /// <summary>True while the ambient-occlusion setting is shown.</summary>
         public bool AmbientOcclusionSettingShown => UIUtil.IsShown(_ambientOcclusion.parent);
+
+        /// <summary>
+        /// Shows or hides the Network section ("Allow mobile data"), which only means something on Android; a desktop
+        /// has no Wi-Fi rule. The saved choice is kept either way. Shown by default.
+        /// </summary>
+        public void ShowNetworkSettings(bool show)
+        {
+            UIUtil.SetShown(_networkTitle, show);
+            UIUtil.SetShown(_allowMobileData.parent, show);
+            UIUtil.SetShown(_allowMobileDataHint, show);
+        }
+
+        /// <summary>True while the Network section is shown.</summary>
+        public bool NetworkSettingsShown => UIUtil.IsShown(_allowMobileData.parent);
 
         /// <summary>The hint label that follows a setting's row, if there is one.</summary>
         static VisualElement HintAfter(VisualElement row)
@@ -217,5 +238,7 @@ namespace Tinyverse.UI
         internal Toggle AmbientOcclusionToggle => _ambientOcclusion;
         internal Slider VolumeSlider => _volume;
         internal Slider UIScaleSlider => _uiScale;
+        internal Toggle AllowMobileDataToggle => _allowMobileData;
+        internal string AllowMobileDataHintText => _allowMobileDataHint.text;
     }
 }

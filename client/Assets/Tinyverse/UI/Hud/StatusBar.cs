@@ -66,6 +66,19 @@ namespace Tinyverse.UI
 
         public void SetWorldName(string name) => _world.text = string.IsNullOrEmpty(name) ? "Tinyverse" : name;
 
+        bool _waitingForNetwork;
+
+        /// <summary>
+        /// While reconnecting with no allowed network (SPEC_ANDROID_WIFI 4), the state reads "Waiting for Wi-Fi…" instead
+        /// of "Reconnecting…".
+        /// </summary>
+        public void SetWaitingForNetwork(bool waiting)
+        {
+            if (_waitingForNetwork == waiting) return;
+            _waitingForNetwork = waiting;
+            SetConnectionState(ConnectionState);
+        }
+
         public void SetConnectionState(ConnectionState state)
         {
             ConnectionState = state;
@@ -73,7 +86,7 @@ namespace Tinyverse.UI
             {
                 ConnectionState.Connected => "Connected",
                 ConnectionState.Connecting => "Connecting…",
-                ConnectionState.Reconnecting => "Reconnecting…",
+                ConnectionState.Reconnecting => _waitingForNetwork ? "Waiting for Wi-Fi…" : "Reconnecting…",
                 _ => "Disconnected",
             };
             foreach (ConnectionState s in Enum.GetValues(typeof(ConnectionState)))

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="net.tinyverse.network">
+    <!-- Lets the client list and follow the phone's networks (SPEC_ANDROID_WIFI 3). Granted at install; no prompt. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

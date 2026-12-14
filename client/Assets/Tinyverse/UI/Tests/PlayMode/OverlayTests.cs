@@ -166,6 +166,32 @@ namespace Tinyverse.UI.Tests
         }
 
         [Test]
+        public void AllowMobileData_IsOffByDefault_ChangesTheSetting_AndHidesOffAndroid()
+        {
+            UI.Settings.SetSettings(ClientSettings.Default);
+            Assert.That(UI.Settings.AllowMobileDataToggle.value, Is.False, "off by default");
+            Assert.That(UI.Settings.AllowMobileDataHintText,
+                Is.EqualTo("Join worlds over mobile data when there is no Wi-Fi. Uses your data plan."));
+            var got = new List<ClientSettings>();
+            UI.Settings.SettingsChanged += got.Add;
+            Change(UI.Settings.AllowMobileDataToggle, true);
+            Assert.That(got[^1].AllowMobileData, Is.True);
+            Assert.That(UI.Settings.Settings.AllowMobileData, Is.True);
+
+            var s = ClientSettings.Default;
+            s.AllowMobileData = true;
+            UI.Settings.SetSettings(s);
+            Assert.That(UI.Settings.AllowMobileDataToggle.value, Is.True, "shows a stored value");
+            Assert.That(got.Count, Is.EqualTo(1), "SetSettings is silent");
+
+            Assert.That(UI.Settings.NetworkSettingsShown, Is.True, "shown by default");
+            UI.Settings.ShowNetworkSettings(false);
+            Assert.That(UI.Settings.NetworkSettingsShown, Is.False);
+            UI.Settings.ShowNetworkSettings(true);
+            Assert.That(UI.Settings.NetworkSettingsShown, Is.True);
+        }
+
+        [Test]
         public void EveryControlRaisesChanged()
         {
             UI.Settings.SetQualityLevels(new[] { "Low", "High" });

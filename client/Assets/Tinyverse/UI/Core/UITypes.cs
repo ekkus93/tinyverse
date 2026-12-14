@@ -227,6 +227,11 @@ namespace Tinyverse.UI
         public bool HideViewCube;
         /// <summary>Screen-space ambient occlusion (darker creases where objects meet). Off by default; a file without the field reads as off.</summary>
         public bool AmbientOcclusion;
+        /// <summary>
+        /// Android only (SPEC_ANDROID_WIFI): join worlds over mobile data when there is no Wi-Fi. Off by default; a file
+        /// without the field reads as off.
+        /// </summary>
+        public bool AllowMobileData;
 
         public static ClientSettings Default => new ClientSettings
         {
