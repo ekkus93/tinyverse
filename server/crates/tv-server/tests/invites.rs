@@ -15,7 +15,13 @@ const STRANGER: &str = "203.0.113.7";
 const HOUR: i64 = 3_600_000;
 
 fn as_remote() -> Tuning {
-    Tuning { peer_override: Some(STRANGER.parse::<IpAddr>().unwrap()), ..Tuning::default() }
+    // These tests are about who may join, not the transport: plain internet
+    // mode is refused by `start_with` unless a test allows it.
+    Tuning {
+        peer_override: Some(STRANGER.parse::<IpAddr>().unwrap()),
+        allow_plain_internet: true,
+        ..Tuning::default()
+    }
 }
 
 fn now() -> i64 {
@@ -183,7 +189,8 @@ async fn internet_mode_refuses_the_password_from_remote_peers_only() {
         remote.shutdown().await.unwrap();
 
         // From a local address nothing changes.
-        let local = world.start().await;
+        let local =
+            world.start_with(Tuning { allow_plain_internet: true, ..Tuning::default() }).await;
         let hello = if password { with_password("Kim", "right") } else { hello_named("Kim") };
         join_with(&local, Encoding::Json, hello).await;
         local.shutdown().await.unwrap();

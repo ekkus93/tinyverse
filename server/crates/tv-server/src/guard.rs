@@ -7,20 +7,27 @@
 //!   record by logging in between guesses. Failures simply age out of the
 //!   window. The tracker takes the time as an argument, so tests drive it
 //!   with a made-up clock.
+//! * [`Guard::admit`]: a connection that has been accepted but has not yet
+//!   become a WebSocket (TLS handshake and HTTP request under way): at most
+//!   `max_unupgraded_per_address` per remote address and `max_unupgraded`
+//!   for all remote addresses; local peers have a pool of their own.
 //! * [`Guard::open`]: at most `max_connections_per_address` open connections
-//!   from one remote address, and at most `max_pending` connections that
-//!   have not completed `Hello`. The returned [`ConnGuard`] releases both
-//!   counters when dropped, whatever way the connection ends.
+//!   from one remote address, and connections that have not completed
+//!   `Hello`: at most `max_pending_per_address` per remote address and
+//!   `max_pending` for all remote addresses (local peers have a pool of
+//!   their own, so strangers cannot crowd out the host). The returned
+//!   [`ConnGuard`] releases the counters when dropped, whatever way the
+//!   connection ends.
 //!
 //! Memory bound: the failure table holds at most [`MAX_TRACKED`] addresses,
 //! each with at most `max_failures` timestamps. When it is full, expired
-//! entries go first, then the least recently touched one. A flood of
-//! distinct addresses can therefore push out an older lockout; that costs
-//! the attacker one address per forgotten lockout and keeps memory fixed.
-//! The connection table holds one entry per address with an open
-//! connection, so it is bounded by the open connections themselves.
-//! Addresses are keyed as the IP alone (IPv4-mapped IPv6 as IPv4), never
-//! with the port.
+//! entries go first, then entries with failures but no lockout (least
+//! recently touched first). An active lockout is never evicted: if the table
+//! is full of them, an address that is not in it is refused (fail closed)
+//! until one expires. The connection tables hold one entry per address with
+//! an open connection, so they are bounded by the open connections
+//! themselves. Addresses are keyed by [`address_key`]: the IP alone (never
+//! the port), IPv4-mapped IPv6 as IPv4, other IPv6 by its /64 prefix.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::IpAddr;
@@ -31,7 +38,7 @@ use tv_proto::v1::ErrorCode;
 
 use crate::config::SecurityConfig;
 use crate::convert::Refusal;
-use crate::netclass::Peer;
+use crate::netclass::{Peer, address_key};
 
 /// Most addresses the failure table remembers.
 pub const MAX_TRACKED: usize = 10_000;
@@ -71,10 +78,7 @@ pub struct FailureTracker {
 }
 
 fn key(ip: IpAddr) -> IpAddr {
-    match ip {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
-        v4 => v4,
-    }
+    address_key(ip)
 }
 
 impl FailureTracker {
@@ -112,14 +116,23 @@ impl FailureTracker {
         if ip.is_loopback() {
             return false;
         }
-        match self.table.get(&ip).and_then(|e| e.locked_until) {
-            Some(until) if now < until => true,
-            Some(_) => {
-                self.table.remove(&ip);
-                false
-            }
-            None => false,
+        match self.table.get(&ip) {
+            Some(e) => match e.locked_until {
+                Some(until) if now < until => true,
+                Some(_) => {
+                    self.table.remove(&ip);
+                    false
+                }
+                None => false,
+            },
+            // Full of live lockouts: nothing may be evicted for a new
+            // address, so its logins are refused (fail closed).
+            None => self.table.len() >= self.capacity && self.all_locked(now),
         }
+    }
+
+    fn all_locked(&self, now: Instant) -> bool {
+        self.table.values().all(|e| e.locked_until.is_some_and(|until| now < until))
     }
 
     /// Records one failed login from `ip` at `now`.
@@ -133,6 +146,9 @@ impl FailureTracker {
         }
         if !self.table.contains_key(&ip) && self.table.len() >= self.capacity {
             self.make_room(now);
+            if self.table.len() >= self.capacity {
+                return Recorded::AlreadyLocked;
+            }
         }
         let window = self.window;
         let entry = self.table.entry(ip).or_insert_with(|| Entry {
@@ -154,8 +170,9 @@ impl FailureTracker {
         }
     }
 
-    /// Drops expired entries, then the least recently touched one if the
-    /// table is still full.
+    /// Drops expired entries, then, if the table is still full, the least
+    /// recently touched entry that has no active lockout. If every entry is
+    /// an active lockout nothing is dropped.
     fn make_room(&mut self, now: Instant) {
         let window = self.window;
         self.table.retain(|_, e| match e.locked_until {
@@ -163,17 +180,63 @@ impl FailureTracker {
             None => e.failures.back().is_some_and(|t| now.saturating_duration_since(*t) < window),
         });
         if self.table.len() >= self.capacity
-            && let Some(oldest) = self.table.iter().min_by_key(|(_, e)| e.touched).map(|(k, _)| *k)
+            && let Some(oldest) = self
+                .table
+                .iter()
+                .filter(|(_, e)| e.locked_until.is_none())
+                .min_by_key(|(_, e)| e.touched)
+                .map(|(k, _)| *k)
         {
             self.table.remove(&oldest);
         }
     }
 }
 
+/// Counts of connections, in total and per address.
+#[derive(Debug, Default)]
+struct Pool {
+    total: usize,
+    per_address: HashMap<IpAddr, usize>,
+}
+
+impl Pool {
+    fn full(&self, total_cap: usize, per_address_cap: Option<(IpAddr, usize)>) -> bool {
+        self.total >= total_cap
+            || per_address_cap
+                .is_some_and(|(ip, cap)| self.per_address.get(&ip).copied().unwrap_or(0) >= cap)
+    }
+
+    fn add(&mut self, ip: Option<IpAddr>) {
+        self.total += 1;
+        if let Some(ip) = ip {
+            *self.per_address.entry(ip).or_insert(0) += 1;
+        }
+    }
+
+    fn remove(&mut self, ip: Option<IpAddr>) {
+        self.total -= 1;
+        if let Some(ip) = ip
+            && let Some(n) = self.per_address.get_mut(&ip)
+        {
+            *n -= 1;
+            if *n == 0 {
+                self.per_address.remove(&ip);
+            }
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct Open {
-    per_address: HashMap<IpAddr, usize>,
-    pending: usize,
+    /// Open connections of remote addresses.
+    open: Pool,
+    /// Connections of remote peers / of local peers that have not said
+    /// `Hello`.
+    pending_remote: Pool,
+    pending_local: Pool,
+    /// Connections that have not yet become a WebSocket.
+    unupgraded_remote: Pool,
+    unupgraded_local: Pool,
 }
 
 /// Why a connection was turned away.
@@ -183,6 +246,8 @@ pub enum TurnedAway {
     AddressFull,
     /// Too many connections that have not said `Hello`.
     TooManyPending,
+    /// Too many connections that have not finished the upgrade.
+    TooManyUnupgraded,
 }
 
 /// The limits of one server.
@@ -190,6 +255,10 @@ pub enum TurnedAway {
 pub struct Guard {
     max_connections_per_address: usize,
     max_pending: usize,
+    max_pending_per_address: usize,
+    max_unupgraded: usize,
+    max_unupgraded_per_address: usize,
+    handshake_timeout: Duration,
     failures: Mutex<FailureTracker>,
     open: Mutex<Open>,
 }
@@ -203,6 +272,10 @@ impl Guard {
         Arc::new(Guard {
             max_connections_per_address: cfg.max_connections_per_address,
             max_pending: cfg.max_pending,
+            max_pending_per_address: cfg.max_pending_per_address,
+            max_unupgraded: cfg.max_unupgraded,
+            max_unupgraded_per_address: cfg.max_unupgraded_per_address,
+            handshake_timeout: Duration::from_secs(cfg.handshake_timeout_secs),
             failures: Mutex::new(FailureTracker::new(
                 cfg.max_failures,
                 Duration::from_secs(cfg.failure_window_secs),
@@ -212,28 +285,52 @@ impl Guard {
         })
     }
 
-    /// Counts a new connection from `peer`, or says why not. Loopback and
-    /// other local peers are exempt from the per-address cap (only remote
-    /// addresses are limited) but count as pending.
-    pub fn open(self: &Arc<Self>, peer: &Peer) -> Result<ConnGuard, TurnedAway> {
-        let ip = key(peer.addr.ip());
-        let per_address = peer.class.is_remote();
+    /// How long a new connection may take to finish the TLS handshake and
+    /// send its HTTP request.
+    pub fn handshake_timeout(&self) -> Duration {
+        self.handshake_timeout
+    }
+
+    /// Counts a connection that has just been accepted, before any bytes
+    /// are read. Loopback and other local peers are exempt from the
+    /// per-address cap and draw on their own pool.
+    pub fn admit(self: &Arc<Self>, peer: &Peer) -> Result<AdmitGuard, TurnedAway> {
+        let remote = peer.class.is_remote();
+        let ip = remote.then(|| key(peer.addr.ip()));
         let mut open = lock(&self.open);
-        if open.pending >= self.max_pending {
+        let pool = if remote { &mut open.unupgraded_remote } else { &mut open.unupgraded_local };
+        if pool.full(self.max_unupgraded, ip.map(|ip| (ip, self.max_unupgraded_per_address))) {
+            return Err(TurnedAway::TooManyUnupgraded);
+        }
+        pool.add(ip);
+        Ok(AdmitGuard { guard: self.clone(), ip, remote })
+    }
+
+    /// Counts a new WebSocket from `peer`, or says why not. Loopback and
+    /// other local peers are exempt from the per-address caps (only remote
+    /// addresses are limited) but count as pending, in a pool of their own.
+    pub fn open(self: &Arc<Self>, peer: &Peer) -> Result<ConnGuard, TurnedAway> {
+        let remote = peer.class.is_remote();
+        let ip = remote.then(|| key(peer.addr.ip()));
+        let mut open = lock(&self.open);
+        if let Some(ip) = ip
+            && open.open.full(usize::MAX, Some((ip, self.max_connections_per_address)))
+        {
+            return Err(TurnedAway::AddressFull);
+        }
+        let pending = if remote { &open.pending_remote } else { &open.pending_local };
+        if pending.full(self.max_pending, ip.map(|ip| (ip, self.max_pending_per_address))) {
             return Err(TurnedAway::TooManyPending);
         }
-        if per_address {
-            let n = open.per_address.entry(ip).or_insert(0);
-            if *n >= self.max_connections_per_address {
-                if *n == 0 {
-                    open.per_address.remove(&ip);
-                }
-                return Err(TurnedAway::AddressFull);
-            }
-            *n += 1;
+        if remote {
+            open.pending_remote.add(ip);
+        } else {
+            open.pending_local.add(None);
         }
-        open.pending += 1;
-        Ok(ConnGuard { guard: self.clone(), ip, per_address, pending: true })
+        if ip.is_some() {
+            open.open.add(ip);
+        }
+        Ok(ConnGuard { guard: self.clone(), ip, remote, pending: true })
     }
 
     /// `RATE_LIMITED` if `ip` is locked out. Call before checking anything
@@ -258,7 +355,24 @@ impl Guard {
     #[cfg(test)]
     fn counts(&self) -> (usize, usize) {
         let open = lock(&self.open);
-        (open.pending, open.per_address.values().sum())
+        (open.pending_remote.total + open.pending_local.total, open.open.per_address.values().sum())
+    }
+}
+
+/// One connection counted from accept until its upgrade (or its end).
+#[derive(Debug)]
+pub struct AdmitGuard {
+    guard: Arc<Guard>,
+    ip: Option<IpAddr>,
+    remote: bool,
+}
+
+impl Drop for AdmitGuard {
+    fn drop(&mut self) {
+        let mut open = lock(&self.guard.open);
+        let pool =
+            if self.remote { &mut open.unupgraded_remote } else { &mut open.unupgraded_local };
+        pool.remove(self.ip);
     }
 }
 
@@ -266,8 +380,8 @@ impl Guard {
 #[derive(Debug)]
 pub struct ConnGuard {
     guard: Arc<Guard>,
-    ip: IpAddr,
-    per_address: bool,
+    ip: Option<IpAddr>,
+    remote: bool,
     pending: bool,
 }
 
@@ -275,8 +389,13 @@ impl ConnGuard {
     /// The connection has completed `Hello`: it no longer counts as pending.
     pub fn hello_done(&mut self) {
         if std::mem::take(&mut self.pending) {
-            lock(&self.guard.open).pending -= 1;
+            self.release_pending(&mut lock(&self.guard.open));
         }
+    }
+
+    fn release_pending(&self, open: &mut Open) {
+        let pool = if self.remote { &mut open.pending_remote } else { &mut open.pending_local };
+        pool.remove(self.ip);
     }
 }
 
@@ -284,15 +403,10 @@ impl Drop for ConnGuard {
     fn drop(&mut self) {
         let mut open = lock(&self.guard.open);
         if self.pending {
-            open.pending -= 1;
+            self.release_pending(&mut open);
         }
-        if self.per_address
-            && let Some(n) = open.per_address.get_mut(&self.ip)
-        {
-            *n -= 1;
-            if *n == 0 {
-                open.per_address.remove(&self.ip);
-            }
+        if self.ip.is_some() {
+            open.open.remove(self.ip);
         }
     }
 }
@@ -438,7 +552,7 @@ mod tests {
     fn pending_cap_is_released_by_hello_or_drop() {
         let g = guard(100, 2);
         let mut a = g.open(&remote("203.0.113.1", 1)).unwrap();
-        let b = g.open(&remote("127.0.0.1", 2)).unwrap();
+        let b = g.open(&remote("203.0.113.2", 2)).unwrap();
         assert_eq!(g.open(&remote("203.0.113.9", 3)).unwrap_err(), TurnedAway::TooManyPending);
         a.hello_done();
         a.hello_done(); // idempotent
@@ -457,5 +571,90 @@ mod tests {
         assert!(g.open(&remote("203.0.113.5", 2)).is_err());
         drop(a);
         assert_eq!(g.counts(), (0, 0));
+    }
+
+    #[test]
+    fn an_ipv6_64_shares_its_lockout_and_its_caps() {
+        let (mut t, t0) = (tracker(), Instant::now());
+        // Five failures from five addresses of one /64 lock the whole /64.
+        for i in 0..5u16 {
+            t.record_failure(ip(&format!("2001:db8:1:2:{i}::1")), t0);
+        }
+        assert!(t.is_locked_out(ip("2001:db8:1:2:ffff:eeee:dddd:cccc"), t0));
+        assert!(!t.is_locked_out(ip("2001:db8:1:3::1"), t0));
+
+        let g = guard(2, 100);
+        let _a = g.open(&remote("2001:db8:1:2::1", 1)).unwrap();
+        let _b = g.open(&remote("2001:db8:1:2:5::2", 2)).unwrap();
+        assert_eq!(g.open(&remote("2001:db8:1:2:9::3", 3)).unwrap_err(), TurnedAway::AddressFull);
+        let _c = g.open(&remote("2001:db8:1:3::1", 4)).unwrap();
+    }
+
+    #[test]
+    fn a_flood_of_addresses_does_not_evict_a_live_lockout() {
+        let mut t = FailureTracker::with_capacity(5, WINDOW, LOCKOUT, 10);
+        let t0 = Instant::now();
+        let victim = ip("203.0.113.1");
+        for _ in 0..5 {
+            t.record_failure(victim, t0);
+        }
+        for i in 0..200u8 {
+            t.record_failure(ip(&format!("198.51.100.{i}")), t0 + secs(1 + u64::from(i)));
+            assert!(t.len() <= 10);
+            assert!(t.is_locked_out(victim, t0 + secs(2 + u64::from(i))), "evicted at {i}");
+        }
+    }
+
+    #[test]
+    fn a_table_full_of_lockouts_refuses_new_addresses() {
+        let mut t = FailureTracker::with_capacity(1, WINDOW, LOCKOUT, 3);
+        let t0 = Instant::now();
+        for i in 0..3 {
+            assert_eq!(t.record_failure(ip(&format!("198.51.100.{i}")), t0), Recorded::LockedOut);
+        }
+        let new = ip("198.51.100.99");
+        assert!(t.is_locked_out(new, t0), "fail closed");
+        assert_eq!(t.record_failure(new, t0), Recorded::AlreadyLocked);
+        assert_eq!(t.len(), 3);
+        // Loopback is still exempt, and a lockout that expires makes room.
+        assert!(!t.is_locked_out(ip("127.0.0.1"), t0));
+        let later = t0 + LOCKOUT;
+        assert!(!t.is_locked_out(new, later));
+        assert_eq!(t.record_failure(new, later), Recorded::LockedOut);
+    }
+
+    #[test]
+    fn pending_is_capped_per_address_and_local_peers_have_their_own_pool() {
+        let g = Guard::new(&SecurityConfig {
+            max_pending: 3,
+            max_pending_per_address: 2,
+            ..SecurityConfig::default()
+        });
+        let _a = g.open(&remote("203.0.113.1", 1)).unwrap();
+        let _b = g.open(&remote("203.0.113.1", 2)).unwrap();
+        assert_eq!(g.open(&remote("203.0.113.1", 3)).unwrap_err(), TurnedAway::TooManyPending);
+        // Another address can still join.
+        let _c = g.open(&remote("203.0.113.2", 4)).unwrap();
+        // The remote pool (3) is now full; a local peer is not affected.
+        assert_eq!(g.open(&remote("203.0.113.3", 5)).unwrap_err(), TurnedAway::TooManyPending);
+        let _l = g.open(&remote("127.0.0.1", 6)).unwrap();
+        let _l2 = g.open(&remote("192.168.1.5", 7)).unwrap();
+    }
+
+    #[test]
+    fn unupgraded_connections_are_capped_per_address_and_in_total() {
+        let g = Guard::new(&SecurityConfig {
+            max_unupgraded: 3,
+            max_unupgraded_per_address: 2,
+            ..SecurityConfig::default()
+        });
+        let a = g.admit(&remote("203.0.113.1", 1)).unwrap();
+        let _b = g.admit(&remote("203.0.113.1", 2)).unwrap();
+        assert_eq!(g.admit(&remote("203.0.113.1", 3)).unwrap_err(), TurnedAway::TooManyUnupgraded);
+        let _c = g.admit(&remote("203.0.113.2", 4)).unwrap();
+        assert!(g.admit(&remote("203.0.113.3", 5)).is_err());
+        let _l = g.admit(&remote("127.0.0.1", 6)).unwrap();
+        drop(a);
+        let _d = g.admit(&remote("203.0.113.3", 5)).unwrap();
     }
 }

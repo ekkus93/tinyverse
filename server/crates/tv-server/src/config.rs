@@ -172,8 +172,21 @@ pub struct SecurityConfig {
     pub lockout_secs: u64,
     /// Most open connections from one remote address.
     pub max_connections_per_address: usize,
-    /// Most connections that have not yet completed `Hello`, all addresses.
+    /// Most connections that have not yet completed `Hello`, all remote
+    /// addresses together. Local peers have their own pool of the same size.
     pub max_pending: usize,
+    /// Most connections from one remote address (one /64 for IPv6) that
+    /// have not yet completed `Hello`.
+    pub max_pending_per_address: usize,
+    /// How long a new connection may take, from accept, to finish the TLS
+    /// handshake and send its HTTP upgrade request, in seconds.
+    pub handshake_timeout_secs: u64,
+    /// Most connections that have not yet become a WebSocket (TLS handshake
+    /// and HTTP request still under way), all remote addresses together.
+    /// Local peers have their own pool of the same size.
+    pub max_unupgraded: usize,
+    /// The same, for one remote address (one /64 for IPv6).
+    pub max_unupgraded_per_address: usize,
 }
 
 /// Largest `security.max_failures` (each failure in the window is stored).
@@ -184,6 +197,14 @@ pub const MAX_SECURITY_SECS: u64 = 7 * 24 * 60 * 60;
 pub const MAX_CONNECTIONS_PER_ADDRESS_CAP: usize = 1_000;
 /// Largest `security.max_pending`.
 pub const MAX_PENDING_CAP: usize = 10_000;
+/// Largest `security.max_pending_per_address`.
+pub const MAX_PENDING_PER_ADDRESS_CAP: usize = 1_000;
+/// Longest `security.handshake_timeout_secs`.
+pub const MAX_HANDSHAKE_TIMEOUT_SECS: u64 = 300;
+/// Largest `security.max_unupgraded`.
+pub const MAX_UNUPGRADED_CAP: usize = 100_000;
+/// Largest `security.max_unupgraded_per_address`.
+pub const MAX_UNUPGRADED_PER_ADDRESS_CAP: usize = 10_000;
 
 impl Default for SecurityConfig {
     fn default() -> Self {
@@ -193,6 +214,10 @@ impl Default for SecurityConfig {
             lockout_secs: 15 * 60,
             max_connections_per_address: 8,
             max_pending: 64,
+            max_pending_per_address: 4,
+            handshake_timeout_secs: 10,
+            max_unupgraded: 256,
+            max_unupgraded_per_address: 16,
         }
     }
 }
@@ -214,7 +239,19 @@ impl SecurityConfig {
             self.max_connections_per_address as u64,
             MAX_CONNECTIONS_PER_ADDRESS_CAP as u64,
         )?;
-        check("max_pending", self.max_pending as u64, MAX_PENDING_CAP as u64)
+        check("max_pending", self.max_pending as u64, MAX_PENDING_CAP as u64)?;
+        check(
+            "max_pending_per_address",
+            self.max_pending_per_address as u64,
+            MAX_PENDING_PER_ADDRESS_CAP as u64,
+        )?;
+        check("handshake_timeout_secs", self.handshake_timeout_secs, MAX_HANDSHAKE_TIMEOUT_SECS)?;
+        check("max_unupgraded", self.max_unupgraded as u64, MAX_UNUPGRADED_CAP as u64)?;
+        check(
+            "max_unupgraded_per_address",
+            self.max_unupgraded_per_address as u64,
+            MAX_UNUPGRADED_PER_ADDRESS_CAP as u64,
+        )
     }
 }
 
@@ -322,7 +359,8 @@ const HEADER: &str = "\
 # `internet = true` is internet mode (SPEC_INTERNET 2); `public_address` is the
 # host or host:port friends reach the world at, for invite links.
 # Optional [security] keys: max_failures, failure_window_secs, lockout_secs,
-# max_connections_per_address, max_pending.
+# max_connections_per_address, max_pending, max_pending_per_address,
+# handshake_timeout_secs, max_unupgraded, max_unupgraded_per_address.
 
 ";
 

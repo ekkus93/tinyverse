@@ -26,6 +26,7 @@ pub mod convert;
 mod glb;
 pub mod guard;
 pub mod hub;
+pub mod limited;
 pub mod netclass;
 pub mod persist;
 pub mod ratelimit;
@@ -41,7 +42,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use axum::Router;
 use axum::extract::connect_info::Connected;
 use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
@@ -86,6 +87,10 @@ pub struct Tuning {
     /// Internet mode for this run whatever `world.toml` says
     /// (`run --internet`).
     pub internet: bool,
+    /// For tests only: allow internet mode without TLS, which `start_with`
+    /// otherwise refuses. Like `peer_override` it is a field of `Tuning`,
+    /// not of `world.toml` or the CLI, so a host cannot turn it on.
+    pub allow_plain_internet: bool,
     /// For tests only: every connection counts as coming from this address
     /// (keeping its real port) instead of its own, so a loopback test
     /// connection can act as a remote peer. It is a field of `Tuning`, not
@@ -198,6 +203,13 @@ pub async fn start_with(
     let tls = tls.map(tls::load).transpose()?;
     let dir = WorldDir::new(dir);
     let file = WorldFile::load(&dir)?;
+    if (file.internet || tuning.internet) && tls.is_none() && !tuning.allow_plain_internet {
+        bail!(
+            "internet mode needs TLS: tokens and invites would cross the network in clear \
+             text. Start with a certificate (`tinyverse-server tls self-signed`, or cert.pem \
+             and key.pem in the world directory), or turn internet mode off"
+        );
+    }
     let mut config = file.world_config();
     if tuning.no_scripts {
         config.scripts_enabled = false;
@@ -259,6 +271,7 @@ pub async fn start_with(
     let hub = Hub::new(world, scripts, assets, saved_next_id, store.clone(), users.clone());
     let hub_task = tokio::spawn(hub.run(hub_rx, shutdown_rx.clone(), tuning.hub.clone()));
 
+    let guard = guard::Guard::new(&file.security);
     let session = Arc::new(SessionCtx {
         hub: hub_tx,
         store,
@@ -272,7 +285,7 @@ pub async fn start_with(
         shutdown: shutdown_rx.clone(),
         peer_override: tuning.peer_override,
         peer_log: tuning.peer_log.clone(),
-        guard: guard::Guard::new(&file.security),
+        guard: guard.clone(),
     });
     let app = Arc::new(App {
         info: InfoStatic {
@@ -282,7 +295,7 @@ pub async fn start_with(
             password_required: file.password_hash.is_some(),
         },
         users,
-        session,
+        session: session.clone(),
     });
     let router = Router::new()
         .route(tv_proto::WS_PATH, get(ws_handler))
@@ -290,12 +303,18 @@ pub async fn start_with(
         .route("/health", get(|| async { "ok" }))
         .with_state(app);
 
+    let session_for_listener = session;
     let fingerprint = tls.as_ref().map(|t| (t.fingerprint.clone(), t.pin));
     let stop = shutdown_rx;
+    // Every connection is counted and timed from accept, under TLS too, so
+    // the handshake and the HTTP request are covered (SPEC_INTERNET 4).
+    let peer_ctx = session_for_listener;
+    let limited =
+        limited::Limited::new(listener, guard, Arc::new(move |addr| peer_ctx.peer_of(addr)));
     let task = tokio::spawn(async move {
         let served = match tls {
-            None => serve(listener, router, stop).await,
-            Some(tls) => serve(tls::TlsListener::new(listener, tls.config)?, router, stop).await,
+            None => serve(limited, router, stop).await,
+            Some(tls) => serve(tls::TlsListener::new(limited, tls.config)?, router, stop).await,
         };
         // The hub stops on the same signal and saves the world. What it
         // could not save is this task's error (a `hub::ShutdownLoss`), so
@@ -308,19 +327,25 @@ pub async fn start_with(
     Ok(ServerHandle { addr, tls: fingerprint, shutdown: shutdown_tx, task })
 }
 
-/// The socket address of a connection's peer, as axum's connect info.
-#[derive(Clone, Copy, Debug)]
-struct ConnAddr(SocketAddr);
+/// The socket address of a connection's peer, as axum's connect info, and
+/// its pre-upgrade state.
+#[derive(Clone, Debug)]
+struct ConnAddr(SocketAddr, Option<Arc<limited::Pre>>);
 
-impl Connected<IncomingStream<'_, tokio::net::TcpListener>> for ConnAddr {
-    fn connect_info(stream: IncomingStream<'_, tokio::net::TcpListener>) -> Self {
-        ConnAddr(*stream.remote_addr())
+type PlainListener = limited::Limited<tokio::net::TcpListener>;
+type SecureListener = tls::TlsListener<PlainListener>;
+
+impl Connected<IncomingStream<'_, PlainListener>> for ConnAddr {
+    fn connect_info(stream: IncomingStream<'_, PlainListener>) -> Self {
+        let a = stream.remote_addr();
+        ConnAddr(a.addr, a.pre.clone())
     }
 }
 
-impl Connected<IncomingStream<'_, tls::TlsListener>> for ConnAddr {
-    fn connect_info(stream: IncomingStream<'_, tls::TlsListener>) -> Self {
-        ConnAddr(*stream.remote_addr())
+impl Connected<IncomingStream<'_, SecureListener>> for ConnAddr {
+    fn connect_info(stream: IncomingStream<'_, SecureListener>) -> Self {
+        let a = stream.remote_addr();
+        ConnAddr(a.addr, a.pre.clone())
     }
 }
 
@@ -343,7 +368,7 @@ where
 
 async fn ws_handler(
     State(app): State<Arc<App>>,
-    ConnectInfo(ConnAddr(addr)): ConnectInfo<ConnAddr>,
+    ConnectInfo(ConnAddr(addr, pre)): ConnectInfo<ConnAddr>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let ctx = app.session.clone();
@@ -357,13 +382,16 @@ async fn ws_handler(
                 guard::TurnedAway::AddressFull => {
                     (StatusCode::TOO_MANY_REQUESTS, "too many connections from this address")
                 }
-                guard::TurnedAway::TooManyPending => {
+                guard::TurnedAway::TooManyPending | guard::TurnedAway::TooManyUnupgraded => {
                     (StatusCode::SERVICE_UNAVAILABLE, "too many connections waiting to log in")
                 }
             }
             .into_response();
         }
     };
+    if let Some(pre) = pre {
+        pre.upgraded();
+    }
     upgrade
         .max_message_size(WS_HARD_LIMIT)
         .max_frame_size(WS_HARD_LIMIT)
@@ -374,7 +402,7 @@ async fn ws_handler(
 /// nothing there.
 async fn info_handler(
     State(app): State<Arc<App>>,
-    ConnectInfo(ConnAddr(addr)): ConnectInfo<ConnAddr>,
+    ConnectInfo(ConnAddr(addr, _)): ConnectInfo<ConnAddr>,
 ) -> Response {
     if app.session.peer_of(addr).class.is_remote() {
         return StatusCode::NOT_FOUND.into_response();

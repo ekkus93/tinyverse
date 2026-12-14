@@ -163,12 +163,23 @@ These apply in every mode; remote addresses get the stricter numbers.
   minutes, that address is refused for 15 minutes with `RATE_LIMITED`
   ("too many failed attempts; try again later"), before any password is
   checked. Loopback is exempt. Each lockout is logged at warn with the
-  address.
+  address. An IPv6 address counts as its /64 prefix (a customer owns the
+  whole /64), an IPv4-mapped one as its IPv4 address; this holds for every
+  per-address limit below. The failure table is bounded (10,000 addresses):
+  when full it forgets addresses with failures but no lockout first, never a
+  live lockout; if it is full of lockouts, logins from further new
+  addresses are refused until one expires.
 - **Connections per address:** at most 8 open connections from one remote
-  address, and at most 64 connections that have not finished `Hello`. Over
-  either, new connections are closed at once.
-- **Login deadline:** unchanged at 10 s to send `Hello`; the TLS handshake
-  keeps its own timeout.
+  address; at most 4 per address, and 64 for all remote addresses
+  together, that have not finished `Hello` (local peers have their own pool
+  of 64 and no per-address limit). Over any of these, new connections are
+  refused at once.
+- **Before the upgrade:** a connection has 10 s from accept to finish the
+  TLS handshake and send its HTTP request; after that it is closed. At most
+  16 per remote address and 256 for all remote addresses (local peers have
+  their own pool of 256) may be in that state; over either, the connection
+  is closed at once.
+- **Login deadline:** unchanged at 10 s to send `Hello`.
 - **Message size:** unchanged (`WS_HARD_LIMIT`); uploads keep their
   limits.
 - **`/info`:** remote addresses get 404. It names the world and counts
@@ -177,7 +188,11 @@ These apply in every mode; remote addresses get the stricter numbers.
   logged with the address and, for a join, the user.
 
 The numbers are settings with these defaults, under `[security]` in
-`world.toml`.
+`world.toml`: `max_failures`, `failure_window_secs`, `lockout_secs`,
+`max_connections_per_address`, `max_pending`, `max_pending_per_address`,
+`handshake_timeout_secs`, `max_unupgraded`, `max_unupgraded_per_address`.
+Internet mode without TLS is refused at start, by the library as well as the
+command line.
 
 ## 5. Router, address and certificate
 
