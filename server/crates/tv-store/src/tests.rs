@@ -305,6 +305,7 @@ fn create_user_and_log_in() {
             created_ms: 1_000,
             last_seen_ms: 1_000,
             banned: None,
+            last_banned_ms: 0,
             has_token: true,
         }
     );
@@ -399,7 +400,9 @@ fn role_ban_and_touch() {
     assert_eq!(store.user(&user.id).unwrap().unwrap().banned.as_deref(), Some(""));
     assert!(store.unban(&user.id).unwrap());
     assert!(!store.unban(&user.id).unwrap());
-    assert_eq!(store.user(&user.id).unwrap().unwrap().banned, None);
+    let lifted = store.user(&user.id).unwrap().unwrap();
+    assert_eq!(lifted.banned, None);
+    assert!(lifted.last_banned_ms > 0, "the time of the ban outlives the unban");
 
     assert!(store.touch_user(&user.id, None, 50).unwrap());
     let touched = store.user(&user.id).unwrap().unwrap();
@@ -550,6 +553,7 @@ fn version_1_file_written_by_hand_opens() {
             created_ms: 5,
             last_seen_ms: 6,
             banned: Some("rude".to_owned()),
+            last_banned_ms: 0,
             has_token: true,
         })
     );
@@ -1247,6 +1251,19 @@ fn version_1_file_is_migrated_with_its_data() {
 }
 
 /// The schema and every row of the file, for comparing two states of it.
+/// Whether an old dumped row is still in `after`. A `users` row may have
+/// gained V14's `last_banned_ms` column, `Integer(0)`, at its end; a `table users`
+/// line, its definition.
+fn survived(after: &[String], row: &str) -> bool {
+    if after.iter().any(|l| l == row) {
+        return true;
+    }
+    if row.starts_with("users: ") {
+        return after.iter().any(|l| *l == format!("{row}, Integer(0)"));
+    }
+    row.starts_with("table users") && after.iter().any(|l| l.starts_with("table users"))
+}
+
 fn dump(path: &Path) -> Vec<String> {
     let conn = raw(path);
     let mut out: Vec<String> = conn
@@ -1371,7 +1388,7 @@ fn version_2_file_is_migrated_with_its_data() {
         })
         .collect();
     for row in old_rows {
-        assert!(after.contains(row), "lost {row}");
+        assert!(survived(&after, row), "lost {row}");
     }
     assert!(after.iter().any(|l| l.starts_with("objects: Integer(5)") && l.contains("Integer(0)")));
 
@@ -1442,7 +1459,7 @@ fn version_3_file_is_migrated_with_its_data() {
             && !l.starts_with("objects:")
             && !l.starts_with("user_version")
     }) {
-        assert!(after.contains(row), "lost {row}");
+        assert!(survived(&after, row), "lost {row}");
     }
 
     // The new column can be set and survives a reopen; the CHECK holds.
@@ -1907,7 +1924,7 @@ fn migration_13_uses_stored_owners_preserves_locks_inventory_and_scripts() {
             && !l.starts_with("objects:")
             && !l.starts_with("user_version")
     }) {
-        assert!(after.contains(line), "lost {line}");
+        assert!(survived(&after, line), "lost {line}");
     }
     drop(store);
     assert_eq!(Store::open(&path).unwrap().load_world().unwrap(), loaded);

@@ -141,10 +141,11 @@ impl World {
             self.prune_chat(now_ms);
         }
         // A ban also ends what a user who is away would be remembered as
-        // wearing (SPEC 19): after an unban they come back wearing nothing.
+        // wearing (SPEC 19): after an unban they come back wearing nothing,
+        // but at the remembered place.
         for event in &events {
             if let EventKind::UserBanned { user_id, .. } = &event.kind {
-                self.departures.remove(user_id);
+                self.forget_worn(user_id);
             }
         }
         Ok(events)

@@ -62,6 +62,9 @@ pub struct UserRecord {
     pub last_seen_ms: i64,
     /// `Some(reason)` if the user is banned.
     pub banned: Option<String>,
+    /// When the user was last banned (ms since the Unix epoch), 0 if never.
+    /// Kept after an unban.
+    pub last_banned_ms: i64,
     /// False once the user's token has been revoked.
     pub has_token: bool,
 }
@@ -355,6 +358,7 @@ impl Store {
             created_ms: now_ms,
             last_seen_ms: now_ms,
             banned: None,
+            last_banned_ms: 0,
             has_token: true,
         };
         Ok((record, token))
@@ -408,7 +412,14 @@ impl Store {
 
     /// Bans a user. Returns false if the user is unknown.
     pub fn ban(&mut self, id: &UserId, reason: &str) -> Result<bool, StoreError> {
-        self.update_user("UPDATE users SET banned = ?2 WHERE id = ?1", params![id.as_str(), reason])
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        self.update_user(
+            "UPDATE users SET banned = ?2, last_banned_ms = ?3 WHERE id = ?1",
+            params![id.as_str(), reason, now_ms],
+        )
     }
 
     /// Lifts a ban. Returns false if the user is unknown or was not banned.

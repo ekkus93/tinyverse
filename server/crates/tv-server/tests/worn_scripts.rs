@@ -211,11 +211,39 @@ async fn a_quick_rejoin_wears_the_hat_again_with_its_fit_and_on_wear() {
     server.shutdown().await.unwrap();
 }
 
-#[tokio::test]
-async fn a_ban_while_away_means_nothing_is_worn_on_the_return_after_an_unban() {
-    // The owner bans a user who has just left; the remembered worn items go
-    // with the ban (AF2).
-    let world = TestWorld::new();
+/// How a ban is made while the user is away.
+#[derive(Clone, Copy, Debug)]
+enum Route {
+    /// The owner bans and unbans over the protocol.
+    Admin,
+    /// `tinyverse-server user ban` and `unban` run as a separate process
+    /// against the world directory while this server keeps running.
+    Cli,
+    /// No ban.
+    Nothing,
+}
+
+const PLACE: (f32, f32, f32) = (12.0, 0.0, -9.0);
+const YAW: f32 = 135.0;
+
+fn cli(args: &[&str], dir: &std::path::Path, user: &str) {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tinyverse-server"))
+        .env_remove("RUST_LOG")
+        .args(args)
+        .arg(dir)
+        .arg(user)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// A user wears a fitted scripted hat, leaves from `PLACE` facing `YAW`, is
+/// banned and unbanned as `route` says, and returns. Returns the Welcome's
+/// avatar, the returning session, the host and the item id, with the server.
+async fn leave_ban_and_return(
+    route: Route,
+) -> (v1::AvatarInfo, Session, Session, u64, TestWorld, tv_server::ServerHandle) {
+    let world = TestWorld::fast();
     let server = world.start().await;
     let mut a = join(&server, "wearer").await;
     let mut host =
@@ -237,35 +265,92 @@ async fn a_ban_while_away_means_nothing_is_worn_on_the_return_after_an_unban() {
         _ => false,
     })
     .await;
+    a.send(C::AvatarState(v1::AvatarState {
+        transform: Some(v1::AvatarTransform {
+            position: Some(v(PLACE.0, PLACE.1, PLACE.2)),
+            yaw: YAW,
+            move_mode: v1::MoveMode::Walk as i32,
+            ..Default::default()
+        }),
+    }))
+    .await;
+    let avatar = a.welcome.avatar.as_ref().unwrap().id;
+    host.recv_where("the move", |m| state_of(m, avatar) == Some(v(PLACE.0, PLACE.1, PLACE.2)))
+        .await;
     let token = a.welcome.session_token.clone();
     let user = a.user_id().to_owned();
     a.client.close().await;
     host.recv_where("AvatarLeft", |m| matches!(m.body, Some(S::AvatarLeft(_)))).await;
 
-    for action in [
-        v1::admin::Action::Ban(v1::admin::Ban { user_id: user.clone(), reason: String::new() }),
-        v1::admin::Action::Unban(v1::admin::Unban { user_id: user.clone() }),
-    ] {
-        let seq = host.send(C::Admin(v1::Admin { action: Some(action) })).await;
-        host.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_)))).await;
+    match route {
+        Route::Admin => {
+            for action in [
+                v1::admin::Action::Ban(v1::admin::Ban {
+                    user_id: user.clone(),
+                    reason: String::new(),
+                }),
+                v1::admin::Action::Unban(v1::admin::Unban { user_id: user.clone() }),
+            ] {
+                let seq = host.send(C::Admin(v1::Admin { action: Some(action) })).await;
+                host.recv_where("Ack", |m| m.reply_to == seq && matches!(m.body, Some(S::Ack(_))))
+                    .await;
+            }
+        }
+        Route::Cli => {
+            // The server stays up the whole time.
+            cli(&["user", "ban"], world.path(), &user);
+            cli(&["user", "unban"], world.path(), &user);
+        }
+        Route::Nothing => {}
     }
+    let a = join_with(&server, tv_proto::Encoding::Binary, with_token("wearer", &token)).await;
+    let me = a.welcome.avatar.clone().unwrap();
+    (me, a, host, item.id, world, server)
+}
 
-    let mut a = join_with(&server, tv_proto::Encoding::Binary, with_token("wearer", &token)).await;
-    let me = a.welcome.avatar.as_ref().unwrap();
-    assert!(me.worn.is_empty(), "{:?}", me.worn);
+async fn check_unworn_at_the_old_place(route: Route) {
+    let (me, mut a, mut host, item, _world, server) = leave_ban_and_return(route).await;
+    let t = me.transform.as_ref().unwrap();
+    assert_eq!(t.position, Some(v(PLACE.0, PLACE.1, PLACE.2)), "{route:?}");
+    assert_eq!(t.yaw, YAW, "{route:?}");
+    assert!(me.worn.is_empty(), "{route:?}: {:?}", me.worn);
     // Inventory and fit are kept, and the script did not hear a wear.
     a.send(C::InventoryRequest(v1::InventoryRequest {})).await;
     let kept = a
         .recv_where("the item", |m| {
-            matches!(&m.body, Some(S::InventoryList(l)) if l.items.iter().any(|i| i.id == item.id))
+            matches!(&m.body, Some(S::InventoryList(l)) if l.items.iter().any(|i| i.id == item))
         })
         .await;
     let Some(S::InventoryList(list)) = kept.body else { unreachable!() };
-    let kept = list.items.iter().find(|i| i.id == item.id).unwrap();
+    let kept = list.items.iter().find(|i| i.id == item).unwrap();
     assert_eq!(kept.fit_scale, Some(v(0.5, 0.5, 0.5)));
     assert_eq!(kept.worn_at, AttachPoint::Unspecified as i32);
     let heard = host.collect(Duration::from_millis(600)).await;
     assert!(!heard.iter().any(|m| said(m) == Some("worn by wearer 2")), "{heard:?}");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_ban_while_away_means_nothing_is_worn_on_the_return_after_an_unban() {
+    // The owner bans a user who has just left; the remembered worn items go
+    // with the ban (AF2), the remembered place and yaw stay (A6).
+    check_unworn_at_the_old_place(Route::Admin).await;
+}
+
+#[tokio::test]
+async fn a_cli_ban_and_unban_while_away_means_nothing_is_worn_on_the_return() {
+    // `tinyverse-server user ban` then `unban` on the running server's
+    // directory, both before the next join (A2).
+    check_unworn_at_the_old_place(Route::Cli).await;
+}
+
+#[tokio::test]
+async fn an_ordinary_quick_return_restores_the_place_and_runs_on_wear() {
+    let (me, _a, mut host, _item, _world, server) = leave_ban_and_return(Route::Nothing).await;
+    let t = me.transform.as_ref().unwrap();
+    assert_eq!((t.position, t.yaw), (Some(v(PLACE.0, PLACE.1, PLACE.2)), YAW));
+    assert_eq!(me.worn.len(), 1);
+    hear(&mut host, "worn by wearer 2").await;
     server.shutdown().await.unwrap();
 }
 
