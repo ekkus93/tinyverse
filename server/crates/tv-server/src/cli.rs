@@ -901,7 +901,9 @@ fn open_store(dir: &Path) -> anyhow::Result<Store> {
     Store::open(&dir.db()).with_context(|| format!("cannot open {}", dir.db().display()))
 }
 
-fn init(
+/// What `init` does: makes a world directory from a template, with an owner
+/// token. Refuses a directory that already holds a world.
+pub fn init(
     dir: &Path,
     name: Option<String>,
     description: Option<String>,
@@ -1194,7 +1196,9 @@ fn shutdown_signal() -> impl std::future::Future<Output = ()> {
     }
 }
 
-fn password(
+/// What `password` does: shows, sets or clears the join password in
+/// `world.toml`; it applies at the next start.
+pub fn password(
     dir: &Path,
     clear: bool,
     set: Option<String>,

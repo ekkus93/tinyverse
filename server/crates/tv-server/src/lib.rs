@@ -99,6 +99,11 @@ pub struct Tuning {
     /// reachable from the internet (the phone). Cannot be combined with
     /// internet mode: [`start_with`] fails.
     pub local_only: bool,
+    /// Make the first listener plain (`ws://`) even though a certificate was
+    /// given, so later [`ServerHandle::add_listener`] calls can still serve
+    /// TLS with it. For an embedding app that keeps loopback plain and
+    /// serves its network addresses over TLS.
+    pub plain_first_listener: bool,
     /// For tests only: every connection counts as coming from this address
     /// (keeping its real port) instead of its own, so a loopback test
     /// connection can act as a remote peer. It is a field of `Tuning`, not
@@ -117,6 +122,8 @@ pub struct ServerHandle {
     addr: SocketAddr,
     /// Fingerprint (`AB:CD:…`) and pin of the certificate, with TLS.
     tls: Option<(String, tls::Pin)>,
+    /// Whether the first listener (the one `addr` names) serves TLS.
+    first_tls: bool,
     shutdown: watch::Sender<bool>,
     task: JoinHandle<anyhow::Result<()>>,
     listeners: Arc<listeners::Listeners>,
@@ -166,13 +173,13 @@ impl ServerHandle {
 
     /// `ws://<addr>/ws`, or `wss://<addr>/ws` with TLS.
     pub fn ws_url(&self) -> String {
-        let scheme = if self.tls.is_some() { "wss" } else { "ws" };
+        let scheme = if self.first_tls { "wss" } else { "ws" };
         format!("{scheme}://{}{}", self.addr, tv_proto::WS_PATH)
     }
 
     /// `http://<addr>`, or `https://<addr>` with TLS.
     pub fn http_url(&self) -> String {
-        let scheme = if self.tls.is_some() { "https" } else { "http" };
+        let scheme = if self.first_tls { "https" } else { "http" };
         format!("{scheme}://{}", self.addr)
     }
 
@@ -360,7 +367,7 @@ pub async fn start_with(
         tuning.local_only,
         shutdown_rx.clone(),
     ));
-    let first = match listeners.add(bind, tls.is_some()).await {
+    let first = match listeners.add(bind, tls.is_some() && !tuning.plain_first_listener).await {
         Ok(first) => first,
         Err(e) => {
             let _ = shutdown_tx.send(true);
@@ -386,6 +393,7 @@ pub async fn start_with(
     Ok(ServerHandle {
         addr: first.addr,
         tls: fingerprint,
+        first_tls: first.tls,
         shutdown: shutdown_tx,
         task,
         listeners,

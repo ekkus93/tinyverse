@@ -1,0 +1,38 @@
+[package]
+name = "tv-server-android"
+description = "Tinyverse server as a library for the Android server app: a plain Rust API and a thin JNI layer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# cdylib is libtv_server_android.so for the app; rlib is for the tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tv-server.workspace = true
+tv-world.workspace = true
+anyhow.workspace = true
+jni.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true
+rustls.workspace = true
+tempfile.workspace = true
+tokio-tungstenite.workspace = true
+tv-proto.workspace = true
+
+# Not the workspace lints: the JNI entry points need `#[unsafe(no_mangle)]`,
+# which `unsafe_code = "forbid"` rejects. The only unsafe in this crate is that
+# attribute (src/jni.rs); the plain API (src/host.rs) has none.
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
