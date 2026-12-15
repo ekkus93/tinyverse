@@ -16,3 +16,12 @@
 
 # Packages built by scripts/package-linux.sh
 /dist/
+
+# Android server app (android-server/): build output, local SDK path, the native library built by
+# scripts/package-android-server.sh
+/android-server/build/
+/android-server/app/build/
+/android-server/.gradle/
+/android-server/.kotlin/
+/android-server/local.properties
+/android-server/app/src/main/jniLibs/
