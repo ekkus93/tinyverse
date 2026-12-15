@@ -193,10 +193,10 @@ namespace Tinyverse.Bootstrap.Tests
                 Assert.IsFalse(Tinyverse.World.AmbientOcclusion.IsOn, "and off again");
             }
 
-            // Leaving a hosted world asks; "keep hosting" (cancel) leaves the server running.
+            // Leaving a hosted world asks; "keep running" leaves the server running.
             app.RequestDisconnect();
             Assert.IsTrue(app.UI.Confirm.IsVisible, "asked whether to stop hosting");
-            app.UI.Confirm.Cancel();
+            app.UI.Confirm.Alternate();
             Assert.AreEqual(AppState.FrontEnd, app.State);
             Assert.IsTrue(app.Hosting.IsRunning, "still hosting");
             StringAssert.Contains(port.ToString(), app.UI.Connect.Address, "the local address is pre-filled to rejoin");
@@ -204,9 +204,15 @@ namespace Tinyverse.Bootstrap.Tests
             yield return InWorld();
             Assert.AreEqual(P.Role.Owner, app.Session.Role, "rejoined as owner from the Connect screen");
 
-            // Again, and back in through the Host screen's Join (Escape on the Host screen joins while running).
+            // Stay (the cancel choice, also Escape) keeps us in the world with the server running.
             app.RequestDisconnect();
             app.UI.Confirm.Cancel();
+            Assert.AreEqual(AppState.InWorld, app.State, "Stay does not leave");
+            Assert.IsTrue(app.Hosting.IsRunning);
+
+            // Again, and back in through the Host screen's Join (Escape on the Host screen joins while running).
+            app.RequestDisconnect();
+            app.UI.Confirm.Alternate();
             app.ShowHostScreen();
             Assert.AreEqual(UIScreen.Host, app.UI.Screen);
             Assert.AreEqual(Tinyverse.UI.HostState.Running, app.UI.Host.State, "the Host screen shows the running server");

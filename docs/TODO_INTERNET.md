@@ -290,3 +290,12 @@ IN7 the guide (any time)
       - The **Server log** box stopped adding lines after about 15 minutes
         (last line 11:53:48; a join at 11:55 never appeared) though the
         server kept working.
+      - Fixed December 15, 2026 (branch `host-screen-fixes`): the question now
+        offers Stay / Keep running / Stop hosting (`ConfirmDialogTests`,
+        `HostScreenFixTests.StopHostingQuestion_EscapeAndCloseStayInTheWorld`);
+        disabled toggles keep their value and a filled, dimmed tick
+        (`DisabledToggles_KeepTheirValueAndShowTheTick`; the value was never
+        reset, the cause is a style guess, see the commit); the log view no
+        longer stops following after a burst of lines
+        (`Log_FollowsTheNewestLineAfterABurst`, `Log_KeepsReceivingLinesPastItsCapacity`,
+        `Output_KeepsFlowingToTheEventsAfterTheRingFills`).

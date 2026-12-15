@@ -89,6 +89,7 @@
                 <ui:VisualElement class="tv-row tv-confirm__actions">
                     <ui:VisualElement class="tv-spacer" />
                     <ui:Button name="confirmCancel" text="Cancel" class="tv-confirm__button" />
+                    <ui:Button name="confirmAlternate" text="" class="tv-confirm__button" style="display: none;" />
                     <ui:Button name="confirmOk" text="OK" class="tv-button--danger tv-confirm__button" />
                 </ui:VisualElement>
             </ui:VisualElement>

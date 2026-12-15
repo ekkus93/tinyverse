@@ -650,7 +650,7 @@ namespace Tinyverse.Host
             EmitLine(HostPrefix + r.Apply(message));
         }
 
-        private void EmitLine(string line)
+        internal void EmitLine(string line)
         {
             lock (_eventLock)
             {

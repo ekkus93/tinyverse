@@ -59,11 +59,13 @@ namespace Tinyverse.Bootstrap.Tests
             Wait.For(() => app.UI.Confirm.IsVisible && app.UI.Confirm.Title == title, 15f, "the question \"" + title + "\"");
 
         /// <summary>Connects with the real transport and returns the task (its exception, if it fails).</summary>
+        int probes; // each join is a new user, and a name of a past user is refused
+
         Task<P.Welcome> Join(string url)
         {
             conn?.Dispose();
             conn = new TinyverseConnection(new ConnectionSettings { MaxReconnectAttempts = 0 });
-            return conn.ConnectAsync(new ConnectOptions { Url = url, DisplayName = "TLS probe" });
+            return conn.ConnectAsync(new ConnectOptions { Url = url, DisplayName = "TLS probe " + (++probes) });
         }
 
         static Exception Failure(Task t) => t.Exception?.GetBaseException();
