@@ -22,17 +22,33 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 ## AS0 — Spike
 
-- [ ] **AS0 Run the server on the phone from `adb shell`** (section 3)
+- [x] **AS0 Run the server on the phone from `adb shell`** (section 3)
   - Owns a throwaway branch; nothing is merged but the record here.
-  - [ ] With the host's approval, install the Rust target
+  - [x] With the host's approval, install the Rust target
     `aarch64-linux-android` and `cargo-ndk`; use the NDK from the Unity
     install.
-  - [ ] Build `tinyverse-server` for the phone; push it to
+  - [x] Build `tinyverse-server` for the phone; push it to
     `/data/local/tmp/` and run `init` and `run --bind 127.0.0.1` there.
-  - [ ] Through `adb forward`, the Linux player and `tv-cli smoke` join it;
+  - [x] Through `adb forward`, the Linux player and `tv-cli smoke` join it;
     a script runs; a restart keeps the world.
   - Done when the result, the binary's size and any build problem are
     recorded here.
+  - Done December 14, 2026 on the A54 (SM-A546E, Android 16), master
+    `4b4c58b`. Installed with the host's approval: Rust target
+    `aarch64-linux-android`, `cargo-ndk` 4.1.2; NDK r27c from Unity
+    6000.6.11f1 (Gradle was already installed and not needed).
+    `cargo ndk -t arm64-v8a -P 26 build --release -p tv-server` built in
+    2 min 15 s with no source change and no warning (rusqlite's bundled
+    SQLite and every other dependency compiled as is). Binary: 14,293,672
+    bytes; 10,028,264 stripped; 4,504,676 gzipped. On the phone, `init`
+    made the world with mode 0600 files; `run --bind 127.0.0.1` served it.
+    Through `adb forward tcp:17878 tcp:7878`: `tv-cli smoke` 23 passed, 0
+    failed, 1 skipped (invite, no link), including a script reacting to a
+    touch; an object created, the server stopped with SIGTERM (saved) and
+    started again, and the object was still there; the Linux player
+    (package of December 14) joined as a builder and left cleanly. The
+    phone's `/data/local/tmp/tinyverse` and the forward were removed
+    afterwards.
 
 ## AS1 — Several listeners and a host-side admin entry point
 
