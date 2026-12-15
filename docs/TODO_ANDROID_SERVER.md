@@ -52,17 +52,30 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 ## AS1 — Several listeners and a host-side admin entry point
 
-- [ ] **AS1 `tv-server` serves on several addresses** (sections 3, 4)
+- [x] **AS1 `tv-server` serves on several addresses** (sections 3, 4)
   - Owns `tv-server/src/lib.rs` (listeners), a host-side admin module, and
     their tests.
-  - [ ] Listen on several addresses, each with or without TLS, and add or
+  - [x] Listen on several addresses, each with or without TLS, and add or
     remove them while the world runs.
-  - [ ] An option that refuses every non-local peer (using
+  - [x] An option that refuses every non-local peer (using
     [TODO_INTERNET.md](TODO_INTERNET.md) IN1's classification).
-  - [ ] Host-side calls for users, set role, kick, ban and unban while
+  - [x] Host-side calls for users, set role, kick, ban and unban while
     the world runs.
   - Done when tests cover adding and removing listeners with clients
     connected, the refusal, and each admin call.
+  - Done December 14, 2026 on branch `as1-listeners`. `ServerHandle::add_listener`
+    / `remove_listener` / `listeners()` (`tv_server::listeners`), `Tuning::local_only`
+    (refused at accept, before TLS/HTTP; errors with internet mode), and
+    `ServerHandle::admin()` -> `tv_server::admin::HostAdmin` (users, set_role,
+    kick, ban, unban, applied live through the hub). Tests: `tests/listeners.rs`
+    (7) and `tests/host_admin.rs` (6); `cargo test -p tv-server` and clippy
+    pass; `cargo ndk -t arm64-v8a -P 26 build --release -p tv-server` builds.
+  - The host's decision (December 14, 2026): the host-side admin may act on
+    any user, owners included, but refuses to demote or ban the world's
+    only owner who is not banned (`AdminError::LastOwner`), checked in the
+    same store call as the change. Tests
+    `the_only_owner_cannot_be_demoted_or_banned` and
+    `the_host_may_act_on_an_owner_when_another_remains`.
 
 ## AS2 — The JNI crate
 
