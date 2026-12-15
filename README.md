@@ -177,12 +177,27 @@ its fingerprint and asks whether to trust it; compare it with the end of the hos
 The client remembers the certificate for that address, and refuses to connect if it ever changes,
 offering to forget the old one (do that only if the host says they made a new certificate).
 
+A host on the internet sends an **invite link** instead, ending in `#sha256=…&invite=…`. Paste the
+whole link into the address field and connect. The invite works once: the first join turns it into
+your own login, which the client remembers, so afterwards you rejoin from **Recent worlds** without
+the link. The client never stores the invite itself. If the client says the invite has been used or
+has expired, ask the host for a new one. Agents and scripts join the same way with
+`tv-cli --url "<link>"`, which prints the new login token (see `--save-token`).
+
 ### On an Android phone
 
 The app needs Android 8.0 or later on a 64-bit ARM phone, and runs in landscape. Install the APK
 (`adb install -r`, or copy it to the phone and open it), then connect as above: the address, a name,
-and the password if there is one. A `wss://…#sha256=…` address works the same way. The app joins
-worlds hosted on another computer; it cannot host one.
+and the password if there is one. A `wss://…#sha256=…` address or an invite link works the same way.
+The app joins worlds hosted on another computer; it cannot host one. A separate app that hosts a
+world on the phone, over its Wi-Fi or hotspot, is being built (not released yet; see
+[docs/SPEC_ANDROID_SERVER.md](docs/SPEC_ANDROID_SERVER.md)).
+
+From the release after 0.2.0, the app joins worlds over Wi-Fi only (Ethernet and other phones'
+hotspots count as Wi-Fi), even when that Wi-Fi has no internet. To join over mobile data, turn on
+**Allow mobile data** under Settings. It is off by default, and the app never moves to mobile data on
+its own: without Wi-Fi, Connect says so, and a dropped connection waits for Wi-Fi to come back. A
+world on the phone itself (`127.0.0.1`) always connects.
 
 The first release is 0.2.0 (`net.tinyverse.app`, version code 200), built from `32204eb` and
 checked on a Galaxy A54 with Android 16 on December 13, 2026. To check a copy, compare
