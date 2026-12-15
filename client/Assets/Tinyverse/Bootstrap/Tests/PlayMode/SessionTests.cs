@@ -171,8 +171,9 @@ namespace Tinyverse.Bootstrap.Tests
             yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Channel == UI.ChatChannel.System && l.Text.Contains("Echo left")), (float)JoinNotices.ReturnWindow + 5f, "the leave line");
 
             // Rejoin: the world chat is replayed from the server's history (local chat is not kept).
+            // (A different name: the server refuses a new user who takes the name of a past one.)
             h.Leave();
-            yield return h.Join(server.Url, "Talker");
+            yield return h.Join(server.Url, "Talker2");
             yield return Wait.For(() => h.UI.Chat.Lines.Any(l => l.Text == "hello from unity"), 5f, "history");
             var texts = h.UI.Chat.Lines.Select(l => l.Text).ToList();
             CollectionAssert.Contains(texts, "hello from tv-cli");
@@ -184,7 +185,7 @@ namespace Tinyverse.Bootstrap.Tests
         public IEnumerator Objects_CreatedUpdatedDeletedByTvCli_FollowInTheRegistry()
         {
             yield return h.Join(server.Url, "Viewer");
-            var create = server.CliRun("--name", "Maker", "create", "--shape", "cone", "--pos", "3,1,4", "--rot", "0,45,0",
+            var create = server.CliRun("--name", "MakerCreate", "create", "--shape", "cone", "--pos", "3,1,4", "--rot", "0,45,0",
                 "--scale", "1,2,0.5", "--color", "#ff8000", "--material", "metal", "--object-name", "beacon");
             yield return Wait.Task(create, 20f, "tv-cli create");
             Assert.AreEqual(0, create.Result.code, create.Result.output);
@@ -205,14 +206,14 @@ namespace Tinyverse.Bootstrap.Tests
             Assert.AreEqual(new Vector3(3, 1, 4), go.transform.position);
             Assert.IsNotNull(go.GetComponent<MeshRenderer>().sharedMaterial);
 
-            var update = server.CliRun("--name", "Maker", "update", id.ToString(), "--pos", "5,1,4", "--color", "#00ff00");
+            var update = server.CliRun("--name", "MakerUpdate", "update", id.ToString(), "--pos", "5,1,4", "--color", "#00ff00");
             yield return Wait.Task(update, 20f, "tv-cli update");
             Assert.AreEqual(0, update.Result.code, update.Result.output);
             yield return Wait.For(() => h.Session.Objects.TryGet(id, out d) && d.Position.x == 5f, 5f, "the update");
             Assert.AreEqual(Color.green, d.Color);
             yield return Wait.For(() => (go.transform.position - new Vector3(5, 1, 4)).sqrMagnitude < 1e-6f, 2f, "the smoothed move to finish");
 
-            var delete = server.CliRun("--name", "Maker", "delete", id.ToString());
+            var delete = server.CliRun("--name", "MakerDelete", "delete", id.ToString());
             yield return Wait.Task(delete, 20f, "tv-cli delete");
             Assert.AreEqual(0, delete.Result.code, delete.Result.output);
             yield return Wait.For(() => !h.Session.Objects.Contains(id), 5f, "the deletion");
