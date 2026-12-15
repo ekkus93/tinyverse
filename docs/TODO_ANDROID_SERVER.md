@@ -144,14 +144,19 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 ## AS4 — Networks
 
-- [ ] **AS4 Wi-Fi, hotspot, loopback, never mobile data** (section 4)
+- [x] **AS4 Wi-Fi, hotspot, loopback, never mobile data** (section 4)
   - Owns the network code in `android-server/` and its tests.
   - [x] Choosing addresses: Wi-Fi and hotspot private IPv4, loopback;
     never a mobile-data interface; never IPv6; Kotlin unit tests with
     interface lists including `rmnet*` with `10.x` and public IPv6.
   - [x] Following Wi-Fi and hotspot changes while the world runs.
   - [x] `wss://` with the pin on Wi-Fi and hotspot, `ws://` on loopback.
-  - [ ] The A54's hotspot interface name and address range recorded here.
+  - [x] The A54's hotspot interface name and address range recorded here.
+    A54 (Android 16, One UI), December 15, 2026: the hotspot is `swlan0`,
+    `10.120.0.123/24` (the same address after the hotspot was turned
+    off and on again), plus a public carrier IPv6 (`<carrier prefix>/64`,
+    which changes with mobile data). Turning the hotspot on also turned
+    the phone's Wi-Fi off.
     (December 15, 2026: the shell may not start the hotspot — `cmd wifi
     start-softap` is refused for uid 2000 — so it needs the owner to turn
     it on. The interface list shows `swlan0`, down while the hotspot is
@@ -260,8 +265,20 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       loopback; Wi-Fi off dropped the PC player (the phone's player stayed
       and its list showed it gone); Wi-Fi on brought the listener back and
       a PC player rejoined. The hotspot half waits for the hotspot.
-    - Waiting for the owner: the hotspot (turn on, a second device joins,
-      mobile data on and off), the 30-minute test with three players, and
-      the pickers, QR scan and the Linux → phone → Linux move.
+    - Hotspot (server APK `fa41e3d8…`, from `147997b`), turned on and off
+      by the owner: the server listens on `10.120.0.123:7878` and
+      `127.0.0.1:7878` only; from the phone, port 7878 on the hotspot
+      address and loopback accepts, and on the hotspot's IPv6, every
+      `rmnet` IPv6 and `192.0.0.4`/`192.0.0.5` refuses. Mobile data off
+      (`svc data disable`): the hotspot listener stays and accepts; data
+      on again: unchanged, still no IPv6 listener. Hotspot off: the
+      listener goes, the app shows "Waiting for Wi-Fi or hotspot", the
+      world keeps running on loopback; hotspot on: the listener is back
+      within seconds. Not done: a second device joining through the
+      hotspot (none available; the PC's network is not to be changed).
+    - Seen: the app labels the hotspot address "Wi-Fi".
+    - Waiting for the owner: a second device through the hotspot, the
+      30-minute test with three players, the screen-off test unplugged,
+      and the pickers, QR scan and the Linux → phone → Linux move.
   - [ ] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.
