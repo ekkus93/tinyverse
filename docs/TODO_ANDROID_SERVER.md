@@ -70,6 +70,12 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     kick, ban, unban, applied live through the hub). Tests: `tests/listeners.rs`
     (7) and `tests/host_admin.rs` (6); `cargo test -p tv-server` and clippy
     pass; `cargo ndk -t arm64-v8a -P 26 build --release -p tv-server` builds.
+  - The host's decision (December 14, 2026): the host-side admin may act on
+    any user, owners included, but refuses to demote or ban the world's
+    only owner who is not banned (`AdminError::LastOwner`), checked in the
+    same store call as the change. Tests
+    `the_only_owner_cannot_be_demoted_or_banned` and
+    `the_host_may_act_on_an_owner_when_another_remains`.
 
 ## AS2 — The JNI crate
 

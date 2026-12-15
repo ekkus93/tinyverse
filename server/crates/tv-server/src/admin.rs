@@ -27,6 +27,10 @@ pub enum AdminError {
     UnknownUser(UserId),
     #[error("user {0} is not connected")]
     NotConnected(UserId),
+    /// Demoting or banning the world's only owner who is not banned would
+    /// leave nobody to manage it; make someone else owner first.
+    #[error("{0} is this world's only owner; make someone else owner first")]
+    LastOwner(UserId),
     #[error("cannot read or write the user database: {0}")]
     Store(String),
     #[error("the server has stopped")]
@@ -51,6 +55,16 @@ pub struct UserInfo {
     pub ban_reason: Option<String>,
     /// Connected to the world now.
     pub online: bool,
+}
+
+/// Whether changing `user` (to a non-owner role, or banned) would leave the
+/// world with no owner who is not banned. Read and written in the same store
+/// call as the change, so two calls at once cannot both pass.
+fn removes_last_owner(s: &tv_store::Store, user: &UserId) -> Result<bool, tv_store::StoreError> {
+    let users = s.users()?;
+    let active_owner = |u: &tv_store::UserRecord| u.role == Role::Owner && u.banned.is_none();
+    let is_active_owner = users.iter().any(|u| &u.id == user && active_owner(u));
+    Ok(is_active_owner && users.iter().filter(|u| active_owner(u)).count() == 1)
 }
 
 /// The host's moderation calls on a running server; cheap to clone and
@@ -115,14 +129,24 @@ impl HostAdmin {
     }
 
     /// Stores a user's role and applies it to their avatar if present, which
-    /// announces it to everyone (`AvatarUpdated`).
+    /// announces it to everyone (`AvatarUpdated`). Demoting the only owner who
+    /// is not banned is refused with [`AdminError::LastOwner`].
     pub async fn set_role(&self, user: &UserId, role: Role) -> Result<(), AdminError> {
         self.known(user).await?;
         let id = user.clone();
-        self.store
-            .call(move |s| s.set_role(&id, role))
+        let changed = self
+            .store
+            .call(move |s| {
+                if role != Role::Owner && removes_last_owner(s, &id)? {
+                    return Ok(false);
+                }
+                s.set_role(&id, role).map(|_| true)
+            })
             .await?
             .map_err(|e| AdminError::Store(e.to_string()))?;
+        if !changed {
+            return Err(AdminError::LastOwner(user.clone()));
+        }
         let user = user.clone();
         self.ask(|reply| HostMsg::SetRole { user, role, reply }).await
     }
@@ -141,15 +165,25 @@ impl HostAdmin {
 
     /// Bans a user, connected or not: stored, and a connected user is
     /// disconnected at once with the reason. They cannot rejoin until
-    /// [`HostAdmin::unban`].
+    /// [`HostAdmin::unban`]. Banning the only owner who is not banned is
+    /// refused with [`AdminError::LastOwner`].
     pub async fn ban(&self, user: &UserId, reason: &str) -> Result<(), AdminError> {
         self.known(user).await?;
         let reason = reason_or(reason, BAN_REASON);
         let (id, stored) = (user.clone(), reason.clone());
-        self.store
-            .call(move |s| s.ban(&id, &stored))
+        let banned = self
+            .store
+            .call(move |s| {
+                if removes_last_owner(s, &id)? {
+                    return Ok(false);
+                }
+                s.ban(&id, &stored).map(|_| true)
+            })
             .await?
             .map_err(|e| AdminError::Store(e.to_string()))?;
+        if !banned {
+            return Err(AdminError::LastOwner(user.clone()));
+        }
         let user = user.clone();
         self.ask(|reply| HostMsg::Kick { user, reason, reply }).await?;
         Ok(())

@@ -148,16 +148,41 @@ async fn ban_disconnects_and_refuses_the_rejoin_until_unban() {
 }
 
 #[tokio::test]
-async fn the_host_may_act_on_an_owner() {
-    // The world's rules only stop an owner acting on their own user; the
-    // host has no user, so it may ban an owner (and the owner's session ends).
+async fn the_only_owner_cannot_be_demoted_or_banned() {
     let world = TestWorld::new();
     let server = world.start().await;
     let mut owner =
         join_with(&server, Encoding::Json, with_token("host", &world.owner_token())).await;
     let user = UserId(owner.user_id().to_owned());
-    server.admin().ban(&user, "").await.unwrap();
+    let admin = server.admin();
+    assert!(matches!(admin.set_role(&user, Role::Builder).await, Err(AdminError::LastOwner(_))));
+    assert!(matches!(admin.ban(&user, "").await, Err(AdminError::LastOwner(_))));
+    let me = admin.users().await.unwrap().into_iter().find(|u| u.id == user).unwrap();
+    assert_eq!((me.role, me.banned), (Role::Owner, false), "nothing was changed");
+    // Making them owner again, or kicking them, is still fine.
+    admin.set_role(&user, Role::Owner).await.unwrap();
+    admin.kick(&user, "").await.unwrap();
+    owner.client.expect_closed().await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_host_may_act_on_an_owner_when_another_remains() {
+    // The world's rules only stop an owner acting on their own user; the host
+    // has no user, so it may demote or ban an owner, as long as one is left.
+    let world = TestWorld::new();
+    let (second, _) = world.create_token("Second", ClientKind::Human, Role::Owner);
+    let server = world.start().await;
+    let mut owner =
+        join_with(&server, Encoding::Json, with_token("host", &world.owner_token())).await;
+    let user = UserId(owner.user_id().to_owned());
+    let admin = server.admin();
+    admin.ban(&user, "").await.unwrap();
     let rest = owner.client.expect_closed().await;
     assert_eq!(kicked_reason(&rest).as_deref(), Some("banned by the host"));
+    // The banned owner no longer counts: the second is now the only one.
+    assert!(matches!(admin.set_role(&second, Role::Visitor).await, Err(AdminError::LastOwner(_))));
+    admin.unban(&user).await.unwrap();
+    admin.set_role(&second, Role::Visitor).await.unwrap();
     server.shutdown().await.unwrap();
 }
