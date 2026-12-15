@@ -51,7 +51,7 @@ class ServerService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var worldName: String = ""
     private var started = false
-    private val changes = ChangeDetector<String>()
+    private val changes = ChangeDetector<ListenAddress>()
     @Volatile private var labels: Map<String, String> = emptyMap()
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     private var apReceiver: BroadcastReceiver? = null
@@ -116,11 +116,10 @@ class ServerService : Service() {
         try {
             val cm = getSystemService(ConnectivityManager::class.java)
             val chosen = NetworkScan.choose(cm)
-            val addrs = chosen.map { it.address }
-            if (!changes.changed(addrs)) return
+            if (!changes.changed(chosen)) return
             NativeServer.setListeners(NetworkChoice.toJson(chosen))
-            changes.applied(addrs)
-            labels = chosen.associate { it.address to it.kind.label }
+            changes.applied(chosen)
+            labels = chosen.associate { it.address to NetworkChoice.label(it.kind) }
             Log.i(TAG, "listeners: ${NetworkChoice.describe(chosen)}; interfaces: " +
                 NetworkScan.interfaces().filter { it.up }.joinToString { "${it.name}=${it.addresses}" })
             refresh()

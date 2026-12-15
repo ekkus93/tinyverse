@@ -12,7 +12,7 @@ data class NetworkNames(
 
 /** One address to listen on, the interface it came from and what that is. */
 data class ListenAddress(val address: String, val iface: String, val kind: Kind) {
-    enum class Kind(val label: String) { WIFI("Wi-Fi"), HOTSPOT("Hotspot") }
+    enum class Kind(val label: String) { WIFI("Wi-Fi"), HOTSPOT("Hotspot"), LOOPBACK("On this phone") }
 }
 
 /**
@@ -30,6 +30,11 @@ data class ListenAddress(val address: String, val iface: String, val kind: Kind)
  */
 object NetworkChoice {
     private val MOBILE_PREFIXES = listOf("rmnet", "v4-rmnet", "ccmni", "pdp", "wwan", "rev_rmnet", "r_rmnet")
+    /**
+     * Interfaces that are a hotspot or tethering whatever ConnectivityManager says about their transport: Samsung's
+     * `swlan0`, `ap0`/`softap0`, a second Wi-Fi interface `wlan1`.. (`wlan0` is the station), Wi-Fi Direct, USB, Bluetooth.
+     */
+    private val HOTSPOT_PREFIXES = listOf("swlan", "softap", "ap", "p2p", "rndis", "ncm", "usb", "bt-pan", "wlan1", "wlan2", "wlan3")
     private val VPN_PREFIXES = listOf("tun", "ppp", "wg", "ipsec", "tap")
 
     fun choose(ifaces: List<IfaceInfo>, nets: NetworkNames): List<ListenAddress> {
@@ -39,7 +44,7 @@ object NetworkChoice {
         for (kind in listOf(ListenAddress.Kind.WIFI, ListenAddress.Kind.HOTSPOT)) {
             for (i in sorted) {
                 if (!i.up || !allowed(i.name, nets)) continue
-                val isWifi = i.name in nets.wifi
+                val isWifi = i.name in nets.wifi && !isHotspotName(i.name)
                 if ((kind == ListenAddress.Kind.WIFI) != isWifi) continue
                 val v4 = i.addresses.mapNotNull { parseV4(it) }.filter { isPrivate(it) }
                     .sortedWith(compareBy({ it[0] }, { it[1] }, { it[2] }, { it[3] }))
@@ -51,6 +56,15 @@ object NetworkChoice {
         }
         return out.toList()
     }
+
+    /** True for an interface name that is a hotspot or tethering, even if the system reports it with Wi-Fi transport. */
+    internal fun isHotspotName(name: String): Boolean {
+        val n = name.lowercase()
+        return HOTSPOT_PREFIXES.any { n.startsWith(it) }
+    }
+
+    /** The label of an address by its kind: "Wi-Fi", "Hotspot" or "On this phone". */
+    fun label(kind: ListenAddress.Kind): String = kind.label
 
     private fun allowed(name: String, nets: NetworkNames): Boolean {
         val n = name.lowercase()
