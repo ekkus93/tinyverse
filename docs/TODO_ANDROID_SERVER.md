@@ -1,5 +1,7 @@
 # Tinyverse server for Android — TODO
 
+> Commit ids cited below from December 14–15, 2026 were changed by a history rewrite; [COMMIT_MAP_2026-12-15.md](COMMIT_MAP_2026-12-15.md) gives the new id for each.
+
 Planned on December 14, 2026 at `401683b`. Requirements are in
 [SPEC_ANDROID_SERVER.md](SPEC_ANDROID_SERVER.md); section numbers below
 refer to it.
