@@ -194,6 +194,14 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
   - [x] Battery-optimisation explanation and shortcut to the setting.
   - Done when each screen works on the A54 and a world moves Linux →
     phone → Linux by export and import.
+  - Dark by default from December 15, 2026 (branch `server-app-dark`):
+    `AppTheme` is dark in the client's palette (`Theme.uss`: ink
+    background, blue accent) with light status and navigation bar icons,
+    dark dialogs and a theme-coloured template picker; Settings has a
+    "Light theme" switch (off by default, stored in the app's preferences,
+    applied at once by recreating the activity) that gives today's look.
+    QR codes stay black on white with a 4-module quiet zone. Needs a look
+    on the phone.
   - Built December 14, 2026 on branch `as5-server-screens`; the sub-boxes
     are ticked for code and JVM tests, the top box needs the phone. One
     activity (`MainActivity`) with a stack of screens (Worlds, World, People,
@@ -277,6 +285,13 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       within seconds. Not done: a second device joining through the
       hotspot (none available; the PC's network is not to be changed).
     - Seen: the app labels the hotspot address "Wi-Fi".
+    - Fixed December 15, 2026 (branch `server-app-dark`): the label came
+      only from ConnectivityManager's transport, so an interface it
+      reports with Wi-Fi transport (the A54's hotspot `swlan0`) was
+      labelled "Wi-Fi". `NetworkChoice` now also classifies by name
+      (`swlan*`, `ap*`, `softap*`, `wlan1`+, p2p, USB, Bluetooth) as a
+      hotspot, and the service redraws labels when a kind changes. JVM
+      test for `swlan0`, `ap0`, `wlan1`. To confirm on the phone.
     - Waiting for the owner: a second device through the hotspot, the
       30-minute test with three players, the screen-off test unplugged,
       and the pickers, QR scan and the Linux → phone → Linux move.

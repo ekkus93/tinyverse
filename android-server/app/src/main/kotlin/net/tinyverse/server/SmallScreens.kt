@@ -168,12 +168,21 @@ class LogScreen(act: MainActivity) : Screen(act) {
     }
 }
 
-/** The port, used at the next start. */
+/** The theme, and the port (used at the next start). */
 class SettingsScreen(act: MainActivity) : Screen(act) {
     override val title = "Settings"
 
     override fun build(): View {
         val root = act.column()
+        root.addView(android.widget.Switch(act).apply {
+            text = "Light theme"
+            textSize = 16f
+            isChecked = act.prefs.lightTheme
+            setOnCheckedChangeListener { _, on ->
+                if (on != act.prefs.lightTheme) { act.prefs.lightTheme = on; act.recreate() }
+            }
+        })
+        root.addView(act.label("The app is dark unless this is on.", 14f))
         val port = act.input("Port", number = true).apply { setText(act.prefs.port.toString()) }
         root.addView(act.label("Port (${PortSetting.MIN} to ${PortSetting.MAX}, default ${PortSetting.DEFAULT}). It is used the next time a world starts.", 14f))
         root.addView(port)

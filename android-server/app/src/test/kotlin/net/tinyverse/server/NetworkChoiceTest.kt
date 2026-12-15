@@ -153,4 +153,32 @@ class NetworkChoiceTest {
         advance(1800); assertEquals(1, runs)
         d.signal(); d.stop(); advance(5000); assertEquals(1, runs)
     }
+
+    @Test
+    fun hotspotInterfacesAreLabelledHotspotEvenWhenReportedAsWifi() {
+        for (name in listOf("swlan0", "ap0", "wlan1")) {
+            for (nets in listOf(NetworkNames(), NetworkNames(wifi = setOf(name)))) {
+                val r = NetworkChoice.choose(listOf(lo, i(name, "10.120.0.123")), nets)
+                assertEquals(name, 1, r.size)
+                assertEquals(name, HOTSPOT, r[0].kind)
+                assertEquals(name, "Hotspot", NetworkChoice.label(r[0].kind))
+            }
+        }
+    }
+
+    @Test
+    fun wifiAndHotspotTogetherEachGetTheirLabel() {
+        val r = NetworkChoice.choose(
+            listOf(lo, i("wlan0", "192.168.1.20"), i("swlan0", "10.120.0.123")),
+            NetworkNames(wifi = setOf("wlan0", "swlan0")),
+        )
+        assertEquals(mapOf("192.168.1.20" to "Wi-Fi", "10.120.0.123" to "Hotspot"), r.associate { it.address to NetworkChoice.label(it.kind) })
+    }
+
+    @Test
+    fun labelsByKind() {
+        assertEquals("Wi-Fi", NetworkChoice.label(WIFI))
+        assertEquals("Hotspot", NetworkChoice.label(HOTSPOT))
+        assertEquals("On this phone", NetworkChoice.label(ListenAddress.Kind.LOOPBACK))
+    }
 }

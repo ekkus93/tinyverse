@@ -82,7 +82,7 @@ class WorldsScreen(act: MainActivity) : Screen(act) {
         val name = act.input("Name")
         val spinner = Spinner(act).apply {
             adapter = TemplateAdapter(act, templates)
-            setPopupBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE))
+            setPopupBackgroundDrawable(android.graphics.drawable.ColorDrawable(act.themeColor(android.R.attr.colorBackgroundFloating)))
         }
         val about: TextView = act.label(templates.firstOrNull()?.description ?: "", 13f)
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {

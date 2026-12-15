@@ -49,6 +49,12 @@ object Bg {
     }
 }
 
+/** The colour the current theme gives `attr` (for example `android.R.attr.textColorPrimary`). */
+fun Context.themeColor(attr: Int): Int {
+    val a = obtainStyledAttributes(intArrayOf(attr))
+    try { return a.getColor(0, Color.GRAY) } finally { a.recycle() }
+}
+
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
 fun Context.label(s: String, size: Float = 16f, bold: Boolean = false) = TextView(this).apply {
@@ -101,9 +107,9 @@ fun Context.copyToClipboard(text: String) {
 /** The message of a failed native call, for a dialog. */
 fun Throwable.userMessage(): String = message ?: toString()
 
-/** A QR code of `text`, one square module being `scale` pixels. */
+/** A QR code of `text`, always black on white with a 4-module quiet zone (a white tile on the dark page), one square module being `scale` pixels. */
 fun qrBitmap(text: String, scale: Int = 8): Bitmap {
-    val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 2)
+    val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 4)
     val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints)
     val w = m.width * scale
     val h = m.height * scale

@@ -1,14 +1,13 @@
 package net.tinyverse.server
 
 import android.content.Context
-import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.TextView
 
 /**
- * The template picker's adapter. It builds its own TextViews with an explicit dark text colour, so the
+ * The template picker's adapter. It builds its own TextViews with the theme's text colour, so the
  * name stays readable whatever the platform's spinner layouts resolve their colours to (on One UI the
  * stock layout rendered white on the light dialog).
  */
@@ -26,7 +25,7 @@ class TemplateAdapter(private val context: Context, private val templates: List<
     private fun row(position: Int, convertView: View?, padDp: Int): View {
         val tv = convertView as? TextView ?: TextView(context).apply {
             textSize = 16f
-            setTextColor(Color.BLACK)
+            setTextColor(context.themeColor(android.R.attr.textColorPrimary))
             setSingleLine()
             ellipsize = android.text.TextUtils.TruncateAt.END
             minHeight = context.dp(48)

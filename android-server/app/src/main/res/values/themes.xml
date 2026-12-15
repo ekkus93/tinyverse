@@ -1,10 +1,40 @@
 <resources>
+    <!-- Dark by default (the client's palette). Light is AppTheme.Light, chosen by the Light theme switch. -->
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/tv_ink</item>
+        <item name="android:colorBackground">@color/tv_ink</item>
+        <item name="android:colorBackgroundFloating">@color/tv_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/tv_ink</item>
+        <item name="android:navigationBarColor">@color/tv_ink</item>
+        <item name="android:textColorPrimary">@color/tv_text</item>
+        <item name="android:textColorSecondary">@color/tv_text_dim</item>
+        <item name="android:textColorHint">@color/tv_text_faint</item>
+        <item name="android:colorAccent">@color/tv_blue</item>
+        <item name="android:colorControlNormal">@color/tv_text_dim</item>
+        <item name="android:colorControlActivated">@color/tv_blue</item>
+        <item name="android:colorButtonNormal">@color/tv_surface_raised</item>
+        <item name="android:alertDialogTheme">@style/AppTheme.Dialog</item>
+    </style>
+
+    <style name="AppTheme.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:colorBackground">@color/tv_surface</item>
+        <item name="android:colorBackgroundFloating">@color/tv_surface</item>
+        <item name="android:textColorPrimary">@color/tv_text</item>
+        <item name="android:textColorSecondary">@color/tv_text_dim</item>
+        <item name="android:textColorHint">@color/tv_text_faint</item>
+        <item name="android:colorAccent">@color/tv_blue</item>
+        <item name="android:colorControlNormal">@color/tv_text_dim</item>
+        <item name="android:colorControlActivated">@color/tv_blue</item>
+        <item name="android:colorButtonNormal">@color/tv_surface_raised</item>
+    </style>
+
     <!-- Light app with dark status bar icons (windowLightStatusBar, API 23+). -->
-    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+    <style name="AppTheme.Light" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">@android:color/white</item>
-        <item name="android:navigationBarColor">@android:color/white</item>
-        <item name="android:textColorPrimary">#DE000000</item>
-        <item name="android:textColorSecondary">#99000000</item>
+        <item name="android:statusBarColor">@color/light_bar</item>
+        <item name="android:navigationBarColor">@color/light_bar</item>
+        <item name="android:textColorPrimary">@color/light_text</item>
+        <item name="android:textColorSecondary">@color/light_text_dim</item>
     </style>
 </resources>

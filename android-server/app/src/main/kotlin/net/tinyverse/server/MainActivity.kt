@@ -33,8 +33,9 @@ class MainActivity : Activity() {
     private var pendingStart: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         prefs = AppPrefs(this)
+        setTheme(if (prefs.lightTheme) R.style.AppTheme_Light else R.style.AppTheme)
+        super.onCreate(savedInstanceState)
         val pad = dp(12)
         val root = column().apply {
             setPadding(pad, pad, pad, pad)
