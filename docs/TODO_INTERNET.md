@@ -214,7 +214,11 @@ IN7 the guide (any time)
   - Screenshots, decided December 15, 2026: taken during IN9 from the real
     Host screen (internet mode ticked, "Invite someone", the invite list),
     captured from the PC with the invite code blurred, rather than by a
-    demo mode in the player.
+    demo mode in the player. Added December 15, 2026:
+    `docs/images/host-internet-setup.png` and `docs/images/host-invite.png`
+    (public address and link pixelated), plus how to get back to the Host
+    screen from inside the world and the phone's **Allow mobile data**.
+    Still not ticked until the host has read it.
 
 ## IN8 — Security review
 
@@ -234,12 +238,55 @@ IN7 the guide (any time)
 
 ## IN9 — By hand, from outside
 
-- [ ] **IN9 A friend joins from the internet**
-  - [ ] The host's router forwards the port; `public_address` set (a
+- [x] **IN9 A friend joins from the internet**
+  - [x] The host's router forwards the port; `public_address` set (a
     dynamic DNS name if the host has one).
-  - [ ] From outside the home network: an invite link joins; the same link
+  - [x] From outside the home network: an invite link joins; the same link
     a second time is refused; the password is refused; a wrong password
     six times locks the address out.
-  - [ ] A player inside the home network joins with the password as
+  - [x] A player inside the home network joins with the password as
     before.
   - Done when the results are recorded here with dates and devices.
+  - Done December 15, 2026, with the Linux package from `185dcf7`
+    (`dist/tinyverse-linux-x86_64.tar.gz`, SHA-256 `4c92902f…a9fba7`) as
+    the host and a Galaxy A54 (debug APK from master, 0.2.0) as the
+    friend. All through the clients' own screens.
+    - **Host:** Linux PC on the home Wi-Fi (`192.168.50.210`), public IPv4
+      not shared (no CGNAT). Port TCP 7878 forwarded for the test through
+      the router's UPnP (`upnpc`, a 4-hour lease, removed afterwards); no
+      DNS name, so the public address was the IP. World started from the
+      **Host a world** screen with **Encrypt connections** and **Let
+      invited friends join from the internet** ticked and a join password;
+      the server ran with `--self-signed --internet`. The public address
+      was typed into **Invite friends from the internet** and **Invite
+      someone** made a visitor invite.
+    - **Outside:** the A54 with Wi-Fi off on mobile LTE (peer
+      the carrier's public address), the app's **Allow mobile data** on.
+      1. The invite link joined: "Connected, 59 ms"; log `new user by
+         invite … role=Visitor` and `joined … class=remote`; the Host
+         screen's list showed "used by a54guest".
+      2. With the app's data cleared (so no stored login), the same link
+         was refused: "This invite has been used or has expired."
+      3. The plain address with the right password was refused: "This
+         world lets people in from the internet only by invite."
+         (`AUTH_FAILED`).
+      4. Wrong passwords: the next three got the same invite-only refusal;
+         the fifth failure overall (the used invite and the refused password
+         count too; `max_failures` defaults to 5) locked the address (log
+         `locked out address=<the phone's address>`), and the sixth try and every
+         later one got "Slow down a
+         little: too many requests. (too many failed attempts; try again
+         later)" (`RATE_LIMITED`). None of the refused tries created a
+         user.
+    - **Inside:** the A54 back on the home Wi-Fi (`192.168.50.100`) joined
+      the LAN address with the password: "Connected, 30 ms"; `user list`
+      shows it as a new builder.
+    - **Found on the way** (small, client Host screen, not fixed yet):
+      - "Stop hosting too?" offers **Cancel** and **Stop hosting**;
+        **Cancel** actually leaves the world with the server running. It
+        should say so (e.g. "Keep running").
+      - While the world runs, the disabled **Encrypt connections** and
+        **Let invited friends…** checkboxes show no tick even when on.
+      - The **Server log** box stopped adding lines after about 15 minutes
+        (last line 11:53:48; a join at 11:55 never appeared) though the
+        server kept working.

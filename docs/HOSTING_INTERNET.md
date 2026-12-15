@@ -84,6 +84,12 @@ and start the world. While it runs, the screen shows **Invite friends from
 the internet**: enter your public name or address under **Public address
 (host or host:port)**.
 
+![The Host a world screen with Encrypt connections and Let invited friends join from the internet ticked](images/host-internet-setup.png)
+
+While the world runs you are in it. To get back to this screen, open the
+menu, choose **Leave world**, and answer **Cancel** to "Stop hosting too?"
+(the world keeps running), then **Host a world**.
+
 **From the command line:**
 
 ```
@@ -113,6 +119,8 @@ for and choose **Visitor** or **Builder**, then **Copy** the link. The list
 below shows each invite and whether it was used; **Revoke** cancels one
 that has not been used.
 
+![An invite just made: the link with Copy, and the invite list below it](images/host-invite.png)
+
 **From the command line** (works while the world is running):
 
 ```
@@ -141,7 +149,9 @@ their own login, which their client remembers; after that they rejoin from
 
 Test from a device that is **not** on your home network, for example a
 laptop at a friend's place, or a phone on mobile data. (A phone on your
-own Wi-Fi is inside your network and proves nothing.)
+own Wi-Fi is inside your network and proves nothing.) The Tinyverse
+phone app uses Wi-Fi only until you turn on **Settings → Allow mobile
+data**.
 
 1. Make an invite and join with it from outside. It should work.
 2. Join again with the same link from another fresh client. It should be
