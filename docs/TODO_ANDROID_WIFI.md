@@ -37,7 +37,7 @@ WF0 probe on the phone ──> WF1 the setting and the binding ──> WF2 on th
 
 ## WF1 — The setting and the binding
 
-- [x] **WF1 "Allow mobile data" and Wi-Fi binding** (sections 2–4)
+- [ ] **WF1 "Allow mobile data" and Wi-Fi binding** (sections 2–4)
   - Owns `Bootstrap/Plugins/Android/TinyverseNetwork.androidlib/`, its
     glue in `Bootstrap/`, the setting in `UI/` (Settings) and its
     persistence, the connect screen's message, and their tests.
@@ -63,6 +63,15 @@ WF0 probe on the phone ──> WF1 the setting and the binding ──> WF2 on th
     release-signed APK build is left to the host. Not run on a phone: the
     JNI calls from a reconnect thread, and a VPN over Wi-Fi, are WF2's to
     check.
+  - Fail safe, the host's decision (December 14, 2026): a binding that
+    fails, a library that cannot start, or a failed question to it counts
+    as "no Wi-Fi", so a connection is refused rather than sent unbound
+    (which could mean mobile data); loopback and "Allow mobile data" still
+    connect. Rerun after that change: EditMode 1162/1162; PlayMode 730 run,
+    709 passed, 0 failed, 21 skipped (the two undo failures above did not
+    recur; master's PlayMode also passed, 703/0/21); debug-signed APK built,
+    SHA-256 `5791b0c442f37117d35faab660542852afa0b4bade84787fc34d4f46d4652dd9`.
+    The release-signed build, the last part of "done when", is the host's.
 
 ## WF2 — On the phone
 
