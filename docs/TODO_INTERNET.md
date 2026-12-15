@@ -299,3 +299,9 @@ IN7 the guide (any time)
         longer stops following after a burst of lines
         (`Log_FollowsTheNewestLineAfterABurst`, `Log_KeepsReceivingLinesPastItsCapacity`,
         `Output_KeepsFlowingToTheEventsAfterTheRingFills`).
+      - Checked by eye December 15, 2026 in the package from `3ce5c69`: the
+        three-way question works; the disabled boxes are now filled blue but
+        the tick itself is still not drawn. Not fixed yet: the default
+        theme's tick image for a disabled toggle apparently differs; the
+        likely fix is our own tick image in `Theme.uss` for every checked
+        state.
