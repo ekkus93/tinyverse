@@ -513,10 +513,13 @@ namespace Tinyverse.Bootstrap
                 return;
             }
             UI.Confirm.Ask("Stop hosting too?",
-                "You are hosting this world. Stop the server (the world is saved), or keep it running for others and leave.",
+                "You are hosting this world. Stop the server (the world is saved), keep it running for others and leave, or stay in the world.",
                 "Stop hosting",
                 () => { Leave(); StopHosting(); },
-                () => Leave());
+                onCancel: null,
+                cancelText: "Stay",
+                alternateText: "Keep running",
+                onAlternate: () => Leave());
         }
 
         /// <summary>Leaves the world for the Connect screen (the hosted server, if any, keeps running).</summary>

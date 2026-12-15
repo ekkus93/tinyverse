@@ -239,6 +239,34 @@ namespace Tinyverse.Host.Tests
             Assert.That(rec.Lines, Does.Contain("chatty 5000"));
         }
 
+        [Test]
+        public void Output_KeepsFlowingToTheEventsAfterTheRingFills()
+        {
+            // The ring holds 500 lines. A consumer that pumps every frame must see every line, in order, with no
+            // duplicates, long after the ring has wrapped, and the ring itself must hold the newest lines.
+            var server = NewServer(Options());
+            var rec = new Recorder(server);
+            int next = 0;
+            for (int round = 0; round < 40; round++)
+            {
+                int n = round % 7 == 0 ? 700 : 37; // some rounds overflow the pending queue's capacity
+                for (int i = 0; i < n; i++) server.EmitLine("line " + (++next));
+                server.Pump();
+            }
+            server.EmitLine("line " + (++next));
+            server.Pump();
+
+            Assert.That(next, Is.GreaterThan(2 * 500));
+            Assert.That(rec.Lines.Last(), Is.EqualTo("line " + next));
+            var numbers = rec.Lines.Where(l => l.StartsWith("line ")).Select(l => int.Parse(l.Substring(5))).ToList();
+            Assert.That(numbers, Is.Ordered.Ascending);
+            Assert.That(numbers.Distinct().Count(), Is.EqualTo(numbers.Count), "no duplicates");
+            IReadOnlyList<string> recent = server.GetRecentLines();
+            Assert.That(recent.Count, Is.EqualTo(500));
+            Assert.That(recent[recent.Count - 1], Is.EqualTo("line " + next));
+            Assert.That(recent[0], Is.EqualTo("line " + (next - 499)));
+        }
+
         private static void AssertChattyAscending(IEnumerable<string> lines)
         {
             int last = 0;

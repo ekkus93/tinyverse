@@ -470,8 +470,15 @@
     margin-left: var(--tv-space-3);
 }
 
+/* A disabled toggle still shows its state: the same filled box and tick as an enabled one, only dimmed. */
 .tv-root .unity-toggle:disabled {
-    opacity: 0.45;
+    opacity: 0.6;
+}
+
+.tv-root .unity-toggle:disabled .unity-toggle__input:checked .unity-toggle__checkmark {
+    background-color: var(--tv-blue);
+    border-color: var(--tv-blue);
+    -unity-background-image-tint-color: var(--tv-ink);
 }
 
 /* ---------- Sliders ---------- */

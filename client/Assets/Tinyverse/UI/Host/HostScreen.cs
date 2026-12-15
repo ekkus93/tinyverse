@@ -54,6 +54,7 @@ namespace Tinyverse.UI
         readonly ScrollView _log;
         readonly VisualElement _form;
         readonly ScrollbackTracker _logTracker = new ScrollbackTracker();
+        bool _logLayoutPending;
         readonly List<string> _lines = new List<string>();
 
         public event Action<HostSettings> StartRequested;
@@ -146,7 +147,14 @@ namespace Tinyverse.UI
             _template.RegisterValueChangedCallback(_ => ShowTemplateText());
             _folder.RegisterValueChangedCallback(e => FolderChanged?.Invoke((e.newValue ?? "").Trim()));
             _shareAddress.selection.isSelectable = true;
-            _log.verticalScroller.valueChanged += v => _logTracker.OnScrolled(v, _log.verticalScroller.highValue);
+            // A burst of lines grows the content before the scroll offset follows; that intermediate state is not the
+            // user scrolling away, so scroll events are ignored until the layout has caught up. The log then keeps
+            // following the newest line (it used to stop following for good after a burst).
+            _log.verticalScroller.valueChanged += v =>
+            {
+                if (!_logLayoutPending) _logTracker.OnScrolled(v, _log.verticalScroller.highValue);
+            };
+            _log.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => FollowLog());
 
             _inviteNote.maxLength = 100;
             _inviteLinkLabel.enableRichText = false;
@@ -538,7 +546,17 @@ namespace Tinyverse.UI
                 _lines.RemoveAt(0);
                 _log.contentContainer.RemoveAt(0);
             }
-            if (_logTracker.OnLineAdded()) _log.schedule.Execute(() => _log.scrollOffset = new Vector2(0, float.MaxValue));
+            if (_logTracker.OnLineAdded())
+            {
+                _logLayoutPending = true;
+                _log.schedule.Execute(FollowLog);
+                _log.schedule.Execute(() => { FollowLog(); _logLayoutPending = false; }).ExecuteLater(150);
+            }
+        }
+
+        void FollowLog()
+        {
+            if (_logTracker.StickToBottom) _log.scrollOffset = new Vector2(0, _log.verticalScroller.highValue);
         }
 
         public void ClearLog()
@@ -548,6 +566,9 @@ namespace Tinyverse.UI
             _logTracker.OnJumpedToBottom();
         }
 
+        internal bool LogStuckToBottom => _logTracker.StickToBottom;
+        internal float LogScrollOffset => _log.scrollOffset.y;
+        internal float LogScrollMax => _log.verticalScroller.highValue;
         internal int LogElementCount => _log.contentContainer.childCount;
         internal TextField PortField => _port;
         internal TextField WorldNameField => _worldName;
