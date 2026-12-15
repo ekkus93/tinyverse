@@ -307,8 +307,10 @@ fn create_user_and_log_in() {
             banned: None,
             last_banned_ms: 0,
             has_token: true,
+            token_id: user.token_id.clone(),
         }
     );
+    assert!(user.token_id.is_some());
     assert_eq!(store.user_by_token(&token).unwrap(), Some(user.clone()));
     assert_eq!(store.user(&user.id).unwrap(), Some(user.clone()));
 
@@ -370,12 +372,17 @@ fn revoke_and_reissue() {
     assert_ne!(new_token, token);
     assert_eq!(store.user_by_token(&token).unwrap(), None);
     assert_eq!(store.user_by_token(&new_token).unwrap().unwrap().id, user.id);
+    // The token's public name changes with the token and goes with a revoke.
+    let reissued = store.user(&user.id).unwrap().unwrap().token_id;
+    assert!(reissued.is_some() && reissued != user.token_id);
+    assert_eq!(store.user_by_token(&new_token).unwrap().unwrap().token_id, reissued);
 
     assert!(store.revoke_token(&user.id).unwrap());
     assert!(!store.revoke_token(&user.id).unwrap(), "already revoked");
     assert_eq!(store.user_by_token(&new_token).unwrap(), None);
     let revoked = store.user(&user.id).unwrap().unwrap();
     assert!(!revoked.has_token);
+    assert_eq!(revoked.token_id, None);
     assert_eq!(revoked.name, "Ada");
 
     // Reissuing after a revoke gives the user a working token again.
@@ -555,6 +562,7 @@ fn version_1_file_written_by_hand_opens() {
             banned: Some("rude".to_owned()),
             last_banned_ms: 0,
             has_token: true,
+            token_id: store.user(&UserId::from("u-1")).unwrap().unwrap().token_id,
         })
     );
 }

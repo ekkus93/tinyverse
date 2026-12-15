@@ -223,7 +223,7 @@ pub(crate) fn positive_id(raw: i64) -> Option<EntityId> {
 }
 
 /// Columns read by [`user_from_row`], in order.
-pub(crate) const USER_COLUMNS: &str = "id, name, kind, role, created_ms, last_seen_ms, banned, token_sha256 IS NOT NULL, last_banned_ms";
+pub(crate) const USER_COLUMNS: &str = "id, name, kind, role, created_ms, last_seen_ms, banned, token_sha256 IS NOT NULL, last_banned_ms, token_sha256";
 
 /// Decodes one `users` row selected with [`USER_COLUMNS`].
 pub(crate) fn user_from_row(row: &Row<'_>) -> Result<UserRecord, StoreError> {
@@ -243,6 +243,10 @@ pub(crate) fn user_from_row(row: &Row<'_>) -> Result<UserRecord, StoreError> {
         banned: row.get(6).map_err(|e| corrupt(e.to_string()))?,
         has_token: row.get(7).map_err(|e| corrupt(e.to_string()))?,
         last_banned_ms: row.get(8).map_err(|e| corrupt(e.to_string()))?,
+        token_id: row
+            .get::<_, Option<String>>(9)
+            .map_err(|e| corrupt(e.to_string()))?
+            .map(|digest| crate::token_id(&digest)),
         id: id.into(),
     })
 }

@@ -71,6 +71,11 @@ pub struct UserRecord {
     pub last_banned_ms: i64,
     /// False once the user's token has been revoked.
     pub has_token: bool,
+    /// Names the current token without being able to log in with it (a
+    /// hash of the stored digest); `None` once revoked. It changes when the
+    /// token is replaced, so a session can tell whether it logged in with
+    /// the token that is valid now.
+    pub token_id: Option<String>,
 }
 
 /// A value a script keeps across restarts.
@@ -921,6 +926,7 @@ fn insert_user(
         banned: None,
         last_banned_ms: 0,
         has_token: true,
+        token_id: Some(token_id(&token_digest(&token))),
     };
     Ok((record, token))
 }
@@ -934,6 +940,11 @@ fn new_token() -> String {
         .try_fill_bytes(&mut bytes)
         .expect("the operating system's random number generator failed");
     hex::encode(bytes)
+}
+
+/// The public name of a stored token digest: see [`UserRecord::token_id`].
+pub(crate) fn token_id(digest: &str) -> String {
+    hex::encode(&Sha256::digest(format!("tinyverse token id:{digest}").as_bytes())[..8])
 }
 
 /// What is stored for a token: its SHA-256 digest, hex-encoded. Tokens carry

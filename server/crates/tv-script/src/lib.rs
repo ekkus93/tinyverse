@@ -56,6 +56,12 @@ pub struct ScriptLimits {
     pub max_queued_events: usize,
     /// Events one script handles in one [`Engine::tick`]; the rest wait.
     pub events_per_tick: usize,
+    /// Lua instructions all scripts together may spend in one
+    /// [`Engine::tick`]. Once spent, no further event starts that tick; the
+    /// rest wait in their scripts' queues (and are dropped only when a queue
+    /// is full, see `max_queued_events`). An event that has started always
+    /// finishes, so a tick may overshoot by up to `instructions_per_event`.
+    pub instructions_per_tick: u64,
     /// Object changes (`self:set`, `self:set_text`) one script may make per
     /// second. Further calls do nothing and return `false` to the script.
     pub changes_per_second: u32,
@@ -82,6 +88,7 @@ impl Default for ScriptLimits {
             memory_bytes: 1024 * 1024,
             max_queued_events: 32,
             events_per_tick: 4,
+            instructions_per_tick: 10_000_000,
             changes_per_second: 10,
             chats_per_second: 2,
             max_timers: 16,
@@ -173,13 +180,22 @@ pub struct Engine {
     scripts: BTreeMap<EntityId, Script>,
     /// Messages sent since the last tick, delivered by the next one.
     mail: Vec<Mail>,
+    /// The script to serve first next tick: the first that found the tick's
+    /// instruction budget spent with events waiting.
+    start_at: Option<EntityId>,
 }
 
 impl Engine {
     /// An engine with no scripts. `now_ms` is the moment the world started:
     /// `world.time()` in a script counts seconds from it.
     pub fn new(limits: ScriptLimits, now_ms: i64) -> Self {
-        Engine { limits, started_ms: now_ms, scripts: BTreeMap::new(), mail: Vec::new() }
+        Engine {
+            limits,
+            started_ms: now_ms,
+            scripts: BTreeMap::new(),
+            mail: Vec::new(),
+            start_at: None,
+        }
     }
 
     /// The limits scripts run under.
@@ -339,14 +355,17 @@ impl Engine {
     /// that are due, works out `on_enter` / `on_leave` from the avatars in
     /// `world` if the script called `watch`, delivers messages other scripts
     /// sent it during the previous tick, and then runs up to
-    /// `events_per_tick` waiting events. A script whose object is no longer
+    /// `events_per_tick` waiting events, as long as the instructions all
+    /// scripts used this tick stay under `instructions_per_tick` (events left
+    /// over wait for the next tick, in order, the scripts that waited first
+    /// served first). A script whose object is no longer
     /// in `world` is removed, as is the script of an item that is no longer
     /// worn with its script running (see `World::script_subject`).
     pub fn tick(&mut self, world: &World, now_ms: i64) -> Vec<Action> {
         let avatars = Arc::new(Who::all(world));
         let deliveries = std::mem::take(&mut self.mail);
-        let mut actions = Vec::new();
         self.scripts.retain(|id, _| world.script_subject(*id).is_some());
+        // Pass 1: timers, watching and messages only queue events.
         for (id, script) in &mut self.scripts {
             let Some(object) = world.script_subject(*id) else { continue };
             script.begin_tick();
@@ -368,12 +387,43 @@ impl Engine {
                         script.queue(event, max);
                     }
                 }
-                for _ in 0..self.limits.events_per_tick {
-                    if !script.running() || !script.run_next(&avatars, world, now_ms) {
-                        break;
-                    }
-                }
             }
+        }
+        // Pass 2: run events under the budget all scripts share. Scripts are
+        // visited from the one that ran out of budget last tick, so that the
+        // lowest object ids do not always eat it.
+        let mut remaining = self.limits.instructions_per_tick;
+        let mut next_start = None;
+        let order: Vec<EntityId> = {
+            let start = self.start_at.unwrap_or_default();
+            let (from, before): (Vec<_>, Vec<_>) =
+                self.scripts.keys().partition(|id| **id >= start);
+            from.into_iter().chain(before).copied().collect()
+        };
+        for id in order {
+            let Some(script) = self.scripts.get_mut(&id) else { continue };
+            if !script.running() {
+                continue;
+            }
+            script.take_cost();
+            for _ in 0..self.limits.events_per_tick {
+                if !script.running() || script.queued_events() == 0 {
+                    break;
+                }
+                if remaining == 0 {
+                    next_start.get_or_insert(id);
+                    break;
+                }
+                if !script.run_next(&avatars, world, now_ms) {
+                    break;
+                }
+                remaining = remaining.saturating_sub(script.take_cost());
+            }
+        }
+        self.start_at = next_start;
+        // Pass 3: collect what the scripts asked for, in object order.
+        let mut actions = Vec::new();
+        for script in self.scripts.values_mut() {
             actions.extend(script.take_actions());
             self.mail.extend(script.take_mail());
         }

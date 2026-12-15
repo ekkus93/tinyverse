@@ -41,7 +41,7 @@ mod persist;
 mod transitions;
 mod user_sync;
 
-pub use fanout::{Delivery, Fanout};
+pub use fanout::{Delivery, Fanout, QueuedBytes};
 pub use persist::{FINAL_SAVE, REPAIR_RETRY, STORE_WAIT, ShutdownLoss};
 pub use transitions::SLOW_TRANSITION;
 
@@ -99,10 +99,15 @@ pub struct JoinMsg {
     /// Where the connection comes from; only logged.
     pub peer: crate::netclass::Peer,
     pub outbound: mpsc::Sender<Outbound>,
+    /// The encoded bytes waiting in `outbound`, which the session releases
+    /// as it writes them.
+    pub queued_bytes: Arc<fanout::QueuedBytes>,
     pub reply: oneshot::Sender<Result<Joined, Refusal>>,
     /// The user presented a token or an invite (not a password): revoking
     /// the token from the CLI ends this session.
     pub by_token: bool,
+    /// Names the token that login used, to notice when it is replaced.
+    pub token_id: Option<String>,
     /// The display name is new (a new user, or a token login that sets
     /// one): refused if another present user already has it.
     pub name_is_new: bool,
@@ -476,8 +481,10 @@ impl Hub {
             hello_seq,
             peer,
             outbound,
+            queued_bytes,
             reply,
             by_token,
+            token_id,
             name_is_new,
         } = join;
         let now = now_ms();
@@ -546,12 +553,20 @@ impl Hub {
         ));
 
         let joined = Joined { avatar: id, user_id: avatar.user_id.clone(), role: avatar.role };
+        let join_bytes: usize = frames.iter().map(Frame::len).sum();
+        queued_bytes.add(join_bytes);
         let queued = outbound.try_send(Outbound::Frames(frames)).is_ok();
         if queued && reply.send(Ok(joined)).is_ok() {
-            self.fanout.insert_with_origin(id, outbound, encoding, object_origin);
+            self.fanout.insert_with_origin(
+                id,
+                outbound,
+                Some(queued_bytes),
+                encoding,
+                object_origin,
+            );
             self.user_sync.joins += 1;
             let seq = self.user_sync.joins;
-            self.user_sync.sessions.insert(id, SessionMeta { seq, by_token });
+            self.user_sync.sessions.insert(id, SessionMeta { seq, by_token, token_id });
             tracing::info!(
                 avatar = id,
                 user = %avatar.user_id,
@@ -798,6 +813,44 @@ mod tests {
             .map(|m| m.unwrap().reply_to)
             .collect();
         assert_eq!(reply_tos, vec![0, 0, 0]);
+    }
+
+    /// A client that never reads, asked for large assets, is dropped at the
+    /// byte limit, long before the 512-message count limit.
+    #[test]
+    fn a_session_is_dropped_at_the_byte_limit_before_the_count_limit() {
+        use super::fanout::QueuedBytes;
+        let mut f = Fanout::default();
+        let (tx, rx) = mpsc::channel(512);
+        let bytes = Arc::new(QueuedBytes::new(1_000_000));
+        f.insert_with_origin(1, tx, Some(bytes.clone()), Encoding::Binary, false);
+        let asset = || S::AssetData(v1::AssetData { name: "mesh".into(), data: vec![7; 300_000] });
+        let mut sent = 0;
+        let dropped = loop {
+            if let Some(avatar) = f.send(1, sent, asset()) {
+                break avatar;
+            }
+            sent += 1;
+            assert!(sent < 512, "the count limit was reached first");
+        };
+        assert_eq!(dropped, 1);
+        assert_eq!(sent, 3, "three 300 kB replies fit in 1 MB, the fourth does not");
+        assert!(!f.contains(1), "the session is unregistered");
+        assert_eq!(rx.len(), 3);
+        // The session gives bytes back as it writes: after draining, a reader
+        // that keeps up is never dropped.
+        let (tx, mut rx) = mpsc::channel(512);
+        let bytes = Arc::new(QueuedBytes::new(1_000_000));
+        f.insert_with_origin(2, tx, Some(bytes.clone()), Encoding::Binary, false);
+        for i in 0..20 {
+            assert_eq!(f.send(2, i, asset()), None);
+            let Ok(Outbound::Frame(frame)) = rx.try_recv() else { panic!("no frame") };
+            bytes.release(frame.len());
+        }
+        assert_eq!(bytes.queued(), 0);
+        // One message over the limit still goes through when nothing waits.
+        let big = S::AssetData(v1::AssetData { name: "big".into(), data: vec![1; 2_000_000] });
+        assert_eq!(f.send(2, 99, big), None);
     }
 
     #[test]

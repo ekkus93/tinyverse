@@ -19,7 +19,7 @@ use tv_world::{ClientKind, EntityId, JoinRequest, Role, UserId};
 
 use crate::convert::{self, MAX_ASSET_FRAME_BYTES, MAX_MESSAGE_BYTES, Refusal};
 use crate::guard::{ConnGuard, Guard};
-use crate::hub::{JoinMsg, Joined, Outbound, ToWorld};
+use crate::hub::{JoinMsg, Joined, Outbound, QueuedBytes, ToWorld};
 use crate::netclass::Peer;
 use crate::now_ms;
 use crate::ratelimit::{RateLimiter, RateLimits};
@@ -72,6 +72,9 @@ pub struct SessionTiming {
     /// Capacity of the outbound queue. A client that falls this far behind
     /// is dropped.
     pub outbound_queue: usize,
+    /// Most encoded bytes in the outbound queue. `None` takes
+    /// `security.max_outbound_bytes` of `world.toml`.
+    pub outbound_queue_bytes: Option<usize>,
     pub rate_limits: RateLimits,
 }
 
@@ -81,6 +84,7 @@ impl Default for SessionTiming {
             hello_timeout: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(30),
             outbound_queue: 512,
+            outbound_queue_bytes: None,
             rate_limits: RateLimits::default(),
         }
     }
@@ -137,6 +141,8 @@ pub struct Admitted {
     pub session_token: String,
     /// The user presented a token or an invite, not a password.
     pub by_token: bool,
+    /// [`tv_store::UserRecord::token_id`] of the token this login used (by token or invite).
+    pub token_id: Option<String>,
     /// The display name is new: a new user's, or one a token login sets.
     pub name_is_new: bool,
     /// When the user was last banned, ms since the epoch; 0 for never. A ban
@@ -236,11 +242,12 @@ const NO_BODY: &str = "the message has no body; set exactly one of hello, avatar
 /// the session ends (the pending slot is given back after `Hello`).
 pub async fn run(socket: WebSocket, ctx: Arc<SessionCtx>, peer: Peer, mut counted: ConnGuard) {
     let mut conn = Conn { socket, encoding: Encoding::Json };
-    let Some((joined, outbound)) = handshake(&mut conn, &ctx, peer, &mut counted).await else {
+    let Some((joined, outbound, queued)) = handshake(&mut conn, &ctx, peer, &mut counted).await
+    else {
         return;
     };
     let avatar = joined.avatar;
-    serve(&mut conn, &ctx, avatar, outbound).await;
+    serve(&mut conn, &ctx, avatar, outbound, queued).await;
     let _ = ctx.hub.send(ToWorld::Leave { avatar }).await;
     tracing::debug!(avatar, "session ended");
 }
@@ -252,7 +259,7 @@ async fn handshake(
     ctx: &SessionCtx,
     peer: Peer,
     counted: &mut ConnGuard,
-) -> Option<(Joined, mpsc::Receiver<Outbound>)> {
+) -> Option<(Joined, mpsc::Receiver<Outbound>, Arc<QueuedBytes>)> {
     let deadline = Instant::now() + ctx.timing.hello_timeout;
     let frame = loop {
         match tokio::time::timeout_at(deadline, conn.recv(MAX_HELLO_BYTES)).await {
@@ -308,6 +315,9 @@ async fn handshake(
     };
 
     let (tx, rx) = mpsc::channel(ctx.timing.outbound_queue.max(1));
+    let queued_bytes = Arc::new(QueuedBytes::new(
+        ctx.timing.outbound_queue_bytes.unwrap_or(crate::config::DEFAULT_OUTBOUND_BYTES),
+    ));
     let (reply_tx, reply_rx) = oneshot::channel();
     let new_name = (!hello.name.is_empty()).then(|| admitted.name.clone());
     // A user created by this very login (it holds the fresh token).
@@ -322,6 +332,7 @@ async fn handshake(
         },
         session_token: admitted.session_token.clone(),
         by_token: admitted.by_token,
+        token_id: admitted.token_id,
         name_is_new: admitted.name_is_new,
         last_banned_ms: admitted.last_banned_ms,
         encoding: conn.encoding,
@@ -329,6 +340,7 @@ async fn handshake(
         hello_seq: seq,
         peer,
         outbound: tx,
+        queued_bytes: queued_bytes.clone(),
         reply: reply_tx,
     };
     let gone = || Refusal::internal("the world is shutting down");
@@ -345,7 +357,7 @@ async fn handshake(
                     tracing::warn!(user = %id, "cannot record visit: {e}");
                 }
             });
-            Some((joined, rx))
+            Some((joined, rx, queued_bytes))
         }
         Err(refusal) => {
             if let Some(user) = created {
@@ -441,7 +453,7 @@ async fn admit_checked(
             let name = clean_name(ctx, hello)?;
             let is_new = name != record.name;
             if is_new {
-                name_not_an_owners(ctx, name, Some(&record.id)).await?;
+                name_not_taken(ctx, name, Some(&record.id)).await?;
             }
             (name.to_owned(), is_new)
         };
@@ -452,6 +464,7 @@ async fn admit_checked(
             role: record.role,
             session_token: String::new(),
             by_token: true,
+            token_id: record.token_id,
             name_is_new,
             last_banned_ms: record.last_banned_ms,
         });
@@ -497,6 +510,7 @@ async fn admit_checked(
         role: record.role,
         session_token: token,
         by_token: false,
+        token_id: None,
         name_is_new: true,
         last_banned_ms: 0,
     })
@@ -513,10 +527,10 @@ pub const INVITE_REFUSED: &str =
 /// The display name of a user joining for the first time (by password or
 /// invite): everything that must pass before a user is created, so a refused
 /// join spends nothing. See [`clean_name`]; the name must also differ from
-/// every owner's, and there must be room in the world.
+/// every existing user's, and there must be room in the world.
 async fn check_new_name(ctx: &SessionCtx, hello: &v1::Hello) -> Result<String, Refusal> {
     let name = clean_name(ctx, hello)?;
-    name_not_an_owners(ctx, name, None).await?;
+    name_not_taken(ctx, name, None).await?;
     check_capacity(ctx.users.load(Ordering::Relaxed), ctx.max_users)?;
     Ok(name.to_owned())
 }
@@ -541,21 +555,23 @@ fn clean_name<'a>(ctx: &SessionCtx, hello: &'a v1::Hello) -> Result<&'a str, Ref
     Ok(name)
 }
 
-/// Refuses a name equal, ignoring case, to the name of an owner of this
-/// world other than `own`: nobody else may pass as the owner.
-async fn name_not_an_owners(
-    ctx: &SessionCtx,
-    name: &str,
-    own: Option<&UserId>,
-) -> Result<(), Refusal> {
+/// Refuses a name equal, ignoring case, to the name of any user of this
+/// world other than `own`, present or not: nobody may take an offline
+/// friend's name, or pass as the owner. (Users keep the names they have; a
+/// returning user who sends no name, or their own, is not checked.)
+async fn name_not_taken(ctx: &SessionCtx, name: &str, own: Option<&UserId>) -> Result<(), Refusal> {
     let wanted = name.trim().to_lowercase();
     let users = ctx.store.call(|s| s.users()).await.map_err(internal)?.map_err(internal)?;
-    let taken = users.iter().any(|u| {
-        u.role == Role::Owner && Some(&u.id) != own && u.name.trim().to_lowercase() == wanted
-    });
-    if taken {
+    let same =
+        |u: &&tv_store::UserRecord| Some(&u.id) != own && u.name.trim().to_lowercase() == wanted;
+    if users.iter().filter(same).any(|u| u.role == Role::Owner) {
         return Err(Refusal::invalid(format!(
             "the name {name:?} belongs to an owner of this world; choose another"
+        )));
+    }
+    if users.iter().any(|u| same(&u)) {
+        return Err(Refusal::invalid(format!(
+            "the name {name:?} belongs to someone who has been in this world; choose another"
         )));
     }
     Ok(())
@@ -594,6 +610,7 @@ async fn redeem(
         role: record.role,
         session_token: token,
         by_token: true,
+        token_id: record.token_id.clone(),
         name_is_new: true,
         last_banned_ms: 0,
     })
@@ -741,6 +758,7 @@ async fn serve(
     ctx: &SessionCtx,
     avatar: EntityId,
     mut outbound: mpsc::Receiver<Outbound>,
+    queued: Arc<QueuedBytes>,
 ) {
     let mut handler = FrameHandler::new(&ctx.timing.rate_limits);
     let mut shutdown = ctx.shutdown.clone();
@@ -756,11 +774,13 @@ async fn serve(
             }
             out = outbound.recv() => match out {
                 Some(Outbound::Frame(frame)) => {
+                    queued.release(frame.len());
                     if !conn.send_frame(frame).await {
                         return;
                     }
                 }
                 Some(Outbound::Frames(frames)) => {
+                    queued.release(frames.iter().map(Frame::len).sum());
                     for frame in frames {
                         if !conn.send_frame(frame).await {
                             return;

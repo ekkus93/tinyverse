@@ -65,8 +65,60 @@ impl Encoded {
     }
 }
 
+/// The encoded bytes waiting in one session's outbound queue. The world
+/// task adds a frame's size when it queues it; the session gives it back
+/// when it takes the frame out to write it.
+#[derive(Debug)]
+pub struct QueuedBytes {
+    queued: std::sync::atomic::AtomicUsize,
+    limit: usize,
+}
+
+impl QueuedBytes {
+    pub fn new(limit: usize) -> QueuedBytes {
+        QueuedBytes { queued: std::sync::atomic::AtomicUsize::new(0), limit }
+    }
+
+    /// Counts `n` more bytes unless that passes the limit. A message is
+    /// always let in if nothing else waits.
+    fn try_add(&self, n: usize) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        let before = self.queued.load(Relaxed);
+        if before != 0 && before.saturating_add(n) > self.limit {
+            return false;
+        }
+        self.queued.fetch_add(n, Relaxed);
+        true
+    }
+
+    /// Counts `n` bytes without a check (the join sequence).
+    pub fn add(&self, n: usize) {
+        self.queued.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The session wrote or dropped `n` bytes.
+    pub fn release(&self, n: usize) {
+        self.queued.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn queued(&self) -> usize {
+        self.queued.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// The encoded size of what an [`Outbound`] carries.
+pub fn outbound_bytes(item: &Outbound) -> usize {
+    match item {
+        Outbound::Frame(f) => f.len(),
+        Outbound::Frames(fs) => fs.iter().map(|f| f.len()).sum(),
+        Outbound::Close => 0,
+    }
+}
+
 struct SessionTx {
     tx: mpsc::Sender<Outbound>,
+    /// `None`: no byte limit (tests).
+    bytes: Option<std::sync::Arc<QueuedBytes>>,
     encoding: Encoding,
     object_origin: bool,
 }
@@ -90,17 +142,18 @@ pub struct Fanout {
 
 impl Fanout {
     pub fn insert(&mut self, avatar: EntityId, tx: mpsc::Sender<Outbound>, encoding: Encoding) {
-        self.insert_with_origin(avatar, tx, encoding, false);
+        self.insert_with_origin(avatar, tx, None, encoding, false);
     }
 
     pub fn insert_with_origin(
         &mut self,
         avatar: EntityId,
         tx: mpsc::Sender<Outbound>,
+        bytes: Option<std::sync::Arc<QueuedBytes>>,
         encoding: Encoding,
         object_origin: bool,
     ) {
-        self.sessions.insert(avatar, SessionTx { tx, encoding, object_origin });
+        self.sessions.insert(avatar, SessionTx { tx, bytes, encoding, object_origin });
     }
 
     pub fn remove(&mut self, avatar: EntityId) -> bool {
@@ -143,14 +196,45 @@ impl Fanout {
     /// unregistered and `false` returned.
     fn push(&mut self, avatar: EntityId, item: Outbound) -> bool {
         let Some(s) = self.sessions.get(&avatar) else { return true };
+        let size = outbound_bytes(&item);
+        if let Some(bytes) = &s.bytes
+            && size > 0
+            && !bytes.try_add(size)
+        {
+            tracing::warn!(
+                avatar,
+                queued = bytes.queued(),
+                message = size,
+                limit = bytes.limit,
+                "outbound queue over its byte limit; dropping the client"
+            );
+            self.sessions.remove(&avatar);
+            return false;
+        }
+        let counted = s.bytes.clone().filter(|_| size > 0);
         match s.tx.try_send(item) {
             Ok(()) => true,
-            Err(mpsc::error::TrySendError::Full(_)) => {
+            Err(error) => {
+                if let Some(bytes) = counted {
+                    bytes.release(size);
+                }
+                self.push_failed(avatar, error)
+            }
+        }
+    }
+
+    fn push_failed(
+        &mut self,
+        avatar: EntityId,
+        error: mpsc::error::TrySendError<Outbound>,
+    ) -> bool {
+        match error {
+            mpsc::error::TrySendError::Full(_) => {
                 tracing::warn!(avatar, "outbound queue full; dropping the client");
                 self.sessions.remove(&avatar);
                 false
             }
-            Err(mpsc::error::TrySendError::Closed(_)) => {
+            mpsc::error::TrySendError::Closed(_) => {
                 self.sessions.remove(&avatar);
                 false
             }

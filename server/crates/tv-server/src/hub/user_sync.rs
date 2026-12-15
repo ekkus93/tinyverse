@@ -7,8 +7,9 @@
 //! connection committed, so an idle world costs one tiny query per tick and
 //! a quiet database costs nothing more. When it did change, the store thread
 //! reads all users and the hub compares them with who is connected: a
-//! banned user, or one whose token was revoked and who joined by token
-//! (or invite), is kicked as an in-world ban would kick them; a changed role
+//! banned user, or one who joined by token (or invite) whose token was
+//! revoked or replaced (`token reissue`: the session's token is no longer
+//! the user's current one), is kicked as an in-world ban would kick them; a changed role
 //! is applied to the avatar and announced as `AvatarUpdated`.
 //!
 //! A user who joined after the read was queued is left alone (the read may
@@ -21,12 +22,14 @@ use tv_store::UserRecord;
 use super::*;
 
 /// What a connected session needs to be re-checked against the store.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct SessionMeta {
     /// Count of joins when this session joined.
     pub seq: u64,
     /// Joined with a token or an invite: revoking the token ends the session.
     pub by_token: bool,
+    /// The token it used, to notice a reissue.
+    pub token_id: Option<String>,
 }
 
 /// Hub state for the periodic check.
@@ -102,7 +105,7 @@ impl Hub {
         let mut events = Vec::new();
         let mut too_new = false;
         for (avatar, user, role) in present {
-            let Some(meta) = self.user_sync.sessions.get(&avatar).copied() else { continue };
+            let Some(meta) = self.user_sync.sessions.get(&avatar).cloned() else { continue };
             if meta.seq > sync.joins {
                 too_new = true;
                 continue;
@@ -116,6 +119,8 @@ impl Hub {
                 })
             } else if meta.by_token && !record.has_token {
                 Some("your login token was revoked".to_owned())
+            } else if meta.by_token && record.token_id != meta.token_id {
+                Some("your login token was replaced".to_owned())
             } else {
                 None
             };

@@ -207,6 +207,11 @@ impl Budget {
         }
     }
 
+    /// Instructions the current or last run has been charged.
+    pub fn used(&self) -> u64 {
+        self.used.load(Ordering::Relaxed)
+    }
+
     pub fn aborted(&self) -> bool {
         self.aborted.load(Ordering::Relaxed)
     }

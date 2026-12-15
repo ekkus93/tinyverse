@@ -16,7 +16,7 @@ async fn handshake_in_both_encodings() {
     let world = TestWorld::new();
     let server = world.start().await;
     for encoding in [Encoding::Json, Encoding::Binary] {
-        let s = join_with(&server, encoding, hello("Ada")).await;
+        let s = join_with(&server, encoding, hello(&format!("Ada {encoding:?}"))).await;
         let w = &s.welcome;
         assert_eq!(w.protocol_version, tv_proto::PROTOCOL_VERSION);
         assert_eq!(w.tick_rate_hz, 20);
@@ -34,7 +34,7 @@ async fn handshake_in_both_encodings() {
         assert_eq!(limits.fly_speed, 16.0);
         let avatar = w.avatar.as_ref().unwrap();
         assert_eq!(avatar.id, w.avatar_id);
-        assert_eq!(avatar.name, "Ada");
+        assert_eq!(avatar.name, format!("Ada {encoding:?}"));
         assert_eq!(avatar.kind, v1::ClientKind::Human as i32);
         assert!(s.snapshot.last().unwrap().last);
         assert!(s.snapshot_avatars().iter().all(|a| a.id != w.avatar_id), "self not in snapshot");

@@ -33,9 +33,14 @@ use crate::convert;
 use crate::store::StoreHandle;
 
 /// The script limits for a world: the defaults of SPEC 14.5, with the source
-/// size the world itself enforces, so the two can never disagree.
+/// size the world itself enforces, so the two can never disagree, and the
+/// per-tick instruction budget of `world.toml`.
 pub fn limits_for(config: &WorldConfig) -> ScriptLimits {
-    ScriptLimits { max_source_bytes: config.limits.max_script_bytes, ..ScriptLimits::default() }
+    ScriptLimits {
+        max_source_bytes: config.limits.max_script_bytes,
+        instructions_per_tick: u64::from(config.script_instructions_per_tick),
+        ..ScriptLimits::default()
+    }
 }
 
 pub fn value_from_stored(value: StoredValue) -> Value {

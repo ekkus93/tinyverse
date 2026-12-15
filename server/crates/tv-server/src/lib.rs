@@ -335,7 +335,13 @@ pub async fn start_with(
         max_users: config.limits.max_users,
         max_name_chars: config.limits.max_name_chars,
         users: users.clone(),
-        timing: tuning.session.clone(),
+        timing: SessionTiming {
+            outbound_queue_bytes: tuning
+                .session
+                .outbound_queue_bytes
+                .or(Some(file.security.max_outbound_bytes)),
+            ..tuning.session.clone()
+        },
         shutdown: shutdown_rx.clone(),
         peer_override: tuning.peer_override,
         peer_log: tuning.peer_log.clone(),
