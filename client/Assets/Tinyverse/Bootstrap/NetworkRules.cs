@@ -54,8 +54,11 @@ namespace Tinyverse.Bootstrap
         /// <summary>A Wi-Fi or Ethernet network is up (it need not reach the internet).</summary>
         bool LocalNetworkAvailable { get; }
 
-        /// <summary>Sends every socket opened from now on over a Wi-Fi or Ethernet network.</summary>
-        void BindToLocal();
+        /// <summary>
+        /// Sends every socket opened from now on over a Wi-Fi or Ethernet network. False when that could not be done:
+        /// the connection is then refused, never sent unbound, which could mean mobile data.
+        /// </summary>
+        bool BindToLocal();
 
         /// <summary>Lets Android choose the network again.</summary>
         void ClearBinding();
@@ -66,7 +69,19 @@ namespace Tinyverse.Bootstrap
     {
         public static readonly UnrestrictedNetwork Instance = new UnrestrictedNetwork();
         public bool LocalNetworkAvailable => true;
-        public void BindToLocal() { }
+        public bool BindToLocal() => true;
+        public void ClearBinding() { }
+    }
+
+    /// <summary>
+    /// On a phone whose Wi-Fi library failed: as if there were no Wi-Fi. Loopback worlds and "Allow mobile data" still
+    /// connect; nothing else does, so a broken library never means mobile data the person did not allow.
+    /// </summary>
+    public sealed class NoLocalNetwork : INetworkSource
+    {
+        public static readonly NoLocalNetwork Instance = new NoLocalNetwork();
+        public bool LocalNetworkAvailable => false;
+        public bool BindToLocal() => false;
         public void ClearBinding() { }
     }
 
@@ -99,12 +114,15 @@ namespace Tinyverse.Bootstrap
         public NetworkAction Evaluate(string host) =>
             NetworkRules.Decide(IsLoopback(host), allowMobileData(), Source.LocalNetworkAvailable);
 
-        /// <summary>The rule's answer, carried out: the binding is set or cleared. A refusal changes nothing.</summary>
+        /// <summary>
+        /// The rule's answer, carried out: the binding is set or cleared. A refusal changes nothing, and a binding that
+        /// fails is a refusal too: the connection is never sent unbound without the setting.
+        /// </summary>
         public NetworkAction Apply(string host)
         {
             var action = Evaluate(host);
-            if (action == NetworkAction.BindToLocal) Source.BindToLocal();
-            else if (action == NetworkAction.ClearBinding) Source.ClearBinding();
+            if (action == NetworkAction.BindToLocal && !Source.BindToLocal()) return NetworkAction.Refuse;
+            if (action == NetworkAction.ClearBinding) Source.ClearBinding();
             return action;
         }
 

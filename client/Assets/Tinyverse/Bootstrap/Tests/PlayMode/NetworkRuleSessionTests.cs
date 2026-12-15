@@ -17,7 +17,8 @@ namespace Tinyverse.Bootstrap.Tests
             public volatile bool Local;
             public volatile int Binds, Clears;
             public bool LocalNetworkAvailable => Local;
-            public void BindToLocal() => Binds++;
+            public bool BindFails;
+            public bool BindToLocal() { Binds++; return !BindFails; }
             public void ClearBinding() => Clears++;
         }
 

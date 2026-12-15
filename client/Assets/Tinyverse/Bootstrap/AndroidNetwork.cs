@@ -3,13 +3,16 @@ using UnityEngine;
 
 namespace Tinyverse.Bootstrap
 {
-    /// <summary>The network source for this platform: the Android library on a phone, otherwise nothing is restricted.</summary>
+    /// <summary>
+    /// The network source for this platform: the Android library on a phone (as if there were no Wi-Fi if the library
+    /// fails, so only loopback and "Allow mobile data" connect), otherwise nothing is restricted.
+    /// </summary>
     public static class NetworkSources
     {
         public static INetworkSource Create()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            return AndroidNetwork.TryCreate() ?? (INetworkSource)UnrestrictedNetwork.Instance;
+            return AndroidNetwork.TryCreate() ?? (INetworkSource)NoLocalNetwork.Instance;
 #else
             return UnrestrictedNetwork.Instance;
 #endif
@@ -35,7 +38,7 @@ namespace Tinyverse.Bootstrap
             mainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
         }
 
-        /// <summary>Starts the library; null when it is missing or fails, which leaves the network unrestricted.</summary>
+        /// <summary>Starts the library; null when it is missing or fails (the caller then allows no Wi-Fi).</summary>
         public static AndroidNetwork TryCreate()
         {
             try
@@ -48,17 +51,19 @@ namespace Tinyverse.Bootstrap
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[Network] the Wi-Fi library could not start; networks are not restricted: " + e.Message);
+                Debug.LogWarning("[Network] the Wi-Fi library could not start; only this device's worlds, or mobile data if allowed, can be joined: " + e.Message);
                 return null;
             }
         }
 
-        public bool LocalNetworkAvailable => Call(() => library.CallStatic<bool>("hasLocalNetwork"), true);
+        // A failed call answers "no Wi-Fi" and "not bound": a connection is refused rather than sent unbound.
+        public bool LocalNetworkAvailable => Call(() => library.CallStatic<bool>("hasLocalNetwork"), false);
 
-        public void BindToLocal()
+        public bool BindToLocal()
         {
             bool ok = Call(() => library.CallStatic<bool>("bindToLocal"), false);
-            if (!ok) Debug.LogWarning("[Network] could not bind to a Wi-Fi or Ethernet network.");
+            if (!ok) Debug.LogWarning("[Network] could not bind to a Wi-Fi or Ethernet network; not connecting.");
+            return ok;
         }
 
         public void ClearBinding() => Call(() => { library.CallStatic("clear"); return true; }, true);

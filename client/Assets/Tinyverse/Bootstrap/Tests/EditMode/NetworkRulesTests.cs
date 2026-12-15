@@ -16,8 +16,33 @@ namespace Tinyverse.Bootstrap.Tests
             public volatile bool Local;
             public int Binds, Clears;
             public bool LocalNetworkAvailable => Local;
-            public void BindToLocal() => Binds++;
+            public bool BindFails;
+            public bool BindToLocal() { Binds++; return !BindFails; }
             public void ClearBinding() => Clears++;
+        }
+
+        // ------------------------------------------------------------ a failing library never means mobile data
+
+        [Test]
+        public void ABindingThatFailsIsARefusalNotAnUnboundConnection()
+        {
+            var net = new FakeNetwork { Local = true, BindFails = true };
+            var gate = new NetworkGate(net, () => false);
+            Assert.AreEqual(NetworkAction.Refuse, gate.Apply("192.168.1.5"));
+            Assert.AreEqual(0, net.Clears, "the binding is not cleared, which would let Android choose mobile data");
+            Assert.AreEqual(NetworkAction.ClearBinding, gate.Apply("127.0.0.1"), "loopback still connects");
+            Assert.AreEqual(NetworkAction.ClearBinding, new NetworkGate(net, () => true).Apply("192.168.1.5"),
+                "with mobile data allowed it connects");
+        }
+
+        [Test]
+        public void WithoutTheLibraryOnlyLoopbackAndAllowedMobileDataConnect()
+        {
+            var gate = new NetworkGate(NoLocalNetwork.Instance, () => false);
+            Assert.AreEqual(NetworkAction.Refuse, gate.Apply("192.168.1.5"));
+            Assert.AreEqual(NetworkAction.Refuse, gate.Apply("example.org"));
+            Assert.AreEqual(NetworkAction.ClearBinding, gate.Apply("localhost"));
+            Assert.AreEqual(NetworkAction.ClearBinding, new NetworkGate(NoLocalNetwork.Instance, () => true).Apply("example.org"));
         }
 
         // ------------------------------------------------------------ the table: loopback x allow mobile x network
