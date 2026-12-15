@@ -16,6 +16,7 @@ tv-world = { path = "crates/tv-world" }
 tv-store = { path = "crates/tv-store" }
 tv-tls = { path = "crates/tv-tls" }
 tv-script = { path = "crates/tv-script" }
+tv-server = { path = "crates/tv-server" }
 
 anyhow = "1"
 argon2 = "0.6"
@@ -24,6 +25,8 @@ clap = { version = "4", features = ["derive"] }
 futures-util = "0.3"
 glam = "0.34"
 hex = "0.4"
+# JNI for the Android server library (tv-server-android).
+jni = "0.21"
 # The machine's network addresses, for the names of a self-signed certificate.
 if-addrs = "0.15"
 # Lua 5.4 for object scripts, built from the vendored source so the host needs

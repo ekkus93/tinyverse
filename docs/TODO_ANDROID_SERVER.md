@@ -79,13 +79,24 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 ## AS2 — The JNI crate
 
-- [ ] **AS2 `tv-server-android`** (section 3)
+- [x] **AS2 `tv-server-android`** (section 3)
   - Owns `server/crates/tv-server-android/` and its tests.
-  - [ ] The calls of section 3 behind a plain Rust API, tested on Linux;
+  - [x] The calls of section 3 behind a plain Rust API, tested on Linux;
     a thin JNI layer over it.
-  - [ ] Log lines kept in a ring buffer for `logLines`.
+  - [x] Log lines kept in a ring buffer for `logLines`.
   - Done when the Rust tests pass in `check.sh` and the library builds for
     `aarch64-linux-android`.
+  - Done December 14, 2026 on branch `as2-android-lib`. Plain API
+    `tv_server_android::Host` (`src/host.rs`), JNI layer `src/jni.rs`
+    (class `net.tinyverse.server.NativeServer`, signatures in its module
+    doc), log ring `src/logs.rs`. `tv-server` gained `Tuning::plain_first_listener`
+    and `pub` `cli::init` / `cli::password`. Tests: 11 in
+    `tv-server-android` (run by the workspace), `cargo test -p tv-server`
+    unchanged; clippy passes; `cargo ndk -t arm64-v8a -P 26 build --release
+    -p tv-server-android` builds `libtv_server_android.so` with the
+    `Java_net_tinyverse_server_NativeServer_*` symbols exported (15.1 MB raw,
+    10.4 MB stripped). No JNI
+    test (no JVM here).
 
 ## AS3 — The minimal app
 
