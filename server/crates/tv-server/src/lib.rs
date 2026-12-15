@@ -18,6 +18,7 @@
 //! # Ok(()) }
 //! ```
 
+pub mod admin;
 pub mod assets;
 pub mod auth;
 pub mod cli;
@@ -27,6 +28,7 @@ mod glb;
 pub mod guard;
 pub mod hub;
 pub mod limited;
+pub mod listeners;
 pub mod netclass;
 pub mod persist;
 pub mod ratelimit;
@@ -91,6 +93,12 @@ pub struct Tuning {
     /// otherwise refuses. Like `peer_override` it is a field of `Tuning`,
     /// not of `world.toml` or the CLI, so a host cannot turn it on.
     pub allow_plain_internet: bool,
+    /// Serve only peers [`netclass`] calls local (loopback, private and
+    /// link-local ranges): any other peer's socket is closed at accept,
+    /// before any TLS or HTTP work. For an embedding app that must never be
+    /// reachable from the internet (the phone). Cannot be combined with
+    /// internet mode: [`start_with`] fails.
+    pub local_only: bool,
     /// For tests only: every connection counts as coming from this address
     /// (keeping its real port) instead of its own, so a loopback test
     /// connection can act as a remote peer. It is a field of `Tuning`, not
@@ -111,10 +119,47 @@ pub struct ServerHandle {
     tls: Option<(String, tls::Pin)>,
     shutdown: watch::Sender<bool>,
     task: JoinHandle<anyhow::Result<()>>,
+    listeners: Arc<listeners::Listeners>,
+    admin: admin::HostAdmin,
 }
 
 impl ServerHandle {
-    /// The address it listens on.
+    /// Starts listening on one more address while the world runs, with TLS
+    /// (the world's certificate; an error if it has none) or without. Port 0
+    /// picks a free port; the bound address is in the result. The listener
+    /// feeds the same world and shares every limit with the others.
+    pub async fn add_listener(
+        &self,
+        addr: SocketAddr,
+        tls: bool,
+    ) -> anyhow::Result<listeners::ListenerInfo> {
+        self.listeners.add(addr, tls).await
+    }
+
+    /// Stops accepting on a listener and closes its socket before it returns.
+    /// Sessions that came in through it stay connected (see [`listeners`]).
+    /// Works for the first listener too. An error for an unknown or already
+    /// removed id.
+    pub async fn remove_listener(&self, id: listeners::ListenerId) -> anyhow::Result<()> {
+        self.listeners.remove(id).await
+    }
+
+    /// The listeners now active, the first one included.
+    pub fn listeners(&self) -> Vec<listeners::ListenerInfo> {
+        self.listeners.list()
+    }
+
+    /// How many connections [`Tuning::local_only`] has closed so far.
+    pub fn refused_connections(&self) -> u64 {
+        self.listeners.refused()
+    }
+
+    /// Moderation calls for the embedding application.
+    pub fn admin(&self) -> admin::HostAdmin {
+        self.admin.clone()
+    }
+
+    /// The address the first listener is bound to.
     pub fn addr(&self) -> SocketAddr {
         self.addr
     }
@@ -203,6 +248,11 @@ pub async fn start_with(
     let tls = tls.map(tls::load).transpose()?;
     let dir = WorldDir::new(dir);
     let file = WorldFile::load(&dir)?;
+    if tuning.local_only && (file.internet || tuning.internet) {
+        bail!(
+            "local-only cannot be combined with internet mode: one refuses every remote peer,              the other serves them"
+        );
+    }
     if (file.internet || tuning.internet) && tls.is_none() && !tuning.allow_plain_internet {
         bail!(
             "internet mode needs TLS: tokens and invites would cross the network in clear \
@@ -260,14 +310,11 @@ pub async fn start_with(
         "scripts loaded"
     );
 
-    let listener = tokio::net::TcpListener::bind(bind)
-        .await
-        .with_context(|| format!("cannot listen on {bind}"))?;
-    let addr = listener.local_addr()?;
-
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (hub_tx, hub_rx) = mpsc::channel(HUB_QUEUE);
     let users = Arc::new(AtomicUsize::new(0));
+    let admin_hub = hub_tx.clone();
+    let store_for_admin = store.clone();
     let hub = Hub::new(world, scripts, assets, saved_next_id, store.clone(), users.clone());
     let hub_task = tokio::spawn(hub.run(hub_rx, shutdown_rx.clone(), tuning.hub.clone()));
 
@@ -303,28 +350,47 @@ pub async fn start_with(
         .route("/health", get(|| async { "ok" }))
         .with_state(app);
 
-    let session_for_listener = session;
+    let peer_ctx = session;
     let fingerprint = tls.as_ref().map(|t| (t.fingerprint.clone(), t.pin));
-    let stop = shutdown_rx;
-    // Every connection is counted and timed from accept, under TLS too, so
-    // the handshake and the HTTP request are covered (SPEC_INTERNET 4).
-    let peer_ctx = session_for_listener;
-    let limited =
-        limited::Limited::new(listener, guard, Arc::new(move |addr| peer_ctx.peer_of(addr)));
-    let task = tokio::spawn(async move {
-        let served = match tls {
-            None => serve(limited, router, stop).await,
-            Some(tls) => serve(tls::TlsListener::new(limited, tls.config)?, router, stop).await,
-        };
-        // The hub stops on the same signal and saves the world. What it
-        // could not save is this task's error (a `hub::ShutdownLoss`), so
-        // `run` exits non-zero.
-        let saved = hub_task.await.context("world task panicked")?;
-        saved.map_err(|loss| *loss)?;
-        served.context("HTTP server failed")
-    });
+    let listeners = Arc::new(listeners::Listeners::new(
+        router,
+        guard,
+        Arc::new(move |addr| peer_ctx.peer_of(addr)),
+        tls.as_ref().map(|t| t.config.clone()),
+        tuning.local_only,
+        shutdown_rx.clone(),
+    ));
+    let first = match listeners.add(bind, tls.is_some()).await {
+        Ok(first) => first,
+        Err(e) => {
+            let _ = shutdown_tx.send(true);
+            let _ = hub_task.await;
+            return Err(e);
+        }
+    };
+    let admin = admin::HostAdmin::new(admin_hub, store_for_admin);
+    let task = {
+        let (listeners, mut stop) = (listeners.clone(), shutdown_rx);
+        tokio::spawn(async move {
+            let _ = stop.wait_for(|stop| *stop).await;
+            let served = listeners.close_all().await;
+            // The hub stops on the same signal and saves the world. What it
+            // could not save is this task's error (a `hub::ShutdownLoss`), so
+            // `run` exits non-zero.
+            let saved = hub_task.await.context("world task panicked")?;
+            saved.map_err(|loss| *loss)?;
+            served.context("HTTP server failed")
+        })
+    };
 
-    Ok(ServerHandle { addr, tls: fingerprint, shutdown: shutdown_tx, task })
+    Ok(ServerHandle {
+        addr: first.addr,
+        tls: fingerprint,
+        shutdown: shutdown_tx,
+        task,
+        listeners,
+        admin,
+    })
 }
 
 /// The socket address of a connection's peer, as axum's connect info, and
@@ -332,7 +398,7 @@ pub async fn start_with(
 #[derive(Clone, Debug)]
 struct ConnAddr(SocketAddr, Option<Arc<limited::Pre>>);
 
-type PlainListener = limited::Limited<tokio::net::TcpListener>;
+type PlainListener = limited::Limited<listeners::Bound>;
 type SecureListener = tls::TlsListener<PlainListener>;
 
 impl Connected<IncomingStream<'_, PlainListener>> for ConnAddr {
@@ -352,7 +418,7 @@ impl Connected<IncomingStream<'_, SecureListener>> for ConnAddr {
 async fn serve<L>(
     listener: L,
     router: Router,
-    mut stop: watch::Receiver<bool>,
+    stop: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()>
 where
     L: axum::serve::Listener,
@@ -360,9 +426,7 @@ where
     ConnAddr: for<'a> Connected<IncomingStream<'a, L>>,
 {
     axum::serve(listener, router.into_make_service_with_connect_info::<ConnAddr>())
-        .with_graceful_shutdown(async move {
-            let _ = stop.wait_for(|stop| *stop).await;
-        })
+        .with_graceful_shutdown(stop)
         .await
 }
 

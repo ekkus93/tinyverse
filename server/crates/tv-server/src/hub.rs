@@ -35,6 +35,8 @@ use crate::store::StoreHandle;
 mod admin;
 mod assets;
 mod fanout;
+mod host;
+pub use host::HostMsg;
 mod persist;
 mod transitions;
 mod user_sync;
@@ -79,6 +81,8 @@ pub enum ToWorld {
     Leave {
         avatar: EntityId,
     },
+    /// A request from the embedding application ([`crate::admin`]).
+    Host(host::HostMsg),
 }
 
 /// A request to put an authenticated user into the world.
@@ -441,6 +445,7 @@ impl Hub {
             }
             ToWorld::Asset { avatar, seq, request } => self.asset(avatar, seq, request),
             ToWorld::Leave { avatar } => self.drop_avatar(avatar),
+            ToWorld::Host(msg) => self.host_msg(msg),
         }
     }
 
