@@ -76,14 +76,33 @@ WF0 probe on the phone ──> WF1 the setting and the binding ──> WF2 on th
 ## WF2 — On the phone
 
 - [ ] **WF2 Check every case on the A54** (section 6)
-  - [ ] Wi-Fi: joins a LAN world.
-  - [ ] Wi-Fi off, mobile data on, setting off: refused with the message.
-  - [ ] Setting on: joins a world reachable from the internet over mobile
+  - [x] Wi-Fi: joins a LAN world.
+  - [x] Wi-Fi off, mobile data on, setting off: refused with the message.
+  - [x] Setting on: joins a world reachable from the internet over mobile
     data (by invite once [TODO_INTERNET.md](TODO_INTERNET.md) IN9 is
     possible; otherwise recorded as waiting).
   - [ ] Wi-Fi with no internet: joins, and the traffic stays on Wi-Fi.
-  - [ ] Wi-Fi drops in a world: waits, rejoins when it returns.
-  - [ ] Loopback with Wi-Fi off, once the server app exists
+  - [x] Wi-Fi drops in a world: waits, rejoins when it returns.
+  - [x] Loopback with Wi-Fi off, once the server app exists
     ([TODO_ANDROID_SERVER.md](TODO_ANDROID_SERVER.md)); otherwise recorded
     as waiting.
   - Done when each case is recorded with the APK's SHA-256.
+  - December 15, 2026, A54, debug client APK
+    `dist/tinyverse-0.2.0-arm64-debug.apk` (built from master `94fd4ce`,
+    SHA-256 `bb285e677bc89c8fbd22ceabd420df0d6e05b0d1b09900e5c26187c5fb509058`):
+    - Wi-Fi LAN: joined the PC's world with the password over the home
+      Wi-Fi (during IN9, `class=local`), and a plain `ws://` LAN world.
+    - Setting off, Wi-Fi off, mobile data on: "You're not on Wi-Fi.
+      Connect to Wi-Fi, or turn on Allow mobile data in Settings."
+    - Setting on: joined the PC's world from the internet by invite over
+      mobile LTE (IN9).
+    - Wi-Fi off in a LAN world (setting off): "Waiting for Wi-Fi…" and
+      "Connection lost. Reconnecting…", no mobile data used; Wi-Fi back:
+      "Reconnected.", the server saw the same user rejoin.
+    - Loopback to the phone's server app: stayed connected when Wi-Fi went
+      off, and joined afresh with Wi-Fi off and the setting off.
+    - Not done: Wi-Fi with no internet needs a second Wi-Fi network (the
+      PC's network is not to be changed).
+    - Seen: "Open Tinyverse" in the server app brings the client to the
+      front; when the client is still in an unreachable world it first
+      keeps reconnecting (8 tries) before the address can be pasted.

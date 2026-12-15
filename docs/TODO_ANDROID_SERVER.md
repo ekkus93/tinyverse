@@ -100,7 +100,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 ## AS3 — The minimal app
 
-- [ ] **AS3 Start one world in a foreground service** (sections 2, 5, 8)
+- [x] **AS3 Start one world in a foreground service** (sections 2, 5, 8)
   - Owns `android-server/` and `scripts/package-android-server.sh`.
   - [x] Gradle project, Kotlin, `net.tinyverse.server`, the library
     packaged in `jniLibs`.
@@ -122,6 +122,17 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     address choice). AS3's Wi-Fi rule is simple: the first private IPv4 of a
     Wi-Fi, non-cellular network at start; AS4 does hotspot and changes. The
     first world is "My world" from the `town` template.
+  - Done December 15, 2026 on the A54 with the debug APK
+    `dist/tinyverse-server-0.1.0-arm64-debug.apk` (built from master
+    `93b8125`, SHA-256
+    `87cea347a76fc783b25e1191a96e044a9747c038abc71088e60984a4c03d427c`):
+    new world "phoneworld" (empty), Start (the one-time battery
+    explanation, then Start anyway), a `specialUse` foreground service
+    with its notification; the phone's client joined
+    `ws://127.0.0.1:7878/ws` (2 ms).
+  - Seen: in **New world** the template picker shows no name for the
+    chosen template (only its description below), and the status bar
+    icons are white on the app's white background.
 
 ## AS4 — Networks
 
@@ -133,6 +144,15 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
   - [x] Following Wi-Fi and hotspot changes while the world runs.
   - [x] `wss://` with the pin on Wi-Fi and hotspot, `ws://` on loopback.
   - [ ] The A54's hotspot interface name and address range recorded here.
+    (December 15, 2026: the shell may not start the hotspot — `cmd wifi
+    start-softap` is refused for uid 2000 — so it needs the owner to turn
+    it on. The interface list shows `swlan0`, down while the hotspot is
+    off.)
+  - On the A54, December 15, 2026 (APK as in AS3): with Wi-Fi on the
+    server listens on `192.168.50.100:7878` and `127.0.0.1:7878` only; a
+    PC joined `wss://192.168.50.100:7878/ws#sha256=…` with the pin.
+    Wi-Fi off: only `127.0.0.1:7878`, the app shows "Waiting for Wi-Fi or
+    hotspot"; Wi-Fi on again: the Wi-Fi listener returns within seconds.
   - Done when the unit tests pass and the A54 serves on its hotspot.
   - Built December 14, 2026 on branch `as4-server-networks`; the top box
     and the A54 sub-box need the phone. `NetworkChoice` (plain Kotlin, 16
@@ -207,10 +227,33 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 - [ ] **AS6 The acceptance checks of section 10 on the A54**
   - [ ] Server only, with the screen off for 10 minutes.
-  - [ ] Both apps: loopback with Wi-Fi on and off; becoming owner.
+  - [x] Both apps: loopback with Wi-Fi on and off; becoming owner.
   - [ ] Hotspot, with mobile data on and off.
-  - [ ] Never on mobile data (`ss -ltn`, a connection to the mobile IPv6
+  - [x] Never on mobile data (`ss -ltn`, a connection to the mobile IPv6
     address fails).
   - [ ] Network changes with people in the world.
+  - December 15, 2026, A54, server APK `87cea347…` and client APK
+    `bb285e67…` (both debug; full hashes in AS3 and
+    [TODO_ANDROID_WIFI.md](TODO_ANDROID_WIFI.md) WF2):
+    - Screen off 10 minutes, server only (client closed, no battery
+      exemption): the phone was dozing throughout; every minute the PC
+      found port 7878 open on Wi-Fi, a PC player stayed in the world and
+      the foreground service stayed up. Battery 71 → 73 %, 33.6 → 32.3 °C.
+      Not ticked: the phone was on USB power the whole time, and Android
+      does not deep-doze while charging; repeat unplugged.
+    - Loopback: joined with Wi-Fi on and with Wi-Fi off (client setting
+      off); People → the user → Make owner; the client then showed the
+      owner badge.
+    - Mobile data: with Wi-Fi off, `ss -ltn` lists only
+      `127.0.0.1:7878` (and a system `*:6100`); from the phone, port 7878
+      on both `rmnet` IPv6 addresses and `192.0.0.4` refuses, loopback
+      accepts.
+    - Network changes: a PC player on Wi-Fi and the phone's player on
+      loopback; Wi-Fi off dropped the PC player (the phone's player stayed
+      and its list showed it gone); Wi-Fi on brought the listener back and
+      a PC player rejoined. The hotspot half waits for the hotspot.
+    - Waiting for the owner: the hotspot (turn on, a second device joins,
+      mobile data on and off), the 30-minute test with three players, and
+      the pickers, QR scan and the Linux → phone → Linux move.
   - [ ] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.
