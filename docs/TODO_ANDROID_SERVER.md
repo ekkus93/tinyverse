@@ -247,7 +247,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 ## AS6 — On the phone
 
 - [ ] **AS6 The acceptance checks of section 10 on the A54**
-  - [ ] Server only, with the screen off for 10 minutes.
+  - [x] Server only, with the screen off for 10 minutes.
   - [x] Both apps: loopback with Wi-Fi on and off; becoming owner.
   - [ ] Hotspot, with mobile data on and off.
   - [x] Never on mobile data (`ss -ltn`, a connection to the mobile IPv6
@@ -292,8 +292,23 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       (`swlan*`, `ap*`, `softap*`, `wlan1`+, p2p, USB, Bluetooth) as a
       hotspot, and the service redraws labels when a kind changes. JVM
       test for `swlan0`, `ap0`, `wlan1`. To confirm on the phone.
-    - Waiting for the owner: a second device through the hotspot, the
-      30-minute test with three players, the screen-off test unplugged,
-      and the pickers, QR scan and the Linux → phone → Linux move.
-  - [ ] Thirty minutes, three players, scripts: battery and temperature.
+    - Unplugged, December 15, 2026 (server APK `f43f3e8a…` from
+      `2d084ca`, dark theme; client debug APK `bb285e67…`), driven over
+      ADB on Wi-Fi (`adb tcpip`, switched back to USB afterwards):
+      - Thirty minutes, three players, scripts: the world "phoneworld"
+        with three signs running `scripts/lua/clock.lua` (every second);
+        the phone's own client on loopback in front, plus two PC bots on
+        Wi-Fi (`tv-cli bot circle`, 10 Hz, and `bot wander`). 06:51–07:22:
+        battery 100 → 92 % (about 16 % an hour, screen on and the client
+        rendering), temperature 35.0 → 38.6 °C rising slowly, server CPU
+        3.6–5.6 % of a core, client about 100 %. Port open, both bots in,
+        the client in front at every 3-minute sample.
+      - Then server only with the screen off for 10 minutes (client
+        closed, the circling bot still in, no battery exemption):
+        dozing throughout, the port open, the bot in and the foreground
+        service up at every minute; battery 92 → 90 %, 38.6 → 36.4 °C,
+        server CPU 1.6–2 %.
+    - Waiting for the owner: a second device through the hotspot, and the
+      pickers, QR scan and the Linux → phone → Linux move.
+  - [x] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.
