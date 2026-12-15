@@ -102,16 +102,26 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 - [ ] **AS3 Start one world in a foreground service** (sections 2, 5, 8)
   - Owns `android-server/` and `scripts/package-android-server.sh`.
-  - [ ] Gradle project, Kotlin, `net.tinyverse.server`, the library
+  - [x] Gradle project, Kotlin, `net.tinyverse.server`, the library
     packaged in `jniLibs`.
-  - [ ] A `specialUse` foreground service with the notification and Stop;
+  - [x] A `specialUse` foreground service with the notification and Stop;
     wake lock and Wi-Fi lock; the permissions of section 5.
-  - [ ] One world from a template, Start/Stop, the loopback and Wi-Fi
+  - [x] One world from a template, Start/Stop, the loopback and Wi-Fi
     addresses shown.
-  - [ ] The packaging script, signed with the release keystore from the
+  - [x] The packaging script, signed with the release keystore from the
     environment, as the client's.
   - Done when the APK installs on the A54 and the phone's client joins
     `ws://127.0.0.1:7878/ws`.
+  - Built December 14, 2026 on branch `as3-server-app`, not yet on a phone
+    (the top box stays open). `android-server/` (AGP 9.5.3 with built-in
+    Kotlin, Gradle 9.6.0 wrapper, JDK 17 from Unity, no AndroidX, plain
+    views); `scripts/package-android-server.sh` produced the debug-signed
+    `dist/tinyverse-server-0.1.0-arm64-debug.apk` (11.0 MB, holds
+    `lib/arm64-v8a/libtv_server_android.so`, FGS type `specialUse`, the seven
+    permissions of section 5). JVM unit tests pass (status JSON, Wi-Fi
+    address choice). AS3's Wi-Fi rule is simple: the first private IPv4 of a
+    Wi-Fi, non-cellular network at start; AS4 does hotspot and changes. The
+    first world is "My world" from the `town` template.
 
 ## AS4 — Networks
 
