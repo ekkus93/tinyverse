@@ -127,13 +127,28 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 - [ ] **AS4 Wi-Fi, hotspot, loopback, never mobile data** (section 4)
   - Owns the network code in `android-server/` and its tests.
-  - [ ] Choosing addresses: Wi-Fi and hotspot private IPv4, loopback;
+  - [x] Choosing addresses: Wi-Fi and hotspot private IPv4, loopback;
     never a mobile-data interface; never IPv6; Kotlin unit tests with
     interface lists including `rmnet*` with `10.x` and public IPv6.
-  - [ ] Following Wi-Fi and hotspot changes while the world runs.
-  - [ ] `wss://` with the pin on Wi-Fi and hotspot, `ws://` on loopback.
+  - [x] Following Wi-Fi and hotspot changes while the world runs.
+  - [x] `wss://` with the pin on Wi-Fi and hotspot, `ws://` on loopback.
   - [ ] The A54's hotspot interface name and address range recorded here.
   - Done when the unit tests pass and the A54 serves on its hotspot.
+  - Built December 14, 2026 on branch `as4-server-networks`; the top box
+    and the A54 sub-box need the phone. `NetworkChoice` (plain Kotlin, 16
+    JVM tests) picks Wi-Fi interfaces' private IPv4 plus hotspot candidates
+    (up, private IPv4, not `lo`, not a cellular or VPN interface from
+    ConnectivityManager, not named `rmnet*`, `ccmni*`, `pdp*`, `wwan*`,
+    `v4-rmnet*`, `tun*`, `ppp*`, `wg*`, `ipsec*`, `tap*`); never IPv6,
+    link-local or CGNAT. `ServerService` re-scans on a network callback, the
+    `WIFI_AP_STATE_CHANGED` and tether broadcasts (plus a re-scan 5 s later)
+    and every 30 s, debounced 1 s, and calls `setListeners` only when the set
+    changed. `wss://` with the pin on network listeners and plain `ws://` on
+    loopback were read in `host.rs` (`add_listener(.., true)`; status marks
+    TLS listeners `network`). On the phone read off: `adb logcat -s
+    TinyverseNet` shows each change as "listeners: <ip> on <iface> (Hotspot)"
+    plus every up interface with its addresses; record the hotspot interface
+    name and range here.
 
 ## AS5 — Screens
 

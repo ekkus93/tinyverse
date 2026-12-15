@@ -8,7 +8,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.util.Log
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.IBinder
@@ -26,6 +32,8 @@ data class ServerState(
     val world: String? = null,
     val usersOnline: Int = 0,
     val addresses: List<ShareAddress> = emptyList(),
+    /** Network address (host only) to "Wi-Fi" or "Hotspot", from the interface it came from. */
+    val labels: Map<String, String> = emptyMap(),
     val error: String? = null,
 ) {
     enum class Phase { STOPPED, STARTING, RUNNING, STOPPING }
@@ -43,6 +51,20 @@ class ServerService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var worldName: String = ""
     private var started = false
+    private val changes = ChangeDetector<String>()
+    @Volatile private var labels: Map<String, String> = emptyMap()
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var apReceiver: BroadcastReceiver? = null
+    private var rescan: ScheduledFuture<*>? = null
+    private var periodic: ScheduledFuture<*>? = null
+    private val debounce = Debouncer(
+        1000,
+        { delay, task ->
+            val f = try { worker.schedule({ task() }, delay, TimeUnit.MILLISECONDS) } catch (_: Throwable) { null }
+            val cancel: () -> Unit = { f?.cancel(false) }
+            cancel
+        },
+    ) { applyListeners() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,6 +97,7 @@ class ServerService : Service() {
             NativeServer.start(world, port)
             started = true
             applyListeners()
+            watchNetworks()
             refresh()
             poll = worker.scheduleWithFixedDelay({ refresh() }, 3, 3, TimeUnit.SECONDS)
         } catch (e: Throwable) {
@@ -84,22 +107,85 @@ class ServerService : Service() {
         }
     }
 
-    /** AS3: the current Wi-Fi address if there is one. AS4 replaces this with the full rule. */
+    /**
+     * AS4: recompute the addresses to listen on and call `setListeners` only when the set changed. On the
+     * worker thread. A failure (a bind error) leaves the last good set in place and is retried by the next scan.
+     */
     private fun applyListeners() {
+        if (!started) return
         try {
             val cm = getSystemService(ConnectivityManager::class.java)
-            val ip = WifiAddress.current(cm)
-            NativeServer.setListeners(if (ip == null) "[]" else "[\"$ip\"]")
+            val chosen = NetworkScan.choose(cm)
+            val addrs = chosen.map { it.address }
+            if (!changes.changed(addrs)) return
+            NativeServer.setListeners(NetworkChoice.toJson(chosen))
+            changes.applied(addrs)
+            labels = chosen.associate { it.address to it.kind.label }
+            Log.i(TAG, "listeners: ${NetworkChoice.describe(chosen)}; interfaces: " +
+                NetworkScan.interfaces().filter { it.up }.joinToString { "${it.name}=${it.addresses}" })
+            refresh()
         } catch (e: Throwable) {
-            // The loopback listener keeps working; the screen shows no network address.
+            Log.w(TAG, "setListeners failed: ${e.message}")
         }
+    }
+
+    /** Re-scan on network changes, on the hotspot broadcast and every 30 s as a fallback. */
+    private fun watchNetworks() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = debounce.signal()
+            override fun onLost(network: Network) = debounce.signal()
+            override fun onLinkPropertiesChanged(network: Network, lp: android.net.LinkProperties) = debounce.signal()
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = debounce.signal()
+        }
+        try {
+            cm.registerNetworkCallback(NetworkRequest.Builder().build(), cb)
+            netCallback = cb
+        } catch (e: Throwable) {
+            Log.w(TAG, "network callback not registered: ${e.message}")
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                Log.i(TAG, "broadcast ${intent?.action} state=${intent?.getIntExtra("wifi_state", -1)}")
+                debounce.signal()
+                // The hotspot interface can come up a little after the broadcast.
+                try {
+                    rescan?.cancel(false)
+                    rescan = worker.schedule({ applyListeners() }, 5, TimeUnit.SECONDS)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        try {
+            val filter = IntentFilter().apply {
+                addAction(AP_STATE_CHANGED) // hidden, but widely used
+                addAction(TETHER_STATE_CHANGED)
+            }
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            apReceiver = receiver
+        } catch (e: Throwable) {
+            Log.w(TAG, "hotspot receiver not registered: ${e.message}")
+        }
+        periodic = worker.scheduleWithFixedDelay({ applyListeners() }, 30, 30, TimeUnit.SECONDS)
+    }
+
+    private fun unwatchNetworks() {
+        debounce.stop()
+        rescan?.cancel(false)
+        periodic?.cancel(false)
+        netCallback?.let { try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Throwable) {} }
+        apReceiver?.let { try { unregisterReceiver(it) } catch (_: Throwable) {} }
+        netCallback = null
+        apReceiver = null
+        changes.reset()
+        labels = emptyMap()
     }
 
     private fun refresh() {
         try {
             val s = ServerStatus.parse(NativeServer.status())
             if (!s.running) return
-            publish(ServerState(ServerState.Phase.RUNNING, s.world, s.usersOnline, s.addresses))
+            publish(ServerState(ServerState.Phase.RUNNING, s.world, s.usersOnline, s.addresses, labels))
             getSystemService(NotificationManager::class.java)
                 .notify(NOTIFICATION_ID, notification(summary(s.world ?: worldName, s.usersOnline)))
         } catch (_: Throwable) {
@@ -108,6 +194,7 @@ class ServerService : Service() {
 
     private fun stopWorld() {
         poll?.cancel(false)
+        unwatchNetworks()
         publish(state.copy(phase = ServerState.Phase.STOPPING))
         var error: String? = null
         try {
@@ -131,6 +218,7 @@ class ServerService : Service() {
     override fun onDestroy() {
         // Android is ending the service without a Stop (for example the task was removed): save and release.
         poll?.cancel(false)
+        unwatchNetworks()
         worker.execute {
             if (started) {
                 try { NativeServer.stop() } catch (_: Throwable) {}
@@ -202,6 +290,9 @@ class ServerService : Service() {
         const val ACTION_STOP = "net.tinyverse.server.STOP"
         const val EXTRA_WORLD = "world"
         const val EXTRA_PORT = "port"
+        private const val TAG = "TinyverseNet"
+        private const val AP_STATE_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+        private const val TETHER_STATE_CHANGED = "android.net.conn.TETHER_STATE_CHANGED"
         private const val CHANNEL = "world"
         private const val NOTIFICATION_ID = 1
 

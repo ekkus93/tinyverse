@@ -68,8 +68,8 @@ class WorldScreen(act: MainActivity, private val world: String) : Screen(act) {
         s.addresses.filter { it.kind == "loopback" }.forEach { local(it.url) }
         addresses.addView(heading("On the network"))
         val network = s.addresses.filter { it.kind != "loopback" }
-        if (network.isEmpty()) addresses.addView(act.label("No Wi-Fi address (connect to Wi-Fi, then Stop and Start)", 14f))
-        network.forEach { remote(it.url) }
+        if (network.isEmpty()) addresses.addView(act.label("Waiting for Wi-Fi or hotspot", 14f))
+        network.forEach { remote(it.url, labelOf(it.url, s.labels)) }
     }
 
     private fun heading(s: String) = act.label(s, 16f, bold = true).apply { setPadding(0, act.dp(20), 0, act.dp(4)) }
@@ -82,7 +82,12 @@ class WorldScreen(act: MainActivity, private val world: String) : Screen(act) {
         ))
     }
 
-    private fun remote(url: String) {
+    /** "Wi-Fi" or "Hotspot" for a `wss://host:port/...` url, if the service knows the interface. */
+    private fun labelOf(url: String, labels: Map<String, String>): String? =
+        labels[url.substringAfter("://").substringBefore('/').substringBeforeLast(':')]
+
+    private fun remote(url: String, label: String?) {
+        if (label != null) addresses.addView(act.label(label, 14f, bold = true))
         addresses.addView(act.label(url, 13f).apply { setTextIsSelectable(true) })
         addresses.addView(act.button("Copy") { act.copyToClipboard(url); act.toast("Copied") })
         addresses.addView(act.qrView(url).apply {
