@@ -139,13 +139,54 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 - [ ] **AS5 Worlds, people, password, log, settings** (sections 6, 7)
   - Owns the UI in `android-server/`.
-  - [ ] Worlds: new from a template, import and export as `.zip`, delete.
-  - [ ] World: addresses with Copy and QR codes; "Open Tinyverse".
-  - [ ] People: set role, kick, ban, unban.
-  - [ ] Password, log, port.
-  - [ ] Battery-optimisation explanation and shortcut to the setting.
+  - [x] Worlds: new from a template, import and export as `.zip`, delete.
+  - [x] World: addresses with Copy and QR codes; "Open Tinyverse".
+  - [x] People: set role, kick, ban, unban.
+  - [x] Password, log, port.
+  - [x] Battery-optimisation explanation and shortcut to the setting.
   - Done when each screen works on the A54 and a world moves Linux →
     phone → Linux by export and import.
+  - Built December 14, 2026 on branch `as5-server-screens`; the sub-boxes
+    are ticked for code and JVM tests, the top box needs the phone. One
+    activity (`MainActivity`) with a stack of screens (Worlds, World, People,
+    Password, Log, Settings) and its own Back; the service starts the world
+    named in the Intent, on the port from Settings (default 7878, 1024 to
+    65535). QR codes: ZXing `core` 3.5.3 rendered to a Bitmap. "Open
+    Tinyverse" copies the address and launches `net.tinyverse.app`
+    (`<queries>` entry; a dialog if it is not installed).
+  - **Zip format** (`WorldZip.kt`): one folder named after the world holding
+    the world directory's files, exactly what `cd worlds && zip -r town.zip
+    town` makes on Linux: `town/world.toml`, `town/world.db`, `cert.pem`,
+    `key.pem`, `owner.token`, `template.txt` and any other file. `-wal` and
+    `-shm` are left out when empty or absent, included otherwise. Export
+    only while that world is stopped ("Stop the world to export it").
+    Import accepts that layout or the same files at the top level (name from
+    the zip's file name), needs `world.toml` and `world.db`, names the world
+    after the folder, made unique ("town 2"). Safeguards: extracted into a
+    staging directory first and moved into `worlds/` only when valid; absolute
+    paths, `..`, backslashes and colons refused; the canonical path of every
+    file checked to lie inside the staging directory; entries are always
+    written as plain files, so a symlink entry cannot become a link; the
+    real unpacked bytes are capped at 1 GiB and entries at 1000; the staging
+    directory is removed on any failure.
+  - **Internet mode on import:** a world whose `world.toml` has `internet =
+    true` would refuse to start on the phone. Import offers "Turn it off"
+    (rewrites that one line to `false` in the phone's copy; "Leave it" keeps
+    it, and Start then shows the library's message). Chosen over only
+    showing the message because it avoids a dead end with no way to edit the
+    file on the phone.
+  - **Battery:** the first Start shows an explanation with "Open the
+    setting" (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`, needs no
+    permission; tap Start again afterwards) or "Start anyway"; either
+    way it is remembered and not shown again.
+  - **Checked on Linux:** a world made by `tinyverse-server init`, zipped with
+    `zip -r`, imported by `WorldZip`, exported again, unzipped and served by
+    `tinyverse-server run --bind 127.0.0.1` (it listened; only warnings that
+    unzip dropped the 0600 modes). Kotlin tests: 25 (zip validation, export
+    list, round trip, name rules, JSON of worlds/templates/users/log, log
+    cap, port rule, plus AS3's).
+  - Not on a phone yet: every screen, the pickers, the QR scan, "Open
+    Tinyverse", the battery setting and the Linux to phone to Linux move.
 
 ## AS6 — On the phone
 

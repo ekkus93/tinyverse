@@ -41,7 +41,7 @@ class ServerService : Service() {
     private var poll: ScheduledFuture<*>? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
-    private var worldName: String = DEFAULT_WORLD
+    private var worldName: String = ""
     private var started = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -52,31 +52,34 @@ class ServerService : Service() {
         if (intent?.action == ACTION_STOP) {
             worker.execute { stopWorld() }
         } else {
-            worker.execute { startWorld() }
+            val world = intent?.getStringExtra(EXTRA_WORLD)
+            val port = intent?.getIntExtra(EXTRA_PORT, PortSetting.DEFAULT) ?: PortSetting.DEFAULT
+            worker.execute { startWorld(world, port) }
         }
         // Not restarted if Android ends the process (spec section 5).
         return START_NOT_STICKY
     }
 
-    private fun startWorld() {
+    private fun startWorld(world: String?, port: Int) {
         if (started) return
-        publish(ServerState(ServerState.Phase.STARTING))
+        if (world == null) {
+            publish(ServerState(ServerState.Phase.STOPPED, error = "No world was chosen"))
+            endService()
+            return
+        }
+        worldName = world
+        publish(ServerState(ServerState.Phase.STARTING, world))
         try {
             acquireLocks()
             NativeServer.init(File(filesDir, "worlds").path)
-            val existing = parseWorldNames(NativeServer.listWorlds())
-            worldName = existing.firstOrNull() ?: run {
-                NativeServer.createWorld(DEFAULT_WORLD, DEFAULT_TEMPLATE, null)
-                DEFAULT_WORLD
-            }
-            NativeServer.start(worldName, PORT)
+            NativeServer.start(world, port)
             started = true
             applyListeners()
             refresh()
             poll = worker.scheduleWithFixedDelay({ refresh() }, 3, 3, TimeUnit.SECONDS)
         } catch (e: Throwable) {
             releaseLocks()
-            publish(ServerState(ServerState.Phase.STOPPED, error = e.message ?: e.toString()))
+            publish(ServerState(ServerState.Phase.STOPPED, world, error = e.message ?: e.toString()))
             endService()
         }
     }
@@ -114,7 +117,7 @@ class ServerService : Service() {
         }
         started = false
         releaseLocks()
-        publish(ServerState(ServerState.Phase.STOPPED, error = error))
+        publish(ServerState(ServerState.Phase.STOPPED, worldName, error = error))
         endService()
     }
 
@@ -197,9 +200,8 @@ class ServerService : Service() {
     companion object {
         const val ACTION_START = "net.tinyverse.server.START"
         const val ACTION_STOP = "net.tinyverse.server.STOP"
-        const val PORT = 7878
-        const val DEFAULT_WORLD = "My world"
-        const val DEFAULT_TEMPLATE = "town"
+        const val EXTRA_WORLD = "world"
+        const val EXTRA_PORT = "port"
         private const val CHANNEL = "world"
         private const val NOTIFICATION_ID = 1
 
@@ -216,9 +218,10 @@ class ServerService : Service() {
             main.post { listener?.invoke(s) }
         }
 
-        fun start(context: Context) {
+        fun start(context: Context, world: String, port: Int) {
             context.startForegroundService(
-                Intent(context, ServerService::class.java).setAction(ACTION_START),
+                Intent(context, ServerService::class.java).setAction(ACTION_START)
+                    .putExtra(EXTRA_WORLD, world).putExtra(EXTRA_PORT, port),
             )
         }
 
