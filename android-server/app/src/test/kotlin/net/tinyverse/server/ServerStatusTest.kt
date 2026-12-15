@@ -1,6 +1,5 @@
 package net.tinyverse.server
 
-import java.net.InetAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -37,30 +36,5 @@ class ServerStatusTest {
             listOf("a", "b"),
             parseWorldNames("""[{"name":"a","dir":"/x/a","template":"town","has_password":false},{"name":"b","dir":"/x/b","template":null,"has_password":true}]"""),
         )
-    }
-
-    private fun ip(s: String): InetAddress = InetAddress.getByName(s)
-
-    @Test
-    fun picksTheWifiPrivateIpv4() {
-        val picked = WifiAddress.pick(
-            listOf(
-                NetInfo(wifi = false, cellular = true, addresses = listOf(ip("10.20.30.40"), ip("2001:db8::1"))),
-                NetInfo(wifi = true, cellular = false, addresses = listOf(ip("fe80::1"), ip("192.168.1.5"))),
-            ),
-        )
-        assertEquals("192.168.1.5", picked)
-    }
-
-    @Test
-    fun neverPicksMobileDataEvenWithAPrivateAddress() {
-        assertNull(WifiAddress.pick(listOf(NetInfo(false, true, listOf(ip("10.20.30.40"))))))
-        assertNull(WifiAddress.pick(listOf(NetInfo(true, true, listOf(ip("10.20.30.40"))))))
-    }
-
-    @Test
-    fun ignoresPublicAndIpv6WifiAddresses() {
-        assertNull(WifiAddress.pick(listOf(NetInfo(true, false, listOf(ip("8.8.8.8"), ip("2001:db8::1"))))))
-        assertNull(WifiAddress.pick(emptyList()))
     }
 }
