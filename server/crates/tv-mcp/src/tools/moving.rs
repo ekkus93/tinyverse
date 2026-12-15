@@ -29,6 +29,19 @@ pub(super) fn move_args(a: &Args) -> Result<MoveArgs, String> {
     })
 }
 
+/// How long to wait for a walk by default. The numbers come from the server
+/// (our position, the speeds), so a NaN or an infinity is refused, not
+/// turned into a `Duration`, which would panic.
+fn default_timeout(travel: f32, settle: f32) -> Result<f32, String> {
+    if !travel.is_finite() || !settle.is_finite() || travel < 0.0 || settle < 0.0 {
+        return Err("move_to: the server reported a position or speed that is not a usable \
+                    number, so the way cannot be worked out. Not moving."
+            .into());
+    }
+    // A walk may go round obstacles, so allow for a way longer than the straight line.
+    Ok((travel.max(settle) * 2.0 + 3.0).clamp(5.0, MAX_WAIT_S))
+}
+
 pub(super) fn bounds(s: &Session) -> Option<(Vec3, Vec3)> {
     let (lo, hi) = (s.world.bounds_min?, s.world.bounds_max?);
     (hi.x > lo.x && hi.y > lo.y && hi.z > lo.z).then_some((lo, hi))
@@ -98,8 +111,7 @@ pub(super) async fn move_to(bridge: &Bridge, m: MoveArgs) -> Outcome {
         }
         let travel = format::distance_xz(&here, &target) / speed(s, m.mode);
         let settle = if fly { 0.0 } else { (here.y - target.y).abs() / GROUND_SETTLE_SPEED };
-        // A walk may go round obstacles, so allow for a way longer than the straight line.
-        let default = (travel.max(settle) * 2.0 + 3.0).clamp(5.0, MAX_WAIT_S);
+        let default = default_timeout(travel, settle)?;
         (target, s.me_updates, here, m.timeout.unwrap_or(default))
     };
     let mut changed = bridge.subscribe();
@@ -199,4 +211,24 @@ pub(super) async fn stop(bridge: &Bridge) -> Outcome {
     let mut pending = bridge.send(C::Stop(tv_proto::v1::Stop {}))?;
     confirm(bridge, &mut pending, "stop").await?;
     with_session(bridge, |s| Ok(format!("Stopped at {}.", vec3(Some(&s.my_position())))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_timeout_is_clamped() {
+        assert_eq!(default_timeout(0.0, 0.0), Ok(5.0));
+        assert_eq!(default_timeout(10.0, 0.0), Ok(23.0));
+        assert_eq!(default_timeout(1e9, 0.0), Ok(MAX_WAIT_S));
+    }
+
+    #[test]
+    fn a_nan_or_infinite_distance_is_an_error_not_a_panic() {
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0] {
+            assert!(default_timeout(bad, 0.0).is_err(), "{bad}");
+            assert!(default_timeout(0.0, bad).is_err(), "{bad}");
+        }
+    }
 }

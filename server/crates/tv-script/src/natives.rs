@@ -759,10 +759,23 @@ fn len_of(value: Option<&LuaValue>) -> u64 {
     }
 }
 
-fn int_of(value: Option<&LuaValue>) -> Option<i64> {
+/// A count or index as Lua will read it: integers, floats, and numeric
+/// strings (`"1e9"`, `" 0x10 "`), which Lua's own library coerces. Reading
+/// them any other way lets a script hide the size of its work in a string.
+/// A float is truncated, and saturates when out of range.
+fn int_of(lua: &Lua, value: Option<&LuaValue>) -> Option<i64> {
     match value {
         Some(LuaValue::Integer(n)) => Some(*n),
         Some(LuaValue::Number(n)) if n.is_finite() => Some(*n as i64),
+        Some(v @ LuaValue::String(_)) => {
+            if let Ok(Some(n)) = lua.coerce_integer(v.clone()) {
+                return Some(n);
+            }
+            match lua.coerce_number(v.clone()) {
+                Ok(Some(n)) if n.is_finite() => Some(n as i64),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
@@ -815,9 +828,9 @@ fn call(lua: &Lua, shared: &Shared, mut args: MultiValue) -> Out {
     let Some(LuaValue::Function(f)) = args.pop_front() else {
         return Err(misuse("internal: call expects a function"));
     };
-    let code = int_of(args.front()).unwrap_or(-1);
+    let code = int_of(lua, args.front()).unwrap_or(-1);
     args.pop_front();
-    shared.budget.charge(lua, charge_cost(code, &args).saturating_add(CALL_COST))?;
+    shared.budget.charge(lua, charge_cost(lua, code, &args).saturating_add(CALL_COST))?;
     let _nested = Nested::enter(&shared.nested)?;
     match f.call::<MultiValue>(args) {
         Ok(values) => Ok(values.into_vec()),
@@ -840,7 +853,7 @@ fn call(lua: &Lua, shared: &Shared, mut args: MultiValue) -> Out {
 }
 
 /// The cost of a library call with code `code` and arguments `args`.
-fn charge_cost(code: i64, args: &MultiValue) -> u64 {
+fn charge_cost(lua: &Lua, code: i64, args: &MultiValue) -> u64 {
     let Some(kind) = cost_kind(code) else { return 1 };
     let rest: Vec<&LuaValue> = args.iter().collect();
     let at = |i: usize| rest.get(i).copied();
@@ -848,26 +861,26 @@ fn charge_cost(code: i64, args: &MultiValue) -> u64 {
         Cost::Bytes => rest.iter().map(|v| len_of(Some(v))).sum::<u64>() / 8,
         Cost::Sub => {
             let len = len_of(at(0)) as i64;
-            let i = start_of(int_of(at(1)).unwrap_or(1), len);
-            let j = end_of(int_of(at(2)).unwrap_or(-1), len);
+            let i = start_of(int_of(lua, at(1)).unwrap_or(1), len);
+            let j = end_of(int_of(lua, at(2)).unwrap_or(-1), len);
             span(i, j) / 8
         }
         Cost::Byte => {
             let len = len_of(at(0)) as i64;
-            let i = start_of(int_of(at(1)).unwrap_or(1), len);
-            let j = end_of(int_of(at(2)).unwrap_or(i), len);
+            let i = start_of(int_of(lua, at(1)).unwrap_or(1), len);
+            let j = end_of(int_of(lua, at(2)).unwrap_or(i), len);
             span(i, j)
         }
         Cost::Rep => {
             // A copy per repetition, then the bytes, which copy fast.
-            let n = int_of(at(1)).unwrap_or(0).max(0) as u64;
+            let n = int_of(lua, at(1)).unwrap_or(0).max(0) as u64;
             let bytes = (len_of(at(0)) + len_of(at(2))).saturating_mul(n);
             n / 8 + bytes / 64
         }
         Cost::Args => rest.len() as u64,
         Cost::Concat => {
-            let i = int_of(at(2)).unwrap_or(1);
-            let j = int_of(at(3)).unwrap_or_else(|| raw_len(at(0)));
+            let i = int_of(lua, at(2)).unwrap_or(1);
+            let j = int_of(lua, at(3)).unwrap_or_else(|| raw_len(at(0)));
             let count = span(i, j);
             let sep = len_of(at(1));
             let mut bytes: u64 = 0;
@@ -891,27 +904,27 @@ fn charge_cost(code: i64, args: &MultiValue) -> u64 {
         Cost::Insert => {
             if rest.len() == 3 {
                 let n = raw_len(at(0));
-                span(int_of(at(1)).unwrap_or(n + 1), n + 1)
+                span(int_of(lua, at(1)).unwrap_or(n + 1), n + 1)
             } else {
                 1
             }
         }
         Cost::Remove => {
             let n = raw_len(at(0));
-            span(int_of(at(1)).unwrap_or(n), n)
+            span(int_of(lua, at(1)).unwrap_or(n), n)
         }
         Cost::Sort => {
             let n = raw_len(at(0)).max(1) as u64;
             n.saturating_mul(u64::from(64 - n.leading_zeros()))
         }
         Cost::Unpack => {
-            let i = int_of(at(1)).unwrap_or(1);
-            let j = int_of(at(2)).unwrap_or_else(|| raw_len(at(0)));
+            let i = int_of(lua, at(1)).unwrap_or(1);
+            let j = int_of(lua, at(2)).unwrap_or_else(|| raw_len(at(0)));
             span(i, j)
         }
         Cost::Move => {
-            let f = int_of(at(1)).unwrap_or(1);
-            let e = int_of(at(2)).unwrap_or(0);
+            let f = int_of(lua, at(1)).unwrap_or(1);
+            let e = int_of(lua, at(2)).unwrap_or(0);
             span(f, e)
         }
     };

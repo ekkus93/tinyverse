@@ -182,6 +182,18 @@ pub fn error_text(msg: &ServerMessage) -> Option<String> {
     }
 }
 
+/// The most one frame or message from the server may hold. tungstenite's
+/// defaults (64 MiB per message) would let a hostile server make this machine
+/// allocate and decode far more than any real snapshot needs; the real
+/// server itself accepts at most 3 MiB.
+const MAX_WS_BYTES: usize = 16 * 1024 * 1024;
+
+fn ws_config() -> tokio_tungstenite::tungstenite::protocol::WebSocketConfig {
+    tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(MAX_WS_BYTES))
+        .max_frame_size(Some(MAX_WS_BYTES))
+}
+
 fn hint_for(code: i32) -> &'static str {
     match ErrorCode::try_from(code) {
         Ok(ErrorCode::AuthFailed) => {
@@ -367,7 +379,7 @@ impl Bridge {
             cfg.connect_timeout,
             tokio_tungstenite::connect_async_tls_with_config(
                 url.as_str(),
-                None,
+                Some(ws_config()),
                 false,
                 Some(connector),
             ),
@@ -676,5 +688,20 @@ fn from_ws(msg: Message) -> Option<ServerMessage> {
             tracing::warn!("ignoring a frame from the server that does not decode: {e}");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_from_the_server_are_limited_below_the_library_default() {
+        let config = ws_config();
+        assert_eq!(config.max_message_size, Some(MAX_WS_BYTES));
+        assert_eq!(config.max_frame_size, Some(MAX_WS_BYTES));
+        // The real server accepts 3 MiB; its snapshots must fit.
+        const { assert!(MAX_WS_BYTES >= 3 * 1024 * 1024) };
+        const { assert!(MAX_WS_BYTES < 64 * 1024 * 1024) };
     }
 }

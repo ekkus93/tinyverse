@@ -7,6 +7,8 @@
 //! long string backtracks for minutes. This port behaves the same but
 //! charges one instruction per matching step.
 
+use std::cell::Cell;
+
 use mlua::{Function, Lua, LuaString, MultiValue, Table, Value as LuaValue};
 
 use crate::errors;
@@ -19,6 +21,8 @@ const CAP_POSITION: isize = -2;
 const SPECIALS: &[u8] = b"^$*+?.([%-";
 /// Matching steps between two charges against the budget.
 const CHARGE_EVERY: u64 = 256;
+/// Pattern bytes scanned per charged step.
+const PATTERN_BYTES_PER_STEP: u64 = 16;
 
 pub(crate) enum MatchError {
     /// A mistake in the pattern or the arguments: a Lua error at the
@@ -58,6 +62,9 @@ struct Matcher<'a> {
     capture: [Capture; MAX_CAPTURES],
     depth: u32,
     steps: u64,
+    /// Work done by `&self` helpers (scanning a pattern class), folded into
+    /// `steps` by the next `step`.
+    extra: Cell<u64>,
     lua: &'a Lua,
     shared: &'a Shared,
 }
@@ -89,6 +96,7 @@ impl<'a> Matcher<'a> {
             capture: [Capture { init: 0, len: 0 }; MAX_CAPTURES],
             depth: MAX_MATCH_DEPTH,
             steps: 0,
+            extra: Cell::new(0),
             lua,
             shared,
         }
@@ -110,22 +118,37 @@ impl<'a> Matcher<'a> {
     }
 
     fn step(&mut self) -> MResult<()> {
-        self.steps += 1;
-        if self.steps.is_multiple_of(CHARGE_EVERY) {
-            self.shared.budget.charge(self.lua, CHARGE_EVERY)?;
+        self.steps += 1 + self.extra.take();
+        if self.steps >= CHARGE_EVERY {
+            let whole = self.steps - self.steps % CHARGE_EVERY;
+            self.steps -= whole;
+            self.shared.budget.charge(self.lua, whole)?;
         }
         Ok(())
     }
 
+    /// Charges `n` more steps of work done outside the matching loop.
+    fn add_cost(&mut self, n: u64) -> MResult<()> {
+        self.steps = self.steps.saturating_add(n);
+        self.step()
+    }
+
+    /// Notes the pattern bytes a helper scanned: a long `[...]` class costs
+    /// its length every time it is looked at, so the charge tracks it.
+    fn scanned(&self, bytes: usize) {
+        self.extra.set(self.extra.get().saturating_add(bytes as u64 / PATTERN_BYTES_PER_STEP));
+    }
+
     /// Charges the steps not charged yet.
     fn settle(&mut self) -> MResult<()> {
-        let rest = self.steps % CHARGE_EVERY;
+        let rest = self.steps.saturating_add(self.extra.take());
         self.steps = 0;
-        self.shared.budget.charge(self.lua, rest + 1)?;
+        self.shared.budget.charge(self.lua, rest.saturating_add(1))?;
         Ok(())
     }
 
     fn class_end(&self, mut p: usize) -> MResult<usize> {
+        let start = p;
         let end = self.pat.len();
         let c = self.p(p);
         p += 1;
@@ -153,6 +176,7 @@ impl<'a> Matcher<'a> {
                         break;
                     }
                 }
+                self.scanned(p - start);
                 Ok(p + 1)
             }
             _ => Ok(p),
@@ -162,6 +186,7 @@ impl<'a> Matcher<'a> {
     /// `p` points at the `[`, `ec` at the closing `]`.
     fn bracket_class(&self, c: u8, mut p: usize, ec: usize) -> bool {
         let mut sig = true;
+        let start = p;
         if self.p(p + 1) == b'^' {
             sig = false;
             p += 1;
@@ -174,17 +199,21 @@ impl<'a> Matcher<'a> {
             if self.p(p) == b'%' {
                 p += 1;
                 if class_matches(c, self.p(p)) {
+                    self.scanned(p - start);
                     return sig;
                 }
             } else if self.p(p + 1) == b'-' && p + 2 < ec {
                 p += 2;
                 if self.p(p - 2) <= c && c <= self.p(p) {
+                    self.scanned(p - start);
                     return sig;
                 }
             } else if self.p(p) == c {
+                self.scanned(p - start);
                 return sig;
             }
         }
+        self.scanned(p - start);
         !sig
     }
 
@@ -649,6 +678,11 @@ pub(crate) fn gsub(
             )));
         }
     };
+    // Parsed once; a bad `%` is raised at the first match, as in C.
+    let items = match &repl {
+        Repl::Text(text) => parse_replacement(text),
+        _ => Vec::new(),
+    };
     let (anchor, pat) = match pat.first() {
         Some(b'^') => (true, &pat[1..]),
         _ => (false, &pat[..]),
@@ -677,31 +711,22 @@ pub(crate) fn gsub(
                 let whole = &src[s..e];
                 let replacement: Option<Vec<u8>> = match &repl {
                     Repl::Text(text) => {
+                        // The work is one item at a time, not the text's bytes.
+                        m.add_cost(items.len() as u64 / 4)?;
                         let mut buf = Vec::new();
-                        let mut i = 0;
-                        while i < text.len() {
-                            let c = text[i];
-                            if c != b'%' {
-                                buf.push(c);
-                                i += 1;
-                                continue;
-                            }
-                            i += 1;
-                            let d = text.get(i).copied().unwrap_or(0);
-                            i += 1;
-                            if d == b'%' {
-                                buf.push(b'%');
-                            } else if d == b'0' {
-                                buf.extend_from_slice(whole);
-                            } else if d.is_ascii_digit() {
-                                match m.one_capture(usize::from(d - b'1'), s, e)? {
+                        for item in &items {
+                            match *item {
+                                ReplItem::Invalid => {
+                                    return Err(bad("invalid use of '%' in replacement string"));
+                                }
+                                ReplItem::Literal(a, b) => buf.extend_from_slice(&text[a..b]),
+                                ReplItem::Whole => buf.extend_from_slice(whole),
+                                ReplItem::Capture(i) => match m.one_capture(i, s, e)? {
                                     Cap::Text(a, b) => buf.extend_from_slice(&src[a..b]),
                                     Cap::Position(at) => {
                                         buf.extend_from_slice(at.to_string().as_bytes())
                                     }
-                                }
-                            } else {
-                                return Err(bad("invalid use of '%' in replacement string"));
+                                },
                             }
                             if buf.len() > max_bytes {
                                 return Err(MatchError::Abort(mlua::Error::MemoryError(
@@ -757,6 +782,51 @@ pub(crate) fn gsub(
         LuaValue::String(subject.clone())
     };
     Ok(GsubResult::Done(MultiValue::from_vec(vec![result, LuaValue::Integer(n)])))
+}
+
+/// One piece of a `gsub` replacement string.
+#[derive(Clone, Copy)]
+enum ReplItem {
+    /// A run of plain text, as a range of the replacement.
+    Literal(usize, usize),
+    /// `%0`.
+    Whole,
+    /// `%1`..`%9`, 0-based.
+    Capture(usize),
+    /// A bad `%`: raised when reached, after the items before it.
+    Invalid,
+}
+
+/// Splits a replacement string into items, once per `gsub` call.
+fn parse_replacement(text: &[u8]) -> Vec<ReplItem> {
+    let mut items = Vec::new();
+    let mut run = 0;
+    let mut i = 0;
+    while i < text.len() {
+        if text[i] != b'%' {
+            i += 1;
+            continue;
+        }
+        if run < i {
+            items.push(ReplItem::Literal(run, i));
+        }
+        let d = text.get(i + 1).copied().unwrap_or(0);
+        i += 2;
+        match d {
+            b'%' => items.push(ReplItem::Literal(i - 1, i)),
+            b'0' => items.push(ReplItem::Whole),
+            b'1'..=b'9' => items.push(ReplItem::Capture(usize::from(d - b'1'))),
+            _ => {
+                items.push(ReplItem::Invalid);
+                return items;
+            }
+        }
+        run = i;
+    }
+    if run < text.len() {
+        items.push(ReplItem::Literal(run, text.len()));
+    }
+    items
 }
 
 /// An error from Lua code that `gsub` called: aborts pass on as they are,

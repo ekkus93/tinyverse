@@ -391,3 +391,69 @@ fn concatenating_large_strings_is_bounded() {
     );
     assert_eq!(status.state, ScriptState::Failed);
 }
+
+// Review P1-P4 (December 14, 2026): every native charges for the work it
+// does, however the script spells its counts. Each of these ran for seconds
+// to minutes before the fix; now the event is cut short at once.
+
+#[test]
+fn string_rep_with_a_numeric_string_count_is_charged() {
+    struck_out("function on_touch() string.rep('', '3000000000') end");
+    struck_out("function on_touch() string.rep('x', '100000000') end");
+    struck_out("function on_touch() string.rep('', ' 0x7fffffff ', ',') end");
+    struck_out("function on_touch() string.rep('', '1e18') end");
+    struck_out("function on_touch() string.rep('', 3e9) end");
+}
+
+#[test]
+fn numeric_string_arguments_still_work() {
+    let status = survive(
+        "function on_touch()
+           assert(string.rep('ab', '3') == 'ababab')
+           assert(string.rep('', '5') == '')
+           assert(string.sub('hello', '2', '3') == 'el')
+           local t = {1, 2, 3}
+           table.move(t, '1', '3', '4')
+           assert(#t == 6)
+           assert(select('#', table.unpack(t, '1', '3')) == 3)
+         end",
+    );
+    assert_eq!(status.state, ScriptState::Running, "{:?}", status.error);
+}
+
+#[test]
+fn a_long_pattern_class_is_charged_by_its_length() {
+    struck_out(
+        "function on_touch()
+           local class = '[' .. string.rep('a', 30000) .. ']'
+           string.find(string.rep('z', 2000), class)
+         end",
+    );
+    struck_out(
+        "function on_touch()
+           local class = '[^' .. string.rep('a', 30000) .. ']*q'
+           string.match(string.rep('z', 2000), class)
+         end",
+    );
+    struck_out(
+        "function on_touch()
+           local class = '[' .. string.rep('a', 30000) .. ']'
+           string.gsub(string.rep('z', 2000), class, 'y')
+         end",
+    );
+}
+
+#[test]
+fn a_long_gsub_replacement_is_charged_for_every_match() {
+    struck_out(
+        "function on_touch()
+           string.gsub(string.rep('a', 2000), '(x*)', string.rep('%1', 20000))
+         end",
+    );
+}
+
+#[test]
+fn table_move_with_numeric_string_indices_is_charged() {
+    struck_out("function on_touch() table.move({}, '1', '100000000', 2) end");
+    struck_out("function on_touch() table.unpack({}, '1', '100000000') end");
+}
