@@ -137,7 +137,10 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     (`TemplateAdapter`) with explicit dark text and a white popup, and
     the app theme (`AppTheme`) sets `windowLightStatusBar` (and
     `windowLightNavigationBar` from API 27) with white bar colours.
-    Awaiting a check on the phone.
+    Checked on the A54 the same day (APK from `147997b`, SHA-256
+    `fa41e3d8e7cdfc9cc1b035f0972030b5f6c3339c7a7a80f83413b891ac2b4553`):
+    the closed picker reads "Empty", the dropdown lists all seven
+    templates legibly, and the status bar clock and icons are dark.
 
 ## AS4 — Networks
 
