@@ -211,6 +211,10 @@ IN7 the guide (any time)
     `world.toml`/`run --internet`, invites from both, testing from outside)
     and what to do when a link leaks. README points to it. Not ticked: no
     screenshots yet, and the host has not read it or followed it in IN9.
+  - Screenshots, decided December 15, 2026: taken during IN9 from the real
+    Host screen (internet mode ticked, "Invite someone", the invite list),
+    captured from the PC with the invite code blurred, rather than by a
+    demo mode in the player.
 
 ## IN8 — Security review
 
