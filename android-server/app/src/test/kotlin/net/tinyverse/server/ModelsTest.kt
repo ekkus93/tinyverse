@@ -14,6 +14,14 @@ class ModelsTest {
     }
 
     @Test
+    fun pickerLabelIsTheTitleElseTheName() {
+        assertEquals("Flat", TemplateEntry("flat", "Flat", "d").pickerLabel())
+        assertEquals("flat", TemplateEntry("flat", "", "d").pickerLabel())
+        val t = parseTemplates("[{\"name\":\"flat\",\"title\":\"Flat\",\"description\":\"\"}]")
+        assertEquals("Flat", t[0].pickerLabel())
+    }
+
+    @Test
     fun parsesTemplates() {
         val t = parseTemplates("""[{"name":"town","title":"Town","description":"A small town"},{"name":"empty","title":"Empty","description":""}]""")
         assertEquals(listOf("town", "empty"), t.map { it.name })

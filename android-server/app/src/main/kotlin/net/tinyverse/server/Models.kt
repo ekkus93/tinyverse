@@ -9,6 +9,9 @@ data class WorldEntry(val name: String, val template: String?, val hasPassword: 
 /** One entry of `NativeServer.templates()`. */
 data class TemplateEntry(val name: String, val title: String, val description: String)
 
+/** What the template picker shows for a template: its title, else its name. */
+fun TemplateEntry.pickerLabel(): String = title.ifBlank { name }
+
 /** One entry of `NativeServer.users()`. `id` is what setRole, kick, ban and unban take. */
 data class UserEntry(
     val id: String,
