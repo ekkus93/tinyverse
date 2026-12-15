@@ -2,70 +2,149 @@ package net.tinyverse.server
 
 import android.Manifest
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
+import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
+import java.io.File
 
-/** The one screen: Start/Stop, the state, people online and the addresses to share. Plain views. */
+/**
+ * The only activity. It keeps a stack of [Screen]s (Worlds, World, People, Password, Log, Settings) and shows
+ * the top one under a small title bar with Back. File pickers, the notification permission and the battery
+ * explanation are handled here.
+ */
 class MainActivity : Activity() {
-    private lateinit var stateText: TextView
-    private lateinit var peopleText: TextView
-    private lateinit var addresses: LinearLayout
-    private lateinit var button: Button
+    lateinit var prefs: AppPrefs
+        private set
+    private val stack = ArrayList<Screen>()
+    private lateinit var body: LinearLayout
+    private lateinit var titleView: android.widget.TextView
+    private lateinit var backButton: android.widget.Button
+    private var pendingExport: String? = null
+    private var pendingStart: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad * 2, pad, pad)
+        prefs = AppPrefs(this)
+        val pad = dp(12)
+        val root = column().apply {
+            setPadding(pad, pad, pad, pad)
+            @Suppress("DEPRECATION")
+            setOnApplyWindowInsetsListener { v, insets ->
+                v.setPadding(pad + insets.systemWindowInsetLeft, pad + insets.systemWindowInsetTop,
+                    pad + insets.systemWindowInsetRight, pad + insets.systemWindowInsetBottom)
+                insets
+            }
         }
-        root.addView(text("Tinyverse Server", 24f))
-        stateText = text("", 18f).also { root.addView(it) }
-        peopleText = text("", 16f).also { root.addView(it) }
-        button = Button(this).apply {
-            setOnClickListener { onButton() }
-            root.addView(this)
+        backButton = button("Back") { goBack() }
+        titleView = label("", 22f, bold = true).apply { setPadding(dp(8), 0, 0, 0) }
+        root.addView(rowOf(backButton, titleView))
+        body = column().apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
+        root.addView(body)
+        setContentView(root)
+        // Targeting Android 16 the legacy back key is no longer delivered; register for the new callback.
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
-        addresses = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(addresses)
-        setContentView(ScrollView(this).apply { addView(root) })
+        push(WorldsScreen(this))
+    }
+
+    @Deprecated("Used below Android 13")
+    override fun onBackPressed() {
+        if (Build.VERSION.SDK_INT < 33) goBack() else super.onBackPressed()
+    }
+
+    private fun goBack() {
+        if (stack.size > 1) pop() else finish()
     }
 
     override fun onStart() {
         super.onStart()
-        ServerService.listener = { render(it) }
-        render(ServerService.state)
+        ServerService.listener = { s -> stack.lastOrNull()?.onState(s) }
+        stack.lastOrNull()?.let { show(it) }
     }
 
     override fun onStop() {
         ServerService.listener = null
+        stack.lastOrNull()?.onHide()
         super.onStop()
     }
 
-    private fun onButton() {
-        when (ServerService.state.phase) {
-            ServerState.Phase.STOPPED -> {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-                } else {
-                    ServerService.start(this)
+    fun push(screen: Screen) {
+        stack.lastOrNull()?.onHide()
+        stack.add(screen)
+        show(screen)
+    }
+
+    private fun pop() {
+        screenViews.remove(stack.removeAt(stack.size - 1).also { it.onHide() })
+        show(stack.last())
+    }
+
+    private fun show(screen: Screen) {
+        titleView.text = screen.title
+        backButton.visibility = if (stack.size > 1) View.VISIBLE else View.GONE
+        body.removeAllViews()
+        val view = screenViews.getOrPut(screen) { screen.build() }
+        (view.parent as? ViewGroup)?.removeView(view)
+        if (screen.ownsScroll) {
+            body.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        } else {
+            val sv = ScrollView(this).apply { addView(view) }
+            body.addView(sv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        screen.onShow()
+    }
+
+    private val screenViews = HashMap<Screen, View>()
+
+    // ---- starting a world: battery explanation (once), notification permission, then the service
+
+    fun startWorld(world: String) {
+        if (!prefs.batteryShown) {
+            AlertDialog.Builder(this)
+                .setTitle("Keep the world running")
+                .setMessage(
+                    "Samsung and other phones may stop the world when the screen is off, to save battery. " +
+                        "To prevent that, let Tinyverse Server run without battery restrictions (on Samsung, add it to " +
+                        "\"Never sleeping apps\").\n\nThis is explained once. If you open the setting, tap Start again when you are back.",
+                )
+                .setPositiveButton("Open the setting") { _, _ ->
+                    prefs.batteryShown = true
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (e: Exception) {
+                        message("Cannot open the setting", "Open Settings, Apps, Tinyverse Server, Battery yourself.")
+                    }
                 }
-            }
-            ServerState.Phase.RUNNING -> ServerService.stop(this)
-            else -> {}
+                .setNegativeButton("Start anyway") { _, _ ->
+                    prefs.batteryShown = true
+                    launchService(world)
+                }
+                .setCancelable(false)
+                .show()
+            return
+        }
+        launchService(world)
+    }
+
+    private fun launchService(world: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingStart = world
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        } else {
+            ServerService.start(this, world, prefs.port)
         }
     }
 
@@ -73,54 +152,100 @@ class MainActivity : Activity() {
         // The world runs either way; without the permission the notification is just hidden.
         if (code == REQUEST_NOTIFICATIONS) {
             if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(this, "Notifications are off: the world still runs, but its Stop button is hidden.", Toast.LENGTH_LONG).show()
+                toast("Notifications are off: the world still runs, but its Stop button is hidden.")
             }
-            ServerService.start(this)
+            pendingStart?.let { ServerService.start(this, it, prefs.port) }
+            pendingStart = null
         }
     }
 
-    private fun render(s: ServerState) {
-        stateText.text = when (s.phase) {
-            ServerState.Phase.STOPPED -> if (s.error != null) "Stopped: ${s.error}" else "Stopped"
-            ServerState.Phase.STARTING -> "Starting…"
-            ServerState.Phase.RUNNING -> "${s.world} is running"
-            ServerState.Phase.STOPPING -> "Stopping and saving…"
+    // ---- export and import
+
+    fun exportWorld(name: String) {
+        val s = ServerService.state
+        if (s.world == name && s.phase != ServerState.Phase.STOPPED) {
+            message("Stop the world to export it", "The world's file is only complete once the world is stopped and saved.")
+            return
         }
-        peopleText.text = if (s.phase == ServerState.Phase.RUNNING) "People online: ${s.usersOnline}" else ""
-        button.text = if (s.phase == ServerState.Phase.RUNNING) "Stop" else "Start"
-        button.isEnabled = s.phase == ServerState.Phase.STOPPED || s.phase == ServerState.Phase.RUNNING
-
-        addresses.removeAllViews()
-        if (s.phase != ServerState.Phase.RUNNING) return
-        val local = s.addresses.filter { it.kind == "loopback" }
-        val network = s.addresses.filter { it.kind != "loopback" }
-        addresses.addView(text("On this phone", 16f).apply { setPadding(0, 24, 0, 0) })
-        local.forEach { addAddress(it.url) }
-        addresses.addView(text("On the network", 16f).apply { setPadding(0, 24, 0, 0) })
-        if (network.isEmpty()) addresses.addView(text("No Wi-Fi address (connect to Wi-Fi, then Stop and Start)", 14f))
-        network.forEach { addAddress(it.url) }
+        pendingExport = name
+        startActivityForResult(
+            Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE, "$name.zip"),
+            REQUEST_EXPORT,
+        )
     }
 
-    private fun addAddress(url: String) {
-        addresses.addView(text(url, 14f).apply { setTextIsSelectable(true) })
-        addresses.addView(Button(this).apply {
-            text = "Copy"
-            setOnClickListener {
-                getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("Tinyverse address", url))
-                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    fun pickZipToImport() {
+        startActivityForResult(
+            Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")),
+            REQUEST_IMPORT,
+        )
+    }
+
+    @Deprecated("Framework result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        when (requestCode) {
+            REQUEST_EXPORT -> doExport(pendingExport ?: return, uri)
+            REQUEST_IMPORT -> doImport(uri)
+        }
+    }
+
+    private fun doExport(name: String, uri: Uri) {
+        Bg.run({
+            val s = ServerService.state
+            if (s.world == name && s.phase != ServerState.Phase.STOPPED) throw IllegalStateException("Stop the world to export it")
+            val dir = File(Bg.ensureInit(this), name)
+            val out = contentResolver.openOutputStream(uri) ?: throw IllegalStateException("cannot write to the chosen place")
+            out.use { WorldZip.export(dir, it) }
+        }) { r ->
+            r.onSuccess { toast("Exported $name ($it files)") }
+            r.onFailure { message("Export failed", it.userMessage()) }
+        }
+    }
+
+    private fun doImport(uri: Uri) {
+        Bg.run({
+            val worlds = Bg.ensureInit(this)
+            val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("cannot read the chosen file")
+            val name = input.use { WorldZip.import(it, worlds, File(filesDir, "import-tmp"), displayName(uri)) }
+            val toml = File(File(worlds, name), "world.toml").readText()
+            name to WorldZip.hasInternetMode(toml)
+        }) { r ->
+            r.onFailure { message("Import failed", it.userMessage()) }
+            r.onSuccess { (name, internet) ->
+                (stack.firstOrNull() as? WorldsScreen)?.refresh()
+                if (internet) offerOfflineMode(name) else toast("Imported as $name")
             }
-        })
+        }
     }
 
-    private fun text(s: String, size: Float) = TextView(this).apply {
-        text = s
-        textSize = size
-        gravity = Gravity.START
-        visibility = View.VISIBLE
+    /** A Linux world in internet mode will not start on the phone (it is never in internet mode): offer to turn it off. */
+    private fun offerOfflineMode(name: String) {
+        AlertDialog.Builder(this).setTitle("Imported as $name")
+            .setMessage("This world has internet mode on, which a phone never uses, so it would not start. Turn internet mode off for this copy? (Exporting it back to Linux then carries internet = false.)")
+            .setPositiveButton("Turn it off") { _, _ ->
+                Bg.run({
+                    val f = File(File(Bg.ensureInit(this), name), "world.toml")
+                    f.writeText(WorldZip.disableInternetMode(f.readText()))
+                }) { r -> r.onFailure { message("Cannot edit world.toml", it.userMessage()) } }
+            }
+            .setNegativeButton("Leave it", null).show()
+    }
+
+    private fun displayName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.let { return it }
+        }
+        return uri.lastPathSegment ?: "Imported world"
     }
 
     private companion object {
         const val REQUEST_NOTIFICATIONS = 1
+        const val REQUEST_EXPORT = 2
+        const val REQUEST_IMPORT = 3
     }
 }

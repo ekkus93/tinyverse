@@ -23,6 +23,13 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.all { test ->
+            // The test JVM's temp files go to the repo's tmp/ (TMPDIR), not the small system /tmp.
+            System.getenv("TMPDIR")?.let { test.systemProperty("java.io.tmpdir", it) }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -31,6 +38,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     // org.json is a stub in JVM unit tests; the real one is the platform's.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
