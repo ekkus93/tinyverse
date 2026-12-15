@@ -51,15 +51,32 @@ namespace Tinyverse.UI.Tests
             H.SetState(HostState.Running, null);
             yield return null;
             yield return null;
+            var tick = Resources.Load<Texture2D>("Tinyverse/UI/Icons/check");
+            Assert.That(tick, Is.Not.Null, "tick image is loadable from Resources");
             foreach (var t in new[] { H.TlsToggle, H.InternetToggle })
             {
                 Assert.That(t.enabledInHierarchy, Is.False, t.name + " is disabled while the world runs");
                 Assert.That(t.value, Is.True, t.name + " keeps its value");
                 var mark = t.Q(className: "unity-toggle__checkmark");
-                Assert.That(mark.resolvedStyle.backgroundImage.texture != null || mark.resolvedStyle.backgroundImage.sprite != null
-                    || mark.resolvedStyle.backgroundImage.vectorImage != null || mark.resolvedStyle.backgroundImage.renderTexture != null,
-                    Is.True, t.name + " draws its tick");
+                Assert.That(mark.resolvedStyle.backgroundImage.texture, Is.SameAs(tick), t.name + " draws our tick when disabled and checked");
                 Assert.That(mark.resolvedStyle.unityBackgroundImageTintColor.a, Is.GreaterThan(0.5f));
+                t.SetEnabled(true);
+            }
+            yield return null;
+            yield return null;
+            foreach (var t in new[] { H.TlsToggle, H.InternetToggle })
+            {
+                var mark = t.Q(className: "unity-toggle__checkmark");
+                Assert.That(mark.resolvedStyle.backgroundImage.texture, Is.SameAs(tick), t.name + " draws our tick when enabled and checked");
+                t.SetValueWithoutNotify(false);
+            }
+            yield return null;
+            yield return null;
+            foreach (var t in new[] { H.TlsToggle, H.InternetToggle })
+            {
+                var mark = t.Q(className: "unity-toggle__checkmark");
+                Assert.That(mark.resolvedStyle.backgroundImage.texture, Is.Null, t.name + " draws no tick when unchecked");
+                t.SetValueWithoutNotify(true);
             }
             Assert.That(H.Settings.Internet && !H.Settings.Unencrypted, Is.True);
         }

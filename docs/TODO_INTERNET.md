@@ -301,7 +301,14 @@ IN7 the guide (any time)
         `Output_KeepsFlowingToTheEventsAfterTheRingFills`).
       - Checked by eye December 15, 2026 in the package from `3ce5c69`: the
         three-way question works; the disabled boxes are now filled blue but
-        the tick itself is still not drawn. Not fixed yet: the default
-        theme's tick image for a disabled toggle apparently differs; the
-        likely fix is our own tick image in `Theme.uss` for every checked
-        state.
+        the tick itself is still not drawn.
+      - Fixed December 15, 2026 (branch `toggle-tick`): not relying on the
+        built-in theme's tick image any more. `Theme.uss` sets
+        `background-image: resource("Tinyverse/UI/Icons/check")` (our own white
+        checkmark PNG in the UI module's `Resources`, so it ships) with a
+        white tint on `.unity-toggle__input:checked .unity-toggle__checkmark`,
+        enabled and disabled alike; unchecked draws none. The touch layout
+        only resizes the box, so it needs nothing. Test:
+        `DisabledToggles_KeepTheirValueAndShowTheTick` asserts the resolved
+        image is our texture for disabled-checked and enabled-checked, and
+        none when unchecked. Not yet checked by eye in a built player.

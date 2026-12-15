@@ -461,6 +461,9 @@
 .tv-root .unity-toggle__input:checked .unity-toggle__checkmark {
     background-color: var(--tv-blue);
     border-color: var(--tv-blue);
+    background-image: resource("Tinyverse/UI/Icons/check");
+    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-image-tint-color: var(--tv-white);
 }
 
 .tv-root .unity-toggle__text,
@@ -478,7 +481,9 @@
 .tv-root .unity-toggle:disabled .unity-toggle__input:checked .unity-toggle__checkmark {
     background-color: var(--tv-blue);
     border-color: var(--tv-blue);
-    -unity-background-image-tint-color: var(--tv-ink);
+    background-image: resource("Tinyverse/UI/Icons/check");
+    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-image-tint-color: var(--tv-white);
 }
 
 /* ---------- Sliders ---------- */
