@@ -36,6 +36,8 @@ namespace Tinyverse.Bootstrap
         readonly SettingsStore settingsStore;
         readonly FileTokenStore tokens;
         readonly HostingController hosting = new HostingController();
+        readonly NetworkGate network;
+        bool shownWaitingForNetwork;
 
         CancellationTokenSource connectCts;
         Tinyverse.Avatars.OrbitCamera appliedOrbit;
@@ -50,6 +52,12 @@ namespace Tinyverse.Bootstrap
         public Camera Camera { get; }
         public WorldSession Session { get; private set; }
         public HostingController Hosting => hosting;
+        /// <summary>The networks the Wi-Fi rule looks at. Replaceable, for tests.</summary>
+        public INetworkSource Network { get => network.Source; set => network.Source = value ?? UnrestrictedNetwork.Instance; }
+        /// <summary>Which hosts count as this device (default: loopback addresses). Replaceable, for tests.</summary>
+        public Func<string, bool> LoopbackCheck { get => network.IsLoopback; set => network.IsLoopback = value ?? NetworkRules.IsLoopbackHost; }
+        /// <summary>True while a connect or reconnect waits for an allowed network.</summary>
+        public bool WaitingForNetwork => network.Waiting;
         public AppearanceController Appearance { get; }
         /// <summary>Pause and resume (the Bootstrap object forwards Unity's callbacks to it).</summary>
         public AppLifecycle Lifecycle { get; }
@@ -67,6 +75,9 @@ namespace Tinyverse.Bootstrap
             settingsStore = new SettingsStore(profile);
             settingsStore.Load();
             tokens = new FileTokenStore(profile);
+            // The setting is read at each connect and reconnect, so changing it while connected applies to the next
+            // one (SPEC_ANDROID_WIFI 4); it does not drop the connection that is up.
+            network = new NetworkGate(NetworkSources.Create(), () => settingsStore.Current.client.AllowMobileData);
             foreach (var e in args.Errors) Debug.LogWarning("[App] " + e);
             Debug.Log($"[App] profile {profile}");
 
@@ -119,6 +130,7 @@ namespace Tinyverse.Bootstrap
             UI.Menu.QuitRequested += Quit;
             UI.Settings.SetQualityLevels(QualitySettings.names);
             UI.Settings.ShowDesktopOnlySettings(!ClientPlatform.IsMobile(ClientPlatform.Current));
+            UI.Settings.ShowNetworkSettings(ClientPlatform.Current == RuntimePlatform.Android);
             UI.Settings.SetSettings(settingsStore.Current.client);
             UI.Settings.SettingsChanged += s =>
             {
@@ -232,6 +244,14 @@ namespace Tinyverse.Bootstrap
             string storedToken = token ?? tokens.Get(url)?.SessionToken ?? "";
             var plan = JoinCredentials.Plan(token, storedToken, invite);
 
+            // The Wi-Fi rule (SPEC_ANDROID_WIFI 2): bind to Wi-Fi, clear the binding, or refuse before trying at all.
+            string host = NetworkRules.HostOf(url);
+            if (network.Apply(host) == NetworkAction.Refuse)
+            {
+                ConnectFailed(NetworkRules.NotOnWifiMessage, hosted);
+                return;
+            }
+
             SetState(AppState.Connecting);
             if (hosted) UI.Host.SetState(UIHostState.Running, "Joining your world…");
             else UI.Connect.SetBusy(true, $"Connecting to {url}…");
@@ -248,7 +268,7 @@ namespace Tinyverse.Bootstrap
                 {
                     string attempt = plan[i];
                     sentInvite = invite != null && attempt == invite;
-                    conn = await ConnectOnce(connectUrl, displayName, password, attempt, ct);
+                    conn = await ConnectOnce(connectUrl, host, displayName, password, attempt, ct);
                     if (conn != null || string.IsNullOrEmpty(attempt) || sentInvite) continue;
                     if (token == null)
                     {
@@ -373,9 +393,15 @@ namespace Tinyverse.Bootstrap
         TinyverseServerException lastTokenRefusal;
 
         /// <summary>One attempt. Returns null when the server refused the token (INVALID_TOKEN).</summary>
-        async Task<TinyverseConnection> ConnectOnce(string url, string name, string password, string token, CancellationToken ct)
+        async Task<TinyverseConnection> ConnectOnce(string url, string host, string name, string password, string token, CancellationToken ct)
         {
-            var conn = new TinyverseConnection(new ConnectionSettings());
+            // Every attempt, the first and each reconnect, asks the Wi-Fi rule, and waits for an allowed network without
+            // using up a reconnect attempt. The connect timeout moves into the transport so that waiting is not timed.
+            var settings = new ConnectionSettings();
+            var connectTimeout = settings.ConnectTimeout;
+            settings.ConnectTimeout = TimeSpan.FromDays(20); // "never": not Timeout.InfiniteTimeSpan (SystemClock.Delay reads it as none), and Task.Delay takes at most 24 days
+            settings.TransportFactory = () => new NetworkGatedTransport(new ClientWebSocketTransport(), network, host, connectTimeout);
+            var conn = new TinyverseConnection(settings);
             var options = new ConnectOptions
             {
                 Url = url,
@@ -731,6 +757,13 @@ namespace Tinyverse.Bootstrap
         public void Tick(float dt)
         {
             hosting.Tick();
+            bool waiting = network.Waiting;
+            if (waiting != shownWaitingForNetwork)
+            {
+                shownWaitingForNetwork = waiting;
+                UI.StatusBar.SetWaitingForNetwork(waiting);
+                if (waiting) Debug.Log("[App] " + NetworkRules.WaitingForWifiText);
+            }
             Lifecycle.Tick();
             if (Session != null)
             {

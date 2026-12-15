@@ -66,6 +66,13 @@
                             <ui:Slider name="settingsVolume" class="tv-setting__slider" />
                             <ui:Label name="settingsVolumeValue" class="tv-setting__value" />
                         </ui:VisualElement>
+
+                        <ui:Label name="settingsNetworkTitle" text="NETWORK" class="tv-section__title tv-section" />
+                        <ui:VisualElement class="tv-setting tv-setting--hinted">
+                            <ui:Label text="Allow mobile data" class="tv-setting__label" />
+                            <ui:Toggle name="settingsAllowMobileData" />
+                        </ui:VisualElement>
+                        <ui:Label name="settingsAllowMobileDataHint" text="Join worlds over mobile data when there is no Wi-Fi. Uses your data plan." class="tv-setting__hint" />
                     </ui:ScrollView>
                     <ui:VisualElement class="tv-settings__keys">
                         <ui:Label text="KEYS" class="tv-section__title" />
