@@ -133,6 +133,11 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
   - Seen: in **New world** the template picker shows no name for the
     chosen template (only its description below), and the status bar
     icons are white on the app's white background.
+    Fixed December 15, 2026: the picker uses its own adapter
+    (`TemplateAdapter`) with explicit dark text and a white popup, and
+    the app theme (`AppTheme`) sets `windowLightStatusBar` (and
+    `windowLightNavigationBar` from API 27) with white bar colours.
+    Awaiting a check on the phone.
 
 ## AS4 — Networks
 
