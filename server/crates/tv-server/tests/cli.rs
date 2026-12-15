@@ -447,7 +447,8 @@ async fn run_no_scripts_switches_scripts_off_for_one_run() {
     for (flags, enabled) in [(&["--no-scripts"][..], false), (&[][..], true)] {
         let (mut child, url, _stdout) = spawn_run(&dir, flags);
         let client = Client::connect_url(&url, tv_proto::Encoding::Json, None).await.unwrap();
-        let session = join_client(client, hello("guest")).await;
+        let session =
+            join_client(client, hello(if enabled { "guest on" } else { "guest off" })).await;
         assert_eq!(session.welcome.world.as_ref().unwrap().scripts_enabled, enabled, "{flags:?}");
         let door = session
             .snapshot_objects()
@@ -582,7 +583,8 @@ async fn run_exits_non_zero_when_the_final_save_fails() {
         let url = line.trim().strip_prefix("listening on ").unwrap().to_owned();
 
         let client = Client::connect_url(&url, tv_proto::Encoding::Json, None).await.unwrap();
-        let mut session = join_client(client, hello("maker")).await;
+        let mut session =
+            join_client(client, hello(if fault { "maker fault" } else { "maker" })).await;
         let create = C::ObjectCreate(v1::ObjectCreate { spec: Some(box_at(1.0, 0.5, 1.0)) });
         let seq = session.send(create).await;
         let msg = session

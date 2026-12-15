@@ -193,7 +193,7 @@ async fn local_only_refuses_a_remote_peer_and_accepts_local_ones() {
     for over in [None, Some("192.168.1.20"), Some("10.1.2.3"), Some("172.16.5.5")] {
         let server = world.start_with(local_only(over)).await;
         let added = server.add_listener(ANY.parse().unwrap(), false).await.unwrap();
-        let _s = join_client(connect(&added, None).await, hello("lan")).await;
+        let _s = join_client(connect(&added, None).await, hello(&format!("lan {over:?}"))).await;
         assert_eq!(server.refused_connections(), 0, "{over:?}");
         server.shutdown().await.unwrap();
     }

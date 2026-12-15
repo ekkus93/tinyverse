@@ -187,10 +187,11 @@ async fn a_join_the_world_refuses_keeps_the_invite_open_and_leaves_no_user() {
     let present = join(&server, "Sam").await;
     let before = user_names(&world);
 
-    // Passes every check in `admit`; the hub refuses the name as somebody here has it.
+    // Somebody here has the name. (The hub has its own check of present names, for a race; `admit` now
+    // checks every name in the store first, so this refusal comes from there.)
     let e = refused(&server, Encoding::Json, with_token("sam", &code_)).await;
     assert_eq!(code(&e), ErrorCode::InvalidArgument);
-    assert!(e.message.contains("already used"), "{}", e.message);
+    assert!(e.message.contains("has been in this world"), "{}", e.message);
     assert!(matches!(
         world.store().list_invites(now()).unwrap()[0].state,
         tv_store::InviteState::Open

@@ -183,7 +183,7 @@ async fn a_terrain_above_the_bounds_is_served_at_the_bounds_until_they_widen() {
 
     world.edit(|f| f.bounds.max = [128.0, 10.0, 128.0]);
     let server = world.start().await;
-    let mut a = join(&server, "walker").await;
+    let mut a = join(&server, "walker again").await;
     let served = asset(&mut a, "t").await.expect("the terrain asset");
     let map = Terrain::decode("t", &served, 256.0).expect("a terrain");
     assert_eq!(map.range(), (10.0, 10.0), "widening the bounds recovers the stored heights");

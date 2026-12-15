@@ -582,9 +582,16 @@ pub struct WorldConfig {
     /// Scripts of worn items run in this world (SPEC 19.6; `worn_scripts`
     /// in `world.toml`). Only matters when `scripts_enabled` is true.
     pub worn_scripts: bool,
+    /// Lua instructions all scripts together may run in one tick (`script_instructions_per_tick`
+    /// in `world.toml`); events that do not fit wait for the next tick.
+    pub script_instructions_per_tick: u32,
     /// The ground's height map (SPEC 23), or `None` for the plane at y = 0.
     pub terrain: Option<std::sync::Arc<crate::terrain::Terrain>>,
 }
+
+/// Default of `WorldConfig::script_instructions_per_tick`: about a quarter of a 50 ms tick in a
+/// release build (SPEC 14.5), far above what ordinary scripts spend.
+pub const DEFAULT_SCRIPT_INSTRUCTIONS_PER_TICK: u32 = 10_000_000;
 
 impl Default for WorldConfig {
     fn default() -> Self {
@@ -603,6 +610,7 @@ impl Default for WorldConfig {
             chat_history_max: 1000,
             scripts_enabled: true,
             worn_scripts: true,
+            script_instructions_per_tick: DEFAULT_SCRIPT_INSTRUCTIONS_PER_TICK,
             terrain: None,
         }
     }

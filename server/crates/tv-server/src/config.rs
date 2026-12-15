@@ -187,6 +187,12 @@ pub struct SecurityConfig {
     pub max_unupgraded: usize,
     /// The same, for one remote address (one /64 for IPv6).
     pub max_unupgraded_per_address: usize,
+    /// Most encoded bytes that may wait in one session's outbound queue
+    /// (default 8 MiB). A client that falls further behind, however few
+    /// messages that is (`AssetGet` replies can be a megabyte each), is
+    /// dropped, as when the queue of 512 messages fills. One message larger
+    /// than this is still sent if nothing else waits.
+    pub max_outbound_bytes: usize,
 }
 
 /// Largest `security.max_failures` (each failure in the window is stored).
@@ -205,6 +211,11 @@ pub const MAX_HANDSHAKE_TIMEOUT_SECS: u64 = 300;
 pub const MAX_UNUPGRADED_CAP: usize = 100_000;
 /// Largest `security.max_unupgraded_per_address`.
 pub const MAX_UNUPGRADED_PER_ADDRESS_CAP: usize = 10_000;
+/// Smallest and largest `security.max_outbound_bytes`.
+pub const MIN_OUTBOUND_BYTES: usize = 64 * 1024;
+pub const MAX_OUTBOUND_BYTES_CAP: usize = 1 << 30;
+/// Default `security.max_outbound_bytes`.
+pub const DEFAULT_OUTBOUND_BYTES: usize = 8 * 1024 * 1024;
 
 impl Default for SecurityConfig {
     fn default() -> Self {
@@ -218,6 +229,7 @@ impl Default for SecurityConfig {
             handshake_timeout_secs: 10,
             max_unupgraded: 256,
             max_unupgraded_per_address: 16,
+            max_outbound_bytes: DEFAULT_OUTBOUND_BYTES,
         }
     }
 }
@@ -251,7 +263,14 @@ impl SecurityConfig {
             "max_unupgraded_per_address",
             self.max_unupgraded_per_address as u64,
             MAX_UNUPGRADED_PER_ADDRESS_CAP as u64,
-        )
+        )?;
+        if !(MIN_OUTBOUND_BYTES..=MAX_OUTBOUND_BYTES_CAP).contains(&self.max_outbound_bytes) {
+            bail!(
+                "`security.max_outbound_bytes` must be between {MIN_OUTBOUND_BYTES} and {MAX_OUTBOUND_BYTES_CAP}, not {}",
+                self.max_outbound_bytes
+            );
+        }
+        Ok(())
     }
 }
 
@@ -308,11 +327,21 @@ pub struct WorldFile {
     /// matters while `scripts` is on.
     #[serde(skip_serializing_if = "is_true")]
     pub worn_scripts: bool,
+    /// Lua instructions all scripts together may run in one 50 ms tick
+    /// (default 10,000,000, about a quarter of a tick in a release build;
+    /// ordinary scripts use a tiny fraction). Events past it wait for the
+    /// next tick, in order. At least 100,000 (one script's per-event limit).
+    #[serde(skip_serializing_if = "is_default_script_budget")]
+    pub script_instructions_per_tick: u32,
     pub bounds: Bounds,
     #[serde(skip_serializing_if = "LimitOverrides::is_empty")]
     pub limits: LimitOverrides,
     #[serde(skip_serializing_if = "is_default_security")]
     pub security: SecurityConfig,
+}
+
+fn is_default_script_budget(value: &u32) -> bool {
+    *value == WorldConfig::default().script_instructions_per_tick
 }
 
 fn is_default_security(s: &SecurityConfig) -> bool {
@@ -340,6 +369,7 @@ impl Default for WorldFile {
             chat_history_max: config.chat_history_max,
             scripts: config.scripts_enabled,
             worn_scripts: config.worn_scripts,
+            script_instructions_per_tick: config.script_instructions_per_tick,
             bounds: Bounds { min: config.bounds_min.to_array(), max: config.bounds_max.to_array() },
             limits: LimitOverrides::default(),
             security: SecurityConfig::default(),
@@ -352,6 +382,8 @@ const HEADER: &str = "\
 # Every key is optional; see docs/SPEC.md section 5.1. Unknown keys are an error.
 # `scripts = false` switches object scripts off (SPEC 14.6);
 # `worn_scripts = false` only those of worn items (SPEC 19.6).
+# `script_instructions_per_tick` caps the Lua instructions all scripts run in one
+# 50 ms tick (default 10000000; at least 100000); the rest wait for the next tick.
 # Optional [limits] keys: max_chat_chars, max_name_chars, max_objects,
 # local_chat_radius, min_scale, max_scale, walk_speed, run_speed, fly_speed,
 # speed_tolerance, default_observe_radius, max_observe_radius, max_observed,
@@ -443,6 +475,9 @@ impl WorldFile {
         if self.chat_retention_minutes > 7 * 24 * 60 {
             bail!("`chat_retention_minutes` must be at most one week");
         }
+        if self.script_instructions_per_tick < 100_000 {
+            bail!("`script_instructions_per_tick` must be at least 100000");
+        }
         self.security.validate()?;
         let limits = self.limits().limits;
         for (key, v) in [
@@ -507,6 +542,7 @@ impl WorldFile {
         config.chat_history_max = self.chat_history_max;
         config.scripts_enabled = self.scripts;
         config.worn_scripts = self.worn_scripts;
+        config.script_instructions_per_tick = self.script_instructions_per_tick;
         config
     }
 }
@@ -681,6 +717,34 @@ mod tests {
         assert_eq!(config, default);
         assert_eq!(config.chat_retention_ms, 3 * 60 * 60 * 1000);
         assert_eq!(file.default_role, RoleName::Builder);
+    }
+
+    #[test]
+    fn max_outbound_bytes_is_configurable_and_bounded() {
+        assert_eq!(SecurityConfig::default().max_outbound_bytes, 8 * 1024 * 1024);
+        let file = WorldFile::parse("[security]\nmax_outbound_bytes = 1000000").unwrap();
+        assert_eq!(file.security.max_outbound_bytes, 1_000_000);
+        assert!(WorldFile::parse("[security]\nmax_outbound_bytes = 100").is_err());
+        assert!(WorldFile::parse("[security]\nmax_outbound_bytes = 2000000000").is_err());
+    }
+
+    #[test]
+    fn the_script_budget_per_tick_is_configurable_and_bounded() {
+        let file = WorldFile::parse("script_instructions_per_tick = 2000000").unwrap();
+        assert_eq!(file.world_config().script_instructions_per_tick, 2_000_000);
+        assert_eq!(
+            crate::scripts::limits_for(&file.world_config()).instructions_per_tick,
+            2_000_000
+        );
+        assert_eq!(WorldFile::parse(&file.to_toml()).unwrap(), file);
+        // Not written while it is the default.
+        assert!(
+            !WorldFile::default()
+                .to_toml()
+                .lines()
+                .any(|l| l.starts_with("script_instructions_per_tick"))
+        );
+        assert!(WorldFile::parse("script_instructions_per_tick = 10").is_err());
     }
 
     #[test]

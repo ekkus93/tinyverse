@@ -296,7 +296,7 @@ async fn a_script_that_does_not_compile_is_stored_and_reported_with_its_line() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].source, source);
     let server = world.start().await;
-    let mut a = join(&server, "author").await;
+    let mut a = join(&server, "author again").await;
     let got = get_script(&mut a, id).await;
     assert_eq!((state(&got), got.error_line), (v1::ScriptState::Failed, 3));
     assert!(snapshot_object(&a, "thing").scripted);
@@ -447,7 +447,7 @@ async fn a_restart_keeps_the_script_its_values_and_the_text() {
     assert_eq!(stored[0].data, [("n".to_owned(), tv_store::StoredValue::Number(3.0))]);
 
     let server = world.start().await;
-    let mut a = join(&server, "counter").await;
+    let mut a = join(&server, "counter again").await;
     let o = snapshot_object(&a, "counter");
     assert_eq!(spec(&o).text, "n=3");
     assert!(o.scripted && o.touchable, "{o:?}");
@@ -486,7 +486,7 @@ async fn removing_a_script() {
 
     assert!(world.store().load_scripts().unwrap().is_empty());
     let server = world.start().await;
-    let a = join(&server, "author").await;
+    let a = join(&server, "author again").await;
     assert!(!snapshot_object(&a, "thing").scripted);
     server.shutdown().await.unwrap();
 }

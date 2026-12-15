@@ -108,6 +108,8 @@ pub(crate) struct Script {
     /// The object as the script last saw it, for a last event after its
     /// subject has gone (`on_take_off` of a worn item).
     last_view: Option<tv_world::ObjectSpec>,
+    /// Instructions the last run charged, for the engine's per-tick budget.
+    last_cost: u64,
 }
 
 fn failed(error: ScriptError) -> ScriptStatus {
@@ -159,6 +161,7 @@ impl Script {
             watched: BTreeMap::new(),
             returned: false,
             last_view: None,
+            last_cost: 0,
         };
         if let Err(error) = script.start(source, world, now_ms) {
             script.lua = None;
@@ -224,6 +227,11 @@ impl Script {
         Ok(())
     }
 
+    /// Instructions charged by runs since the last call.
+    pub fn take_cost(&mut self) -> u64 {
+        std::mem::take(&mut self.last_cost)
+    }
+
     pub fn running(&self) -> bool {
         self.status.state == ScriptState::Running && self.lua.is_some()
     }
@@ -233,6 +241,10 @@ impl Script {
         if self.running() && event.handled(&self.status.handlers) && self.queue.len() < max {
             self.queue.push_back(event);
         }
+    }
+
+    pub fn queued_events(&self) -> usize {
+        self.queue.len()
     }
 
     pub fn max_queue(&self) -> usize {
@@ -272,6 +284,7 @@ impl Script {
         let result = f(lua);
         let aborted = self.shared.budget.aborted();
         let last_line = self.shared.budget.last_line();
+        self.last_cost = self.shared.budget.used();
         self.shared.end();
         self.shared.lock().moment = None;
         let limits = self.shared.lock().limits.clone();

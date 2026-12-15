@@ -259,6 +259,8 @@ Fixed December 14, 2026: the first frame is capped at 16 KiB before decoding, an
   unfinished events to the next tick), and a note in the guide that the
   default builder role can slow a world.
 
+Fixed December 15, 2026: `Engine::tick` shares one instruction budget between all scripts (`ScriptLimits::instructions_per_tick`, `script_instructions_per_tick` in `world.toml`, default 10,000,000, at least 100,000). Once it is spent no further event starts that tick; the rest wait in their scripts' queues (bounded by `max_queued_events` as before, further events are dropped there) and are served next tick, starting with the first script that was cut off, so low object ids do not always win. An event that has started always finishes, so a tick overshoots by at most one event (`instructions_per_event`). Not done: the note in the guide (`scripts_under_their_own_limits_share_one_budget_per_tick`, `without_a_tight_budget_all_scripts_run_in_one_tick`, `the_script_that_waited_goes_first_next_tick`, `the_script_budget_per_tick_is_configurable_and_bounded`).
+
 ### S9 (low) Outbound queues count messages, not bytes
 
 - **Where:** `session.rs:49` (`outbound_queue: 512`), `hub/assets.rs:55-61`
@@ -274,6 +276,8 @@ Fixed December 14, 2026: the first frame is capped at 16 KiB before decoding, an
 - **Confirmed:** by reading only.
 - **Fix:** count queued bytes and drop the client past a limit (a few MB);
   serve `AssetGet` from a shared `Arc` without a copy.
+
+Fixed December 15, 2026: each session counts the encoded bytes in its outbound queue (the world task adds, the session subtracts as it writes); a push that would pass `security.max_outbound_bytes` (default 8 MiB, 64 KiB to 1 GiB) drops the client as a full queue does, with a log line. One message larger than the limit is still sent if nothing else waits. Not done: `AssetGet` still copies the asset (`a_session_is_dropped_at_the_byte_limit_before_the_count_limit`, `max_outbound_bytes_is_configurable_and_bounded`).
 
 ### S10 (low) The user and the invite are made before the world's own join check
 
@@ -378,18 +382,22 @@ The rest are accepted, with these reasons:
   by a warning in `docs/HOSTING_INTERNET.md` (step 3: forward straight to
   the server, no proxy, tunnel or Docker port) and checked in IN9 (the
   password is refused from outside).
-- **S8** (no script budget across scripts in one tick) and **S9** (queues
-  bounded by count, not bytes) are left for later: both need an invited
-  user, not a stranger, and a host can ban that user. Revisit if worlds
-  grow busier.
+- **S8** and **S9** were left for later at first (both need an invited user,
+  not a stranger, and a host can ban that user), then fixed on December 15,
+  2026; see their "Fixed" lines.
 - **S13–S16** are notes. A shared address sharing a lockout is the price of
   per-address lockout; uploads need a login; the pin is meant to be stable
   (the guide says to keep the certificate); identifying the server tells a
   scanner nothing it can use without an invite.
 
-Also left open, as limitations of the fixes: `token reissue` does not end a
-session using the old token, and a new name is checked against owners and
-present users only, not every past user.
+The two limitations of the fixes were closed on December 15, 2026: `token
+reissue` now ends sessions that logged in with the old token (the store gives
+each user a `token_id`, a hash of the stored digest, which changes with the
+token; the CLI-change sync kicks a token or invite session whose `token_id`
+differs from the current one: `a_token_reissued_from_the_cli_ends_the_sessions_that_used_the_old_one`),
+and a new name (password join, invite, or a token login that changes it) is
+checked against every user in the store, not only owners and present users
+(`a_new_user_cannot_take_an_offline_users_name_but_a_returning_user_keeps_theirs`).
 
 ## Checked and found sound
 

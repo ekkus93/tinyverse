@@ -15,7 +15,7 @@ async fn ping_pong_in_both_encodings() {
     let world = TestWorld::new();
     let server = world.start().await;
     for encoding in [Encoding::Json, Encoding::Binary] {
-        let mut s = join_with(&server, encoding, hello("pinger")).await;
+        let mut s = join_with(&server, encoding, hello(&format!("pinger {encoding:?}"))).await;
         let seq = s.send(C::Ping(v1::Ping { client_time_ms: 1234 })).await;
         let msg = s.recv_where("Pong", |m| matches!(m.body, Some(S::Pong(_)))).await;
         assert_eq!(msg.reply_to, seq);
