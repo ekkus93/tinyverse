@@ -2145,7 +2145,7 @@ dependencies = [
 
 [[package]]
 name = "tv-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "tv-mcp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2184,7 +2184,7 @@ dependencies = [
 
 [[package]]
 name = "tv-proto"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pbjson",
  "pbjson-build",
@@ -2197,7 +2197,7 @@ dependencies = [
 
 [[package]]
 name = "tv-script"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glam",
  "mlua",
@@ -2207,7 +2207,7 @@ dependencies = [
 
 [[package]]
 name = "tv-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2243,7 +2243,7 @@ dependencies = [
 
 [[package]]
 name = "tv-server-android"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "tv-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glam",
  "hex",
@@ -2280,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "tv-tls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hex",
  "rcgen",
@@ -2291,7 +2291,7 @@ dependencies = [
 
 [[package]]
 name = "tv-world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glam",
  "thiserror 2.0.21",
