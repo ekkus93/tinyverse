@@ -241,8 +241,47 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     unzip dropped the 0600 modes). Kotlin tests: 25 (zip validation, export
     list, round trip, name rules, JSON of worlds/templates/users/log, log
     cap, port rule, plus AS3's).
-  - Not on a phone yet: every screen, the pickers, the QR scan, "Open
-    Tinyverse", the battery setting and the Linux to phone to Linux move.
+  - December 15, 2026, Galaxy A54 (SM-A546E, Android 16), debug server APK
+    SHA-256 `f43f3e8a648dcf1d38d3fe781a0ceaeb94626e000bed89d0625cc4d235ee88a2`.
+    The Light theme switch changed the background and kept its new value
+    through activity recreation. The original theme was restored. The
+    template picker listed Empty, Room, House, Town, Island and Hills.
+    Created a disposable Empty world, opened its People, Password and Log
+    screens, started it, checked the loopback and network sections, then
+    stopped and deleted it. Existing worlds were left alone.
+  - Linux → A54 → Linux ZIP round trip passed on the same APK. Created a
+    Room world on Linux, used the Android file picker to import it, then
+    exported the stopped world through the save picker. The returned
+    `world.toml`, `world.db` and `owner.token` matched byte for byte. Linux
+    hosted and shut down the returned world cleanly. The original and
+    returned Room worlds both hit the default 50-object `Observe` limit in
+    `tv-cli smoke`. A scratch copy of the returned world with a 256-object
+    limit passed all 23 applicable checks, with the invite check skipped.
+    Removed the test world and ZIPs from the phone afterwards.
+  - People and Password passed on the same A54 APK, using disposable worlds
+    and PC clients over USB forwarding. People changed a connected user
+    from Builder to Visitor and back, and Kick disconnected it. Ban
+    disconnected another connected user and marked it banned. Unban
+    cleared the ban in People. Setting the join password left the running
+    world open. After restart the server refused a passwordless join and
+    accepted the new password. Clearing the password also applied at the
+    next start, after which passwordless join succeeded again.
+  - Still open: the first-start battery-settings
+    shortcut. The one-time prompt had already been acknowledged on this
+    installation. Android resolved the Settings intent, but the in-app
+    shortcut could not be exercised. WF2 records that "Open Tinyverse"
+    brought the client to the foreground.
+  - QR test preparation on the same APK in an Android 36 emulator: the
+    running server displayed a QR code. ZXing decoded the captured code
+    and matched it against the URL shown on the World screen. The Unity
+    client on the physical A54 also joined the emulator's world using
+    its Connect screen and a forwarded USB address. The emulator observed
+    the phone's test player.
+  - QR camera scan passed on December 16, 2026, on the A54 with the debug
+    client that opens world links (APK SHA-256 `2aa2b53c…`): the Camera app
+    read a QR code of a LAN world's `ws://` address, the link opened
+    Tinyverse with the address filled in, and Connect joined the world
+    (confirmed by the owner and the server's log).
 
 ## AS6 — On the phone
 
@@ -308,7 +347,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
         dozing throughout, the port open, the bot in and the foreground
         service up at every minute; battery 92 → 90 %, 38.6 → 36.4 °C,
         server CPU 1.6–2 %.
-    - Waiting for the owner: a second device through the hotspot, and the
-      pickers, QR scan and the Linux → phone → Linux move.
+    - Still waiting for a second device through the hotspot. AS5 records the completed picker and Linux → phone → Linux
+      checks.
   - [x] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.

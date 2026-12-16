@@ -12,6 +12,9 @@ namespace Tinyverse.UI
     /// </summary>
     public sealed class ConnectScreen : UIPanel
     {
+        // Leave room for a DNS name, the certificate fingerprint and the invite code.
+        public const int MaxAddressLength = 600;
+
         readonly TextField _address;
         readonly TextField _name;
         readonly TextField _password;
@@ -73,7 +76,7 @@ namespace Tinyverse.UI
             _spin.Pause();
 
             _password.isPasswordField = true;
-            _address.maxLength = 256;
+            _address.maxLength = MaxAddressLength;
             _name.maxLength = Validation.MaxDisplayNameLength;
             _password.maxLength = 256;
             _address.textEdition.placeholder = "192.168.1.20:7878";

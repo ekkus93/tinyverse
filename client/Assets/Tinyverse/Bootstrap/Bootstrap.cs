@@ -34,6 +34,10 @@ namespace Tinyverse.Bootstrap
             foreach (var e in args.Errors) Debug.LogWarning("[Bootstrap] " + e);
             Debug.Log("[Bootstrap] Tinyverse " + Application.version);
             app = new App(args, transform);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Application.deepLinkActivated += OnDeepLink;
+            OnDeepLink(Application.absoluteURL);
+#endif
             Application.quitting += OnQuitting;
             DemoScript.ShotWanted += OnDemoShot;
             if (!string.IsNullOrEmpty(args.ScreenshotDirectory))
@@ -446,10 +450,17 @@ namespace Tinyverse.Bootstrap
 
         void OnDestroy()
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Application.deepLinkActivated -= OnDeepLink;
+#endif
             Application.quitting -= OnQuitting;
             DemoScript.ShotWanted -= OnDemoShot;
             app?.Dispose();
             app = null;
         }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        void OnDeepLink(string address) => app?.OpenJoinLink(address);
+#endif
     }
 }

@@ -87,8 +87,8 @@ the internet**: enter your public name or address under **Public address
 ![The Host a world screen with Encrypt connections and Let invited friends join from the internet ticked](images/host-internet-setup.png)
 
 While the world runs you are in it. To get back to this screen, open the
-menu, choose **Leave world**, and answer **Cancel** to "Stop hosting too?"
-(the world keeps running), then **Host a world**.
+menu and choose **Leave world**. In the "Stop hosting too?" dialog, choose
+**Keep running**, then select **Host a world**.
 
 **From the command line:**
 

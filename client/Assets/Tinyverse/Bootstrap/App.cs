@@ -43,6 +43,7 @@ namespace Tinyverse.Bootstrap
         Tinyverse.Avatars.OrbitCamera appliedOrbit;
         bool hostedSession;
         bool shutDown;
+        string pendingJoinLink;
         (string address, string name, string password)? rejoin;
         Action<Net.ConnectionState> sessionStateHandler;
         (string address, string name, string password) lastJoin;
@@ -140,7 +141,21 @@ namespace Tinyverse.Bootstrap
             };
         }
 
-        /// <summary>Shows the Connect screen with the recent worlds and the last name and address; an error if given.</summary>
+        /// <summary>Offers an Android world link on Connect without changing an active connection.</summary>
+        public void OpenJoinLink(string address)
+        {
+            if (shutDown || string.IsNullOrEmpty(address) || address.Length > ConnectScreen.MaxAddressLength ||
+                !Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != "ws" && uri.Scheme != "wss") || uri.AbsolutePath != WorldAddress.DefaultPath ||
+                !WorldAddress.TryNormalize(address, out _, out _)) return;
+
+            // Keep the original link because normalization removes the invite from the returned URL.
+            pendingJoinLink = address;
+            if (State == AppState.FrontEnd) ShowConnectScreen(null);
+            else UI.Toasts.Info("The world link will be ready on the Connect screen.");
+        }
+
+        /// <summary>Shows the Connect screen with recent worlds and either a pending link or the last address.</summary>
         public void ShowConnectScreen(string error)
         {
             var recent = tokens.GetRecentWorlds();
@@ -148,7 +163,14 @@ namespace Tinyverse.Bootstrap
             var stored = settingsStore.Current;
             string address = !string.IsNullOrEmpty(stored.lastAddress) ? stored.lastAddress : recent.FirstOrDefault()?.Url ?? "";
             string name = !string.IsNullOrEmpty(stored.lastName) ? stored.lastName : recent.FirstOrDefault()?.DisplayName ?? "";
-            if (string.IsNullOrEmpty(UI.Connect.Address)) UI.Connect.SetAddress(address);
+            if (pendingJoinLink != null)
+            {
+                UI.Connect.SetAddress(pendingJoinLink);
+                UI.Connect.SetPassword("");
+                UI.Connect.ClearError();
+                pendingJoinLink = null;
+            }
+            else if (string.IsNullOrEmpty(UI.Connect.Address)) UI.Connect.SetAddress(address);
             if (string.IsNullOrEmpty(UI.Connect.DisplayName)) UI.Connect.SetDisplayName(name);
             UI.Connect.SetBusy(false);
             if (error != null) UI.Connect.ShowError(error);

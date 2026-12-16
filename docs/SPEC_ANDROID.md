@@ -185,6 +185,12 @@ and changes only how it is driven:
 - The connect screen is the same, without "Host a world" and without the
   command-line options. The remembered-worlds list and tokens are stored as
   they are on Linux, under `Application.persistentDataPath`.
+- Android can open Tinyverse world links with a `ws://` or `wss://` URL and
+  the `/ws` path. Opening one fills the Connect address, including any
+  certificate fingerprint or invite, and clears any password already in
+  the form. The player presses Connect to join. If a connection is active
+  or in progress, the link waits until the player returns to Connect.
+  A QR scanner that shows the address as plain text can copy it for pasting.
 - **Going to the background:** when the app is paused it saves settings. The
   connection is allowed to drop. On resume it reconnects with the same token,
   as after any lost connection, without asking again.

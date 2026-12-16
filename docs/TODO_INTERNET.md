@@ -202,7 +202,7 @@ IN7 the guide (any time)
 
 - [ ] **IN7 `docs/HOSTING_INTERNET.md`** (section 5)
   - Owns that file and a pointer from `README.md`.
-  - [ ] The seven steps of section 5, including carrier-grade NAT, with
+  - [x] The seven steps of section 5, including carrier-grade NAT, with
     commands and screenshots of the Host screen once IN6 exists.
   - Done when the host has read it and IN9 followed it.
   - Written December 14, 2026: `docs/HOSTING_INTERNET.md` covers the seven

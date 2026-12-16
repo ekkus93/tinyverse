@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="net.tinyverse.links">
+    <application>
+        <!-- Merge the incoming link filter into Unity's existing GameActivity. -->
+        <activity android:name="com.unity3d.player.UnityPlayerGameActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ws" />
+                <data android:scheme="wss" />
+                <data android:host="*" android:path="/ws" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

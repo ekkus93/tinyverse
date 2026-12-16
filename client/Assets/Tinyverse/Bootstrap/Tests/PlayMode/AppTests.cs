@@ -51,6 +51,53 @@ namespace Tinyverse.Bootstrap.Tests
             Wait.For(() => app.State == AppState.InWorld && app.Session != null && app.Session.SnapshotComplete, 15f, "the world");
 
         [UnityTest]
+        public IEnumerator JoinLink_FillsConnectAndPreservesThePinAndInvite()
+        {
+            CreateApp();
+            app.UI.Connect.SetDisplayName("Visitor");
+            app.UI.Connect.SetPassword("previous world password");
+            app.UI.Connect.ShowError("An old connection error");
+            string link = "wss://world.example:7878/ws#sha256=" + new string('a', 64) + "&invite=tvinv_" + new string('b', 175);
+
+            app.OpenJoinLink(link);
+            yield return null;
+            Assert.AreEqual(AppState.FrontEnd, app.State);
+            Assert.AreEqual(UIScreen.Connect, app.UI.Screen);
+            Assert.AreEqual(link, app.UI.Connect.Address);
+            Assert.AreEqual("Visitor", app.UI.Connect.DisplayName);
+            Assert.IsEmpty(app.UI.Connect.Password);
+            Assert.IsNull(app.UI.Connect.ErrorText);
+            Assert.IsNull(app.Session);
+
+            app.OpenJoinLink("https://world.example/ws");
+            app.OpenJoinLink("ws://world.example/other");
+            app.OpenJoinLink("wss://world.example/ws#sha256=invalid");
+            Assert.AreEqual(link, app.UI.Connect.Address, "invalid links leave the current form intact");
+        }
+
+        [UnityTest]
+        public IEnumerator JoinLink_WaitsForConnectWhileInAWorld()
+        {
+            server = new ServerFixture();
+            yield return server.Start();
+            CreateApp();
+            app.Connect(server.Url, "Visitor", "");
+            yield return InWorld();
+            var session = app.Session;
+
+            const string next = "ws://next.example:7878/ws";
+            app.OpenJoinLink(next);
+            yield return null;
+            Assert.AreSame(session, app.Session);
+            Assert.AreEqual(UIScreen.Hud, app.UI.Screen);
+
+            app.Leave();
+            Assert.AreEqual(UIScreen.Connect, app.UI.Screen);
+            Assert.AreEqual(next, app.UI.Connect.Address);
+            Assert.IsNull(app.Session);
+        }
+
+        [UnityTest]
         public IEnumerator Kick_ReturnsToTheConnectScreenWithTheReason()
         {
             server = new ServerFixture();
