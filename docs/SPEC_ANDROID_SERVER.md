@@ -88,7 +88,8 @@ out private-looking IPv4 addresses (`10.x`) on mobile data, so "private
 address" alone is not enough; the interface must not be mobile data.
 
 - **Wi-Fi:** from `ConnectivityManager`, the network with Wi-Fi transport
-  and its interface and IPv4 address.
+  and its interface and IPv4 address. On Wi-Fi only, an address in the shared range
+  `100.64.0.0/10` counts as private: some Wi-Fi networks hand it out.
 - **Hotspot:** when the phone's hotspot is on, its interface (often
   `swlan0` or `ap0`) has a private IPv4 address. The app finds it by
   listing interfaces (`java.net.NetworkInterface`), keeping those that are

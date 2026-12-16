@@ -332,7 +332,8 @@ fn only_private_ipv4_addresses_are_served() {
 
     for bad in [
         "8.8.8.8",
-        "100.64.0.1",
+        "100.63.255.255",
+        "100.128.0.0",
         "172.32.0.1",
         "169.254.1.1",
         "0.0.0.0",
@@ -355,7 +356,15 @@ fn only_private_ipv4_addresses_are_served() {
 
 #[test]
 fn private_ranges_are_accepted_by_the_check() {
-    for good in ["10.0.0.1", "10.255.255.254", "172.16.0.1", "172.31.255.1", "192.168.0.1"] {
+    for good in [
+        "10.0.0.1",
+        "10.255.255.254",
+        "172.16.0.1",
+        "172.31.255.1",
+        "192.168.0.1",
+        "100.64.0.1",
+        "100.127.255.254",
+    ] {
         assert!(check_address(ip(good), false).is_ok(), "{good}");
     }
     for bad in

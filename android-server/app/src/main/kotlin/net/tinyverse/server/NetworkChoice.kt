@@ -26,7 +26,8 @@ data class ListenAddress(val address: String, val iface: String, val kind: Kind)
  * - A VPN interface (reported with VPN transport, or named `tun*`, `ppp*`, `wg*`, `ipsec*`, `tap*`) is never
  *   used: its address is the far end's idea of this phone, and a listener there would be reachable by the
  *   VPN's peers, who are not on the user's own LAN.
- * - Private means 10/8, 172.16/12, 192.168/16: so not link-local (169.254), not CGNAT (100.64/10), not public.
+ * - Private means 10/8, 172.16/12, 192.168/16: so not link-local (169.254) and not public. The shared range
+ *   100.64/10 is also served on Wi-Fi, because some Wi-Fi networks hand it out, and on nothing else.
  */
 object NetworkChoice {
     private val MOBILE_PREFIXES = listOf("rmnet", "v4-rmnet", "ccmni", "pdp", "wwan", "rev_rmnet", "r_rmnet")
@@ -46,7 +47,7 @@ object NetworkChoice {
                 if (!i.up || !allowed(i.name, nets)) continue
                 val isWifi = i.name in nets.wifi && !isHotspotName(i.name)
                 if ((kind == ListenAddress.Kind.WIFI) != isWifi) continue
-                val v4 = i.addresses.mapNotNull { parseV4(it) }.filter { isPrivate(it) }
+                val v4 = i.addresses.mapNotNull { parseV4(it) }.filter { isPrivate(it) || (kind == ListenAddress.Kind.WIFI && isShared(it)) }
                     .sortedWith(compareBy({ it[0] }, { it[1] }, { it[2] }, { it[3] }))
                 for (a in v4) {
                     val text = a.joinToString(".")
@@ -84,6 +85,9 @@ object NetworkChoice {
 
     internal fun isPrivate(a: List<Int>): Boolean =
         a[0] == 10 || (a[0] == 172 && a[1] in 16..31) || (a[0] == 192 && a[1] == 168)
+
+    /** 100.64/10 (RFC 6598), which carriers and some Wi-Fi networks use. */
+    internal fun isShared(a: List<Int>): Boolean = a[0] == 100 && a[1] in 64..127
 
     /** The addresses to pass to `setListeners`, as its JSON array. */
     fun toJson(list: List<ListenAddress>): String = list.joinToString(",", "[", "]") { "\"${it.address}\"" }

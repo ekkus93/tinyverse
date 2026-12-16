@@ -8,7 +8,7 @@
 //! The network rule (SPEC_ANDROID_SERVER section 4) is kept here as defence in
 //! depth: the server always runs with `Tuning::local_only`, the first
 //! listener is `127.0.0.1` without TLS, and [`host::Host::set_listeners`]
-//! accepts nothing but private IPv4 addresses.
+//! accepts nothing but private and shared (100.64/10) IPv4 addresses.
 
 #![deny(unsafe_code)]
 

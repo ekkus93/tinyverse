@@ -171,16 +171,23 @@ fn check_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The addresses [`Host::set_listeners`] serves: private IPv4 only.
+/// The addresses [`Host::set_listeners`] serves: private IPv4, and the shared
+/// range 100.64/10, which some Wi-Fi networks hand out. Which interface an
+/// address belongs to (never mobile data) is the app's check.
 fn check_address(ip: IpAddr, allow_loopback: bool) -> Result<Ipv4Addr> {
     let bad = |why| Err(Error::BadAddress { addr: ip, why });
     match ip {
         IpAddr::V6(_) => bad("IPv6 is never served"),
         IpAddr::V4(v4) if v4.is_unspecified() => bad("all addresses are never served"),
-        IpAddr::V4(v4) if v4.is_private() => Ok(v4),
+        IpAddr::V4(v4) if v4.is_private() || is_shared(v4) => Ok(v4),
         IpAddr::V4(v4) if allow_loopback && v4.is_loopback() => Ok(v4),
-        IpAddr::V4(_) => bad("not a private address (10/8, 172.16/12, 192.168/16)"),
+        IpAddr::V4(_) => bad("not a private address (10/8, 172.16/12, 192.168/16, 100.64/10)"),
     }
+}
+
+fn is_shared(ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    a == 100 && (64..128).contains(&b)
 }
 
 impl Default for Host {
