@@ -1,0 +1,4 @@
+<resources>
+    <!-- "Running" and "online": Material 3 has no success colour, so each theme sets one. -->
+    <attr name="tvOk" format="color" />
+</resources>

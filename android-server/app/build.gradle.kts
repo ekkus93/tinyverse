@@ -38,6 +38,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.android.material:material:1.13.0")
     implementation("com.google.zxing:core:3.5.3")
     // org.json is a stub in JVM unit tests; the real one is the platform's.
     testImplementation("junit:junit:4.13.2")

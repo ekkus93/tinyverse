@@ -1,40 +1,66 @@
 <resources>
-    <!-- Dark by default (the client's palette). Light is AppTheme.Light, chosen by the Light theme switch. -->
-    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <!-- Material 3, dark by default. Light is AppTheme.Light, chosen by the Light theme switch. -->
+    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#A4C9FF</item>
+        <item name="colorOnPrimary">#00315D</item>
+        <item name="colorPrimaryContainer">#1B4975</item>
+        <item name="colorOnPrimaryContainer">#D4E3FF</item>
+        <item name="colorSecondary">#BCC7DC</item>
+        <item name="colorOnSecondary">#263141</item>
+        <item name="colorSecondaryContainer">#333E52</item>
+        <item name="colorOnSecondaryContainer">#D8E3F8</item>
+        <item name="colorError">#FFB4AB</item>
+        <item name="colorOnError">#690005</item>
+        <item name="colorErrorContainer">#5C1A1C</item>
+        <item name="colorOnErrorContainer">#FFDAD6</item>
+        <item name="colorSurface">#0C0E14</item>
+        <item name="colorOnSurface">#E2E2E9</item>
+        <item name="colorSurfaceVariant">#43474E</item>
+        <item name="colorOnSurfaceVariant">#C3C6CF</item>
+        <item name="colorOutline">#8D9199</item>
+        <item name="colorOutlineVariant">#43474E</item>
+        <item name="colorSurfaceContainerLowest">#07090E</item>
+        <item name="colorSurfaceContainerLow">#14171F</item>
+        <item name="colorSurfaceContainer">#191D27</item>
+        <item name="colorSurfaceContainerHigh">#222733</item>
+        <item name="colorSurfaceContainerHighest">#2C3240</item>
+        <item name="android:colorBackground">#0C0E14</item>
         <item name="android:windowBackground">@color/tv_ink</item>
-        <item name="android:colorBackground">@color/tv_ink</item>
-        <item name="android:colorBackgroundFloating">@color/tv_surface</item>
-        <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">@color/tv_ink</item>
         <item name="android:navigationBarColor">@color/tv_ink</item>
-        <item name="android:textColorPrimary">@color/tv_text</item>
-        <item name="android:textColorSecondary">@color/tv_text_dim</item>
-        <item name="android:textColorHint">@color/tv_text_faint</item>
-        <item name="android:colorAccent">@color/tv_blue</item>
-        <item name="android:colorControlNormal">@color/tv_text_dim</item>
-        <item name="android:colorControlActivated">@color/tv_blue</item>
-        <item name="android:colorButtonNormal">@color/tv_surface_raised</item>
-        <item name="android:alertDialogTheme">@style/AppTheme.Dialog</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="tvOk">#5BD68A</item>
     </style>
 
-    <style name="AppTheme.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
-        <item name="android:colorBackground">@color/tv_surface</item>
-        <item name="android:colorBackgroundFloating">@color/tv_surface</item>
-        <item name="android:textColorPrimary">@color/tv_text</item>
-        <item name="android:textColorSecondary">@color/tv_text_dim</item>
-        <item name="android:textColorHint">@color/tv_text_faint</item>
-        <item name="android:colorAccent">@color/tv_blue</item>
-        <item name="android:colorControlNormal">@color/tv_text_dim</item>
-        <item name="android:colorControlActivated">@color/tv_blue</item>
-        <item name="android:colorButtonNormal">@color/tv_surface_raised</item>
-    </style>
-
-    <!-- Light app with dark status bar icons (windowLightStatusBar, API 23+). -->
-    <style name="AppTheme.Light" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+    <style name="AppTheme.Light" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#2A5F9E</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D4E3FF</item>
+        <item name="colorOnPrimaryContainer">#001C39</item>
+        <item name="colorSecondary">#545F71</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#DCE5F5</item>
+        <item name="colorOnSecondaryContainer">#111C2B</item>
+        <item name="colorError">#BA1A1A</item>
+        <item name="colorOnError">#FFFFFF</item>
+        <item name="colorErrorContainer">#FFDAD6</item>
+        <item name="colorOnErrorContainer">#410002</item>
+        <item name="colorSurface">#F4F6FB</item>
+        <item name="colorOnSurface">#191C20</item>
+        <item name="colorSurfaceVariant">#DFE2EB</item>
+        <item name="colorOnSurfaceVariant">#43474E</item>
+        <item name="colorOutline">#73777F</item>
+        <item name="colorOutlineVariant">#C3C6CF</item>
+        <item name="colorSurfaceContainerLowest">#FFFFFF</item>
+        <item name="colorSurfaceContainerLow">#FFFFFF</item>
+        <item name="colorSurfaceContainer">#EDF0F7</item>
+        <item name="colorSurfaceContainerHigh">#E6EAF3</item>
+        <item name="colorSurfaceContainerHighest">#DFE4EE</item>
+        <item name="android:colorBackground">#F4F6FB</item>
+        <item name="android:windowBackground">@color/light_background</item>
+        <item name="android:statusBarColor">@color/light_background</item>
+        <item name="android:navigationBarColor">@color/light_background</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">@color/light_bar</item>
-        <item name="android:navigationBarColor">@color/light_bar</item>
-        <item name="android:textColorPrimary">@color/light_text</item>
-        <item name="android:textColorSecondary">@color/light_text_dim</item>
+        <item name="tvOk">#1E8E4E</item>
     </style>
 </resources>

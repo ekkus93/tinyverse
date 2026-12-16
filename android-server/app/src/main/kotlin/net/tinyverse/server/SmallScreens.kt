@@ -1,6 +1,6 @@
 package net.tinyverse.server
 
-import android.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -10,12 +10,12 @@ import android.widget.TextView
 /** The users of the running world: set role, kick, ban, unban. */
 class PeopleScreen(act: MainActivity, private val world: String) : Screen(act) {
     override val title = "People · $world"
-    private val list = act.column()
-    private val note = act.label("", 14f)
+    private val list = act.column(Space.S)
+    private val note = act.caption("")
 
     override fun build(): View {
-        val root = act.column()
-        root.addView(act.label("To become owner from this phone's Tinyverse app, join once, then make that user owner here.", 14f))
+        val root = act.column(Space.M)
+        root.addView(act.caption("To become owner from this phone's Tinyverse app, join once, then make that user owner here."))
         root.addView(act.button("Refresh") { refresh() })
         root.addView(note)
         root.addView(list)
@@ -36,16 +36,18 @@ class PeopleScreen(act: MainActivity, private val world: String) : Screen(act) {
         if (s.phase != ServerState.Phase.RUNNING || s.world != world) {
             list.removeAllViews()
             note.text = "Start $world to see and manage its people."
+            note.visibility = View.VISIBLE
             return
         }
         io({ parseUsers(NativeServer.users()) }) { r ->
-            r.onFailure { note.text = it.userMessage() }
+            r.onFailure { note.text = it.userMessage(); note.visibility = View.VISIBLE }
             r.onSuccess { render(it) }
         }
     }
 
     private fun render(users: List<UserEntry>) {
         note.text = if (users.isEmpty()) "Nobody has joined yet." else ""
+        note.visibility = if (users.isEmpty()) View.VISIBLE else View.GONE
         list.removeAllViews()
         for (u in users) {
             val state = listOfNotNull(
@@ -53,13 +55,13 @@ class PeopleScreen(act: MainActivity, private val world: String) : Screen(act) {
                 if (u.online) "online" else "offline",
                 if (u.banned) "banned" + (u.banReason?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "") else null,
             ).joinToString(" · ")
-            val row = act.column().apply {
-                setPadding(0, act.dp(10), 0, act.dp(10))
-                addView(act.label(u.name.ifEmpty { u.id }, 17f, bold = true))
-                addView(act.label(state, 13f))
-                setOnClickListener { actions(u) }
-            }
-            list.addView(row)
+            val card = act.card(
+                act.label(u.name.ifEmpty { u.id }, 17f, bold = true),
+                act.rowOf(act.dot(u.online), act.caption(state, 13f)),
+                gapDp = Space.XS,
+            )
+            card.tappable { actions(u) }
+            list.addView(card)
         }
     }
 
@@ -70,14 +72,14 @@ class PeopleScreen(act: MainActivity, private val world: String) : Screen(act) {
         }
         if (u.online) items.add("Kick" to { call { NativeServer.kick(u.id) } })
         if (u.banned) items.add("Unban" to { call { NativeServer.unban(u.id) } }) else items.add("Ban…" to { askBan(u) })
-        AlertDialog.Builder(act).setTitle(u.name.ifEmpty { u.id })
+        MaterialAlertDialogBuilder(act).setTitle(u.name.ifEmpty { u.id })
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .setNegativeButton("Cancel", null).show()
     }
 
     private fun askBan(u: UserEntry) {
         val reason = act.input("Reason (optional)")
-        AlertDialog.Builder(act).setTitle("Ban ${u.name.ifEmpty { u.id }}?").setView(reason)
+        MaterialAlertDialogBuilder(act).setTitle("Ban ${u.name.ifEmpty { u.id }}?").setView(act.column().apply { setPadding(act.dp(24), act.dp(8), act.dp(24), 0); addView(reason.boxed()) })
             .setPositiveButton("Ban") { _, _ ->
                 val text = reason.text.toString().trim().ifEmpty { null }
                 call { NativeServer.ban(u.id, text) }
@@ -98,18 +100,18 @@ class PasswordScreen(act: MainActivity, private val world: String) : Screen(act)
     override val title = "Password · $world"
 
     override fun build(): View {
-        val root = act.column()
         val pw = act.input("New join password", password = true)
-        root.addView(act.label("People need this password to join. A change applies at the next start of the world.", 14f))
-        root.addView(pw)
-        root.addView(act.button("Set password") {
-            val text = pw.text.toString()
-            if (text.isEmpty()) { pw.error = "Type a password, or use Clear"; return@button }
-            change(text, "Password set. It applies at the next start.")
-            pw.setText("")
-        })
-        root.addView(act.button("Clear password") { change(null, "Password cleared. It applies at the next start.") })
-        return root
+        return act.card(
+            act.caption("People need this password to join. A change applies at the next start of the world."),
+            pw.boxed(),
+            act.button("Set password", Kind.PRIMARY) {
+                val text = pw.text.toString()
+                if (text.isEmpty()) { pw.error = "Type a password, or use Clear"; return@button }
+                change(text, "Password set. It applies at the next start.")
+                pw.setText("")
+            },
+            act.button("Clear password", Kind.DANGER) { change(null, "Password cleared. It applies at the next start.") },
+        )
     }
 
     private fun change(password: String?, done: String) {
@@ -173,28 +175,35 @@ class SettingsScreen(act: MainActivity) : Screen(act) {
     override val title = "Settings"
 
     override fun build(): View {
-        val root = act.column()
-        root.addView(android.widget.Switch(act).apply {
-            text = "Light theme"
-            textSize = 16f
-            isChecked = act.prefs.lightTheme
-            setOnCheckedChangeListener { _, on ->
-                if (on != act.prefs.lightTheme) { act.prefs.lightTheme = on; act.recreate() }
-            }
-        })
-        root.addView(act.label("The app is dark unless this is on.", 14f))
+        val root = act.column(Space.M)
+        root.addView(act.card(
+            com.google.android.material.materialswitch.MaterialSwitch(act).apply {
+                text = "Light theme"
+                textSize = 16f
+                minHeight = act.dp(48)
+                isChecked = act.prefs.lightTheme
+                setOnCheckedChangeListener { _, on ->
+                    if (on != act.prefs.lightTheme) { act.prefs.lightTheme = on; act.recreate() }
+                }
+            },
+            act.caption("The app is dark unless this is on."),
+            gapDp = Space.XS,
+        ))
         val port = act.input("Port", number = true).apply { setText(act.prefs.port.toString()) }
-        root.addView(act.label("Port (${PortSetting.MIN} to ${PortSetting.MAX}, default ${PortSetting.DEFAULT}). It is used the next time a world starts.", 14f))
-        root.addView(port)
-        root.addView(act.button("Save") {
-            val p = PortSetting.parse(port.text.toString())
-            if (p == null) {
-                port.error = "A whole number from ${PortSetting.MIN} to ${PortSetting.MAX}"
+        root.addView(act.card(
+            act.label("Port", 16f, bold = true),
+            act.caption("${PortSetting.MIN} to ${PortSetting.MAX}, default ${PortSetting.DEFAULT}. It is used the next time a world starts."),
+            port.boxed(),
+            act.button("Save", Kind.PRIMARY) {
+                val p = PortSetting.parse(port.text.toString())
+                if (p == null) {
+                    port.error = "A whole number from ${PortSetting.MIN} to ${PortSetting.MAX}"
             } else {
-                act.prefs.port = p
-                act.toast("Saved. It applies at the next start.")
-            }
-        })
+                    act.prefs.port = p
+                    act.toast("Saved. It applies at the next start.")
+                }
+            },
+        ))
         return root
     }
 }

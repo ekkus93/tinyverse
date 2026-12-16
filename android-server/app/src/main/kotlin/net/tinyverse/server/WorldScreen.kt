@@ -6,25 +6,28 @@ import android.widget.LinearLayout
 /** One world: Start/Stop, who is online, the addresses to share, and the buttons to its other screens. */
 class WorldScreen(act: MainActivity, private val world: String) : Screen(act) {
     override val title = world
-    private val stateText = act.label("", 18f)
-    private val peopleText = act.label("", 16f)
-    private val startButton = act.button("Start") { onStartStop() }
-    private val addresses = act.column()
+    private val stateText = act.label("", 18f, bold = true).apply {
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
+    private val dotSlot = act.dot(false)
+    private val peopleText = act.caption("", 15f)
+    private val startButton = act.button("Start", Kind.PRIMARY) { onStartStop() }
+    private val addresses = act.column(Space.M)
 
     override fun build(): View {
-        val root = act.column()
-        root.addView(stateText)
-        root.addView(peopleText)
-        root.addView(startButton)
+        val root = act.column(Space.M)
+        root.addView(act.card(act.rowOf(dotSlot, stateText), peopleText, startButton))
         root.addView(addresses)
-        root.addView(act.label("Manage", 16f, bold = true).apply { setPadding(0, act.dp(20), 0, 0) })
-        root.addView(act.rowOf(
-            act.button("People") { act.push(PeopleScreen(act, world)) },
-            act.button("Password") { act.push(PasswordScreen(act, world)) },
-        ))
-        root.addView(act.rowOf(
-            act.button("Log") { act.push(LogScreen(act)) },
-            act.button("Export") { act.exportWorld(world) },
+        root.addView(act.card(
+            act.label("Manage", 16f, bold = true),
+            act.evenRow(
+                act.button("People") { act.push(PeopleScreen(act, world)) },
+                act.button("Password") { act.push(PasswordScreen(act, world)) },
+            ),
+            act.evenRow(
+                act.button("Log") { act.push(LogScreen(act)) },
+                act.button("Export") { act.exportWorld(world) },
+            ),
         ))
         return root
     }
@@ -59,41 +62,47 @@ class WorldScreen(act: MainActivity, private val world: String) : Screen(act) {
         }
         val running = s.phase == ServerState.Phase.RUNNING && mine(s)
         peopleText.text = if (running) "People online: ${s.usersOnline}" else ""
+        peopleText.visibility = if (running) View.VISIBLE else View.GONE
+        dotSlot.background = act.dot(running).background
+        addresses.visibility = if (running) View.VISIBLE else View.GONE
         startButton.text = if (running) "Stop" else "Start"
+        startButton.look(if (running) Kind.DANGER else Kind.PRIMARY)
         startButton.isEnabled = running || (s.phase == ServerState.Phase.STOPPED)
 
         addresses.removeAllViews()
         if (!running) return
-        addresses.addView(heading("On this phone"))
-        s.addresses.filter { it.kind == "loopback" }.forEach { local(it.url) }
-        addresses.addView(heading("On the network"))
+        s.addresses.filter { it.kind == "loopback" }.forEach { addresses.addView(local(it.url)) }
         val network = s.addresses.filter { it.kind != "loopback" }
-        if (network.isEmpty()) addresses.addView(act.label("Waiting for Wi-Fi or hotspot", 14f))
-        network.forEach { remote(it.url, labelOf(it.url, s.labels)) }
-    }
-
-    private fun heading(s: String) = act.label(s, 16f, bold = true).apply { setPadding(0, act.dp(20), 0, act.dp(4)) }
-
-    private fun local(url: String) {
-        addresses.addView(act.label(url, 14f).apply { setTextIsSelectable(true) })
-        addresses.addView(act.rowOf(
-            act.button("Copy") { act.copyToClipboard(url); act.toast("Copied") },
-            act.button("Open Tinyverse") { openTinyverse(url) },
+        if (network.isEmpty()) addresses.addView(act.card(
+            act.label("On the network", 16f, bold = true),
+            act.caption("Waiting for Wi-Fi or hotspot"),
+            gapDp = Space.XS,
         ))
+        network.forEach { addresses.addView(remote(it.url, labelOf(it.url, s.labels))) }
     }
+
+    private fun address(url: String) = act.caption(url, 13f).apply {
+        typeface = android.graphics.Typeface.MONOSPACE
+        setTextIsSelectable(true)
+    }
+
+    private fun local(url: String) = act.card(
+        act.label("On this phone", 16f, bold = true),
+        address(url),
+        act.button("Open Tinyverse", Kind.PRIMARY) { openTinyverse(url) },
+        act.button("Copy address") { act.copyToClipboard(url); act.toast("Copied") },
+    )
 
     /** "Wi-Fi" or "Hotspot" for a `wss://host:port/...` url, if the service knows the interface. */
     private fun labelOf(url: String, labels: Map<String, String>): String? =
         labels[url.substringAfter("://").substringBefore('/').substringBeforeLast(':')]
 
-    private fun remote(url: String, label: String?) {
-        if (label != null) addresses.addView(act.label(label, 14f, bold = true))
-        addresses.addView(act.label(url, 13f).apply { setTextIsSelectable(true) })
-        addresses.addView(act.button("Copy") { act.copyToClipboard(url); act.toast("Copied") })
-        addresses.addView(act.qrView(url).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = act.dp(4)
-        })
-    }
+    private fun remote(url: String, label: String?) = act.card(
+        act.label(if (label != null) "On the network · $label" else "On the network", 16f, bold = true),
+        act.qrView(url),
+        address(url),
+        act.button("Copy address") { act.copyToClipboard(url); act.toast("Copied") },
+    )
 
     private fun openTinyverse(url: String) {
         act.copyToClipboard(url)

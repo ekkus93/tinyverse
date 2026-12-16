@@ -1,8 +1,8 @@
 package net.tinyverse.server
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -28,7 +28,7 @@ class MainActivity : Activity() {
     private val stack = ArrayList<Screen>()
     private lateinit var body: LinearLayout
     private lateinit var titleView: android.widget.TextView
-    private lateinit var backButton: android.widget.Button
+    private lateinit var backButton: com.google.android.material.button.MaterialButton
     private var pendingExport: String? = null
     private var pendingStart: String? = null
 
@@ -36,19 +36,26 @@ class MainActivity : Activity() {
         prefs = AppPrefs(this)
         setTheme(if (prefs.lightTheme) R.style.AppTheme_Light else R.style.AppTheme)
         super.onCreate(savedInstanceState)
-        val pad = dp(12)
-        val root = column().apply {
-            setPadding(pad, pad, pad, pad)
+        val pad = dp(20)
+        val top = dp(Space.S)
+        val root = column(Space.M).apply {
+            setPadding(pad, top, pad, 0)
             @Suppress("DEPRECATION")
             setOnApplyWindowInsetsListener { v, insets ->
-                v.setPadding(pad + insets.systemWindowInsetLeft, pad + insets.systemWindowInsetTop,
-                    pad + insets.systemWindowInsetRight, pad + insets.systemWindowInsetBottom)
+                v.setPadding(pad + insets.systemWindowInsetLeft, top + insets.systemWindowInsetTop,
+                    pad + insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
                 insets
             }
         }
-        backButton = button("Back") { goBack() }
-        titleView = label("", 22f, bold = true).apply { setPadding(dp(8), 0, 0, 0) }
-        root.addView(rowOf(backButton, titleView))
+        backButton = button("‹") { goBack() }.apply {
+            contentDescription = "Back"
+            textSize = 28f
+            includeFontPadding = false
+            setPadding(0, 0, 0, dp(4))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        }
+        titleView = label("", 24f, bold = true)
+        root.addView(rowOf(backButton, titleView).apply { minimumHeight = dp(56) })
         body = column().apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
         root.addView(body)
         setContentView(root)
@@ -100,7 +107,12 @@ class MainActivity : Activity() {
         if (screen.ownsScroll) {
             body.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         } else {
-            val sv = ScrollView(this).apply { addView(view) }
+            val sv = ScrollView(this).apply {
+                clipToPadding = false
+                isVerticalScrollBarEnabled = false
+                setPadding(0, 0, 0, dp(Space.L))
+                addView(view)
+            }
             body.addView(sv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         screen.onShow()
@@ -112,7 +124,7 @@ class MainActivity : Activity() {
 
     fun startWorld(world: String) {
         if (!prefs.batteryShown) {
-            AlertDialog.Builder(this)
+            MaterialAlertDialogBuilder(this)
                 .setTitle("Keep the world running")
                 .setMessage(
                     "Samsung and other phones may stop the world when the screen is off, to save battery. " +
@@ -226,7 +238,7 @@ class MainActivity : Activity() {
 
     /** A Linux world in internet mode will not start on the phone (it is never in internet mode): offer to turn it off. */
     private fun offerOfflineMode(name: String) {
-        AlertDialog.Builder(this).setTitle("Imported as $name")
+        MaterialAlertDialogBuilder(this).setTitle("Imported as $name")
             .setMessage("This world has internet mode on, which a phone never uses, so it would not start. Turn internet mode off for this copy? (Exporting it back to Linux then carries internet = false.)")
             .setPositiveButton("Turn it off") { _, _ ->
                 Bg.run({

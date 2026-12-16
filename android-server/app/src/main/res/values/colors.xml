@@ -1,16 +1,5 @@
 <resources>
     <color name="launcher_background">#2F6FB0</color>
-    <!-- The client palette (Theme.uss): tv-ink, tv-text, tv-text-dim, tv-text-faint, tv-blue, tv-red. -->
     <color name="tv_ink">#0C0E14</color>
-    <color name="tv_surface">#1A1E2A</color>
-    <color name="tv_surface_raised">#262C3B</color>
-    <color name="tv_text">#EAEEF4</color>
-    <color name="tv_text_dim">#A0AABA</color>
-    <color name="tv_text_faint">#6E7888</color>
-    <color name="tv_blue">#66AAFF</color>
-    <color name="tv_red">#F46E6E</color>
-    <!-- Light theme: today's look. -->
-    <color name="light_text">#DE000000</color>
-    <color name="light_text_dim">#99000000</color>
-    <color name="light_bar">#FFFFFF</color>
+    <color name="light_background">#F4F6FB</color>
 </resources>
