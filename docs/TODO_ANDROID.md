@@ -1,6 +1,6 @@
 # Tinyverse for Android — TODO
 
-Planned on December 9, 2026 at `9ec9c90`. Requirements are in
+Planned on December 9, 2026 at `c36a7ce`. Requirements are in
 [SPEC_ANDROID.md](SPEC_ANDROID.md); section numbers below refer to it.
 
 ## Work order
@@ -55,7 +55,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     and a `ws://` world on the LAN, refused a wrong fingerprint, and
     exchanged chat with the Linux player; logcat showed only the refusals
     the walkthrough asked for. The Linux suites passed at each merge.
-  - Progress (2026-12-09, `8665baa`, merged at `5b6745c`). The first APK is
+  - Progress (2026-12-09, `ad7b5d3`, merged at `d60f776`). The first APK is
     built; the phone steps are still open.
     - `AndroidBuild.Configure` sets `net.tinyverse.app`, IL2CPP for
       `arm64-v8a`, minimum API 26, the automatic target API, landscape only,
@@ -70,13 +70,13 @@ A4 uploads ──> A7 mesh uploads ───────────────
       26, target 37, `arm64-v8a`, `INTERNET`, label "Tinyverse".
     - The build had 0 errors and 0 warnings, with shaders for Vulkan and GLES3.
     - Linux: EditMode 981/981; PlayMode 536 passed, 21 skipped.
-    - No app icon yet. Added later (2026-12-09, `70a2e89`, merged at
-      `c9ab4c8`): an adaptive icon drawn from `scripts/appimage/tinyverse.svg`,
+    - No app icon yet. Added later (2026-12-09, `fc58353`, merged at
+      `625f3f3`): an adaptive icon drawn from `scripts/appimage/tinyverse.svg`,
       the night sky behind and the world, house and orbit in front.
       `AndroidBuild.Configure` sets it (Unity 6.6 has only the adaptive kind).
       The APK holds `mipmap/ic_launcher_background` and `_foreground` at each
       density.
-    - Latest APK (2026-12-09, from `c9ab4c8`, with A4, A5, A7, the touch
+    - Latest APK (2026-12-09, from `625f3f3`, with A4, A5, A7, the touch
       follow-ups and the icon): 58 MB, debug-signed, sha256 `69fcb207…`, in
       the `a0-apk` worktree's `dist/`. Rebuild from master before the phone
       test.
@@ -99,7 +99,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     Linux screenshots showing the desktop unchanged.
   - Done when every panel fits and is usable in the simulator at both
     sizes, the desktop screenshots match, and both suites pass.
-  - Evidence (2026-12-09, `a1530b2`, merged with A2 at `643f6ec`):
+  - Evidence (2026-12-09, `9d2d790`, merged with A2 at `24bb061`):
     - Density mode applies on a phone (`Application.isMobilePlatform`) or when
       forced with `--ui-dpi`. Its scale is `clamp(dpi/160, 0.75, 4) × UI-scale
       setting`. Otherwise the scale is exactly the desktop's 1440×810
@@ -121,7 +121,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     - Open: targets drop below 48 dp at the 0.75 UI-scale setting; the
       key-hint close button can still be tapped under the hidden hint; the
       Host screen is not adapted (phones do not host).
-  - Follow-up (2026-12-09, `4f892ac` and `e535174`, merged at `c9ab4c8`):
+  - Follow-up (2026-12-09, `e89ee78` and `cf604cb`, merged at `625f3f3`):
     - Targets stay at least 48 dp at every UI-scale setting. In touchscreen
       mode below scale 1 the root gets `tv-touch-s75` to `tv-touch-s95`,
       which set `--tv-touch-min` to 48 ÷ setting (64 points at 0.75);
@@ -150,7 +150,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     threshold, look, pinch, tap versus drag, fingers on UI.
   - Done when the tests pass, both suites pass, and keyboard and mouse
     behave exactly as before.
-  - Evidence (2026-12-09, `786243d`, merged with A1 at `643f6ec`):
+  - Evidence (2026-12-09, `8e2e047`, merged with A1 at `24bb061`):
     - Gesture logic is the pure `TouchGestures` class, driven by
       `TouchscreenController`.
     - `ExternalAvatarControls` and `LayeredAvatarInput` add the joystick and
@@ -168,13 +168,13 @@ A4 uploads ──> A7 mesh uploads ───────────────
       487 passed, 21 skipped.
     - Open: the joystick and buttons are sized in pixels and have not been
       looked at on a device.
-  - Follow-up (2026-12-09, `4f892ac`, merged at `c9ab4c8`): the joystick
+  - Follow-up (2026-12-09, `e89ee78`, merged at `625f3f3`): the joystick
     (56 dp ring and hit area), Fly, Up and Down (72 dp) and the tap slop
     (10 dp) now use the UI's own dp scale (`UIDensity.DpScale`, which
     honours `--ui-dpi` and the 0.75–4 clamp) instead of `Screen.dpi`.
     Tested at 160 and 420 dpi with settings 0.75 and 1.5. Still to judge on
     the phone: how they feel.
-  - Combined run (`643f6ec`):
+  - Combined run (`24bb061`):
     - EditMode 955/955.
     - PlayMode 528 total: 506 passed, 21 skipped, 1 failed. The failure is
       the flaky `WearingSessionTests.AWornItemAppears…`, which waits a fixed
@@ -196,7 +196,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     each gizmo mode, placing, undo and redo.
   - Done when every build action can be done by finger in the simulator,
     the tests and both suites pass, and mouse building is unchanged.
-  - Evidence (2026-12-09, `5b470a4`, merged at `245735d`):
+  - Evidence (2026-12-09, `6393874`, merged at `e82a492`):
     - Key map, also in `WorldSession.BuildTouchscreen.cs`:
       - Already had buttons: tools 1–5 (tool row), G (snap toggle), Ctrl+Z
         and Ctrl+Y (undo and redo).
@@ -248,7 +248,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     only, so app switching stands for rotation). On the release APK, AR8's
     walkthrough showed `tv-test-picture.png` on the phone and on Linux and
     refused a 565 KB PNG.
-  - Progress (2026-12-09, `e5f911f`, merged at `12fa425`). Built and tested
+  - Progress (2026-12-09, `00915f5`, merged at `274fc9f`). Built and tested
     in the editor; the phone check is still open.
     - Java: `TinyversePicker.androidlib` with its own manifest, so no
       `ProjectSettings` change. `TinyversePicker.pick` starts a translucent,
@@ -264,7 +264,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
       Choose… while the picker is open is ignored.
     - `BuildPanel.SetFilePickerMode` shows Choose… in place of the path
       field on Android only.
-    - APK built from `e5f911f`: 0 errors and 0 warnings. `aapt` shows
+    - APK built from `00915f5`: 0 errors and 0 warnings. `aapt` shows
       `net.tinyverse.picker.PickerActivity` (not exported), and the dex holds
       the picker classes. Build a fresh APK from master for the phone.
     - 14 PlayMode tests with a fake picker.
@@ -296,7 +296,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     app relaunched cleanly, and the screen stayed on in a world. AR4 in
     [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md) fixed and rechecked recovery
     after a reconnect, and AR8 saw a lock hours long resume and rejoin.
-  - Progress (2026-12-09, `5d494f5` and `8546275`, merged at `12fa425`).
+  - Progress (2026-12-09, `dcb8e5c` and `b20c9b0`, merged at `274fc9f`).
     Built and tested in the editor; the phone check is still open.
     - `AppLifecycle` in `Bootstrap/`; `Bootstrap.cs` forwards
       `OnApplicationPause` and `OnApplicationFocus` to it.
@@ -373,7 +373,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
     `tv-test-ting.glb` on a box seen on the phone and on Linux.
   - Done when both suites pass, Linux can upload and use a mesh from the
     panel, and the phone check passes.
-  - Progress (2026-12-09, `cd6e297` and `fe95dd3`, merged at `9aea476`).
+  - Progress (2026-12-09, `318409f` and `f8f3446`, merged at `3a6e236`).
     Built and tested on Linux; the phone check is still open.
     - Uploads: `ImageUploadRules.IsGlb` (the `glTF` magic) sends a mesh with
       the 1 MiB limit (`MaxMeshBytes`); on Ack it goes to `MeshAssets`. A
@@ -404,7 +404,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
 
 - [x] **AI Integrate and release the first Android APK**
   - **Confirmed December 13, 2026** (the release APK
-    `dist/tinyverse-0.2.0-arm64.apk` from revision `32204eb`, SHA-256
+    `dist/tinyverse-0.2.0-arm64.apk` from revision `59eadd0`, SHA-256
     `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`, signed
     by `CN=Tinyverse` (certificate SHA-256 `7d0e7bfe…4ec9b`),
     `net.tinyverse.app` 0.2.0 (code 200)). The dated checks, signature check,
@@ -412,19 +412,19 @@ A4 uploads ──> A7 mesh uploads ───────────────
     and AR6 of
     [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md#ar8--finish-integrated-acceptance).
   - **Release candidate of December 14, 2026:** AF1–AF7 and A1–A7 on master
-    `0c68158` (gate on `4bf2a7c`), APK SHA-256 `a10aa041…af87`, signed with
+    `309f596` (gate on `8b121fd`), APK SHA-256 `a10aa041…af87`, signed with
     the new release key `a9f4145a…ff8a` (the December 13 key's password was
     lost; see the signing guide's key history). Gate, A54 checks, reconnect
     and scripted-touch evidence:
     [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).
   - [x] Merge everything; `check.sh`, EditMode, PlayMode, the Linux package
     and smoke pass.
-    Linux package and smoke from master `d8431ff` (December 12, 2026): the
+    Linux package and smoke from master `84c2195` (December 12, 2026): the
     package built clean (`tinyverse-linux-x86_64.tar.gz`, sha256
     `299b9530a091e815bc73f35445e8688868008bd1ad49fb37226009e25fdf0a15`);
     unpacked, its own `bin/tinyverse-server` hosted a fresh world and its
     `bin/tv-cli smoke --owner-token-file` passed 23 of 23, admin included.
-    The code is that of `8532206`, whose EditMode (1,059 of 1,059) and
+    The code is that of `99b23b7`, whose EditMode (1,059 of 1,059) and
     PlayMode (642 passed, 0 failed, 18 skipped) runs passed; only docs
     changed since. Left open until the release revision, which the review's
     AI repeats these on.
@@ -438,7 +438,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
   - [x] Two-client check: the phone and a Linux client in one world, each
     seeing the other move, chat, build and upload.
     Done on an emulator on December 12, 2026, while the phone was away: the
-    APK from `046818f` on an Android 15 emulator and the Linux player from
+    APK from `a41c226` on an Android 15 emulator and the Linux player from
     the same revision (under Xvfb, driven with `xdotool`) in one `town`.
     Each saw the other join and move; chat arrived on both under the
     sender's name; the emulator's cone and box showed on Linux and Linux's
@@ -456,7 +456,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
       `OnAPhoneAConnectErrorLeavesTheConnectButtonWhereItIs` checks the
       heading lies below the error and the hint below the heading (before
       the fix the hint began 44 points above the heading's end). Seen on the
-      emulator on December 12 (APK from `d39b69d`): the error, the heading
+      emulator on December 12 (APK from `2ac171b`): the error, the heading
       and the hint lay one below the other. Still to see on the A54.
     - The "That is outside the world bounds." notice is drawn over the top
       of the Build sheet, across its SHAPE heading. Fixed (branch
@@ -464,7 +464,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
       world left of it (`UIRoot.UpdateToastRoom`) and are no wider than
       that room (`Touch.uss`). Checked in the phone layout test
       `WithASheetOpenToastsShowLeftOfIt_NotOverIt`. Seen on the emulator on
-      December 12 (APK from `d39b69d`): the notice showed whole left of the
+      December 12 (APK from `2ac171b`): the notice showed whole left of the
       sheet, but now over the shortcut buttons, which wrap onto a second
       line under the status bar beside a sheet. Fixed (branch
       `toast-below-status`): with a sheet open the toasts also start below
@@ -472,7 +472,7 @@ A4 uploads ──> A7 mesh uploads ───────────────
       790x590-point screen where the status bar shows beside the sheet,
       checks it (before the fix the notice began at 57 points, the buttons
       ended at 102). Seen on the emulator on December 12 (APK from
-      `8532206`): with the Build sheet open, "That position is outside the
+      `99b23b7`): with the Build sheet open, "That position is outside the
       world bounds." showed whole, left of the sheet and below the shortcut
       buttons, all of which stayed in view. Still to see on the A54.
     - Linux's message arrived as "hello from iinux" for "Hello from Linux";

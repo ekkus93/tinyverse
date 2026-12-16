@@ -2,9 +2,9 @@
 
 Status: in progress, 2026-12-06. Waves 1 and 2 (U1, U2, P1, P2, T1, E1) are done; wave 2 checks on
 `followup-wave2`: Rust 912 passed, 0 failed, 2 ignored; EditMode 860 passed; PlayMode 424 passed,
-0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `06f331f`. Z1 done on 2026-12-08 at `d538706` (package sha256 `985a57ff…`). M1 done on 2026-12-08 over RDP from a Chromebook touchpad; it found the windowed player too big for the screen, fixed by `window-fit`. M2 done on 2026-12-13 with two machines and the package from `88d83ec` (sha256 `7f4ac278…`); see M2 in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md). Requirements and baseline are in
+0 failed, 12 skipped. D1 done. G1 met on 2026-12-07 (60 fps; see TODO_FOLLOWUP_FINDINGS) and confirmed on 2026-12-08 at `6f163be`. Z1 done on 2026-12-08 at `5b8af65` (package sha256 `985a57ff…`). M1 done on 2026-12-08 over RDP from a Chromebook touchpad; it found the windowed player too big for the screen, fixed by `window-fit`. M2 done on 2026-12-13 with two machines and the package from `ca92bf0` (sha256 `7f4ac278…`); see M2 in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md). Requirements and baseline are in
 [SPEC_REVIEW_FOLLOWUP.md](SPEC_REVIEW_FOLLOWUP.md). This checklist covers A1–A7
-from the review at `b7c178f`. The prior plans retain their dated evidence.
+from the review at `4bccfe8`. The prior plans retain their dated evidence.
 
 ## Work order
 
@@ -30,7 +30,7 @@ Tick an item only after its acceptance evidence is recorded.
     scripts and events on refusal.
   - Done when clients cannot delete unrecorded group members through the
     guarded request and Rust/codegen checks pass.
-  - Evidence (2026-12-06, commit `746df0b`): `ObjectDeleteGuarded { id, expected_ids }` is client
+  - Evidence (2026-12-06, commit `9048a31`): `ObjectDeleteGuarded { id, expected_ids }` is client
     field 46 (C# regenerated); `Command::ObjectDeleteGuarded` checks, in the one world step that
     deletes, that the object's current group equals the expected set and that the actor may edit
     each member, else `InvalidArgument` ("changed since ... nothing was deleted") with no change.
@@ -54,7 +54,7 @@ Tick an item only after its acceptance evidence is recorded.
     Cover unchanged solo/group history, remapped IDs and readable refusal.
   - Done when both Unity suites pass and failed history actions leave unrelated
     objects and their scripts intact.
-  - Evidence (2026-12-06, commit `fd452d6`): each history step records its link group; a unit is the
+  - Evidence (2026-12-06, commit `190b656`): each history step records its link group; a unit is the
     batch's steps of one group (or the loose object), remapped to server-assigned ids. Undo of a
     create or duplicate and redo of a delete check the anchor's current group against that set
     and send `ObjectDeleteGuarded`; a differing group, a restore still being relinked, a server
@@ -86,7 +86,7 @@ Tick an item only after its acceptance evidence is recorded.
     per-member scripts and asset references across normal restart.
   - Done when a failed transition leaves every source script and stored value
     recoverable and succeeds with all members intact after retry.
-  - Evidence (2026-12-06, commit `789dcc8`): a scripted take, place or give runs on a clone of the
+  - Evidence (2026-12-06, commit `3834bd2`): a scripted take, place or give runs on a clone of the
     world; the objects, items, each member's script with its values (from `ScriptCopied`) and the
     id counter are written by `Store::save_transition` in one immediate SQLite transaction on the
     store thread, and the result returns on a channel. Only after the commit does the clone become
@@ -114,7 +114,7 @@ Tick an item only after its acceptance evidence is recorded.
     shows a refusal and clears its busy state.
   - Done when every acknowledged upload is durable and failed writes leave
     both live and saved asset state intact.
-  - Evidence (2026-12-06, commit `7884da1`): uploads queue on the hub and are written one at a
+  - Evidence (2026-12-06, commit `461ac71`): uploads queue on the hub and are written one at a
     time in arrival order; each is checked against committed assets when its turn comes, written
     on the store thread, and its result comes back on a channel served by the hub loop, so the
     world keeps running. Ack and the cache update follow the commit; a failed write answers
@@ -137,7 +137,7 @@ Tick an item only after its acceptance evidence is recorded.
     CLI real-server integration tests in parallel and run the default Rust gate.
   - Done when the default gate passes without serialisation and the fixture
     isolation check binds under parallel setup.
-  - Evidence (2026-12-06, commit `ab9f896`): `fixture_dir()` uses `tempfile::Builder` (exclusive
+  - Evidence (2026-12-06, commit `aeec2b2`): `fixture_dir()` uses `tempfile::Builder` (exclusive
     creation); `Server` owns the `TempDir` after its child, and `Drop` stops and waits for the child
     before the directory goes, including when start-up panics. Tests:
     `fixture_dirs_are_distinct_under_parallel_setup_and_removed_on_drop` (16 threads x 50) and
@@ -146,7 +146,7 @@ Tick an item only after its acceptance evidence is recorded.
     runs of 3200). The CLI real-server tests passed 5 runs by default and 3 with 16 threads; the
     default `scripts/check.sh` passed in integration. One unrelated failure seen during T1,
     `tv-server` `run_self_signed_creates_a_certificate_and_prints_its_pin`, did not reproduce;
-    the server now installs its shutdown handlers before its ready line (`b9f2655`) and those
+    the server now installs its shutdown handlers before its ready line (`c0a1693`) and those
     asserts print the exit status.
 
 - [x] **E1 Verify 100 referenced assets against a real Rust server**
@@ -160,7 +160,7 @@ Tick an item only after its acceptance evidence is recorded.
     revision in integration evidence.
   - Done when the new live-server test executes and passes with the normal
     asset request limits.
-  - Evidence (2026-12-06, commit `bf48b98`): `LiveAssetSessionTests.HundredReferencedAssetsLoadFromTheRealServerWithoutAnyEdit`
+  - Evidence (2026-12-06, commit `320ba25`): `LiveAssetSessionTests.HundredReferencedAssetsLoadFromTheRealServerWithoutAnyEdit`
     starts the real `tinyverse-server` on a scratch `empty` world, uploads 60 GLB names (one shared
     triangle model) and 40 images (PNG and JPEG) at the server's normal AssetPut rate, creates 100
     objects, and joins a normal `WorldSession` over WebSocket. It checks 100 references in the
@@ -214,7 +214,7 @@ Tick an item only after its acceptance evidence is recorded.
     settings, mean throughput, frame-time percentiles and slow-frame count.
   - Done when the rendered scene sustains at least 60 fps over the measured
     interval. Leave this item open if no qualifying run meets the target.
-  - Profiling (2026-12-06, commit `f69e409`, instrumentation only; not ticked): `:0` is gone after a
+  - Profiling (2026-12-06, commit `5b0d161`, instrumentation only; not ticked): `:0` is gone after a
     reboot and OpenGL on `:10` is llvmpipe, so the AMD GPU was measured through Vulkan (RADV
     RENOIR) in the editor. The R7.3 harness renders twice per frame (its enabled camera has a
     target texture and the test also calls `Render`). With one render, 143 ms mean, CPU-bound:
@@ -222,17 +222,17 @@ Tick an item only after its acceptance evidence is recorded.
     `_UseTex` (a `UnityPerMaterial` value) per renderer. With only the instanced colour and
     highlight per renderer: 1,665 draws and a 15.1 ms mean (900 frames: median 14.45, p95 19.8,
     p99 21.3, 137 over 16.7 ms). Work to reach 60 fps is in TODO_FOLLOWUP_FINDINGS (H1, H2, B1-B3).
-  - Result (2026-12-07, `scripts/bench.sh --runs 3` at `315dba2`, merged in `9309480`): AMD
+  - Result (2026-12-07, `scripts/bench.sh --runs 3` at `b5c67d8`, merged in `b8849fa`): AMD
     Radeon RENOIR (RADV, Vulkan), development player in batch mode, 1280x720 render texture with 4x MSAA, default client
     settings (SSAO off), 10,000 objects, one render per frame, quiet machine. Means 9.63, 9.54,
     9.51 ms (about 104 fps); p99 11.2–11.8 ms; max 12.2–13.5 ms; 0 of 900 frames over 16.7 ms in
-    every run; 351 draw calls, 57 SetPass calls. Baseline under the same setup (`64b88a6`): about
+    every run; 351 draw calls, 57 SetPass calls. Baseline under the same setup (`6629f9e`): about
     196 ms and 8,099 draw calls. The mixed variant (1,000 pictured objects, 500 models) also had
     no slow frames (means 10.5–10.7 ms); with SSAO turned on, means are about 11.7 ms. Picking,
     materials, pictures, models and remote edits are covered by the Unity suites (EditMode 867
     passed; PlayMode 428 passed, 0 failed, 18 skipped, with the graphics tests run on the GPU)
     and B1's pixel review. Steps and evidence: TODO_FOLLOWUP_FINDINGS H1, H2, B1–B3.
-  - Final (2026-12-08, `06f331f`, after all of TODO_FOLLOWUP_FINDINGS; same setup, quiet machine):
+  - Final (2026-12-08, `6f163be`, after all of TODO_FOLLOWUP_FINDINGS; same setup, quiet machine):
     plain `bench.sh --no-build --runs 3` means 9.72, 9.65, 9.68 ms (about 103 fps), p99 11.3 ms, max
     12.5–14.8 ms, 0 of 900 frames over 16.7 ms in every run, 351 draw calls, 57 SetPass calls; mixed
     means 10.68–10.77 ms, 4 of 2,700 frames over 16.7 ms (max 17.8 ms, all in the first run), 390 draw
@@ -241,7 +241,7 @@ Tick an item only after its acceptance evidence is recorded.
 - [x] **M1 Verify physical touchpad controls**
   - Depends on the Z1 package. Covers R7.2.
   - Package for M1 and M2 (rebuilt 2026-12-08 after Z1, with the warning fixes and the worktree
-    packaging fix): `scripts/package-linux.sh` at `149cef7` (clean tree; `REVISION` agrees),
+    packaging fix): `scripts/package-linux.sh` at `3376fce` (clean tree; `REVISION` agrees),
     `tinyverse-linux-x86_64.tar.gz`, 80,949,681 bytes, sha256
     `e7a9b268885f7f703fc9d3fb411a8e8e3e921a35e0fc2de1f7949d9f6bd47af6`, kept at `tmp/m2-package/`
     with `SHA256SUMS` (scratch, not committed). Player build 0 errors, 0 warnings. Packaged host on a
@@ -257,7 +257,7 @@ Tick an item only after its acceptance evidence is recorded.
       (`Xorg :10`, display `rdp0`, 1366 by 768, X11, a 27 px top panel), so the player saw the
       touchpad as remote pointer, button and wheel events, not as a local touchpad device. A run on a
       laptop running Linux natively remains optional, not required.
-    - Player: the `149cef7` package above, unpacked and run with `--host` on a scratch world and a
+    - Player: the `3376fce` package above, unpacked and run with `--host` on a scratch world and a
       fresh profile; the window-size recheck ran the `window-fit` player build (0 errors, 0 warnings).
     - Steps and results, all passed: cube drag turns and tilts the view, stops at the tilt limits and
       never goes under the ground, and stays put on release; N, E, S, W, Top and edge clicks ease to
@@ -283,9 +283,9 @@ Tick an item only after its acceptance evidence is recorded.
 
 - [x] **M2 Verify a fresh Linux host with a second machine**
   - Depends on the Z1 package. Covers R7.3. Rebuild the package from a revision with `window-fit`
-    (M1) and record it here; the `149cef7` package under M1 opens too big a window.
-  - Package status (2026-12-08): neither earlier archive qualifies. The Z1 archive (`d538706`,
-    sha256 `985a57ff…`) and the `149cef7` archive (sha256 `e7a9b268…`, used for M1) both predate
+    (M1) and record it here; the `3376fce` package under M1 opens too big a window.
+  - Package status (2026-12-08): neither earlier archive qualifies. The Z1 archive (`5b8af65`,
+    sha256 `985a57ff…`) and the `3376fce` archive (sha256 `e7a9b268…`, used for M1) both predate
     `window-fit`, and both were deleted. The two-machine run uses the I1 package of
     [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md), which contains `window-fit`; its
     results are recorded there under M2 and linked here.
@@ -295,7 +295,7 @@ Tick an item only after its acceptance evidence is recorded.
     after restarting the host. Record package digest, environments and outcomes.
     Where practical, include a picture and a scripted inventory item.
   - Done when both-machine verification passes with the recorded package.
-  - Done December 13, 2026, with the package from `88d83ec` (SHA-256
+  - Done December 13, 2026, with the package from `ca92bf0` (SHA-256
     `7f4ac278…`; the I1 archive was no longer kept). Host `testbox` (Debian 13,
     Celeron N3060) and a separate Debian 13 client: edits, a picture, a
     scripted object and a scripted inventory item all survived a reconnect
@@ -316,7 +316,7 @@ Tick an item only after its acceptance evidence is recorded.
     acceptance checks open.
   - Done when the automated checks and package smoke pass for the recorded
     revision. G1, M1 and M2 retain their own completion criteria.
-  - Evidence (2026-12-08, revision `d538706`, two worktrees in parallel):
+  - Evidence (2026-12-08, revision `5b8af65`, two worktrees in parallel):
     - `scripts/check.sh`: all checks passed (fmt, clippy `-D warnings`, tests, generated C#); Rust
       1007 passed, 0 failed, 4 ignored, no build warnings. Ignored: `tick_cost_with_200_clocks` and
       `measure_the_pause_in_a_ten_thousand_object_world_with_terrain` (measurements),
@@ -344,10 +344,10 @@ Tick an item only after its acceptance evidence is recorded.
       and `simultaneous_servers_use_distinct_worlds_and_clean_up` in the default parallel run. A5,
       `LiveAssetSessionTests.HundredReferencedAssetsLoadFromTheRealServerWithoutAnyEdit` against the
       real server, not skipped.
-    - Package: `scripts/package-linux.sh` at `d538706` (clean tree; `REVISION` agrees):
+    - Package: `scripts/package-linux.sh` at `5b8af65` (clean tree; `REVISION` agrees):
       `tinyverse-linux-x86_64.tar.gz`, 80,946,271 bytes, sha256
       `985a57ff0522cca8dc5984b368f5c1d5f685bf6019d46ba0095c140b08807772`. Superseded for M1 and M2
-      by the `149cef7` package (see M1) and deleted. Bundled release `tinyverse-server` 0.1.0 (sha256
+      by the `3376fce` package (see M1) and deleted. Bundled release `tinyverse-server` 0.1.0 (sha256
       `ba53cdc5…d334fad`, identical to the player's `StreamingAssets` copy), `tv-cli`, `tv-mcp`. The
       player build had 0 errors and 1 warning, by inference UAC1001: `PrimData.Origin`
       (`PrimOrigin?`) is skipped by Unity serialization because the type is not `[Serializable]`.
@@ -370,6 +370,6 @@ Tick an item only after its acceptance evidence is recorded.
         M1 (physical touchpad) and M2 (fresh host plus a second machine) are not performed and stay
         open, to be run with the package above.
         - Later (2026-12-08, after Z1 sign-off): M1 accepted by the host from a Dell Chromebook 11
-          touchpad over RDP, run with the `149cef7` package; the window and chat checks it failed were
-          repeated and passed with `window-fit` (merged at `1eb89ce`). See M1. M2 stays open; its
+          touchpad over RDP, run with the `3376fce` package; the window and chat checks it failed were
+          repeated and passed with `window-fit` (merged at `5ef04cd`). See M1. M2 stays open; its
           package must contain `window-fit` (see M2).

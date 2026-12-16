@@ -1,6 +1,6 @@
 # Tinyverse Reliability Review TODO
 
-Open from the December 8, 2026 audit at `1eb89ce`. Requirements and
+Open from the December 8, 2026 audit at `5ef04cd`. Requirements and
 reproduction context are in [SPEC_REVIEW_RELIABILITY.md](SPEC_REVIEW_RELIABILITY.md).
 
 ## Work order
@@ -29,7 +29,7 @@ off each item.
     Check rollback, retry and late-result reconciliation after watchdog expiry.
   - Done when no pre-move flush can overwrite the committed move and the
     focused regression passes across reopen.
-  - Evidence (2026-12-08, `r1-inventory-saves` `9e29c24`, merged at `5ca7d85`): `Hub::flush`
+  - Evidence (2026-12-08, `r1-inventory-saves` `ae50987`, merged at `296219b`): `Hub::flush`
     captured dirty rows from the pre-move world while a scripted take, place or give waited on the
     store; that batch queued behind the move's transaction and wrote the old rows back. Now, while a
     transition is pending, `flush` only sets `flush_deferred`; dirty ids and failed batches stay
@@ -59,7 +59,7 @@ off each item.
     fallback to ordinary Delete and no double settlement from late replies.
   - Done when both Unity suites pass and delayed replies cannot create a
     duplicate or an incorrect history entry.
-  - Evidence (2026-12-08, `r2-guarded-history` `11801a2`, merged at `5e417c2`): Undo or Redo moved
+  - Evidence (2026-12-08, `r2-guarded-history` `676e49a`, merged at `75ae526`): Undo or Redo moved
     the unit to the other stack on sending the guard and only unanswered requests blocked replay;
     `CanUndo`/`CanRedo` counted steps; any one expected id leaving the registry (a reset, another
     user's removal) settled the request. Now any open guarded request makes its unit (or batch)
@@ -99,7 +99,7 @@ off each item.
     survives. Run the existing upload and shutdown fault suites.
   - Done when a clean shutdown confirms reconciliation and ordinary upload
     success still follows the matching database commit.
-  - Evidence (2026-12-08, `r3-asset-repairs` `841a4ef`, merged at `1c544ef`): the hub
+  - Evidence (2026-12-08, `r3-asset-repairs` `0ff7ba2`, merged at `41d48a3`): the hub
     removed a name from `asset_repairs` before queueing a fire-and-forget repair write, so a rejected
     repair was only logged, never retried, and shutdown exited 0 with the refused row on disk. Now
     `asset_repairs` maps each name to `Waiting`, `InFlight(job)` or `Retry(at)` and keeps it until the
@@ -126,15 +126,15 @@ off each item.
   - Owns the acceptance status wording in `docs/TODO_REVIEW_FOLLOWUP.md`.
   - [x] Add a dated pointer from Z1's historical A7 disposition to the accepted
     December 8 Chromebook touchpad run and `window-fit` rerun.
-  - [x] Keep M2 open and distinguish the `149cef7` archive from the package
+  - [x] Keep M2 open and distinguish the `3376fce` archive from the package
     required for the two-machine run.
   - Done when the checklist clearly identifies the current status of both
     manual checks and preserves what was known at Z1 sign-off.
   - Evidence (2026-12-08): in `TODO_REVIEW_FOLLOWUP.md`, Z1's A7 disposition keeps its original
     wording and gains a dated "Later" line pointing to M1 (accepted over RDP from the Chromebook
-    touchpad with the `149cef7` package; window and chat checks repeated with `window-fit`, merged
-    at `1eb89ce`). M2 stays unticked there, with a package-status note: the Z1 (`985a57ff…`) and
-    `149cef7` (`e7a9b268…`) archives predate `window-fit` and were deleted; the run uses the I1
+    touchpad with the `3376fce` package; window and chat checks repeated with `window-fit`, merged
+    at `5ef04cd`). M2 stays unticked there, with a package-status note: the Z1 (`985a57ff…`) and
+    `3376fce` (`e7a9b268…`) archives predate `window-fit` and were deleted; the run uses the I1
     package, recorded under M2 here.
 
 ## Integration and remaining acceptance
@@ -152,7 +152,7 @@ off each item.
     all five model references and bytes before and after a clean restart.
   - Done when the automated regressions and packaged checks pass for the
     recorded revision.
-  - Evidence (2026-12-09, master `d0e25a2`, clean tree; R1–R4 merged):
+  - Evidence (2026-12-09, master `06dcdf3`, clean tree; R1–R4 merged):
     - `scripts/check.sh`: fmt, clippy, tests, generated C# current; 1019 passed, 0 failed,
       4 ignored, including R1 `save_order_tests` (6) and R3 `asset_repairs` (6). Debug server and tools
       built (`cargo build --workspace --bins`).
@@ -165,7 +165,7 @@ off each item.
       `test_claude_offline.py` files (need the `anthropic` SDK, not installable offline).
     - `scripts/compat.sh`: old-agents, json-legacy, old-csharp (112 frames, 0 problems) and unity-old
       (6 of 6) pass.
-    - Package: `scripts/package-linux.sh` at `d0e25a2` (`REVISION` agrees, tree clean),
+    - Package: `scripts/package-linux.sh` at `06dcdf3` (`REVISION` agrees, tree clean),
       `tinyverse-linux-x86_64.tar.gz`, 80,996,448 bytes, sha256
       `3d88fd8114effe7c9a788f6c388b184444e6a0349ad7305690a181887d0d5293`, kept for M2 at
       `tmp/m2-package/` with `SHA256SUMS` (scratch, not committed). Player build 0 errors, 0 warnings.
@@ -192,8 +192,8 @@ off each item.
   - The original per-run files were not recovered, so the benchmark was run
     again.
   - Run (2026-12-13 12:19): `scripts/bench.sh --runs 3 --no-build` at
-    revision `d72a2e7`.
-    - The player was built at 11:25 by `bench.sh` at `96702c4`. Nothing under
+    revision `b1f01fa`.
+    - The player was built at 11:25 by `bench.sh` at `6619fd8`. Nothing under
       `client/` changed between the two revisions; only the server and docs
       did.
     - It started at load 1.86 (limit 2.0), after VLC, htop and Chromium were
@@ -222,18 +222,18 @@ off each item.
       `passed`.
   - 60 fps verdict: **met.** Mean and p95 are under 16.7 ms in every run, and
     no frame of 2,700 is over it.
-  - Kept as it was: the dated result of 2026-12-08 at `06f331f` (plain means
+  - Kept as it was: the dated result of 2026-12-08 at `6f163be` (plain means
     9.72, 9.65 and 9.68 ms, p99 11.3 ms, max 12.5–14.8 ms, 0 of 2,700
     frames over 16.7 ms; no median or p95 recorded). See
     [TODO_FOLLOWUP_FINDINGS.md](TODO_FOLLOWUP_FINDINGS.md). This run's
     means are about 1% higher.
-  - Not counted: a run at 11:25 the same day (built at `96702c4`). VLC was
+  - Not counted: a run at 11:25 the same day (built at `6619fd8`). VLC was
     using more than half a core and the load rose to 9.5; its means were
     11.64, 11.20 and 15.60 ms, a 39% spread.
   - Done December 13, 2026.
 
 - [x] **M2 Verify a fresh Linux host and separate client**
-  - [x] Use the recorded I1 package with `window-fit` (`d0e25a2`, sha256 `3d88fd81…`, in `tmp/m2-package/`) on a fresh supported
+  - [x] Use the recorded I1 package with `window-fit` (`06dcdf3`, sha256 `3d88fd81…`, in `tmp/m2-package/`) on a fresh supported
     Linux machine and start a scratch world through the packaged host.
   - [x] Join from a second machine, edit an object, reconnect, and verify the
     edit after restarting the host. Exercise a picture and scripted inventory
@@ -241,9 +241,9 @@ off each item.
   - [x] Record the package digest, host and client environments, and observed
     results in this checklist and link them from the original M2 entry.
   - Done when the recorded package passes the two-machine acceptance check.
-  - Done December 13, 2026, with a later package. The `d0e25a2` archive in
+  - Done December 13, 2026, with a later package. The `06dcdf3` archive in
     `tmp/m2-package/` no longer existed (scratch space, since cleared).
-    - Package: `dist/tinyverse-linux-x86_64.tar.gz` built from `88d83ec`
+    - Package: `dist/tinyverse-linux-x86_64.tar.gz` built from `ca92bf0`
       (clean tree), 81,061,913 bytes, SHA-256
       `7f4ac278fbbae7e9b0cacd2cf02af91513a804deb4e07c88bd5f1b46ccad7572`.
       Its build and checks are recorded under AR8's Linux package in

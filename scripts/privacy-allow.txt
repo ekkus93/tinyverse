@@ -1,0 +1,25 @@
+# Public IPv4 addresses that tests use on purpose (range edges, public DNS, example.com).
+# Read by scripts/privacy-scan.py. Never add a real address of a person or machine here.
+1.0.0.0
+1.1.1.1
+1.2.3.4
+8.8.8.8
+9.255.255.255
+11.0.0.0
+11.0.0.1
+93.184.216.34
+100.63.255.255
+100.128.0.0
+126.255.255.255
+128.0.0.0
+128.0.0.1
+169.253.255.255
+169.255.0.0
+172.15.0.1
+172.15.255.255
+172.32.0.0
+172.32.0.1
+192.167.255.255
+192.169.0.0
+192.169.0.1
+224.0.0.1

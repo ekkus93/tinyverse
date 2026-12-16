@@ -1,8 +1,6 @@
 # Tinyverse server for Android — TODO
 
-> Commit ids cited below from December 14–15, 2026 were changed by a history rewrite; [COMMIT_MAP_2026-12-15.md](COMMIT_MAP_2026-12-15.md) gives the new id for each.
-
-Planned on December 14, 2026 at `401683b`. Requirements are in
+Planned on December 14, 2026 at `feec892`. Requirements are in
 [SPEC_ANDROID_SERVER.md](SPEC_ANDROID_SERVER.md); section numbers below
 refer to it.
 
@@ -36,7 +34,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
   - Done when the result, the binary's size and any build problem are
     recorded here.
   - Done December 14, 2026 on the A54 (SM-A546E, Android 16), master
-    `4b4c58b`. Installed with the host's approval: Rust target
+    `17479b1`. Installed with the host's approval: Rust target
     `aarch64-linux-android`, `cargo-ndk` 4.1.2; NDK r27c from Unity
     6000.6.11f1 (Gradle was already installed and not needed).
     `cargo ndk -t arm64-v8a -P 26 build --release -p tv-server` built in
@@ -126,7 +124,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     first world is "My world" from the `town` template.
   - Done December 15, 2026 on the A54 with the debug APK
     `dist/tinyverse-server-0.1.0-arm64-debug.apk` (built from master
-    `93b8125`, SHA-256
+    `a64c4ae`, SHA-256
     `87cea347a76fc783b25e1191a96e044a9747c038abc71088e60984a4c03d427c`):
     new world "phoneworld" (empty), Start (the one-time battery
     explanation, then Start anyway), a `specialUse` foreground service
@@ -139,7 +137,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     (`TemplateAdapter`) with explicit dark text and a white popup, and
     the app theme (`AppTheme`) sets `windowLightStatusBar` (and
     `windowLightNavigationBar` from API 27) with white bar colours.
-    Checked on the A54 the same day (APK from `147997b`, SHA-256
+    Checked on the A54 the same day (APK from `877fae9`, SHA-256
     `fa41e3d8e7cdfc9cc1b035f0972030b5f6c3339c7a7a80f83413b891ac2b4553`):
     the closed picker reads "Empty", the dropdown lists all seven
     templates legibly, and the status bar clock and icons are dark.
@@ -275,7 +273,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       loopback; Wi-Fi off dropped the PC player (the phone's player stayed
       and its list showed it gone); Wi-Fi on brought the listener back and
       a PC player rejoined. The hotspot half waits for the hotspot.
-    - Hotspot (server APK `fa41e3d8…`, from `147997b`), turned on and off
+    - Hotspot (server APK `fa41e3d8…`, from `877fae9`), turned on and off
       by the owner: the server listens on `10.120.0.123:7878` and
       `127.0.0.1:7878` only; from the phone, port 7878 on the hotspot
       address and loopback accepts, and on the hotspot's IPv6, every
@@ -295,7 +293,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       hotspot, and the service redraws labels when a kind changes. JVM
       test for `swlan0`, `ap0`, `wlan1`. To confirm on the phone.
     - Unplugged, December 15, 2026 (server APK `f43f3e8a…` from
-      `2d084ca`, dark theme; client debug APK `bb285e67…`), driven over
+      `e5c19f5`, dark theme; client debug APK `bb285e67…`), driven over
       ADB on Wi-Fi (`adb tcpip`, switched back to USB afterwards):
       - Thirty minutes, three players, scripts: the world "phoneworld"
         with three signs running `scripts/lua/clock.lua` (every second);

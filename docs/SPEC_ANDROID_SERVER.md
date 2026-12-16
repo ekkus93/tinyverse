@@ -1,6 +1,6 @@
 # Tinyverse server for Android — Spec
 
-Planned on December 14, 2026 at `401683b`. The task list is
+Planned on December 14, 2026 at `feec892`. The task list is
 [TODO_ANDROID_SERVER.md](TODO_ANDROID_SERVER.md). It lifts the "Hosting on
 the phone" exclusion in [SPEC_ANDROID.md](SPEC_ANDROID.md) section 1, as a
 separate app.

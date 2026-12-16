@@ -1,8 +1,8 @@
 # Tinyverse Follow-up Findings TODO
 
 Status: done, 2026-12-08, except L6, which is carried forward (no failure seen). Z1's checks passed at
-`95ab60a` (Rust 1006, EditMode 877, PlayMode 436 passed with 21 skipped, agents 128 + 36 + 98) and its
-final benchmark at `06f331f` matches B2 (plain means 9.65-9.72 ms, 0 slow frames). Requirements are in
+`7d22564` (Rust 1006, EditMode 877, PlayMode 436 passed with 21 skipped, agents 128 + 36 + 98) and its
+final benchmark at `6f163be` matches B2 (plain means 9.65-9.72 ms, 0 slow frames). Requirements are in
 [SPEC_FOLLOWUP_FINDINGS.md](SPEC_FOLLOWUP_FINDINGS.md). The 60 fps acceptance
 stays with G1 in [TODO_REVIEW_FOLLOWUP.md](TODO_REVIEW_FOLLOWUP.md).
 
@@ -31,10 +31,10 @@ evidence is recorded beside it.
   - Done when the benchmark reports one render per frame and a new baseline is
     recorded.
   - Interim baseline (not qualifying: another project's Chromium build kept the load at 6-11):
-    three player runs at `d512857` gave means 219.0, 209.5 and 202.9 ms (p95 286.1, 255.6,
+    three player runs at `c68cbc5` gave means 219.0, 209.5 and 202.9 ms (p95 286.1, 255.6,
     251.8 ms), 8,099 draw calls, 8,003 SetPass calls, 1.000 renders/frame, 900 of 900 frames over
     16.7 ms.
-  - Baseline (2026-12-06 20:48, `64b88a6`, `scripts/bench.sh --no-build --runs 3` after a separate
+  - Baseline (2026-12-06 20:48, `6629f9e`, `scripts/bench.sh --no-build --runs 3` after a separate
     build run; load 1.75 at the start, 2.6-3.2 during the runs, which is mostly the benchmark itself;
     no other Unity or cargo): means 196.31, 196.25 and 195.91 ms (spread 0.2%); medians 192.78,
     191.76, 190.58 ms; p95 210.62, 210.12, 210.50 ms; p99 226.80, 230.13, 227.86 ms; max 259.68,
@@ -51,7 +51,7 @@ evidence is recorded beside it.
   - [x] Refuse a verdict on a software renderer (llvmpipe) and record the
     machine load for each run.
   - Done when one documented command produces a qualifying run.
-  - Evidence (2026-12-06, commit `20383a7` and the load limit after it): the benchmark core is
+  - Evidence (2026-12-06, commit `a8ae67e` and the load limit after it): the benchmark core is
     `World/Benchmark/SceneBenchmark.cs`, shared by the PlayMode tests and a development Linux player
     started with `-tv-bench <dir>`. It counts renders of its camera and fails unless every measured
     frame had exactly one; an extra render per frame (`TINYVERSE_PERF_EXTRA_RENDERS=1`) gave 2.000
@@ -84,7 +84,7 @@ evidence is recorded beside it.
   - [x] Measure with H1 under H2's setup and record the result.
   - Done when the tests pass and the measured draw calls fall as G1 predicted
     (about 1,700 or fewer in the benchmark).
-  - Evidence (2026-12-06, commits `9444178` and `b90efe5`): property blocks hold only `_PrimColor`
+  - Evidence (2026-12-06, commits `43d306b` and `8546eac`): property blocks hold only `_PrimColor`
     and `_Highlight`. An object with a picture (texture asset, or a model's embedded image) draws
     with a material from `PrimMaterials.AcquirePicture`: a copy of the kind's asset material (or
     its two-sided copy) with `_MainTex` and `_UseTex` set, cached by (picture, kind, two-sided),
@@ -101,7 +101,7 @@ evidence is recorded beside it.
       now read the picture from the drawn material. I re-ran both graphics tests on the GPU:
       passed with the same readings. EditMode 866 passed; PlayMode 438 total, 424 passed,
       0 failed, 14 skipped (the graphics tests skip under `-nographics`).
-    - Benchmark (`bench.sh --runs 3`, `9444178`, quiet): means 15.40, 15.48, 15.37 ms;
+    - Benchmark (`bench.sh --runs 3`, `43d306b`, quiet): means 15.40, 15.48, 15.37 ms;
       medians 15.34, 15.40, 15.29; p95 16.25, 16.42, 16.29; p99 17.10, 16.95, 16.97; max
       18.54, 21.33, 18.20 ms; 18, 24 and 19 of 900 frames over 16.7 ms; 1,665 draw calls and
       93 SetPass calls (baseline: about 196 ms, 8,099 and 8,003). Not yet 60 fps over the whole
@@ -117,25 +117,25 @@ evidence is recorded beside it.
   - [x] Add a mixed benchmark variant with pictures and models.
   - Done when each change is measured and recorded, and the review pictures
     are unchanged or the difference is accepted.
-  - Evidence (2026-12-07, commits `e7e3914`–`315dba2`):
-    - Depth and opaque textures (`e5f62ed`): nothing in the client reads them; turned off in
+  - Evidence (2026-12-07, commits `337bbe0`–`b5c67d8`):
+    - Depth and opaque textures (`032c5dc`): nothing in the client reads them; turned off in
       `PC_RPAsset`. No measurable speed change and no visible difference.
-    - SSAO (`315dba2`): the user chose to keep it as a client setting, off by default
+    - SSAO (`b5c67d8`): the user chose to keep it as a client setting, off by default
       ("Ambient occlusion (SSAO)" in Settings → Display; an old settings file reads as off).
       The feature stays active in the renderer asset, because a player built with it inactive
       strips its resources and renders nothing; `AmbientOcclusion.SetEnabled` switches it at
       runtime through the private `m_RendererDataList` and restores the asset on quit. Tests:
       `AmbientOcclusionTests`, `SettingsStoreTests`, `OverlayTests`, `AppTests`. SSAO on costs
       about 2.1 ms (means about 11.7 ms, 466 draw calls).
-    - Glass (`3f9e076`): glass is sorted back to front in distance bands per game camera
+    - Glass (`461cb28`): glass is sorted back to front in distance bands per game camera
       (`Renderer.sortingOrder`), so similar glass in one band instances. 300 glass objects take
       18–30 draw calls instead of 222; `GlassOrderTests`. Within a band, glass of different
       shapes is no longer strictly back to front: 2.3% of pixels differ by more than 4 levels
       (max 42) in the dense glass test picture, 0.55% in the benchmark view. Accepted by the
       user on 2026-12-07.
-    - Mixed variant (`e7e3914`, `bench.sh --variant mixed`): 1,000 pictured objects and 500
+    - Mixed variant (`337bbe0`, `bench.sh --variant mixed`): 1,000 pictured objects and 500
       models; means 10.5–10.7 ms, 0 frames over 16.7 ms, 390 draw calls.
-    - Benchmark (`bench.sh --runs 3`, `315dba2`, quiet, defaults): means 9.63, 9.54, 9.51 ms;
+    - Benchmark (`bench.sh --runs 3`, `b5c67d8`, quiet, defaults): means 9.63, 9.54, 9.51 ms;
       p99 11.2–11.8 ms; max 12.2–13.5 ms; 0 of 900 frames over 16.7 ms in every run; 351 draw
       calls and 57 SetPass calls (B1: 15.4 ms, 1,665 and 93). 60 fps is met over the whole
       interval, so B3 is not needed.
@@ -148,7 +148,7 @@ evidence is recorded beside it.
     picking, colliders, outlines, per-object state and remote edits working.
   - Done when the design is approved and implemented with its tests, or the
     item is closed because B1–B2 met the target.
-  - Closed 2026-12-07 without changes: B1–B2 met the target (B2's benchmark at `315dba2`:
+  - Closed 2026-12-07 without changes: B1–B2 met the target (B2's benchmark at `b5c67d8`:
     means 9.5–9.6 ms, 0 of 900 frames over 16.7 ms in each of three runs). The instanced-drawing
     sub-item was not done and is not needed; ticked on December 14, 2026 as closed,
     not built.
@@ -696,7 +696,7 @@ evidence is recorded beside it.
   - [ ] On the next failure, record the printed exit status and find the cause.
   - Done when the cause is found and fixed, or after the Z-style integration
     runs of two later plans pass without it (record them here).
-  - Observation (2026-12-08, Z1 of this plan, `95ab60a`): no failure. In Z1's one `scripts/check.sh` run
+  - Observation (2026-12-08, Z1 of this plan, `7d22564`): no failure. In Z1's one `scripts/check.sh` run
     (1006 passed, 0 failed, 4 ignored; 1-minute load about 10-13 from another project's build)
     `run_self_signed_creates_a_certificate_and_prints_its_pin` and `run_serves_until_sigterm` passed. The
     earlier task runs of this plan recorded no failure either. This run is an observation only: it is
@@ -807,7 +807,7 @@ evidence is recorded beside it.
 - [x] **V2 Compatibility tests against earlier builds (K10)**
   - Owns a new script under `scripts/`, an opt-in test fixture in
     `Bootstrap/Tests/PlayMode/`, and the agents' e2e tests.
-  - [x] Build the server at `5ad1105^` (before U1) and at a revision before
+  - [x] Build the server at `dcb7ffd^` (before U1) and at a revision before
     origin existed into `tmp/`, cached between runs.
   - [x] Against them: Unity guarded undo is refused with nothing deleted and no
     `ObjectDelete` sent; the agents join after retrying without
@@ -818,19 +818,19 @@ evidence is recorded beside it.
   - [x] Opt-in by environment variable; the normal suites stay offline.
   - Done when the harness runs from one command and every case passes.
   - Evidence (2026-12-07, branch `findings-v2`): `scripts/compat.sh [--build-only] [--no-unity]`.
-    - Revisions. `5ad1105^` is `39968e3`, the merge that brought U1 in: it already has
+    - Revisions. `dcb7ffd^` is `4e5119f`, the merge that brought U1 in: it already has
       `ObjectDeleteGuarded` (client field 46), so it cannot show an old server's refusal. The harness pins
-      `1734a96` (`746df0b^`, the last revision before U1's commit; it has origin) and `e617703`
-      (`f647e74^`, the last before `Hello.object_origin` and `ObjectInfo.origin`; checked in its proto).
+      `6d2647d` (`9048a31^`, the last revision before U1's commit; it has origin) and `06d209b`
+      (`29f7497^`, the last before `Hello.object_origin` and `ObjectInfo.origin`; checked in its proto).
       Each is extracted with `git archive <sha> server proto scripts` into the main checkout's
       `tmp/compat/src-<sha>`, built with `cargo build --offline --locked -p tv-server` (every crate was in
       the local cache) into `tmp/compat/target-<sha>`, and only `tmp/compat/<sha>/tinyverse-server` is
       kept (about 140 MB each). The cache is in the main checkout's `tmp/`, so every worktree shares it.
       With an empty cache the whole run took 2 min 30 s (builds 47 s and 48 s); with the cache 53 s.
     - `old-agents` (`agents/greeter/tests/test_compat.py`, both old servers): a raw JSON Hello with
-      `objectOrigin` is refused by `e617703` with BAD_REQUEST "unknown field `objectOrigin`" and accepted by
-      `1734a96`; `tvagent.Connection.join` sends two Hellos (the second without `objectOrigin`, same token)
-      on the first and one on the second; then create (with `origin` only on `1734a96`), a second client
+      `objectOrigin` is refused by `06d209b` with BAD_REQUEST "unknown field `objectOrigin`" and accepted by
+      `6d2647d`; `tvagent.Connection.join` sends two Hellos (the second without `objectOrigin`, same token)
+      on the first and one on the second; then create (with `origin` only on `6d2647d`), a second client
       sees the object, the agent's world copy has it, chat, Observe, leave (the other client sees
       `avatarLeft`). The greeter process (`--no-llm`) greets a visitor on each. A further test requires
       that at least one listed server refuses `objectOrigin`.
@@ -838,7 +838,7 @@ evidence is recorded beside it.
       links, duplicates, observes, takes into inventory and places back; a late joiner gets a snapshot
       and an observation; no message either receives has an `origin` key anywhere, while an opted-in
       client in the same world does receive `origin`. With `encode_for`'s stripping disabled, it failed.
-    - `old-csharp` (`scripts/compat/old-client.sh`, `OldClient.cs`): `e617703`'s generated C# (namespace
+    - `old-csharp` (`scripts/compat/old-client.sh`, `OldClient.cs`): `06d209b`'s generated C# (namespace
       renamed to `Tinyverse.ProtoOld`) and the current generated C# are compiled together with Unity's
       bundled .NET 8 SDK (`csc.dll`, the reference pack, the repo's `Google.Protobuf.dll`; no NuGet) and
       run against the current server. Connection A builds every request from the old types (owner: chat,
@@ -996,7 +996,7 @@ evidence is recorded beside it.
     TODO_REVIEW_FOLLOWUP with it.
   - Done when the automated checks pass and every finding has a recorded
     disposition.
-  - Evidence (2026-12-08, branch `findings-z1`, at master `95ab60a`; the 1-minute load was about 9-13
+  - Evidence (2026-12-08, branch `findings-z1`, at master `7d22564`; the 1-minute load was about 9-13
     during the suites, from another project's Chromium build):
     - `scripts/check.sh`: all checks passed; Rust 1006 passed, 0 failed, 4 ignored; no build warnings;
       generated C# current. The CLI SIGTERM tests passed (L6).
@@ -1012,7 +1012,7 @@ evidence is recorded beside it.
       4 skipped (`test_compat.py`, opt-in: needs `TV_COMPAT_SERVER`); scripter 98 passed.
       `test_claude_offline.py` was excluded in both (`--ignore`): it needs the `anthropic` SDK, which is
       not installed and cannot be installed offline (greeter 5 tests, scripter 12, not run).
-    - Benchmark (2026-12-08, `06f331f`, the docs-only merge after `95ab60a`; AMD Radeon RENOIR, RADV,
+    - Benchmark (2026-12-08, `6f163be`, the docs-only merge after `7d22564`; AMD Radeon RENOIR, RADV,
       Vulkan, H2's setup, default settings): the machine was quiet once the other project's build had
       finished. A build run then `bench.sh --runs 3` started at load 1.97, just under the limit, and
       measured means 10.50-10.62 ms with 3 of 2,700 frames over 16.7 ms (max 21.9 ms); its own runs
@@ -1021,7 +1021,7 @@ evidence is recorded beside it.
       12.3-14.2 ms, max 13.7-17.8 ms, 4 of 2,700 frames over 16.7 ms (all in run 1), 390 draw calls,
       99 SetPass calls; then `bench.sh --no-build --runs 3` means 9.72, 9.65, 9.68 ms (spread 0.8%),
       p99 11.3 ms, max 12.5-14.8 ms, 0 of 2,700 frames over 16.7 ms, 351 draw calls, 57 SetPass calls,
-      1.000 renders/frame. Against B2 (`315dba2`: plain 9.51-9.63 ms, mixed 10.5-10.7 ms, 0 slow
+      1.000 renders/frame. Against B2 (`b5c67d8`: plain 9.51-9.63 ms, mixed 10.5-10.7 ms, 0 slow
       frames, same draw and SetPass calls): within 1-2%, no regression. The first, slower plain set is
       put down to the load at its start. G1 updated. Raw data: `tmp/bench/20261208-*` (scratch).
     - Dispositions: every finding of SPEC_FOLLOWUP_FINDINGS' table maps to a task here with a recorded

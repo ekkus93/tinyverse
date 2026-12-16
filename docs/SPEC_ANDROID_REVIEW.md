@@ -1,6 +1,6 @@
 # Tinyverse Android Review Specification
 
-Proposed from the December 9, 2026 audit at `e03905c`. This follows
+Proposed from the December 9, 2026 audit at `af5d7a6`. This follows
 [SPEC_ANDROID.md](SPEC_ANDROID.md) and [TODO_ANDROID.md](TODO_ANDROID.md).
 Implementation and acceptance are tracked in
 [TODO_ANDROID_REVIEW.md](TODO_ANDROID_REVIEW.md).

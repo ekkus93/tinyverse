@@ -8,7 +8,7 @@ Review (2026-12-06): a code review of this plan found further issues, including 
 ticked tasks. They are specified in [SPEC_REVIEW_FIXES.md](SPEC_REVIEW_FIXES.md) and
 tracked in [TODO_REVIEW_FIXES.md](TODO_REVIEW_FIXES.md); the dated notes below point there.
 
-Baseline: revision `4a29347550977ddcd62331d541fa79b6a9f6bf04`. Review checks
+Baseline: revision `3e7c831abd042d937c37b791f65f8accbbc000b1`. Review checks
 passed 842 Rust cases, 786 Unity EditMode, 383 Unity PlayMode and 144 Python
 agent tests. One Rust timing benchmark and six Unity screenshot cases were
 skipped. These counts do not establish that the five defects are fixed.
@@ -345,7 +345,7 @@ owning test suites. No task here authorises changing a user's existing world.
 
     Unresolved, still visible: the milestone tags (M4.I release evidence, `v0.1.0`), the
     build-panel image upload, and R7.2 and R7.3 below (real input, graphics, fresh machine, timing).
-  - Correction (2026-12-06): the build-panel image upload was built in M16 (`6c9135f`,
+  - Correction (2026-12-06): the build-panel image upload was built in M16 (`38d02f1`,
     2026-12-05), after the evidence above was written. SPEC 21.3 describes it: the panel's
     Pictures section checks a PNG or JPEG and its size, sends `AssetPut`, and the inspector's
     Picture field sets an object's `texture`. It is no longer unresolved. Still unresolved:
@@ -365,7 +365,7 @@ owning test suites. No task here authorises changing a user's existing world.
   - Done when: checks pass, regressions are executed rather than skipped, and
     build/package evidence identifies the exact revision and bundled server.
 
-  - Evidence (revision `5d1233b`, 2026-12-05):
+  - Evidence (revision `89e1e83`, 2026-12-05):
     - `scripts/check.sh`: all checks passed; Rust 879 passed, 0 failed, 2 ignored (the fixture
       writers, run on request).
     - Agents: greeter 42 passed; scripter 110 passed; no skips (venv in `tmp/`, since removed).
@@ -450,7 +450,7 @@ owning test suites. No task here authorises changing a user's existing world.
   - [x] On a fresh Linux machine, unpack the package and host a new world; join
     from a second machine and exercise edits, reconnection and persistence.
     Done December 13, 2026 as M2 in
-    [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md): the `88d83ec`
+    [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md): the `ca92bf0`
     package (SHA-256 `7f4ac278…`) on `testbox`, a fresh Debian 13 machine, hosted
     a new `empty` world with its headless server; the dev machine joined,
     edited, added a picture and scripted objects and an item, reconnected, and
@@ -469,7 +469,7 @@ owning test suites. No task here authorises changing a user's existing world.
     Fix the skinning or the model so the skirt holds its shape when seated, and check the
     other outfits (casual, shorts, formal, and the modern slim presets) in the same pose.
     Cause: the skirt hem was bound rigidly to one thigh (`Bottom` vertices above the knee,
-    z 0.5–0.8 m). Fix (commit `21ba4c2`, 2026-12-05): `tools/avatars/generate.py`
+    z 0.5–0.8 m). Fix (commit `aae471e`, 2026-12-05): `tools/avatars/generate.py`
     `soften_skirt_weights` spreads those weights over neighbouring vertices, enabled by
     `"skirt": true` on the two formal presets in `presets.json`; the two formal FBX files
     are regenerated, and no other model changed. Proxy check (`tmp/r74/sitstretch.py`,
@@ -492,7 +492,7 @@ owning test suites. No task here authorises changing a user's existing world.
   - [x] Explain why the in-game seated picture of the formal outfit showed a short-sleeved
     top, bare arms and short dark bottoms. Explained: those pictures showed another look,
     because the viewer's own avatar stood on the seat and hid the seated one (fixed in
-    `37becda`, as the second child says). The formal figure in the viewer has the formal
+    `aab3139`, as the second child says). The formal figure in the viewer has the formal
     meshes and materials (`Body_feminine__formal`, Bottom 1078 vertices). The skirt is
     knee-length at rest (hem z 0.545 m, knee z 0.465 m), so a seated skirt rides up above
     the knee, as the in-game view showed.
@@ -507,7 +507,7 @@ owning test suites. No task here authorises changing a user's existing world.
     difference is either fixed or explained.
 
 - [x] **R7.5 Swimming in water (found in R7.2 swim check, 2026-12-05)**
-  - [x] The mode badge shows "Swim" in open water (commit 307878e). Before, it read "Walk"
+  - [x] The mode badge shows "Swim" in open water (commit 4952e9d). Before, it read "Walk"
     at (-7.94, 0.50, 9.30) in the pond because the badge had no swim state.
   - [x] An avatar standing in a water object (`water = true`, SPEC 18) swims, not walks, in
     the picture test: the swim body now uses the animation library's own swimming clips,
@@ -521,7 +521,7 @@ owning test suites. No task here authorises changing a user's existing world.
     in the pond is face down in a stroke. Pictures: `tmp/r75/in-water.png` and
     `tmp/r75/in-water-tilt.png`.
   - Correction (2026-12-06, review fix R1): a before picture (rendered with the avatar files
-    of `84da896^`) and an after picture of the same pond scene show that the swimming pose
+    of `3f1b82c^`) and an after picture of the same pond scene show that the swimming pose
     changed. Before, the arms are bent at the elbows and the knees drawn up under the body;
     after, the body lies level with the arms reaching out and the legs trailing behind.
     Treading water looks almost the same in both. Bobbing is motion and cannot be seen in

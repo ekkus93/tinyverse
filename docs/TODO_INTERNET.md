@@ -1,8 +1,6 @@
 # Hosting on the internet from home — TODO
 
-> Commit ids cited below from December 14–15, 2026 were changed by a history rewrite; [COMMIT_MAP_2026-12-15.md](COMMIT_MAP_2026-12-15.md) gives the new id for each.
-
-Planned on December 14, 2026 at `401683b`. Requirements are in
+Planned on December 14, 2026 at `feec892`. Requirements are in
 [SPEC_INTERNET.md](SPEC_INTERNET.md); section numbers below refer to it.
 
 ## Work order
@@ -232,7 +230,7 @@ IN7 the guide (any time)
   - Done when no finding is left open.
   - Done December 14, 2026: `docs/REVIEW_INTERNET_2026-12-14.md`, by a
     reviewer that had not written the code, found no high-severity issue
-    and 16 findings. S1–S4, S6, S7 and S10–S12 fixed (merged at `615ba9e`,
+    and 16 findings. S1–S4, S6, S7 and S10–S12 fixed (merged at `78e1562`,
     `scripts/check.sh` 1,162 passed, 0 failed); S5 mitigated in the guide
     and checked in IN9; S8, S9 and the notes S13–S16 accepted with reasons
     in the review's "Decisions" section. Not reviewed: `tv-mcp`, a
@@ -249,7 +247,7 @@ IN7 the guide (any time)
   - [x] A player inside the home network joins with the password as
     before.
   - Done when the results are recorded here with dates and devices.
-  - Done December 15, 2026, with the Linux package from `185dcf7`
+  - Done December 15, 2026, with the Linux package from `76f9004`
     (`dist/tinyverse-linux-x86_64.tar.gz`, SHA-256 `4c92902f…a9fba7`) as
     the host and a Galaxy A54 (debug APK from master, 0.2.0) as the
     friend. All through the clients' own screens.
@@ -301,7 +299,7 @@ IN7 the guide (any time)
         longer stops following after a burst of lines
         (`Log_FollowsTheNewestLineAfterABurst`, `Log_KeepsReceivingLinesPastItsCapacity`,
         `Output_KeepsFlowingToTheEventsAfterTheRingFills`).
-      - Checked by eye December 15, 2026 in the package from `3ce5c69`: the
+      - Checked by eye December 15, 2026 in the package from `1329bb5`: the
         three-way question works; the disabled boxes are now filled blue but
         the tick itself is still not drawn.
       - Fixed December 15, 2026 (branch `toggle-tick`): not relying on the

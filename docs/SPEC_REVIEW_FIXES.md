@@ -5,8 +5,8 @@ Work is tracked in [TODO_REVIEW_FIXES.md](TODO_REVIEW_FIXES.md).
 
 ## 1. Purpose and scope
 
-The review of [TODO_REPAIRS.md](TODO_REPAIRS.md) at revision `7f9367c`
-(2026-12-06) found one permission bypass, since fixed in `487fced` (R3.2), and
+The review of [TODO_REPAIRS.md](TODO_REPAIRS.md) at revision `6b35a55`
+(2026-12-06) found one permission bypass, since fixed in `e3361e1` (R3.2), and
 the issues below. This document specifies how to fix each of them.
 [SPEC.md](SPEC.md) stays the product design and
 [SPEC_REPAIRS.md](SPEC_REPAIRS.md) the repair rules; this document changes
@@ -26,7 +26,7 @@ neither except where a section says so.
 Out of scope: the open acceptance items that need hardware or a decision (R7.2
 touchpad, R7.3 frame rate and fresh machine, M4.I `v0.1.0`), the uv cache,
 and the port retry for `ParentDeath_RealServerShutsDownByItself` (wait for the
-next failure; its diagnostics are in since `7f9367c`).
+next failure; its diagnostics are in since `6b35a55`).
 
 The frozen contracts in CLAUDE.md hold: no proto field or enum value is added,
 renumbered or removed, and the public types of `tv-world` keep their shape. A
@@ -266,7 +266,7 @@ triangle of each cell. Required:
   picture, and waits for it instead of a fixed 0.8 s.
 - **R7.5 before and after.** The claim that the swim clips changed the body
   from bobbing to swimming is backed by a pair of pictures of the same scene
-  and time from before (`84da896^`) and after, or the claim is reworded to what
+  and time from before (`3f1b82c^`) and after, or the claim is reworded to what
   the pictures show.
 - **Stale avatar comments.** `Editor/FlightClipLevels.cs:57` and
   `Editor/AvatarAssetTool.cs:162` describe the flying copies only; the
@@ -276,10 +276,10 @@ triangle of each cell. Required:
 ## 9. Documentation — D
 
 - **R6.** A dated correction: the build-panel upload was built in M16
-  (`6c9135f`) and SPEC 21.3 describes it; R6's evidence and its "Unresolved"
+  (`38d02f1`) and SPEC 21.3 describes it; R6's evidence and its "Unresolved"
   line are updated.
 - **R7.4.** Its fourth child is reconciled with the second (the wrong pictures
-  came from the viewer's own avatar hiding the seated one, fixed in `37becda`);
+  came from the viewer's own avatar hiding the seated one, fixed in `aab3139`);
   the "uncommitted" note and the open "once the test is fixed" follow-up are
   removed. M11.D in TODO.md (ticked; it describes the masculine outfits) may
   add a dated line citing the feminine formal outfit's seated picture.

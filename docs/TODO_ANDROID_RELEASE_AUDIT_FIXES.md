@@ -2,7 +2,7 @@
 
 See the [audit fixes specification](SPEC_ANDROID_RELEASE_AUDIT_FIXES.md)
 for expected behavior. A1–A7 refer to the December 14, 2026 audit of
-`b3fe20a`. AF8–AF10 retain their IDs from the
+`79a6bc9`. AF8–AF10 retain their IDs from the
 [previous release-fixes TODO](TODO_ANDROID_RELEASE_FIXES.md).
 Record the commit, commands and observed results before checking an item.
 
@@ -27,7 +27,7 @@ Galaxy A54 with the host.
     and after the newer echo.
   - [x] Run the existing rapid clear-and-Undo and overlapping edit tests.
   - Done when the newer edit remains undoable and redoable with the correct values.
-  - Done (December 14, 2026, `f7d60fc`, merged in `audit-fixes`).
+  - Done (December 14, 2026, `b27a1b7`, merged in `audit-fixes`).
     - `UndoHistory.ClearRedo` (from `Record` and `InvalidateRedo`) keeps a
       redo step whose Undo is unanswered in a hidden `orphans` list, with the
       newer step that cleared it as its anchor. `FindTicket`, `Remap` and
@@ -57,7 +57,7 @@ Galaxy A54 with the host.
     preserved inventory and fit, and no additional `on_wear` callback.
     Recheck ordinary return, kick, live ban and removed-item handling.
   - Done when both moderation routes enforce the same worn-state rule.
-  - Done (December 14, 2026, `63077af` and `2f0a019`, merged in `audit-fixes`).
+  - Done (December 14, 2026, `55d616c` and `79a0a3b`, merged in `audit-fixes`).
     - The CLI writes SQLite directly, so the store now records each ban's
       time: migration V14 adds `users.last_banned_ms`, set by `Store::ban`
       (both routes) and kept after an unban. `admit` passes it to
@@ -71,7 +71,7 @@ Galaxy A54 with the host.
       too; `an_ordinary_quick_return_restores_the_place_and_runs_on_wear` is
       the control. tv-world adds `a_ban_before_the_departure_does_not_clear_what_was_worn`.
     - Migration tests: the three older ones now check each old `users` row
-      survives with V14's column appended (`2f0a019`), not skip the table.
+      survives with V14's column appended (`79a0a3b`), not skip the table.
     - Integrated on `audit-fixes` (December 14, 2026): `check.sh` passed (Rust 1,068 passed, 0 failed, 4 ignored; generated C# current); `test-package-android.sh` 61 of 61; EditMode 1,084 of 1,084; PlayMode 685 passed, 0 failed, 21 opt-in skips (both suites on the Linux target).
 - [x] **A6 Preserve the valid remembered position and yaw.**
   - Owns the worn-memory part of the same `tv-world` departure change
@@ -82,7 +82,7 @@ Galaxy A54 with the host.
     seat and invalid-position coverage.
   - Done when wear is invalidated and quick-return placement still follows
     the existing world contract.
-  - Done (December 14, 2026, `63077af`, with A2). A committed `UserBanned`
+  - Done (December 14, 2026, `55d616c`, with A2). A committed `UserBanned`
     calls `World::forget_worn`, which clears only the departure's worn items
     and keeps its place (the entry goes only if it had no place). Join's
     seat, blocked-position and spawn rules are unchanged.
@@ -105,7 +105,7 @@ Galaxy A54 with the host.
     verification, failed builds and invocation-local cleanup.
   - Done when each success reports its own artifact and the shared file
     contains the last successful publication.
-  - Done (December 14, 2026, `3f2f921` and `80d76e2`, merged in `audit-fixes`).
+  - Done (December 14, 2026, `6d283f5` and `8dec3f1`, merged in `audit-fixes`).
     - The aapt details, signer, size and SHA-256 are collected from the
       staged APK before publishing and printed from those values. Publishing
       holds `flock` on `dist/` for the rename and its integrity check and
@@ -125,7 +125,7 @@ Galaxy A54 with the host.
     the short-`TMPDIR` hint. Recheck verbose success, ordinary failure,
     sparse logs, missing APK, and default and spaced `TMPDIR` paths.
   - Done when the optional summary cannot change the package result.
-  - Done (December 14, 2026, `3f2f921`, with A3). The summary is
+  - Done (December 14, 2026, `6d283f5`, with A3). The summary is
     `{ grep … | sort -u | sed -n '1,40p'; } || true`: `sed` reads to the end,
     so nothing gets SIGPIPE, and the status is ignored. New checks with
     100,000 distinct matching lines: a Bee failure keeps status 4, the log
@@ -149,7 +149,7 @@ Galaxy A54 with the host.
     existing ordinary-completion and unrelated-error behavior.
   - Done when capacity pressure can neither surface the stale reply on the
     HUD nor alter the retry.
-  - Done (December 14, 2026, `f7d60fc`, with A1). `SessionRequests` no longer
+  - Done (December 14, 2026, `b27a1b7`, with A1). `SessionRequests` no longer
     evicts: `CanAdmit` allows a send only while claimed plus abandoned
     requests number fewer than `MaxUnresolved` (1,024), checked before the
     send in `Request`, `UploadGlue`, `AssetGlue` and `GuardedDeleteGlue`.
@@ -173,7 +173,7 @@ Galaxy A54 with the host.
   - [x] Retain cross-update drag handling, quick taps, separable contacts,
     overlap in both finger orders, cancellation and UI/Build ownership.
   - Done when the tap decision honors the intermediate excursion.
-  - Done (December 14, 2026, `9fedd00`, merged in `audit-fixes`). The
+  - Done (December 14, 2026, `db54d24`, merged in `audit-fixes`). The
     `InputState.onChange` handler records each live contact's greatest
     distance from its start on every state change; a lift carries it in its
     log entry, and `TapDetector.FingerExcursion` makes a contact beyond
@@ -209,7 +209,7 @@ Galaxy A54 with the host.
     `TODO_ANDROID_REVIEW_FOLLOWUP.md`.
   - Done when the automated gate, signed APK and device evidence identify
     the same candidate.
-  - Automated gate (December 14, 2026) on master `4bf2a7c`, clean tree:
+  - Automated gate (December 14, 2026) on master `8b121fd`, clean tree:
     - `scripts/check.sh`: Rust 1,068 passed, 0 failed, 4 ignored, no
       warnings; generated C# current.
     - `scripts/test-package-android.sh`: 61 of 61.
@@ -223,13 +223,13 @@ Galaxy A54 with the host.
     - `scripts/package-linux.sh`: player built with 0 errors and 0
       warnings; `dist/tinyverse-linux-x86_64.tar.gz`, 81,071,260 bytes,
       SHA-256 `31eccc5fe084caa6e58fa9d79d0ce04b8978a1fe94e25d26bb91cc488f3ae879`;
-      `REVISION`: `4bf2a7cc800c3ea7587d7b59af3fb1e3d30aaf88`, tree clean.
+      `REVISION`: `8b121fdc06f4b8ac5867da392620943e1f02756d`, tree clean.
     - Extracted: its `bin/tinyverse-server` initialised a fresh `empty`
       world (schema migrated to version 14) and served it on `ws://` port
       7891; its `bin/tv-cli smoke --owner-token-file` passed 23 of 23, admin
       included; SIGINT saved the world and stopped the server.
   - Signed candidate and A54 checks (December 14, 2026), all in [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md):
-    - APK from master `0c68158` (`4bf2a7c` plus this file only),
+    - APK from master `309f596` (`8b121fd` plus this file only),
       `a10aa041c6ed1a7d420ae1577c97b6aae91c6fbe34ad7c85e2482b816f51af87`,
       `net.tinyverse.app` 0.2.0 (200), verified signer `CN=Tinyverse`
       `a9f4145ab3de06375cad48f528c05df420f87df47d0313d6de5c67e8e626ff8a`:
@@ -300,13 +300,13 @@ repeated on it.
   - Not reproduced, so not changed: the host once got the soft keyboard
     with no chat box above it. Nothing in the chat log focuses a text
     field; if it happens again, take logcat at once.
-  - Code (December 14, 2026, `6248bab`, merged as `952d567`). New PlayMode
+  - Code (December 14, 2026, `085a444`, merged as `b02c8ea`). New PlayMode
     tests: `PhoneLayoutTests.TheCollapseButtonShowsTrianglesNotPlusAndMinus`,
     `NoChatTextRunsUnderTheCollapseButton` and
     `ACollapsedChatBoxShowsTheWholeNewestLongMessageOnAnA54` (at the A54's
     400 dpi and 374 dp chat width), and
     `UIRootTests.BackWithTheChatKeyboardUpDoesNotOpenTheMenu`.
-  - Gate (December 14, 2026) on master `952d567`, clean tree, steps run one
+  - Gate (December 14, 2026) on master `b02c8ea`, clean tree, steps run one
     after another:
     - `scripts/check.sh`: Rust 1,068 passed, 0 failed, 4 ignored, no
       warnings; generated C# current.
@@ -317,11 +317,11 @@ repeated on it.
     - `scripts/package-linux.sh`: 0 errors, 0 warnings;
       `dist/tinyverse-linux-x86_64.tar.gz`, 81,069,047 bytes, SHA-256
       `8b581bb58e930cda030617e0f1d435a5092d9e8e46f7aa5dd1086d53d0743d57`;
-      `REVISION` `952d5676c8a6910e725d7f0917fb98332ade5352`, tree clean.
+      `REVISION` `b02c8eaaa0e59972bfc2b2220ce468a2090da1d5`, tree clean.
     - Extracted: its server ran a fresh `empty` world on `ws://` port 7895
       and its `tv-cli smoke --owner-token-file` passed 23 of 23; SIGINT
       saved the world and stopped it.
   - Candidate (December 14, 2026): the host built the signed APK from master
-    `2a1c661` (`952d567` plus docs), SHA-256 `00f950c6…`, signed by the
+    `758386e` (`b02c8ea` plus docs), SHA-256 `00f950c6…`, signed by the
     December 14 release key. On the A54 it passed every check above; see
     [the record](ANDROID_RELEASE_CANDIDATE_2026-12-14.md#c1-candidate-recheck).

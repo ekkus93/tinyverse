@@ -1,6 +1,6 @@
 # Tinyverse Android Review Follow-up Specification
 
-Based on the December 12, 2026 audit of `dea95c2`. This specification extends
+Based on the December 12, 2026 audit of `34d4618`. This specification extends
 the [Android specification](SPEC_ANDROID.md) and the [first review specification](SPEC_ANDROID_REVIEW.md).
 Track implementation and acceptance in the [follow-up TODO](TODO_ANDROID_REVIEW_FOLLOWUP.md).
 

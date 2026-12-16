@@ -1,6 +1,6 @@
 # Security review of tv-mcp and the Lua pattern engine
 
-Reviewed on December 14, 2026 at `401683b` (master), as a follow-up to
+Reviewed on December 14, 2026 at `feec892` (master), as a follow-up to
 [REVIEW_INTERNET_2026-12-14.md](REVIEW_INTERNET_2026-12-14.md), which did not
 cover these two parts. Threat model: [SPEC_INTERNET.md](SPEC_INTERNET.md). The
 reviewer had not written the code. Throwaway tests (not committed) were run in

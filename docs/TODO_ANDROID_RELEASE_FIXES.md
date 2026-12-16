@@ -1,7 +1,7 @@
 # Tinyverse Android Release Fixes TODO
 
 The [release fixes specification](SPEC_ANDROID_RELEASE_FIXES.md) turns the
-December 13, 2026 audit at `e2373d2` into implementation and acceptance work.
+December 13, 2026 audit at `57a8c23` into implementation and acceptance work.
 The [previous follow-up TODO](TODO_ANDROID_REVIEW_FOLLOWUP.md) holds the
 historical 0.2.0 evidence. Record commit, checks and results before closing
 each item.
@@ -27,7 +27,7 @@ the host.
   - [x] Cover development naming, verification failure and build failure
     with an earlier release APK present. Check invocation-local cleanup.
   - Done when each successful build publishes only its own verified APK.
-  - Done (December 13, 2026, `1cc9d09`, merged in `af-fixes`).
+  - Done (December 13, 2026, `e390545`, merged in `af-fixes`).
     - Each run stages in its own `mktemp -d` directory inside `dist/`, keeps
       the APK and the apksigner output there, verifies, names the file from
       the verified signer, renames it into place and re-checks its SHA-256.
@@ -51,7 +51,7 @@ the host.
   - [x] Recheck ordinary quick return, kick and live ban. Add coverage that
     a missing or deleted item is skipped on a quick return.
   - Done when an authorized return after unban starts with the items unworn.
-  - Done (December 13, 2026, `44f4386`, merged in `af-fixes`).
+  - Done (December 13, 2026, `5b988db`, merged in `af-fixes`).
     - `World::commit` (`tv-world/src/world/draft.rs`) drops the departure
       memory of any user in a `UserBanned` event. Every ban goes through
       `commit`, from `World::apply` and from the server's preview path. No
@@ -72,7 +72,7 @@ the host.
   - [x] Test Bee-only failure, ordinary failure, sparse successful output,
     and default and spaced `TMPDIR` paths.
   - Done when a socket-path failure prints the explanation and log location.
-  - Done (December 13, 2026, `1cc9d09`, with AF1). The summary grep can match
+  - Done (December 13, 2026, `e390545`, with AF1). The summary grep can match
     nothing; a failed Editor exits with its own status and prints the log
     path, and a Bee socket error adds the TMPDIR explanation and a shorter
     repo-local retry. Covered by the same 40-check script: Bee-only failure
@@ -93,7 +93,7 @@ the host.
   - [x] Recheck rapid clear-and-Undo, the newest-refused case, and normal
     Undo/Redo on the same object.
   - Done when an older refusal cannot remove a newer accepted edit's Undo.
-  - Done (December 13, 2026, `4cf6654`, merged in `af-fixes`).
+  - Done (December 13, 2026, `ec6c095`, merged in `af-fixes`).
     - Each update gets a ticket (`Build/BuildEdits.cs`) tied to its undo step
       (`UndoHistory.AttachTicket`). `BuildGlue` reports success or refusal by
       ticket (`NotifyUpdateAccepted`, `NotifyUpdateRefused`). A refusal
@@ -115,7 +115,7 @@ the host.
   - [x] Exercise just before, at and after three seconds in both tick
     orders, including a quick return and a leave that expires.
   - Done when late agent departures are announced and genuinely short visits are quiet.
-  - Done (December 13, 2026, `74305af`, merged in `af-fixes`). `JoinNotices.Left`
+  - Done (December 13, 2026, `dd926a7`, merged in `af-fixes`). `JoinNotices.Left`
     compares the leave time with the stored deadline: before it, silent; at
     or after it, the join line once, then the 30-second leave policy.
     `WorldSession.OnAvatarLeft` shows the join before any leave line. Six new
@@ -135,7 +135,7 @@ the host.
   - [x] Verify unrelated errors still appear, ordinary paths remain covered,
     and a dropped link frees its reply state.
   - Done when the old reply cannot reach the HUD or alter the retry.
-  - Done (December 13, 2026, `4cf6654`, with AF4). `SessionRequests` records a
+  - Done (December 13, 2026, `ec6c095`, with AF4). `SessionRequests` records a
     seq only when its request timed out or was cancelled, so answered
     requests cannot displace it. The entry goes when its reply arrives (an
     Error in `OnError`, any other reply through `MessageReceived`) or the
@@ -156,7 +156,7 @@ the host.
   - [x] Verify the counter with a real two-finger gesture and a deliberate
     single tap during the AF8 walkthrough.
   - Done when overlap suppresses the world action and deliberate taps still work.
-  - Code done (December 13, 2026, `74305af`, merged in `af-fixes`). A54
+  - Code done (December 13, 2026, `dd926a7`, merged in `af-fixes`). A54
     check done December 14, 2026 on the signed candidate (APK
     `a10aa041…af87`, with A7 too): the host's two-finger overlap on
     `touch-test` left its count unchanged, and one deliberate tap advanced
@@ -193,8 +193,8 @@ the host.
   - Done when the integrated gate, signed artifact and affected device
     checks refer to the same candidate.
   - Done December 14, 2026, after the audit fixes A1–A7: the gate on
-    `4bf2a7c` is recorded under AF8 in [TODO_ANDROID_RELEASE_AUDIT_FIXES.md](TODO_ANDROID_RELEASE_AUDIT_FIXES.md#af8af10--verify-and-record-the-repaired-release-candidate); the signed APK from `0c68158`
-    (`4bf2a7c` plus docs), `a10aa041…af87`, signer `a9f4145a…ff8a` (a new
+    `8b121fd` is recorded under AF8 in [TODO_ANDROID_RELEASE_AUDIT_FIXES.md](TODO_ANDROID_RELEASE_AUDIT_FIXES.md#af8af10--verify-and-record-the-repaired-release-candidate); the signed APK from `309f596`
+    (`8b121fd` plus docs), `a10aa041…af87`, signer `a9f4145a…ff8a` (a new
     release key, see the [signing guide](ANDROID_RELEASE_SIGNING.md#key-history)),
     and the A54 checks are in [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).
 

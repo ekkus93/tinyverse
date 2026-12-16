@@ -1,9 +1,9 @@
 # Tinyverse Android Release Fixes Specification
 
-This specification follows the December 13, 2026 review of `e2373d2`.
+This specification follows the December 13, 2026 review of `57a8c23`.
 Implementation and sign-off are tracked in the [release fixes TODO](TODO_ANDROID_RELEASE_FIXES.md).
 The [previous follow-up TODO](TODO_ANDROID_REVIEW_FOLLOWUP.md) records the
-confirmed 0.2.0 release from `32204eb` and the later checks on debug builds.
+confirmed 0.2.0 release from `59eadd0` and the later checks on debug builds.
 
 | Task | Review item | Required outcome |
 | --- | --- | --- |
@@ -133,8 +133,8 @@ fingerprint, app ID, version name/code and the Linux package revision and
 hash. Use [the signing guide](ANDROID_RELEASE_SIGNING.md) and verify the
 artifact with `apksigner verify --print-certs`. Use the recorded source
 commit as the artifact reference. The local `v0.2.0` tag points to the
-earlier version-bump commit `3be959a`; the confirmed 0.2.0 APK was built
-from `32204eb`.
+earlier version-bump commit `277340d`; the confirmed 0.2.0 APK was built
+from `59eadd0`.
 
 **Acceptance.** Collect a green gate and provenance for the new signed
 candidate. On the A54 repeat the affected Build Undo, touch, Fly layout,

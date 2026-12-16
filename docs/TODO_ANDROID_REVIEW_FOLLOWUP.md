@@ -1,6 +1,6 @@
 # Tinyverse Android Review Follow-up TODO
 
-Work from the December 12, 2026 audit of `dea95c2`. See the
+Work from the December 12, 2026 audit of `34d4618`. See the
 [follow-up specification](SPEC_ANDROID_REVIEW_FOLLOWUP.md) for acceptance
 criteria and the [previous review TODO](TODO_ANDROID_REVIEW.md) for prior
 results. Record the revision and the result before checking off a task.
@@ -29,9 +29,9 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     cache, and picker cleanup regressions. Record the focused results.
   - Done when an old response cannot change a retry's status, cache or controls.
   - Done December 12, 2026 (branch `ar1-late-upload-replies`, fix
-    `9c1f1d4`). Full checks: `check.sh` passed; EditMode 1,059 of 1,059;
+    `fe9fba9`). Full checks: `check.sh` passed; EditMode 1,059 of 1,059;
     PlayMode 641 passed, 0 failed, 21 skipped (opt-in review, performance,
-    compatibility and graphics-device tests). Confirmed first: on `7b3e930` the new test failed, the late
+    compatibility and graphics-device tests). Confirmed first: on `3662706` the new test failed, the late
     refusal for the timed-out upload showed as a toast ("The upload was too
     slow."); the retry's status, cache and controls were not touched, since
     they follow only the awaited reply.
@@ -63,7 +63,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
   - [x] Run the session dispatch test and preserve quick reconnect silence,
     ordinary human notices and quiet short agent visits.
   - Done when the notice result agrees across both tick orders.
-  - Done December 12, 2026 (fix `37226dc`). Full checks: `check.sh` passed;
+  - Done December 12, 2026 (fix `0678d78`). Full checks: `check.sh` passed;
     EditMode 1,069 of 1,069; PlayMode 643 passed, 0 failed, 21 opt-in skips.
     Confirmed first, against the old
     behaviour: returns exactly at and just after the deadline with no tick
@@ -95,13 +95,13 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
   - [x] Run Unity tests in a deep isolated worktree using a short repo-local
     override. Record the path used and verify the test result XML was written.
   - Done when a long checkout path no longer prevents a build or test with the override.
-  - Done December 12, 2026 (branch `ar3-tmpdir`, fix `23a4d8e`). The three
+  - Done December 12, 2026 (branch `ar3-tmpdir`, fix `340adcb`). The three
     scripts use `${TMPDIR:-<checkout>/tmp}`, create it and make it absolute;
     the Linux packager's nested `unity.sh` inherits it. Each warns when
     TMPDIR is over 72 characters, and `unity.sh` (compile, tests, build) and
     the Android packager print "Unity could not create its IPC socket under
     TMPDIR=…: the path is too long" when the log shows the failure.
-  - Reproduced first on `5ca97d7` in a worktree whose `tmp/` path is 127
+  - Reproduced first on `ffc9be7` in a worktree whose `tmp/` path is 127
     characters: compile failed with "Scripts have compiler errors" only; the
     log held `ArgumentOutOfRangeException: The path '…/tmp//g5bqks7h.cip/
     ipc_1411702_htc_0' is of an invalid length for use with domain sockets`
@@ -110,7 +110,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     TMPDIR it gets: unset gives `<checkout>/tmp`; `tmp/ar3x` and
     `tmp/ar3 spaced dir` are kept and created, for `unity.sh`,
     `package-android.sh` and `package-linux.sh` through its nested call.
-  - Real Unity in the same deep worktree at `23a4d8e`: the default TMPDIR
+  - Real Unity in the same deep worktree at `340adcb`: the default TMPDIR
     gives the warning and the IPC explanation; with
     `TMPDIR=/home/user/work/tinyverse/tmp/u` (31 characters) `unity.sh
     test-edit` passed (1,059 total, 1,051 passed, 0 failed, 8 skipped: the
@@ -132,7 +132,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     once with the same user. Record the manual Recent worlds case separately.
   - Done when recovery belongs to one interrupted link and the hardware
     evidence covers automatic fallback around resume.
-  - Code part done December 12, 2026 (fix `64c4283`); the A54 step waits for
+  - Code part done December 12, 2026 (fix `2d380fe`); the A54 step waits for
     the phone. Confirmed first: with a no-op stub, the new EditMode tests
     for a second give-up inside the old window after a successful reconnect,
     and for a new session, each saw one rejoin where none was due.
@@ -147,7 +147,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     `AppLifecyclePlayTests` 8 of 8, with the real-server sequence pause,
     forced reconnect, resume, reconnect, close: the app stays on Connect.
   - Phone, December 12, 2026: A54 (SM-A546E), Android 16 (API 36), normal
-    APK from `55af7fd` (master `fea4c32` plus the AR6 option, which this
+    APK from `47f208e` (master `2dd3c77` plus the AR6 option, which this
     build does not read), debug-signed, SHA-256 `9e390480…0810`, joined to a
     scratch `town` over ws:// on the LAN as user `8f1ee9f2…`. Wi-Fi switched
     with `cmd wifi set-wifi-enabled`, pause with HOME, resume with `am start`.
@@ -188,7 +188,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
   - [x] During AR8, tap it on the A54 and click it on Linux. For each action,
     verify exactly one count increment and one chat line on both clients.
   - Done when the documented fixture gives a repeatable real-touch result.
-  - Setup done December 12, 2026 (`d51a3d1`). Rehearsed in a fresh `town`
+  - Setup done December 12, 2026 (`44a3e9e`). Rehearsed in a fresh `town`
     (spawn (0, 0, -11) facing +Z): `touch-test`, a red cylinder at
     (-1.5, 0.1, -8.5), got id 486 (use the id `create` prints); `script
     set`/`get` said `running`; `look` listed it `scripted touchable`; touches
@@ -240,7 +240,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     `tv-mcp` agents in an `empty` world (100 x 50 grid at 2.5 m, two layers,
     six shapes, five materials, `SceneBenchmark.cs` colours and sizes). The
     fixed camera comes from the new development-build option
-    `--benchmark-view <seconds>` (`55af7fd`): a phone development build reads
+    `--benchmark-view <seconds>` (`47f208e`): a phone development build reads
     it, and only it, from the launch intent's `tinyverse` extra (`am start
     … -e tinyverse '--benchmark-view 75'`); it holds (0, 12, -90) looking at
     (0, 1, 10) with a 70 degree field of view, the UI hidden, and logs the
@@ -254,7 +254,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     artifact.
   - AR8 artifact, December 13, 2026: the release APK
     `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`
-    (revision `32204eb`, version 0.2.0, code 200, Unity build type
+    (revision `59eadd0`, version 0.2.0, code 200, Unity build type
     "Release").
     - Phone: the same A54 (SM-A546E), Android 16 (API 36), landscape
       2340x1080.
@@ -272,7 +272,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
       URP's GrayscaleHigh cookie fallback warning, with no Vulkan loader in
       the process. Vulkan otherwise, confirmed by the Vulkan loader in the
       app process.
-    - The worlds were served over `ws://` on the LAN from `d72a2e7`:
+    - The worlds were served over `ws://` on the LAN from `b1f01fa`:
       - a fresh `town`;
       - the 10,000-object layout of `SceneBenchmark.cs` (100 x 50 grid at
         2.5 m, two layers, six shapes, five materials, its colours, sizes
@@ -327,7 +327,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
             available.
           - `check.sh` passed; EditMode 1,076 of 1,076; PlayMode 646 passed,
             0 failed, 21 skipped.
-          - Seen on the A54 on December 13, 2026 (debug APK of `783abbe`):
+          - Seen on the A54 on December 13, 2026 (debug APK of `a20fbae`):
             Settings' Display section shows Graphics quality and Interface
             size, with no ambient occlusion row or hint. Android offers only
             the Mobile quality level, so the row cannot appear there. The
@@ -368,7 +368,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
   - The physical steps, for the host with the phone and the agent at the PC:
     [ANDROID_AR7_STEPS.md](ANDROID_AR7_STEPS.md).
   - Physical session (2026-12-12, the host's real thumb and finger): Galaxy
-    A54, Android 16, debug APK from `85e15bc` (SHA-256
+    A54, Android 16, debug APK from `0b62504` (SHA-256
     `a14f0bb85c34c082944624fc14752f5a0c9c03e5bad3b15f800fa57906758578`),
     a scratch `town` over `ws://` on the LAN, a `Watcher` on `tv-cli`.
     - Chat log: a drag starting on the log scrolls it and the avatar stays
@@ -394,8 +394,8 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
       page without opening the keyboard; a deliberate tap opens it.
     - Logcat: no exceptions apart from the usual AssetPackManager
       `ClassNotFoundException`.
-  - Fixes (branches `fix-chat-collapse` `2a35365` and
-    `fix-resting-thumb-builds` `619d342`):
+  - Fixes (branches `fix-chat-collapse` `1c282cb` and
+    `fix-resting-thumb-builds` `c5e8d9e`):
     - Finding 1: on a touchscreen the chat log has a collapse button at its
       top right (`chatCollapse`); collapsed it shows only its newest lines.
       Test `OnAPhoneTheChatLogCollapsesOutOfTheJoysticksWay`.
@@ -470,12 +470,12 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
   - Done when the integrated checks, signed artifact verification and phone
     walkthrough have evidence for the release revision.
   - **Release candidate of December 14, 2026:** AF1–AF7 and A1–A7 on master
-    `0c68158` (gate on `4bf2a7c`), APK SHA-256 `a10aa041…af87`, signed with
+    `309f596` (gate on `8b121fd`), APK SHA-256 `a10aa041…af87`, signed with
     the new release key `a9f4145a…ff8a` (the December 13 key's password was
     lost; see the signing guide's key history). Gate, A54 checks, reconnect
     and scripted-touch evidence:
     [ANDROID_RELEASE_CANDIDATE_2026-12-14.md](ANDROID_RELEASE_CANDIDATE_2026-12-14.md).
-  - **Release confirmed by the host on December 13, 2026:** the release APK `dist/tinyverse-0.2.0-arm64.apk` from revision `32204eb`, SHA-256 `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`, signed by `CN=Tinyverse` (certificate SHA-256 `7d0e7bfe…4ec9b`), `net.tinyverse.app` 0.2.0 (code 200).
+  - **Release confirmed by the host on December 13, 2026:** the release APK `dist/tinyverse-0.2.0-arm64.apk` from revision `59eadd0`, SHA-256 `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`, signed by `CN=Tinyverse` (certificate SHA-256 `7d0e7bfe…4ec9b`), `net.tinyverse.app` 0.2.0 (code 200).
     - The evidence is the integrated checks, signature check and adb
       walkthrough below, AR7's real-hand session on the same client code,
       and AR6's measurements on this APK.
@@ -484,10 +484,10 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
       [TODO_ANDROID_REVIEW.md](TODO_ANDROID_REVIEW.md). SPEC §1 and the
       README name the release.
     - AR9 changed only the server after this, so the APK is unaffected. A
-      host from `d72a2e7` on also keeps worn items through a file pick.
+      host from `b1f01fa` on also keeps worn items through a file pick.
   - Done December 13, 2026.
-  - Candidate: revision `32204eb` (tree clean).
-  - Checks at `32204eb` (2026-12-13):
+  - Candidate: revision `59eadd0` (tree clean).
+  - Checks at `59eadd0` (2026-12-13):
     - Server build OK. `check.sh` passed: 1,049 Rust tests passed, 0 failed,
       4 ignored; generated C# current.
     - EditMode 1,076 of 1,076.
@@ -532,7 +532,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
             the earlier temporary repro, which now passes.
           - `check.sh` passed; EditMode 1,077 of 1,077; PlayMode 647
             passed, 0 failed, 21 skipped.
-          - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): passes.
+          - Rechecked on the A54 on December 13, 2026 (debug APK of `2a483d5`): passes.
             - The phone joined through a local relay that held the server's
               replies back 1.5 s, so the undo went out before the clear's
               echo.
@@ -542,16 +542,16 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
   - Linux package: `scripts/package-linux.sh` made
     `dist/tinyverse-linux-x86_64.tar.gz`.
     - 81,064,078 bytes, SHA-256 `d6617c64…74fee`.
-    - Its `REVISION` says `32204eb…` and "tree clean".
+    - Its `REVISION` says `59eadd0…` and "tree clean".
     - Extracted into a scratch directory, its own `tinyverse-server` ran a
       fresh `town` world. Its `tv-cli smoke --owner-token-file` gave 23
       passed, 0 failed, 0 skipped. Without the token, admin is the one skip.
-    - Rebuilt later on December 13, 2026, from `88d83ec` (master after the
+    - Rebuilt later on December 13, 2026, from `ca92bf0` (master after the
       AR8 rechecks and the `package-android.sh` naming fix). This archive
-      replaced the `32204eb` one in `dist/`, which is no longer kept.
+      replaced the `59eadd0` one in `dist/`, which is no longer kept.
       - 81,061,913 bytes, SHA-256
         `7f4ac278fbbae7e9b0cacd2cf02af91513a804deb4e07c88bd5f1b46ccad7572`.
-      - Its `REVISION` says `88d83ec…` and "tree clean". The player build
+      - Its `REVISION` says `ca92bf0…` and "tree clean". The player build
         had 0 errors and 0 warnings, and the bundled server matches
         `bin/tinyverse-server`. Both report version 0.2.0.
       - Extracted into a scratch directory, the player ran with `--host` on
@@ -613,7 +613,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
         and pinned with `#sha256=`;
       - a plain `ws://` `town` on port 7883.
     - Items that need two fingers at once are covered by AR7's real-hand
-      session on the same client code (no client change since `4fe7d97`):
+      session on the same client code (no client change since `2b79010`):
       - pinch;
       - walking and turning together;
       - jumping while walking;
@@ -768,7 +768,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
           on the UI, and one held while the controls were off.
         - `check.sh` passed; EditMode 1,078 of 1,078; PlayMode 652 passed,
           0 failed, 21 skipped.
-        - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): 16 of 16 one-finger joystick drags by
+        - Rechecked on the A54 on December 13, 2026 (debug APK of `2a483d5`): 16 of 16 one-finger joystick drags by
           `adb input swipe` moved the avatar (read by `tv-cli look` after
           each). Look drags were not rechecked separately.
         - Look drags rechecked on an Android 15 emulator (1080x2340, host GPU) on December 13, 2026, with the same APK:
@@ -792,7 +792,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
         - All 50 phone layout tests pass with it.
       - `check.sh` passed; EditMode 1,078 of 1,078; PlayMode 653 passed,
         0 failed, 21 skipped.
-      - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): in fly mode Up stays where it was, Down
+      - Rechecked on the A54 on December 13, 2026 (debug APK of `2a483d5`): in fly mode Up stays where it was, Down
         appears below it, and both are clear of the view cube.
     - The Object tab shows a linked or freshly placed box's Y as 0.501 where
       the server has 0.50.
@@ -821,7 +821,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
           `OpeningThePickerClearsTheError_EvenIfThePickIsCancelled` and
           `ARejoinStartsTheUploadFieldAfresh`. The last two failed before
           the fix.
-        - Rechecked on the A54 on December 13, 2026 (debug APK of `bb9b0e5`): passes.
+        - Rechecked on the A54 on December 13, 2026 (debug APK of `2a483d5`): passes.
           - After the oversize error, opening the picker and cancelling
             with Back cleared it.
           - After the error again, picking `tv-test-ting.glb` cleared it,
@@ -848,7 +848,7 @@ waited on the host's choice of approach; it was chosen and AR9 is done.
     - SPEC 19 says "Leaving, being kicked or banned takes everything off".
     - The two-minute return rule (SPEC 2, SPEC_ANDROID's second approved
       exception) brings back where the avatar stood, but not what it wore.
-    - Seen in AR8 on `32204eb`: a hat worn on the head, with its fit
+    - Seen in AR8 on `59eadd0`: a hat worn on the head, with its fit
       adjusted, came off at the first upload and stayed off after the
       reconnect. The watching client saw "worn by Phone: 0 items" at the
       leave, and no worn items after the rejoin.

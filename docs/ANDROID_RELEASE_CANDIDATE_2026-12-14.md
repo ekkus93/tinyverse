@@ -7,7 +7,7 @@ the AF7 device check. Everything here refers to one candidate.
 
 ## The candidate
 
-- Source: master `0c68158`. It differs from `4bf2a7c`, where the automated
+- Source: master `309f596`. It differs from `8b121fd`, where the automated
   gate ran, only in `docs/TODO_ANDROID_RELEASE_AUDIT_FIXES.md`.
 - APK: `dist/tinyverse-0.2.0-arm64.apk`, 58,635,739 bytes, SHA-256
   `a10aa041c6ed1a7d420ae1577c97b6aae91c6fbe34ad7c85e2482b816f51af87`.
@@ -23,7 +23,7 @@ the AF7 device check. Everything here refers to one candidate.
   "signing with the release keystore", 0 errors, 0 warnings). The build
   left the usual edits in `client/Assets/Settings` and
   `client/ProjectSettings/ProjectSettings.asset`, which were checked out.
-- Automated gate on `4bf2a7c` and the Linux package: recorded under AF8 in
+- Automated gate on `8b121fd` and the Linux package: recorded under AF8 in
   [TODO_ANDROID_RELEASE_AUDIT_FIXES.md](TODO_ANDROID_RELEASE_AUDIT_FIXES.md).
 
 ## Setup
@@ -34,7 +34,7 @@ the AF7 device check. Everything here refers to one candidate.
 - The 0.2.0 APK under the old key was uninstalled first (an update across
   keys does not install), then the candidate was installed. The installed
   `base.apk` pulled back from the phone has the same SHA-256.
-- Server and second client: the Linux package of `4bf2a7c` (SHA-256
+- Server and second client: the Linux package of `8b121fd` (SHA-256
   `31eccc5f…e879`), extracted into a scratch directory.
   - A fresh `town` with a join password, served over `wss://` with a
     self-signed certificate on the LAN at `192.168.50.210:7882`; the phone
@@ -139,10 +139,10 @@ branch `chat-box-fixes`, which makes a new candidate.
 ## C1 candidate recheck
 
 The chat-box fixes of C1 made a second candidate. The automated gate on
-`952d567` is recorded under C1 in
+`b02c8ea` is recorded under C1 in
 [TODO_ANDROID_RELEASE_AUDIT_FIXES.md](TODO_ANDROID_RELEASE_AUDIT_FIXES.md).
 
-- Source: master `2a1c661`, which is the gated `952d567` plus docs only.
+- Source: master `758386e`, which is the gated `b02c8ea` plus docs only.
 - APK: `dist/tinyverse-0.2.0-arm64.apk`, 58,639,171 bytes, SHA-256
   `00f950c63b4968c246ca5999988f47d1c4518d6ed583998551f20aec28ad7f85`;
   `net.tinyverse.app` 0.2.0 (code 200), min SDK 26, `arm64-v8a`.
@@ -150,7 +150,7 @@ The chat-box fixes of C1 made a second candidate. The automated gate on
   RSA 4096, certificate SHA-256 `a9f4145a…26ff8a`, the same release key as
   the first candidate. It was installed over that candidate, which kept the
   app's data.
-- Setup: a fresh `town` from the extracted Linux package of `952d567`, with
+- Setup: a fresh `town` from the extracted Linux package of `b02c8ea`, with
   a join password, `--self-signed`, and the `touch-test` counter (object
   485) at (0.3, 0.1, −12.3). The Linux player of the same package joined as
   `Linux`.

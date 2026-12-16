@@ -10,7 +10,7 @@ Update, December 13, 2026:
   exists; whether M4.I still needs one is the host's decision.
 - Two machines on a LAN and the package on a fresh machine are verified:
   M2 in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md) hosted the
-  `88d83ec` Linux package on a fresh Debian 13 machine and joined, edited
+  `ca92bf0` Linux package on a fresh Debian 13 machine and joined, edited
   and restarted it from a second machine.
 - Android: the first release APK was confirmed on December 13, 2026 (AI in
   [TODO_ANDROID.md](TODO_ANDROID.md)).
@@ -235,7 +235,7 @@ Everything else depends on this. Do not parallelise.
 - [ ] **M4.I Integration and packaging**
   - Merge; `scripts/package-linux.sh` produces one archive with the client and server; first-run flow from download to hosting a world; README with screenshots.
   - Done when: a fresh Linux machine can host a world and a second can join it. Tag `v0.1.0`.
-  - December 13, 2026: the done-when check passed. M2 in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md) unpacked the `88d83ec` package (sha256 `7f4ac278…`) on a fresh Debian 13 machine, hosted a scratch world with its headless server, and a second machine joined, built and edited; the edits, a picture and scripted objects and items survived a reconnect and a host restart. The archive comes from `scripts/package-linux.sh`, and the README has screenshots.
+  - December 13, 2026: the done-when check passed. M2 in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md) unpacked the `ca92bf0` package (sha256 `7f4ac278…`) on a fresh Debian 13 machine, hosted a scratch world with its headless server, and a second machine joined, built and edited; the edits, a picture and scripted objects and items survived a reconnect and a host restart. The archive comes from `scripts/package-linux.sh`, and the README has screenshots.
     - Open: the `v0.1.0` tag. The app is now 0.2.0 and `v0.2.0` is tagged, so the host decides whether `v0.1.0` is still wanted.
     - Not covered by that run: the player's "Host a world" screen on the fresh machine (it was tried with the same package on the dev machine).
 
@@ -409,15 +409,15 @@ Done when: a builder can upload a PNG or JPEG from the panel and set it as an ob
   - Move one area per commit, so a failure points at one move. Keep the session's public surface that `App` and the tests use; forward from it where a test reaches into an area, rather than rewriting tests.
   - Frozen contracts are untouched: no proto, `tv-world` or `.asmdef` changes.
   - Done when `WorldSession.cs` is the only `WorldSession` file and under about 700 lines, no glue class is over about 500, EditMode and PlayMode pass with the same counts as before, `check.sh` passes, and a desktop and an Android-mode session (`ClientPlatform.Override`) behave as before.
-  - Done 2026-12-09 (nine commits, `11785a2` to `f64bcfd`):
+  - Done 2026-12-09 (nine commits, `762bb43` to `193ef93`):
     - `WorldSession.cs` is one file of 681 lines. The glue classes are `BuildGlue` 445, `ScriptGlue` 351, `SeatGlue` 233, `InventoryGlue` 230, `UploadGlue` 208, `GuardedDeleteGlue` 199, `HudGlue` 199, `TouchscreenGlue` 166, `AssetGlue` 151 and `TerrainGlue` 109, plus `SessionSupport` 114 (`ISessionView`, `Subscriptions`, `SessionRequests`).
     - The core keeps the connection's events, welcome and snapshot, objects, avatars (with worn items), the camera, the demos, the tick and disposal. `WorldSession` forwards the members `App` and the tests use; no test changed.
     - EditMode 999/999; PlayMode 596 total, 575 passed, 21 skipped, the same as before, on the agent's run and on a second run; `check.sh` passes.
     - Left: the glue classes still call each other directly (`BuildGlue` uses `ScriptGlue`, `TouchscreenGlue` and `UploadGlue`); decoupling them with events would be a further step.
 - [x] **M17.B Optional, same pattern** — `BuildController` (2,091 lines in 5 partial files) if it keeps growing, and `tv-cli/src/cli.rs` (1,220 lines) split into one file per subcommand group.
   - Done 2026-12-09:
-    - `BuildController` (`cbe9289` to `5eed036`): one file of 638 lines and nine internal helpers, `BuildEchoes` 146, `BuildSelection` 111, `BuildGizmo` 77, `BuildDrag` 332, `BuildPlacement` 216, `BuildEdits` 287, `BuildDuplicates` 141, `BuildHistoryBridge` 284 and `BuildInputHandler` 207. Public members unchanged; two test helpers that read a moved private field by reflection now read it through the controller, with the same assertions. Every message string matches master's (`5eed036` restored four that a rename had changed).
-    - `tv-cli` (`edebda6` to `4e98a37`): `cli.rs` became `cli/` with `mod.rs` 221 and `common`, `objects`, `session`, `script`, `seat`, `asset`, `bot`, `smoke` and `tests`, none over 224 lines; old `cli::` paths are re-exported. The help and error text of all 20 command sections is byte-identical to before.
+    - `BuildController` (`deee324` to `f1c8907`): one file of 638 lines and nine internal helpers, `BuildEchoes` 146, `BuildSelection` 111, `BuildGizmo` 77, `BuildDrag` 332, `BuildPlacement` 216, `BuildEdits` 287, `BuildDuplicates` 141, `BuildHistoryBridge` 284 and `BuildInputHandler` 207. Public members unchanged; two test helpers that read a moved private field by reflection now read it through the controller, with the same assertions. Every message string matches master's (`f1c8907` restored four that a rename had changed).
+    - `tv-cli` (`e06cc42` to `d2acd4b`): `cli.rs` became `cli/` with `mod.rs` 221 and `common`, `objects`, `session`, `script`, `seat`, `asset`, `bot`, `smoke` and `tests`, none over 224 lines; old `cli::` paths are re-exported. The help and error text of all 20 command sections is byte-identical to before.
     - Both together: EditMode 999/999; PlayMode 596 total, 575 passed, 21 skipped, the same as before; `check.sh` passes (1,030 Rust tests).
     - Left: the build helpers read the controller's internal fields and call each other directly; `tv-cli`'s `format.rs` (547) and `client.rs` (594) are still over 400 lines.
 

@@ -1,6 +1,6 @@
 # Tinyverse Test Coverage TODO
 
-Open from the December 9, 2026 coverage survey at `3a9615a`. Requirements
+Open from the December 9, 2026 coverage survey at `26f3e6f`. Requirements
 and the baseline are in [SPEC_TEST_COVERAGE.md](SPEC_TEST_COVERAGE.md).
 
 ## Work order
@@ -28,7 +28,7 @@ before checking off each item.
   - [x] Confirm the tests fail when a subscription is removed or sends the
     wrong body. Run both Unity suites.
   - Done when the glue is covered and EditMode and PlayMode pass.
-  - Evidence (2026-12-09, `t1-admin-glue` `9dd658c`, merged at `fe1d81d`): new
+  - Evidence (2026-12-09, `t1-admin-glue` `ed02f0e`, merged at `f3b6299`): new
     `Bootstrap/Tests/PlayMode/AdminGlueSessionTests.cs` (11 tests, 12 runs) on `FakeSessionHarness`,
     driven through the people list, `PersonActionsMenu` and the confirm dialog as the owner would:
     kick and ban each send one `Admin` with the user id and fixed reason and toast "<name> was
@@ -56,7 +56,7 @@ before checking off each item.
   - [x] Run `scripts/check.sh`.
   - Done when the audit table is complete, every gap is covered or recorded
     with a reason, and `check.sh` passes.
-  - Evidence (2026-12-09, `t2-mcp-errors` `20c38e5`, merged at `e926108`): the audit below covers
+  - Evidence (2026-12-09, `t2-mcp-errors` `fab4ee5`, merged at `62be675`): the audit below covers
     all 32 tools (the survey's 33 was a miscount; `TOOLS: [&str; 32]` in `tests/mcp.rs`). Before T2,
     15 of 26 request-making tools had a refusal test and inventory arguments were well covered;
     `tests/errors.rs` adds 8 tests with about 130 violating calls, visitor-role and scripting-off
@@ -137,7 +137,7 @@ before checking off each item.
 
 ### T3 results (December 12, 2026)
 
-Approved by the host on December 12 ("Do T3"). Revision `3a8cc8f`, rustc
+Approved by the host on December 12 ("Do T3"). Revision `45cb0e9`, rustc
 1.99.1 (LLVM 23.1.1), rustup `llvm-tools` from that toolchain,
 `cargo-llvm-cov` 0.9.4 (`cargo install --locked`). `cargo llvm-cov
 --workspace --no-report` with `CARGO_TARGET_DIR=tmp/cov-target`: every test
@@ -313,7 +313,7 @@ private target (8.4 GB) and the reports were deleted.
     the environment and the counts (greeter 5, scripter 12).
   - Done when both files pass with their counts recorded, or T4 is deferred
     with the reason.
-  - Done December 13, 2026, at master `d356747`. Nothing on the machine had
+  - Done December 13, 2026, at master `685a84a`. Nothing on the machine had
     the SDK at `>=2.14,<3` (only 0.117.0 in caches), so with the host's
     approval a throwaway venv in `tmp/` got both agents' `requirements.txt`
     and `pytest` from PyPI with `uv`, then was deleted: Python 3.12.14,
@@ -337,7 +337,7 @@ private target (8.4 GB) and the reports were deleted.
     PlayMode 445 with 21 skipped), the new tests by name, and any findings
     from T1 to T3.
   - Done when every suite passes at the recorded revision.
-  - Evidence (2026-12-09, master `4ad7ff4`, clean tree; T1 and T2 merged, T3 and T4 open):
+  - Evidence (2026-12-09, master `5e90c48`, clean tree; T1 and T2 merged, T3 and T4 open):
     `scripts/check.sh` 1027 passed, 0 failed, 4 ignored (baseline 1019, plus T2's 8 in
     `tv-mcp/tests/errors.rs`); debug server built. EditMode 890 passed, 0 failed; PlayMode 478, 457
     passed, 0 failed, 21 skipped (baseline 445, plus T1's 12 `AdminGlueSessionTests` runs); no

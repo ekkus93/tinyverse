@@ -1,6 +1,6 @@
 # Tinyverse Test Coverage Specification
 
-Proposed from the December 9, 2026 coverage survey at `3a9615a`. Work is
+Proposed from the December 9, 2026 coverage survey at `26f3e6f`. Work is
 tracked in [TODO_TEST_COVERAGE.md](TODO_TEST_COVERAGE.md).
 
 | Item | Required outcome |

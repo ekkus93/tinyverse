@@ -1,6 +1,6 @@
 # Tinyverse Android Release Audit Fixes Specification
 
-The December 14, 2026 audit of `b3fe20a` found seven issues in the
+The December 14, 2026 audit of `79a6bc9` found seven issues in the
 [Android release fixes](SPEC_ANDROID_RELEASE_FIXES.md). This specification
 uses the audit's A1–A7 IDs and carries forward AF8–AF10 from the
 [previous TODO](TODO_ANDROID_RELEASE_FIXES.md). Track implementation and
@@ -124,7 +124,7 @@ overlap in both finger orders and a second contact that is cancelled.
 
 ## AF8–AF10 — Sign off one repaired candidate
 
-The recorded signed 0.2.0 release was built from `32204eb`. Record fresh
+The recorded signed 0.2.0 release was built from `59eadd0`. Record fresh
 package and device evidence for the repaired commit.
 
 After A1–A7 are integrated, build the server, run `scripts/check.sh`,

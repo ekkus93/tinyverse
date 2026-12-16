@@ -1,6 +1,6 @@
 # Hosting on the internet from home — Spec
 
-Planned on December 14, 2026 at `401683b`. The task list is
+Planned on December 14, 2026 at `feec892`. The task list is
 [TODO_INTERNET.md](TODO_INTERNET.md). This answers open question 1 in
 [SPEC.md](SPEC.md) section 13 for one case: a Linux host at home, reached
 through a forwarded port by friends the host invites.

@@ -1,6 +1,6 @@
 # Security review of the network-facing code (IN8)
 
-Reviewed on December 14, 2026 at `1bbbf71`, for the threat model of
+Reviewed on December 14, 2026 at `36d7317`, for the threat model of
 [SPEC_INTERNET.md](SPEC_INTERNET.md): a Linux host at home forwards one port,
 friends join by single-use invite links, and strangers on the internet can
 reach the port. Nobody on the review had written the code. Findings are
@@ -371,9 +371,9 @@ credential. Neither costs anything real; listed so the host knows.
 ## Decisions (December 14, 2026)
 
 The host chose to fix S1–S4, S6, S7 and S10–S12 now (each has a "Fixed"
-line above; merged to master at `615ba9e`, `scripts/check.sh` 1,162 passed,
+line above; merged to master at `78e1562`, `scripts/check.sh` 1,162 passed,
 0 failed). Combining the two fix branches found one more problem, fixed in
-`615ba9e`: axum's trace log of each connection printed the whole guard,
+`78e1562`: axum's trace log of each connection printed the whole guard,
 lockout table included; connection addresses now print only the address.
 
 The rest are accepted, with these reasons:

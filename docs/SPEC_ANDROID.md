@@ -1,6 +1,6 @@
 # Tinyverse for Android — Spec
 
-Planned on December 9, 2026 at `9ec9c90` (release `v0.2.0`). The task list
+Planned on December 9, 2026 at `c36a7ce` (release `v0.2.0`). The task list
 is [TODO_ANDROID.md](TODO_ANDROID.md). This spec changes the order in
 [SPEC.md](SPEC.md) section 1 ("Mac, Windows and mobile clients come later"):
 Android comes first.

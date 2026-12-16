@@ -199,7 +199,7 @@ hotspots count as Wi-Fi), even when that Wi-Fi has no internet. To join over mob
 its own: without Wi-Fi, Connect says so, and a dropped connection waits for Wi-Fi to come back. A
 world on the phone itself (`127.0.0.1`) always connects.
 
-The first release is 0.2.0 (`net.tinyverse.app`, version code 200), built from `32204eb` and
+The first release is 0.2.0 (`net.tinyverse.app`, version code 200), built from `59eadd0` and
 checked on a Galaxy A54 with Android 16 on December 13, 2026. To check a copy, compare
 `sha256sum tinyverse-0.2.0-arm64.apk` with
 `dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`. The signer certificate's SHA-256

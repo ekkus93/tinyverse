@@ -32,4 +32,7 @@ if ! diff -r --exclude='*.meta' "$tmp" "$generated" >/dev/null; then
   exit 1
 fi
 
+echo "== no personal details in tracked files"
+python3 -I "$root/scripts/privacy-scan.py"
+
 echo "all checks passed"

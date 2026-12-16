@@ -19,7 +19,7 @@ things together. There is no goal.
 - The server is a single small Rust binary with no external services.
 - Linux first. An Android app that joins worlds hosted elsewhere came next
   (planned December 9, 2026 in [SPEC_ANDROID.md](SPEC_ANDROID.md); its first
-  release, 0.2.0 from `32204eb`, was confirmed on December 13, 2026, see AR8
+  release, 0.2.0 from `59eadd0`, was confirmed on December 13, 2026, see AR8
   in [TODO_ANDROID_REVIEW_FOLLOWUP.md](TODO_ANDROID_REVIEW_FOLLOWUP.md)); hosting
   on a phone is out of its scope. Mac, Windows and iOS clients come later.
 

@@ -1,6 +1,6 @@
 # Android client: Wi-Fi by default — Spec
 
-Planned on December 14, 2026 at `401683b`. The task list is
+Planned on December 14, 2026 at `feec892`. The task list is
 [TODO_ANDROID_WIFI.md](TODO_ANDROID_WIFI.md). It adds to
 [SPEC_ANDROID.md](SPEC_ANDROID.md) section 7 (connecting).
 

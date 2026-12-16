@@ -1,8 +1,6 @@
 # Android client: Wi-Fi by default — TODO
 
-> Commit ids cited below from December 14–15, 2026 were changed by a history rewrite; [COMMIT_MAP_2026-12-15.md](COMMIT_MAP_2026-12-15.md) gives the new id for each.
-
-Planned on December 14, 2026 at `401683b`. Requirements are in
+Planned on December 14, 2026 at `feec892`. Requirements are in
 [SPEC_ANDROID_WIFI.md](SPEC_ANDROID_WIFI.md); section numbers below refer
 to it.
 
@@ -90,7 +88,7 @@ WF0 probe on the phone ──> WF1 the setting and the binding ──> WF2 on th
     as waiting.
   - Done when each case is recorded with the APK's SHA-256.
   - December 15, 2026, A54, debug client APK
-    `dist/tinyverse-0.2.0-arm64-debug.apk` (built from master `94fd4ce`,
+    `dist/tinyverse-0.2.0-arm64-debug.apk` (built from master `b2babe2`,
     SHA-256 `bb285e677bc89c8fbd22ceabd420df0d6e05b0d1b09900e5c26187c5fb509058`):
     - Wi-Fi LAN: joined the PC's world with the password over the home
       Wi-Fi (during IN9, `class=local`), and a plain `ws://` LAN world.

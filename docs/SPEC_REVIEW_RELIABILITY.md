@@ -1,7 +1,7 @@
 # Tinyverse Reliability Review Specification
 
 Proposed from the December 8, 2026 audit of [TODO_REVIEW_FOLLOWUP.md](TODO_REVIEW_FOLLOWUP.md)
-at `1eb89ce`. Work is tracked in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md).
+at `5ef04cd`. Work is tracked in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIABILITY.md).
 
 | Finding | Required outcome |
 | --- | --- |
@@ -12,7 +12,7 @@ at `1eb89ce`. Work is tracked in [TODO_REVIEW_RELIABILITY.md](TODO_REVIEW_RELIAB
 | G1 and M2 | Preserve complete rendered timing evidence and verify the release across two machines. |
 
 The audit baseline passed 1,007 Rust tests, 882 EditMode tests, 442 PlayMode
-tests and 280 Python suite tests. The `1eb89ce` Linux package passed all 23
+tests and 280 Python suite tests. The `5ef04cd` Linux package passed all 23
 loopback smoke checks and preserved all five gallery meshes across restart.
 The fault cases below reproduced against that baseline. Preserve the existing
 protocol, permission and legacy-world behavior. Use scratch worlds under
@@ -115,7 +115,7 @@ Keep the original Z1 observation and add a dated pointer from its A7
 disposition to the later M1 sign-off. M1 was accepted on December 8, 2026
 using the Chromebook touchpad over RDP. The affected window and chat checks
 were repeated with `window-fit`. Keep M2 open until the two-machine run is
-recorded. Distinguish the older `149cef7` archive from packages containing
+recorded. Distinguish the older `3376fce` archive from packages containing
 `window-fit`.
 
 ## Remaining acceptance evidence

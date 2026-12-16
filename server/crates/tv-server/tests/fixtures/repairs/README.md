@@ -1,6 +1,6 @@
 # Review repair fixtures
 
-Baseline: `4a29347550977ddcd62331d541fa79b6a9f6bf04`, reproduced 2026-12-05.
+Baseline: `3e7c831abd042d937c37b791f65f8accbbc000b1`, reproduced 2026-12-05.
 Toolchain: cargo/rustc 1.99.1, protoc 3.21.12, Unity 6000.6.11f1.
 The starting tree had no tracked changes; `.serena/`, `AGENTS.md` and the two
 repair planning documents were untracked. Contributor guidance is preserved.

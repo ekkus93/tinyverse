@@ -6,7 +6,7 @@ this document. Work is tracked in [TODO_REPAIRS.md](TODO_REPAIRS.md).
 ## 1. Purpose and scope
 
 Repair the five defects found in the review of revision
-`4a29347550977ddcd62331d541fa79b6a9f6bf04`, then establish the remaining
+`3e7c831abd042d937c37b791f65f8accbbc000b1`, then establish the remaining
 acceptance evidence. [SPEC.md](SPEC.md) describes the existing product;
 [TODO.md](TODO.md) retains its historical milestone record. This specification
 proposes narrow changes to SPEC 19 and stronger implementation requirements for

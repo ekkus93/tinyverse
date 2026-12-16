@@ -5,7 +5,7 @@ Status: proposed, 2026-12-06. Work is tracked in [TODO_REVIEW_FOLLOWUP.md](TODO_
 ## 1. Scope and baseline
 
 This plan follows the review of [TODO_REPAIRS.md](TODO_REPAIRS.md) at revision
-`b7c178faa362005cbca205012da113a15d4d180c`. It covers all seven findings.
+`4bccfe8ac7e18b750365ce0c1062ea19bbeedfef`. It covers all seven findings.
 [SPEC.md](SPEC.md), [SPEC_REPAIRS.md](SPEC_REPAIRS.md) and
 [SPEC_REVIEW_FIXES.md](SPEC_REVIEW_FIXES.md) remain the reference for existing
 behavior. The previous checklists retain their dated evidence.

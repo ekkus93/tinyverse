@@ -7,8 +7,8 @@ Status: proposed, 2026-12-06. Work is tracked in
 
 This plan covers what was found while carrying out
 [TODO_REVIEW_FOLLOWUP.md](TODO_REVIEW_FOLLOWUP.md), up to the integration
-branch `followup-wave2` (`1f3439d`: U2, P1 and the G1 profiling test on top of
-`master` `5ad1105`). It has three parts:
+branch `followup-wave2` (`60fb0a0`: U2, P1 and the G1 profiling test on top of
+`master` `dcb7ffd`). It has three parts:
 
 - **Rendering performance (§2–§4).** What the G1 profiling run found. G1 in
   TODO_REVIEW_FOLLOWUP stays the acceptance item for 60 fps; this plan holds
@@ -218,7 +218,7 @@ fix) or reported before it is fixed if it needs a contract change.
 and the client never falls back to `ObjectDelete`" and the agents' "reconnect
 once without `objectOrigin`" are tested only against fakes and hand-built
 bytes. Required: a test harness that builds the server at a pinned earlier
-revision (the last before U1, `5ad1105^`, and one before origin existed) into
+revision (the last before U1, `dcb7ffd^`, and one before origin existed) into
 the repository `tmp/`, caching the binary between runs, and runs against it:
 the Unity guarded undo (refused, nothing deleted, no `ObjectDelete` sent), the
 Python agents' join with origin requested, and a current client's ordinary
