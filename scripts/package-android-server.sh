@@ -98,7 +98,11 @@ else
   [ "$signing" = release ] || { echo "the APK's certificate ($dn) is not the debug key but the build did not use the release keystore; not kept" >&2; exit 1; }
   out="$base.apk"
 fi
-unzip -l "$building" | grep -q 'lib/arm64-v8a/libtv_server_android.so' \
+# The listing goes to a file first: `unzip | grep -q` under `pipefail` reports the SIGPIPE
+# (141) that grep's early close leaves on unzip, even when the entry is there.
+listing="$stage/listing.txt"
+unzip -l "$building" >"$listing" || { echo "could not list the APK's entries" >&2; exit 1; }
+grep -q 'lib/arm64-v8a/libtv_server_android.so' "$listing" \
   || { echo "the APK does not hold lib/arm64-v8a/libtv_server_android.so" >&2; exit 1; }
 
 verified_sha="$(sha256sum "$building")"; verified_sha="${verified_sha%% *}"
