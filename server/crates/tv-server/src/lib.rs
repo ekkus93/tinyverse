@@ -95,7 +95,8 @@ pub struct Tuning {
     pub allow_plain_internet: bool,
     /// Serve only peers [`netclass`] calls local (loopback, private and
     /// link-local ranges): any other peer's socket is closed at accept,
-    /// before any TLS or HTTP work. For an embedding app that must never be
+    /// before any TLS or HTTP work (a listener bound in `100.64.0.0/10` also
+    /// serves peers from that range). For an embedding app that must never be
     /// reachable from the internet (the phone). Cannot be combined with
     /// internet mode: [`start_with`] fails.
     pub local_only: bool,

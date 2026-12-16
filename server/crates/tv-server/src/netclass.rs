@@ -72,6 +72,18 @@ pub fn address_key(ip: IpAddr) -> IpAddr {
     }
 }
 
+/// Whether a `local_only` listener bound to `listener` serves `peer`: a local
+/// peer always, and a peer in the shared range `100.64.0.0/10` only on a
+/// listener that is itself bound in that range (a Wi-Fi network that hands
+/// out such addresses). The peer's class does not change.
+pub fn local_only_admits(listener: IpAddr, peer: IpAddr) -> bool {
+    let shared = |ip: IpAddr| match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]),
+        IpAddr::V6(_) => false,
+    };
+    !classify(peer).is_remote() || (shared(listener) && shared(peer))
+}
+
 fn local_v4(ip: Ipv4Addr) -> bool {
     ip.is_loopback() || ip.is_private() || ip.is_link_local()
 }
@@ -92,6 +104,19 @@ impl Peer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_only_admits_shared_peers_only_on_a_shared_listener() {
+        let ok = |l: &str, p: &str| local_only_admits(l.parse().unwrap(), p.parse().unwrap());
+        assert!(ok("100.64.0.1", "100.127.255.254"));
+        assert!(ok("100.64.0.1", "::ffff:100.64.0.2"));
+        assert!(ok("192.168.1.5", "192.168.1.9"));
+        assert!(!ok("192.168.1.5", "100.64.0.2"));
+        assert!(!ok("127.0.0.1", "100.64.0.2"));
+        assert!(!ok("100.64.0.1", "100.63.255.255"));
+        assert!(!ok("100.64.0.1", "100.128.0.0"));
+        assert!(!ok("100.64.0.1", "203.0.113.7"));
+    }
 
     #[test]
     fn address_keys_are_ipv4_or_the_ipv6_64() {

@@ -349,5 +349,9 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
         server CPU 1.6–2 %.
     - Still waiting for a second device through the hotspot. AS5 records the completed picker and Linux → phone → Linux
       checks.
+    - December 16, 2026, debug server APK `a3c53c2a…`, on a Wi-Fi that hands
+      out `100.64.0.0/10` addresses: the server listened on the Wi-Fi
+      address and `127.0.0.1` only, showed the `wss://` address with its QR
+      code, and a PC joined the world over Wi-Fi with the pin.
   - [x] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.

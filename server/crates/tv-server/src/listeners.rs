@@ -103,7 +103,11 @@ impl axum::serve::Listener for Bound {
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         loop {
             let (io, addr) = axum::serve::Listener::accept(&mut self.inner).await;
-            if self.local_only && (self.peer_of)(addr).class.is_remote() {
+            let admitted = !self.local_only
+                || self.inner.local_addr().is_ok_and(|bound| {
+                    crate::netclass::local_only_admits(bound.ip(), (self.peer_of)(addr).addr.ip())
+                });
+            if !admitted {
                 self.refused.fetch_add(1, Ordering::Relaxed);
                 self.unlogged += 1;
                 if self.last_logged.is_none_or(|t| t.elapsed() >= REFUSAL_LOG_EVERY) {
