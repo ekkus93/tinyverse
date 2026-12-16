@@ -548,6 +548,29 @@ namespace Tinyverse.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator AnObjectsMessageDoesNotWrapInANarrowColumn()
+        {
+            // The A54 on December 16: beside the time, the badge and "campfire", the text got a column a few letters
+            // wide, and the box grew over the joystick. 273 is the box at 1920x1080, 333 at the A54's own 2340x1080.
+            UseA54Box();
+            UI.Chat.AddLine(new ChatLine(System.DateTime.Now, "campfire", false, ChatChannel.Local,
+                "Come and warm yourself, tester.") { SenderIsObject = true });
+            var log = UI.Chat.Root.Q<ScrollView>("chatLog");
+            foreach (bool collapsed in new[] { false, true })
+            foreach (float width in new[] { 273f, 333f, 374f })
+            {
+                UI.Chat.Collapsed = collapsed;
+                UI.Chat.Root.style.width = width;
+                yield return Settle();
+                var line = log.contentContainer[0];
+                var text = line.Q<Label>(className: "tv-chat-line__text");
+                string where = $"box {width}, collapsed={collapsed}: text {text.layout}, line {line.layout}";
+                Assert.That(text.layout.width, Is.GreaterThanOrEqualTo(119f), where);
+                Assert.That(line.layout.height, Is.LessThan(100f), where);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TheChatBoxStaysAboveTheKeyboard()
         {
             UI.ShowScreen(UIScreen.Hud);

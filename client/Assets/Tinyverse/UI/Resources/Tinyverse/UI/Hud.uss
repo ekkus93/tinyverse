@@ -391,6 +391,8 @@
     flex-shrink: 1;
     flex-grow: 1;
     flex-basis: 120px;
+    /* The basis alone may shrink: without a minimum, a long badge and name leave the text a column a few letters wide. */
+    min-width: 120px;
     padding: 0;
     white-space: normal;
     color: var(--tv-text);
