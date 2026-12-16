@@ -3,8 +3,8 @@
 Tiny 3D multiuser world.
 
 Tinyverse is a small, self-hosted virtual world. One person hosts a world on their
-own computer; friends join it with the desktop client or the Android app, and AI agents
-join it over the same network protocol. Everyone has an avatar, walks or flies around, chats, and builds
+own computer or Android phone; friends join it with the desktop client or the Android app,
+and AI agents join it over the same network protocol. Everyone has an avatar, walks or flies around, chats, and builds
 with primitive shapes (boxes, spheres, cylinders, cones, wedges, planes). Everything
 built is saved on the host's disk.
 
@@ -18,6 +18,52 @@ The same clip as a video: [`docs/images/demo.mp4`](docs/images/demo.mp4).
 
 ![The avatars: four body builds and the two classic figures, front and side](docs/images/avatars.png)
 
+## See it
+
+### Flying
+
+Press F, and Space to climb. Over the hills:
+
+![Taking off from a meadow, flying a wide circle over grassy hills and landing again by the picnic](docs/images/fly-hills.gif)
+
+And off a beach, out over the sea and back round to the jetty:
+
+![Taking off from a sandy island, flying out over the sea and coming back round to the island and its jetty](docs/images/fly-island.gif)
+
+As video: [`fly-hills.mp4`](docs/images/fly-hills.mp4), [`fly-island.mp4`](docs/images/fly-island.mp4).
+
+### Building
+
+By hand, in build mode: place shapes in any colour and material, then move, rotate and scale them.
+
+![Build mode: a row of shapes in different colours and materials appears, then the move, rotate and scale handles on a box, then each shape selected in turn](docs/images/build-by-hand.gif)
+
+Or let an AI agent do it. Agents build with the same protocol as everyone else, and you see it happen live:
+
+![An AI agent says it will put up a cabin, which then appears piece by piece: floor, plank walls, a red roof, lit windows, two pine trees and a path](docs/images/build-by-ai.gif)
+
+As video: [`build-by-hand.mp4`](docs/images/build-by-hand.mp4), [`build-by-ai.mp4`](docs/images/build-by-ai.mp4).
+
+### Scripting
+
+Click a door and it slides open, because it has a Lua script. Then open the script in the world,
+break it, see the error and its line, and fix it, without restarting anything.
+
+![Walking up to a house, clicking the front door so it slides open, then opening the door's script in the build panel, breaking it to get an error, and fixing it](docs/images/scripting.gif)
+
+As video: [`scripting.mp4`](docs/images/scripting.mp4). More under [Scripting](#scripting) below.
+
+### Different worlds
+
+![A gallery with paintings, sculptures on plinths and four AI visitors looking at the works, then a slow look round the room](docs/images/gallery-visitors.gif)
+
+As video: [`gallery-visitors.mp4`](docs/images/gallery-visitors.mp4). How to build it is under [The gallery](#the-gallery).
+
+| | |
+|:---:|:---:|
+| ![A gallery with paintings, sculptures and AI visitors](docs/images/world-gallery.jpg) The gallery | ![Flying over a meadow with a picnic among grassy hills](docs/images/world-hills.jpg) Hills |
+| ![Flying over a jetty off a sandy island with palms and a hut](docs/images/world-island.jpg) Island | ![A cabin with a red roof and pine trees, built by an AI agent](docs/images/world-cabin.jpg) A cabin an AI built |
+
 The design is in [`docs/SPEC.md`](docs/SPEC.md); the task plan in [`docs/TODO.md`](docs/TODO.md).
 
 ## What is in the repository
@@ -25,6 +71,7 @@ The design is in [`docs/SPEC.md`](docs/SPEC.md); the task plan in [`docs/TODO.md
 - `server/`: a Rust workspace. `tinyverse-server` owns one world and stores it in SQLite;
   `tv-cli` is a text client, bot and smoke tester; `tv-mcp` is an MCP bridge for AI assistants.
 - `client/`: the Unity client (Unity 6000.6, URP), built for the Linux desktop and for Android.
+- `android-server/`: Tinyverse Server, the Android app that hosts a world on a phone (Kotlin, around the Rust server).
 - `proto/tinyverse/v1/`: the protocol (protobuf over one WebSocket), the contract between them.
 - `agents/`: example agents, the greeter and the scripter.
 
@@ -80,12 +127,20 @@ scripts/package-android.sh         # dist/tinyverse-<version>-arm64.apk, or -arm
 adb install -r dist/tinyverse-*-arm64-debug.apk
 ```
 
-It is release-signed when `~/.config/tinyverse/android-release.keystore` exists and
+The Android server app also needs [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) and the
+`aarch64-linux-android` Rust target:
+
+```sh
+scripts/package-android-server.sh  # dist/tinyverse-server-<version>-arm64.apk, or -arm64-debug.apk
+```
+
+Both are release-signed when `~/.config/tinyverse/android-release.keystore` exists and
 `TINYVERSE_ANDROID_KEYSTORE_PASS`, `TINYVERSE_ANDROID_KEY_ALIAS` and `TINYVERSE_ANDROID_KEY_PASS`
 are set, and debug-signed otherwise (the build says which). Keep the keystore and its passwords out of
 the repository.
 
-`scripts/check.sh` runs the Rust formatting, lint and tests and checks that the generated C# is current.
+`scripts/check.sh` runs the Rust formatting, lint and tests, checks that the generated C# is current,
+and scans tracked files for personal details such as public IP addresses.
 `scripts/compat.sh` builds the server at two earlier revisions (cached in `tmp/compat/`) and runs the
 opt-in compatibility tests: the current client and agents against those servers, and earlier clients
 against the current one.
@@ -189,22 +244,14 @@ has expired, ask the host for a new one. Agents and scripts join the same way wi
 The app needs Android 8.0 or later on a 64-bit ARM phone, and runs in landscape. Install the APK
 (`adb install -r`, or copy it to the phone and open it), then connect as above: the address, a name,
 and the password if there is one. A `wss://…#sha256=…` address or an invite link works the same way.
-The app joins worlds hosted on another computer; it cannot host one. A separate app that hosts a
-world on the phone, over its Wi-Fi or hotspot, is being built (not released yet; see
-[docs/SPEC_ANDROID_SERVER.md](docs/SPEC_ANDROID_SERVER.md)).
+Opening a `ws://` or `wss://` world link, for example by pointing the camera at a world's QR code,
+opens Tinyverse with the address filled in; press **Connect** to join.
 
-From the release after 0.2.0, the app joins worlds over Wi-Fi only (Ethernet and other phones'
-hotspots count as Wi-Fi), even when that Wi-Fi has no internet. To join over mobile data, turn on
-**Allow mobile data** under Settings. It is off by default, and the app never moves to mobile data on
-its own: without Wi-Fi, Connect says so, and a dropped connection waits for Wi-Fi to come back. A
-world on the phone itself (`127.0.0.1`) always connects.
-
-The first release is 0.2.0 (`net.tinyverse.app`, version code 200), built from `59eadd0` and
-checked on a Galaxy A54 with Android 16 on December 13, 2026. To check a copy, compare
-`sha256sum tinyverse-0.2.0-arm64.apk` with
-`dd1f3c2a1ad0ab59eb337ee3af570bc1be9ef8867faea327ec18ad08641bb0e7`. The signer certificate's SHA-256
-from `apksigner verify --print-certs` should be
-`7d0e7bfee0d1ed28ff97976da65d0df93113a58154bf60c2b1dc72e815b4ec9b` (`CN=Tinyverse`).
+The app joins worlds over Wi-Fi only (Ethernet and other phones' hotspots count as Wi-Fi), even when
+that Wi-Fi has no internet. To join over mobile data, turn on **Allow mobile data** under Settings.
+It is off by default, and the app never moves to mobile data on its own: without Wi-Fi, Connect says
+so, and a dropped connection waits for Wi-Fi to come back. A world on the phone itself (`127.0.0.1`)
+always connects.
 
 | On the screen | Action |
 |---|---|
@@ -220,6 +267,33 @@ In build mode the toolbar has a button for every key: the tools, **Multi** to ad
 duplicate, delete, undo and redo, and snapping. Drag the gizmo handles with a finger; a second finger
 during a drag or a placement cancels it. **Choose...** under Pictures and meshes opens Android's file picker for pictures and
 GLB meshes.
+
+### Host a world on an Android phone
+
+**Tinyverse Server** is a second, small app that runs a world on the phone itself. You don't need a
+computer.
+
+1. Install its APK, open it and press **New world**. Pick a name, a template and, if you like, a password.
+2. Open the world and press **Start**. It keeps running with the screen off, with a notification
+   while it does. The first time, the app offers to open Android's battery setting for it.
+3. Friends on the same Wi-Fi join with the address it shows under **On the network**, or scan its QR
+   code with their camera. To join from the same phone, press **Open Tinyverse** and paste the address.
+
+It listens only on the phone's Wi-Fi, its hotspot and the phone itself, never on mobile data. From the
+app you can also change people's roles, kick and ban them, change the password, read the log, and
+export a world as a `.zip` or import one: a world can move from a Linux host to the phone and back.
+The design is in [`docs/SPEC_ANDROID_SERVER.md`](docs/SPEC_ANDROID_SERVER.md).
+
+### Checking an APK
+
+Both apps are signed with the same key. `apksigner verify --print-certs <file>.apk` should show
+`CN=Tinyverse` with the certificate SHA-256
+`a9f4145ab3de06375cad48f528c05df420f87df47d0313d6de5c67e8e626ff8a`. The 0.3.0 builds are:
+
+| File | SHA-256 |
+|---|---|
+| `tinyverse-0.3.0-arm64.apk` | `24a094af63729a0a6092a468838a25c6f7225ff254609408babdec4ca5066f27` |
+| `tinyverse-server-0.3.0-arm64.apk` | `83983caa703b1e5ebd5d8b93ba47371f14699acd161b22966aa5a80298c1c1cb` |
 
 ## Add an AI agent
 
@@ -369,8 +443,8 @@ runs, nothing can be clicked, and nobody can save a script.
 - The client needs hardware-accelerated graphics; an integrated GPU is enough.
 - Joining works on a local network or through a port you forward yourself; there is no relay or
   NAT traversal.
-- The server and the desktop client are Linux only. The Android app joins worlds but cannot host
-  one; there is no iOS, Windows or Mac client yet.
+- The desktop client and desktop server are Linux only; a phone can host with Tinyverse Server.
+  Internet mode with invite links needs a Linux host. There is no iOS, Windows or Mac client yet.
 - No voice chat.
 - Scripts cannot yet create or delete objects, move avatars, or run on avatars. Undoing the deletion
   of a scripted object brings the object back with its script (its stored values are lost), and a
