@@ -266,11 +266,11 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     world open. After restart the server refused a passwordless join and
     accepted the new password. Clearing the password also applied at the
     next start, after which passwordless join succeeded again.
-  - Still open: the first-start battery-settings
-    shortcut. The one-time prompt had already been acknowledged on this
-    installation. Android resolved the Settings intent, but the in-app
-    shortcut could not be exercised. WF2 records that "Open Tinyverse"
-    brought the client to the foreground.
+  - First-start battery-settings shortcut passed on December 16, 2026, on a
+    fresh install of the release server APK (below): the prompt appeared
+    at the first Start, "Open the setting" opened the app's battery page,
+    and Back returned to the app with no exemption granted. WF2 records
+    that "Open Tinyverse" brought the client to the foreground.
   - QR test preparation on the same APK in an Android 36 emulator: the
     running server displayed a QR code. ZXing decoded the captured code
     and matched it against the URL shown on the World screen. The Unity
@@ -353,5 +353,9 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       out `100.64.0.0/10` addresses: the server listened on the Wi-Fi
       address and `127.0.0.1` only, showed the `wss://` address with its QR
       code, and a PC joined the world over Wi-Fi with the pin.
+    - Release builds, December 16, 2026, fresh installs on the A54: server
+      APK `6005c1ba…` and client APK `7bb210a0…`. A new world started, a PC
+      joined it over Wi-Fi with the pin, and a `ws://` link opened the
+      client, which joined the world on loopback.
   - [x] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.
