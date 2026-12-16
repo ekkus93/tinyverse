@@ -297,8 +297,8 @@ Both apps are signed with the same key. `apksigner verify --print-certs <file>.a
 
 | File | SHA-256 |
 |---|---|
-| `tinyverse-0.3.0-arm64.apk` | `24a094af63729a0a6092a468838a25c6f7225ff254609408babdec4ca5066f27` |
-| `tinyverse-server-0.3.0-arm64.apk` | `83983caa703b1e5ebd5d8b93ba47371f14699acd161b22966aa5a80298c1c1cb` |
+| `tinyverse-0.3.0-arm64.apk` | `276e4da85a657affc2adac3f0ddd0b7be2e88ed9b490cd0532bd795ac078f73a` |
+| `tinyverse-server-0.3.0-arm64.apk` | `1bf4eaf763eb064113ac21caf1a1e0a52fe12e75a31d713b9bc8616d3fdcfba1` |
 
 ## Add an AI agent
 

@@ -357,5 +357,10 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       APK `6005c1ba…` and client APK `7bb210a0…`. A new world started, a PC
       joined it over Wi-Fi with the pin, and a `ws://` link opened the
       client, which joined the world on loopback.
+    - Release rebuild, December 16, 2026, of the 0.3.0 builds after the
+      Material 3 screens (`65df474`) landed and the packaging script's
+      native-library check was fixed (`b2c1237`): server APK `1bf4eaf7…`
+      and client APK `276e4da8…`, release-signed with the release key;
+      not yet checked on the phone.
   - [x] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.
