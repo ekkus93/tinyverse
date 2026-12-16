@@ -57,6 +57,20 @@ As video: [`scripting.mp4`](docs/images/scripting.mp4). More under [Scripting](#
 
 As video: [`gallery-visitors.mp4`](docs/images/gallery-visitors.mp4). How to build it is under [The gallery](#the-gallery).
 
+### On an Android phone
+
+Join a world from your phone, with a joystick under your left thumb:
+
+![The Android app: running up the beach of an island world with the touch joystick, taking off with the Fly button and flying out over the sea](docs/images/android-app.gif)
+
+As video: [`android-app.mp4`](docs/images/android-app.mp4). More under [On an Android phone](#on-an-android-phone-1) below.
+
+Or host the world on the phone, with the Tinyverse Server app:
+
+![Three screens of Tinyverse Server: picking a template for a new world, a running world with its address and QR code (hidden here), and the list of people in it with their roles](docs/images/android-server.jpg)
+
+How it works is under [Host a world on an Android phone](#host-a-world-on-an-android-phone).
+
 The design is in [`docs/SPEC.md`](docs/SPEC.md); the task plan in [`docs/TODO.md`](docs/TODO.md).
 
 ## What is in the repository
