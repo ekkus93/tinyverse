@@ -185,7 +185,7 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
 
 ## AS5 — Screens
 
-- [ ] **AS5 Worlds, people, password, log, settings** (sections 6, 7)
+- [x] **AS5 Worlds, people, password, log, settings** (sections 6, 7)
   - Owns the UI in `android-server/`.
   - [x] Worlds: new from a template, import and export as `.zip`, delete.
   - [x] World: addresses with Copy and QR codes; "Open Tinyverse".
