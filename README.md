@@ -14,8 +14,6 @@ built is saved on the host's disk.
 
 The same clip as a video: [`docs/images/demo.mp4`](docs/images/demo.mp4).
 
-![Build mode: a box selected with the rotate gizmo, and the build panel with its selection bar](docs/images/build-mode.png)
-
 ![The avatars: four body builds and the two classic figures, front and side](docs/images/avatars.png)
 
 ## See it
@@ -58,11 +56,6 @@ As video: [`scripting.mp4`](docs/images/scripting.mp4). More under [Scripting](#
 ![A gallery with paintings, sculptures on plinths and four AI visitors looking at the works, then a slow look round the room](docs/images/gallery-visitors.gif)
 
 As video: [`gallery-visitors.mp4`](docs/images/gallery-visitors.mp4). How to build it is under [The gallery](#the-gallery).
-
-| | |
-|:---:|:---:|
-| ![A gallery with paintings, sculptures and AI visitors](docs/images/world-gallery.jpg) The gallery | ![Flying over a meadow with a picnic among grassy hills](docs/images/world-hills.jpg) Hills |
-| ![Flying over a jetty off a sandy island with palms and a hut](docs/images/world-island.jpg) Island | ![A cabin with a red roof and pine trees, built by an AI agent](docs/images/world-cabin.jpg) A cabin an AI built |
 
 The design is in [`docs/SPEC.md`](docs/SPEC.md); the task plan in [`docs/TODO.md`](docs/TODO.md).
 
@@ -215,9 +208,7 @@ Every work has a plaque beside it, and clicking a plaque reads it into the chat.
 `tools/gallery/visitors.py` sends four AI visitors walking around the room, stopping at the works and
 talking about them. See [`tools/gallery/README.md`](tools/gallery/README.md) for the credits.
 
-![A tour of the gallery, at three times speed: walking in, then along the left wall past The Starry Night, the Guanyin, Girl with a Pearl Earring, the ting vessel and La Grande Jatte; along the back wall past The Night Watch, Sunflowers and Impression, Sunrise; down the right wall past The Scream, the owl vessel, The Kiss, the baboon and The Great Wave; and back to the Pietà, while four AI visitors walk the room and talk about the works in the chat](docs/images/gallery.gif)
-
-The tour at its real speed, a minute and a half: [`docs/images/gallery.mp4`](docs/images/gallery.mp4).
+A longer video, a minute and a half past every work: [`docs/images/gallery.mp4`](docs/images/gallery.mp4).
 
 ## Join a world
 
@@ -382,9 +373,6 @@ scripts on request: say "Scripter, make the lamp switch on when touched" in chat
 objects the person asking may edit themselves. It thinks with a model on the host's side: a local one through
 [Ollama](https://ollama.com) (free, no account) or Claude with an Anthropic API key; see
 `agents/README.md`.
-
-![The house's front door, outlined under the pointer: click it and it slides open](docs/images/script-door.jpg)
-![The build panel with the door selected: the selection bar says its script is running, and the script is in the editor](docs/images/script-editor.jpg)
 
 A door that slides aside when touched and closes by itself five seconds later:
 
