@@ -360,7 +360,20 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
     - Release rebuild, December 16, 2026, of the 0.3.0 builds after the
       Material 3 screens (`65df474`) landed and the packaging script's
       native-library check was fixed (`b2c1237`): server APK `1bf4eaf7…`
-      and client APK `276e4da8…`, release-signed with the release key;
-      not yet checked on the phone.
+      and client APK `276e4da8…`, release-signed with the release key.
+      Both were installed on the A54 (replacing the 04:38 installs, whose
+      hashes were `83983caa…` and `24a094af…`), and the server was checked
+      on it the same day. A new world "phonecheck" was made from the Empty
+      template; it started with the `specialUse` foreground service and its
+      ongoing notification, was stopped (the service gone) and started again
+      with object 9 "persist-box" (at 2,1,2) surviving the restart. The
+      server listened on `100.64.65.39:7878` (Wi-Fi, a 100.64.0.0/10 network
+      the PC also joins) and `127.0.0.1:7878` only, serving TLS; `tv-cli`
+      from the PC joined over Wi-Fi with the certificate fingerprint
+      `8bc443…1083` pinned, and `tv-cli smoke` passed 22, 0 failed, 2 skipped
+      (admin and invite: no owner token or invite link). The Worlds screen,
+      the New world dialog and the World screen rendered as Material 3. The
+      other screens, the Unity client's own Connect screen and the Linux →
+      phone → Linux export/import remain to be checked on the phone.
   - [x] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.
