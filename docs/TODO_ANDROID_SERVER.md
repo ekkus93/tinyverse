@@ -292,6 +292,14 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
   - [x] Never on mobile data (`ss -ltn`, a connection to the mobile IPv6
     address fails).
   - [ ] Network changes with people in the world.
+  - Skipped December 17, 2026, by the host's decision: the two hotspot
+    boxes need a second device joining through the phone's hotspot
+    (none available, and the PC's network is not to be changed for
+    this). The Wi-Fi half of "network changes" passed on December 15
+    (below), and the hotspot behaviour itself was recorded on December
+    15 apart from a second device; what stays unconfirmed is the
+    hotspot label fix ("To confirm on the phone" above) and the
+    second-device joins.
   - December 15, 2026, A54, server APK `87cea347…` and client APK
     `bb285e67…` (both debug; full hashes in AS3 and
     [TODO_ANDROID_WIFI.md](TODO_ANDROID_WIFI.md) WF2):
@@ -347,8 +355,9 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
         dozing throughout, the port open, the bot in and the foreground
         service up at every minute; battery 92 → 90 %, 38.6 → 36.4 °C,
         server CPU 1.6–2 %.
-    - Still waiting for a second device through the hotspot. AS5 records the completed picker and Linux → phone → Linux
-      checks.
+    - Still waiting for a second device through the hotspot — skipped by
+      the host's decision on December 17, 2026 (note above). AS5 records
+      the completed picker and Linux → phone → Linux checks.
     - December 16, 2026, debug server APK `a3c53c2a…`, on a Wi-Fi that hands
       out `100.64.0.0/10` addresses: the server listened on the Wi-Fi
       address and `127.0.0.1` only, showed the `wss://` address with its QR
