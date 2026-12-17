@@ -372,8 +372,28 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       from the PC joined over Wi-Fi with the certificate fingerprint
       `8bc443…1083` pinned, and `tv-cli smoke` passed 22, 0 failed, 2 skipped
       (admin and invite: no owner token or invite link). The Worlds screen,
-      the New world dialog and the World screen rendered as Material 3. The
-      other screens, the Unity client's own Connect screen and the Linux →
-      phone → Linux export/import remain to be checked on the phone.
+      the New world dialog and the World screen rendered as Material 3.
+    - December 17, 2026, the remaining checks on the same release APKs
+      (server `1bf4eaf7…`, client `276e4da8…`), on a Wi-Fi that hands out
+      `192.168.87.0/24` addresses (phone `.100`, PC `.210`). The People,
+      Password and Log screens of "phonecheck" opened and rendered, and
+      Export opened the system save dialog. Phone → Linux: the stopped
+      world exported as a six-file zip (`world.toml`, `world.db`,
+      `owner.token`, `cert.pem`, `key.pem`, `template.txt`; no
+      `-wal`/`-shm`), and Linux hosted the returned world with the
+      phone's certificate, `tv-cli smoke` passing 23, 0 failed, 1 skipped
+      (invite needs a fresh link; admin passed with the owner token).
+      Linux → phone: a room world with marker object 192
+      "roundtrip-marker" at (3,1,4), zipped with `zip -r`, pushed to
+      Download and imported through the file picker — the picker's search
+      misses a freshly pushed file, so it was found by scrolling the
+      list. The imported world started on the phone with a freshly
+      generated certificate (`d6ebb5cc…1d17`); the PC joined over Wi-Fi
+      with that pin, and object 192 was there at its position with its
+      original owner. A deep-linked `wss://…#sha256=…` VIEW intent opened
+      the client's Connect screen with the address filled in; Connect
+      logged "welcomed to 'roundtrip' as avatar 200 (Builder)". The
+      roundtrip world was stopped and deleted again and the zips removed
+      from Download; "phonecheck" remains, stopped, as before.
   - [x] Thirty minutes, three players, scripts: battery and temperature.
   - Done when each check is recorded with the APK's SHA-256.
