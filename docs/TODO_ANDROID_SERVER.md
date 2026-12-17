@@ -383,8 +383,9 @@ AS0 spike ──> AS1 listeners and admin ──> AS2 JNI crate ──> AS3 mini
       (admin and invite: no owner token or invite link). The Worlds screen,
       the New world dialog and the World screen rendered as Material 3.
     - December 17, 2026, the remaining checks on the same release APKs
-      (server `1bf4eaf7…`, client `276e4da8…`), on a Wi-Fi that hands out
-      `192.168.87.0/24` addresses (phone `.100`, PC `.210`). The People,
+      (server `1bf4eaf7…`, client `276e4da8…`), on a home Wi-Fi the phone
+      and the PC share (same /24; addresses left out per the privacy
+      scan). The People,
       Password and Log screens of "phonecheck" opened and rendered, and
       Export opened the system save dialog. Phone → Linux: the stopped
       world exported as a six-file zip (`world.toml`, `world.db`,
